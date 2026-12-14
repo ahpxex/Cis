@@ -35,6 +35,23 @@ public static class BitmapScaler
     }
 
     /// <summary>
+    /// As <see cref="Downscale(Bitmap, int, int)"/>, writing the result's premultiplied RGBA pixels into
+    /// <paramref name="output"/> (<c>width * height * 4</c> bytes) instead of a new bitmap: into a frame of a
+    /// <see cref="BitmapPool"/>, say.
+    /// </summary>
+    public static void Downscale(Bitmap source, int width, int height, Span<byte> output)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (width < 1 || height < 1 || width > source.Width || height > source.Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width),
+                $"A {source.Width} × {source.Height} bitmap shrinks to at least 1 × 1 and at most its own size, not {width} × {height}.");
+        }
+        if (output.Length != (long)width * height * 4) throw new ArgumentException("The output's size does not match the dimensions.", nameof(output));
+        Shrink(source, width, height, output);
+    }
+
+    /// <summary>
     /// The largest size with <paramref name="width"/> × <paramref name="height"/>'s proportions (rounded to whole
     /// pixels, at least one) that fits in <paramref name="maxWidth"/> × <paramref name="maxHeight"/>, and is no larger
     /// than the size itself.

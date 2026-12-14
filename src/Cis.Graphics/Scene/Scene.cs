@@ -14,11 +14,16 @@ namespace Cis.Graphics;
 /// after <see cref="IRenderer.Render"/> returns, so a producer handing frames to a render thread needs two scenes:
 /// one being rendered and one being filled.
 /// </para>
+/// <para>
+/// A scene holds the frames of a <see cref="BitmapPool"/> drawn at its root until it is filled again, which happens
+/// only once no renderer reads it.
+/// </para>
 /// </remarks>
 public sealed class Scene
 {
     private SceneOp[] _ops = [];
     private int _count;
+    private readonly List<Bitmap> _holds = new();
 
     public ReadOnlySpan<SceneOp> Ops => _ops.AsSpan(0, _count);
 
@@ -27,8 +32,12 @@ public sealed class Scene
     /// <summary>The color the target is cleared to before drawing.</summary>
     public Color Background { get; private set; }
 
-    internal void Fill(ReadOnlySpan<SceneOp> ops, Color background)
+    internal void Fill(ReadOnlySpan<SceneOp> ops, Color background, List<Bitmap> holds)
     {
+        // No renderer reads the scene now: the frames it drew are free of it.
+        foreach (var bitmap in _holds) bitmap.ReleaseHold();
+        _holds.Clear();
+        _holds.AddRange(holds);
         if (_ops.Length < ops.Length) _ops = new SceneOp[Math.Max(ops.Length, _ops.Length * 2)];
         ops.CopyTo(_ops);
         // Drop references left over from a longer previous frame so their payloads can be collected.

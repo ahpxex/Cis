@@ -25,6 +25,8 @@ public sealed class DrawingContext
     private Rect _bounds;
     private int _primitiveCount;
     private bool _selfOverlapping;
+    // Frames of a BitmapPool drawn in the recording, held until what it is finished into lets go of them.
+    private readonly List<Bitmap> _holds = new();
 
     /// <param name="recycler">
     /// Where display lists and glyph runs the producer no longer draws go to be reused (see <see cref="Recycler"/>);
@@ -254,9 +256,19 @@ public sealed class DrawingContext
     /// smaller than that it skips pixels and aliases. Shrink such a bitmap to the device size it is drawn at first,
     /// with <see cref="BitmapScaler"/> (which also keeps a smaller bitmap alive).
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="bitmap"/> is a frame of a <see cref="BitmapPool"/> that was let go (see there).
+    /// </exception>
     public void DrawBitmap(Bitmap bitmap, Rect destination, Rect? source = null, float opacity = 1f)
     {
+        ArgumentNullException.ThrowIfNull(bitmap);
         if (destination.IsEmpty || opacity <= 0) return;
+        if (bitmap.IsPooled)
+        {
+            // Held by the list or scene the recording is finished into, until it lets go of it.
+            bitmap.Hold();
+            _holds.Add(bitmap);
+        }
         AddPrimitive(
             new SceneOp
             {
@@ -305,6 +317,11 @@ public sealed class DrawingContext
         {
             list = new DisplayList(_ops.AsSpan(0, _count).ToArray(), _bounds, _primitiveCount, _selfOverlapping);
         }
+        if (_holds.Count > 0)
+        {
+            list.TakeHolds(_holds);
+            _holds.Clear();
+        }
         ResetState();
         return list;
     }
@@ -346,7 +363,8 @@ public sealed class DrawingContext
     {
         ArgumentNullException.ThrowIfNull(scene);
         VerifyBalanced();
-        scene.Fill(_ops.AsSpan(0, _count), background);
+        scene.Fill(_ops.AsSpan(0, _count), background, _holds);
+        _holds.Clear();
         ResetState();
     }
 
@@ -380,6 +398,9 @@ public sealed class DrawingContext
 
     private void ResetState()
     {
+        // A recording discarded: the frames it drew are drawn by nothing.
+        foreach (var bitmap in _holds) bitmap.ReleaseHold();
+        _holds.Clear();
         // Clear references so recorded paths, runs, bitmaps and lists can be collected.
         Array.Clear(_ops, 0, _count);
         _count = 0;

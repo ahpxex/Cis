@@ -20,11 +20,17 @@ namespace Cis.Graphics;
 /// (<see cref="DrawingContext.Release(DisplayList)"/>); the recycler then fills it again with another recording once
 /// no renderer can still be reading it.
 /// </para>
+/// <para>
+/// A list holds the frames of a <see cref="BitmapPool"/> it draws, so their pixels aren't reused, until a recycler
+/// empties it; one left to the garbage collector holds them for good (their pool makes others meanwhile).
+/// </para>
 /// </remarks>
 public sealed class DisplayList
 {
     private SceneOp[] _ops;
     private int _count;
+    // The pooled frames the list draws, held until it is emptied; null until it first draws one.
+    private List<Bitmap>? _holds;
 
     internal DisplayList(SceneOp[] ops, Rect bounds, int primitiveCount, bool selfOverlapping)
     {
@@ -70,9 +76,17 @@ public sealed class DisplayList
         SelfOverlapping = selfOverlapping;
     }
 
+    /// <summary>Takes over the holds of the pooled frames the recording drew (see <see cref="BitmapPool"/>).</summary>
+    internal void TakeHolds(List<Bitmap> holds) => (_holds ??= new(holds.Count)).AddRange(holds);
+
     /// <summary>Empties a list no renderer reads any more, dropping the references it held.</summary>
     internal void Clear()
     {
+        if (_holds is { Count: > 0 } holds)
+        {
+            foreach (var bitmap in holds) bitmap.ReleaseHold();
+            holds.Clear();
+        }
         Array.Clear(_ops, 0, _count);
         _count = 0;
         Bounds = Rect.Empty;

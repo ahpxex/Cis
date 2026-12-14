@@ -8,7 +8,8 @@ namespace Cis.Graphics;
 /// <remarks>
 /// Immutable so a scene that references it can be rendered on another thread while the UI thread keeps working.
 /// To change an image, create a new <see cref="Bitmap"/>. Renderers upload each instance once and key their GPU
-/// copies by <see cref="Id"/>.
+/// copies by <see cref="TextureKey"/>, made for its <see cref="Id"/>. A frame of a stream rented from a
+/// <see cref="BitmapPool"/> is immutable for as long as it is valid: see there.
 /// </remarks>
 public sealed class Bitmap
 {
@@ -26,18 +27,75 @@ public sealed class Bitmap
         Width = width;
         Height = height;
         _pixels = ownedPixels;
-        Id = Interlocked.Increment(ref s_nextId);
+        Id = NextId();
     }
 
-    /// <summary>Process-wide identity, used by renderers to key uploaded textures.</summary>
+    /// <summary>A frame of <paramref name="pooled"/>'s pool, on rent <paramref name="generation"/> of the buffer.</summary>
+    internal Bitmap(PooledPixels pooled, int generation)
+    {
+        Width = pooled.Pool.Width;
+        Height = pooled.Pool.Height;
+        _pixels = pooled.Pixels;
+        Id = NextId();
+        Pooled = pooled;
+        Generation = generation;
+    }
+
+    /// <summary>Process-wide identity of the pixels: a renderer whose GPU copy was made for another id writes them again.</summary>
     public int Id { get; }
+
+    /// <summary>
+    /// What renderers key their GPU copy of the bitmap by: its <see cref="Id"/>, or for a frame of a
+    /// <see cref="BitmapPool"/> its buffer's, which the bitmaps the buffer makes in turn share. A renderer finding its
+    /// copy under this key made for another <see cref="Id"/> (of the same size) writes this bitmap's pixels into it.
+    /// </summary>
+    public int TextureKey => Pooled?.TextureKey ?? Id;
+
+    /// <summary>The pool buffer the pixels are, for a frame of a <see cref="BitmapPool"/>; null for any other bitmap.</summary>
+    internal PooledPixels? Pooled { get; }
+
+    /// <summary>The rent of <see cref="Pooled"/> this bitmap is.</summary>
+    internal int Generation { get; }
 
     public int Width { get; }
     public int Height { get; }
     public int Stride => Width * 4;
 
     /// <summary>Premultiplied RGBA8 pixels, row-major with <see cref="Stride"/> bytes per row.</summary>
-    public ReadOnlySpan<byte> Pixels => _pixels;
+    /// <exception cref="InvalidOperationException">A frame of a <see cref="BitmapPool"/> whose pixels are another frame's now.</exception>
+    public ReadOnlySpan<byte> Pixels
+    {
+        get
+        {
+            if (Pooled is { } pooled && Volatile.Read(ref pooled.Generation) != Generation)
+            {
+                throw new InvalidOperationException(
+                    "The frame's pixels were given to a later frame of its pool (BitmapPool): copy a frame to keep it.");
+            }
+            return _pixels;
+        }
+    }
+
+    /// <summary>Whether the bitmap is a frame of a <see cref="BitmapPool"/> (whose pixels are reused once it is let go).</summary>
+    public bool IsPooled => Pooled is not null;
+
+    /// <summary>
+    /// Holds a frame of a pool for a display list or scene that draws it, so its pixels aren't reused meanwhile;
+    /// nothing for another bitmap. Balanced by <see cref="ReleaseHold"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The frame was let go: its pixels are (or will be) another frame's.</exception>
+    internal void Hold()
+    {
+        if (Pooled is { } pooled) pooled.Pool.Hold(this, pooled);
+    }
+
+    /// <summary>Lets go of a hold of <see cref="Hold"/>.</summary>
+    internal void ReleaseHold()
+    {
+        if (Pooled is { } pooled) pooled.Pool.Release(pooled);
+    }
+
+    internal static int NextId() => Interlocked.Increment(ref s_nextId);
 
     /// <summary>
     /// Creates a bitmap whose premultiplied RGBA8 pixels are written by <paramref name="fill"/>, without an extra copy.
@@ -82,10 +140,11 @@ public sealed class Bitmap
     /// <summary>Reads pixel (x, y) as a straight-alpha color.</summary>
     public Color GetPixel(int x, int y)
     {
+        var pixels = Pixels;
         var i = (y * Width + x) * 4;
-        var a = _pixels[i + 3] / 255f;
+        var a = pixels[i + 3] / 255f;
         if (a <= 0) return Color.Transparent;
-        return new Color(_pixels[i] / 255f / a, _pixels[i + 1] / 255f / a, _pixels[i + 2] / 255f / a, a);
+        return new Color(pixels[i] / 255f / a, pixels[i + 1] / 255f / a, pixels[i + 2] / 255f / a, a);
     }
 
     private static byte[] Allocate(int width, int height)
