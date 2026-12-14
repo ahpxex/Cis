@@ -54,7 +54,11 @@ public static class DiscoverView
     /// </summary>
     private static void Membership(AppState state, int row) =>
         Grid(row: row, margin: new Thickness(0, 0, 32, 0), content: () =>
-            Show(() => state.Patron.Value is not null, () => SignedIn(state), () => SignedOut(state)));
+        {
+            // Followed here, not in the branches: a problem that comes as the user is signed in is new to neither.
+            Problems.Announce(() => state.SignInProblem.Value);
+            Show(() => state.Patron.Value is not null, () => SignedIn(state), () => SignedOut(state));
+        });
 
     private static void SignedIn(AppState state) =>
         StackPanel(spacing: 6, content: () =>
@@ -104,7 +108,10 @@ public static class DiscoverView
         });
     }
 
-    /// <summary>What went wrong signing in or out, or keeping the address, if something did, in red.</summary>
+    /// <summary>
+    /// What went wrong signing in or out, or keeping the address, if something did, in red (read out as it comes, see
+    /// <see cref="Membership"/>).
+    /// </summary>
     private static void SignInProblem(AppState state) =>
         Show(() => state.SignInProblem.Value is not null, () =>
             Label(() => state.SignInProblem.Value ?? "", wrapping: TextWrapping.Wrap, fontSize: 12, foreground: Palette.Problem));
@@ -178,7 +185,9 @@ public static class DiscoverView
         var failed = Bind(() => StandingOf(state, book.Value) == Standing.Failed);
         StackPanel(verticalAlignment: Alignment.Start, margin: new Thickness(0, 0, 0, LibraryView.TileGap), content: () =>
         {
-            Button(style: ButtonStyle.Plain, accessibilityLabel: Bind(() => $"About {book.Value?.Title}"), onClick: () => state.CatalogDetails.Value = book.Peek(),
+            // Read as what it does and what it shows: the title and the authors, which its label would otherwise hide.
+            Button(style: ButtonStyle.Plain, accessibilityLabel: Bind(() => book.Value is { } shown ? $"About {shown.Title}, by {shown.Byline}" : ""),
+                onClick: () => state.CatalogDetails.Value = book.Peek(),
                 content: () => LibraryView.TileText(
                     () => BookCover.Create(state, book, LibraryView.CoverWidth, LibraryView.CoverHeight),
                     () => book.Value?.Title ?? "", () => book.Value?.Byline ?? ""));

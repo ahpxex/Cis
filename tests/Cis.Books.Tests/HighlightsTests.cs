@@ -81,7 +81,8 @@ public sealed class HighlightsTests : IDisposable
             ui.WaitFor(session.Moving);
             ui.Click("Contents", AccessibilityRole.ToggleButton);
             Assert.True(ui.Has("Highlights"));
-            ui.Click($"One: {merged.Excerpt}");
+            // Read with its note.
+            ui.Click($"One: {merged.Excerpt}. Note: {merged.Note}");
             ui.WaitFor(session.Moving);
             Assert.Equal(merged.Position, session.Position);
         }

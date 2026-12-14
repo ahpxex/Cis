@@ -171,10 +171,16 @@ public static class LibraryView
             Problem(state);
         });
 
-    /// <summary>What went wrong, if something did, in red; in <paramref name="row"/> of a grid it is put in.</summary>
-    private static void Problem(AppState state, int row = 0) =>
+    /// <summary>
+    /// What went wrong, if something did, in red; in <paramref name="row"/> of a grid it is put in. Assistive technology
+    /// reads it as the words shown, and reads each new one out as it comes, as the user doesn't go looking for it.
+    /// </summary>
+    private static void Problem(AppState state, int row = 0)
+    {
+        Problems.Announce(() => state.Problem.Value);
         Show(() => state.Problem.Value is not null, () =>
-            Label(() => state.Problem.Value ?? "", row: row, wrapping: TextWrapping.Wrap, foreground: Palette.Problem, accessibilityLabel: "Problem"));
+            Label(() => state.Problem.Value ?? "", row: row, wrapping: TextWrapping.Wrap, foreground: Palette.Problem));
+    }
 
     private static void ShelfPage(AppState state, BookLibrary library, Shelf shelf)
     {

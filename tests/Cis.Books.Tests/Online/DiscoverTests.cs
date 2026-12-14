@@ -166,8 +166,8 @@ public sealed class DiscoverTests : IDisposable
         var catalog = new Gutendex();
         using var ui = Open(Library, catalog);
         ui.Show("Project Gutenberg");
-        ui.WaitUntil(() => ui.Has("About Emma"));
-        ui.Click("About Emma");
+        ui.WaitUntil(() => ui.Has("About Emma, by Jane Austen"));
+        ui.Click("About Emma, by Jane Austen");
         _ = ui.Find("About Emma", AccessibilityRole.Dialog);
         Assert.True(ui.Has("A novel about Emma."));
         Assert.True(ui.Has("English"));
@@ -194,17 +194,17 @@ public sealed class DiscoverTests : IDisposable
         var said = Assert.Single(ui.Nodes(), n => n.Label?.StartsWith("Failed: ", StringComparison.Ordinal) == true);
         Assert.Equal("Failed: The server sent a web page instead of the book.", said.Label);
         Assert.InRange(said.Bounds.Y, buttons[2].Y, buttons[2].Bottom);
-        Assert.True(said.Bounds.Right <= ui.Find($"About {Frankenstein}").Bounds.Right + 0.5f, $"{said.Bounds} runs out of its cell.");
+        Assert.True(said.Bounds.Right <= ui.Find($"About {Frankenstein}, by Mary Wollstonecraft Shelley").Bounds.Right + 0.5f, $"{said.Bounds} runs out of its cell.");
         // The row below starts under the buttons, with room between.
-        ui.WaitUntil(() => ui.Has("About Pride and Prejudice"));
-        var below = ui.Find("About Pride and Prejudice").Bounds;
+        ui.WaitUntil(() => ui.Has("About Pride and Prejudice, by Jane Austen"));
+        var below = ui.Find("About Pride and Prejudice, by Jane Austen").Bounds;
         var button = ui.Find("Get Emma").Bounds;
         Assert.True(below.Y >= button.Bottom + 16, $"The next row at {below.Y} is close under the buttons ending at {button.Bottom}.");
         ui.WaitUntil(() => ui.State.RemoteCovers.Running == 0 && ui.State.RemoteCovers.Waiting == 0 && !ui.State.Catalogs[0].Loading.Peek());
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "discover-refused-light");
 
         // The details say why, beside Try Again.
-        ui.Click($"About {Frankenstein}");
+        ui.Click($"About {Frankenstein}, by Mary Wollstonecraft Shelley");
         _ = ui.Find($"About {Frankenstein}", AccessibilityRole.Dialog);
         Assert.True(ui.Has("The server sent a web page instead of the book."));
         Assert.True(ui.Has($"Try again to get {Frankenstein}"));

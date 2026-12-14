@@ -367,7 +367,8 @@ public static class ReaderView
 
     /// <summary>
     /// A highlight in the contents: its color, where it is, its words and the note on it, going there with a click; and
-    /// a button that takes it away. Its color and note follow changes made to it.
+    /// a button that takes it away. Its color and note follow changes made to it, as does what assistive technology
+    /// reads it as.
     /// </summary>
     private static void HighlightRow(ReadingSession session, Highlight highlight, Signal<bool> contentsOpen)
     {
@@ -380,7 +381,12 @@ public static class ReaderView
             Box(width: 3, cornerRadius: 1.5f, margin: new Thickness(8, 8, 0, 8),
                 background: Bind(() => current.Value is { } shown ? Palette.Swatch(shown.Color) : Colors.Transparent));
             Button(column: 1, style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, focusOnPress: false,
-                accessibilityLabel: where is null ? highlight.Excerpt : $"{where}: {highlight.Excerpt}",
+                // Read with its note, as it shows it: the note is half of what a highlight in the list is.
+                accessibilityLabel: Bind(() =>
+                {
+                    var words = where is null ? highlight.Excerpt : $"{where}: {highlight.Excerpt}";
+                    return current.Value?.Note is { Length: > 0 } note ? $"{words}. Note: {note}" : words;
+                }),
                 onClick: () =>
                 {
                     session.GoTo(highlight.Position);

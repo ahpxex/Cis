@@ -75,7 +75,7 @@ public sealed class BooksAppTests : IDisposable
         Assert.Empty(ui.Books());
         Assert.True(ui.Has("No Books Yet") && ui.Has("Add EPUB books or a folder of them, or open one with Books."));
         Assert.StartsWith("“fake.epub” couldn't be added", ui.State.Problem.Peek(), StringComparison.Ordinal);
-        Assert.True(ui.Has("Problem"));
+        Assert.True(ui.Has(ui.State.Problem.Peek()!));
     }
 
     [Fact]
@@ -335,7 +335,7 @@ public sealed class BooksAppTests : IDisposable
         ui.WaitUntil(() => ui.State.Problem.Peek()?.Contains("Persuasion", StringComparison.Ordinal) == true);
         Assert.StartsWith("“Persuasion” couldn't be opened", ui.State.Problem.Peek(), StringComparison.Ordinal);
         Assert.Null(ui.State.Reading.Peek());
-        Assert.True(ui.Has("Problem"));
+        Assert.True(ui.Has(ui.State.Problem.Peek()!));
     }
 
     /// <summary>

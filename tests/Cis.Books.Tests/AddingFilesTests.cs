@@ -186,7 +186,7 @@ public sealed class AddingFilesTests : IDisposable
         // Back in the library the message is under the shelf's title, not over it.
         ui.State.CloseBook();
         ui.Frames();
-        var problem = ui.Find("Problem").Bounds;
+        var problem = ui.Find(ui.State.Problem.Peek()!, AccessibilityRole.Text).Bounds;
         // The shelf's title, beside the sidebar's item of the same name.
         var title = ui.Driver.FindAll("All Books", AccessibilityRole.Text).Single(node => node.Bounds.Left >= problem.Left).Bounds;
         Assert.True(problem.Top >= title.Bottom, ui.App.MainWindow!.DescribeLayout());

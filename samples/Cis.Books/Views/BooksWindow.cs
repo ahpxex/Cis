@@ -37,6 +37,14 @@ public static class BooksWindow
             told?.Close();
             told = window.ShowToast(new Toast(problem) { Style = NoticeStyle.Error });
         });
+        // A download fails out of sight (another page shows, a book is read), its cell saying so only where it is: read
+        // out which book and why, wherever the user is.
+        Switch(() => state.Downloads.Value, downloads =>
+        {
+            if (downloads is null) return;
+            For(downloads.All, download => Problems.Announce(() =>
+                download.Problem.Value is { } problem ? $"“{download.Book.Title}” couldn't be downloaded: {problem}" : null));
+        });
         Switch(() => state.Reading.Value, session =>
         {
             if (session is null) LibraryView.Create(state);
