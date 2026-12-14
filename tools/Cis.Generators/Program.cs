@@ -18,8 +18,8 @@ namespace Cis.Generators;
 /// library, <c>shaping-reference</c> asks hb-shape, <c>inhouse-cases</c> prepares HarfBuzz's in-house tests for it,
 /// <c>shaping-fonts</c> builds the test fonts the shaping reference is written for, <c>colr-reference</c> has Chrome
 /// draw the color glyphs of the synthetic COLR font, and <c>jpeg-suite</c> has libjpeg-turbo encode and decode the JPEG
-/// decoder's test images. <c>walk-book</c> writes the book the books app's walk script reads, and <c>app-icons</c> draws
-/// the samples' app icons.
+/// decoder's test images. <c>walk-book</c> writes the book the books app's walk script reads, <c>app-icons</c> draws
+/// the samples' app icons, and <c>sample-video</c> has AVFoundation encode the clip the gallery plays (on macOS only).
 /// </remarks>
 internal static class Program
 {
@@ -46,6 +46,7 @@ internal static class Program
         new("hyphenation-patterns", "<directory of hyph-en-us.tex>", HyphenationPatterns.Run),
         new("walk-book", "", WalkBook.Run),
         new("app-icons", "", AppIcons.Run),
+        new("sample-video", "", SampleVideo.Run),
     ];
 
     public static int Main(string[] args)
