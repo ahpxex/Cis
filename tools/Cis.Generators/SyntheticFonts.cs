@@ -41,6 +41,7 @@ internal static partial class SyntheticFonts
         ("gvar-work.ttf", GvarWork),
         ("sbix.ttf", Sbix),
         .. ColrFonts(),
+        .. CffFonts(),
     ];
 
     public static string Run(string[] args)
