@@ -244,6 +244,39 @@ public partial class HeadlessTests
     }
 
     [Fact]
+    public void Opening_at_login_turns_on_waits_for_the_user_when_asked_to_and_can_be_refused()
+    {
+        var platform = new HeadlessPlatform(new HeadlessOptions());
+        platform.Launch(new RecordingApplication());
+        var login = Assert.IsType<HeadlessLaunchAtLogin>(platform.LaunchAtLogin);
+        Assert.Equal(LaunchAtLoginStatus.Off, login.Status);
+        Assert.Equal(LaunchAtLoginStatus.On, login.Enable());
+        Assert.Equal(LaunchAtLoginStatus.On, login.Enable());
+        // The user turns it off in the system's settings, which then reads as waiting for them; allowed again, on.
+        login.TurnOffInSettings();
+        Assert.Equal(LaunchAtLoginStatus.NeedsApproval, login.Status);
+        login.OpenSettings();
+        Assert.Equal(1, login.SettingsOpened);
+        login.Approve();
+        Assert.Equal(LaunchAtLoginStatus.On, login.Status);
+        Assert.Equal(LaunchAtLoginStatus.Off, login.Disable());
+        Assert.Equal(LaunchAtLoginStatus.Off, login.Disable());
+
+        var waiting = new HeadlessPlatform(new HeadlessOptions { LaunchAtLoginNeedsApproval = true });
+        waiting.Launch(new RecordingApplication());
+        Assert.Equal(LaunchAtLoginStatus.NeedsApproval, waiting.LaunchAtLogin!.Enable());
+        Assert.IsType<HeadlessLaunchAtLogin>(waiting.LaunchAtLogin).Approve();
+        Assert.Equal(LaunchAtLoginStatus.On, waiting.LaunchAtLogin.Status);
+
+        var refusing = new HeadlessPlatform(new HeadlessOptions { RefusesLaunchAtLogin = true });
+        refusing.Launch(new RecordingApplication());
+        Assert.Throws<InvalidOperationException>(() => refusing.LaunchAtLogin!.Enable());
+        Assert.Equal(LaunchAtLoginStatus.Off, refusing.LaunchAtLogin!.Status);
+
+        Assert.Null(new HeadlessPlatform(new HeadlessOptions { HasLaunchAtLogin = false }).LaunchAtLogin);
+    }
+
+    [Fact]
     public void Files_the_system_asks_to_open_reach_the_app_once_it_launched_in_order()
     {
         var folder = Directory.CreateTempSubdirectory("cis-open-");

@@ -238,6 +238,7 @@ internal sealed partial class WindowScript
         Step("notifications");
         // The notification center raises an exception for a process outside an app bundle: such an app has none.
         Check(platform.Notifications is null, "outside an app bundle, the app has no notifications");
+        Check(platform.LaunchAtLogin is null, "outside an app bundle, the app can't ask to be opened at login");
 
         // Left for the end of the run to take down, which a later run checks (LaterRuns.CheckShellTakenDown).
         var left = bar.Menus.Insert(0, NativeMenuItemKind.Submenu);

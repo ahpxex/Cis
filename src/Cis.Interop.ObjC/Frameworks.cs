@@ -15,6 +15,7 @@ internal static class Frameworks
     public const string UniformTypeIdentifiers = "/System/Library/Frameworks/UniformTypeIdentifiers.framework/UniformTypeIdentifiers";
     public const string UserNotifications = "/System/Library/Frameworks/UserNotifications.framework/UserNotifications";
     public const string Security = "/System/Library/Frameworks/Security.framework/Security";
+    public const string ServiceManagement = "/System/Library/Frameworks/ServiceManagement.framework/ServiceManagement";
 
     private static readonly Lazy<nint> s_appKit = new(() => NativeLibrary.Load(AppKit));
     private static readonly Lazy<nint> s_foundation = new(() => NativeLibrary.Load(Foundation));
@@ -26,6 +27,7 @@ internal static class Frameworks
     private static readonly Lazy<nint> s_uniformTypeIdentifiers = new(() => NativeLibrary.Load(UniformTypeIdentifiers));
     private static readonly Lazy<nint> s_userNotifications = new(() => NativeLibrary.Load(UserNotifications));
     private static readonly Lazy<nint> s_security = new(() => NativeLibrary.Load(Security));
+    private static readonly Lazy<nint> s_serviceManagement = new(() => NativeLibrary.Load(ServiceManagement));
 
     /// <summary>Loads AppKit (which pulls in Foundation) so its classes become visible to <c>objc_getClass</c>.</summary>
     public static void EnsureAppKitLoaded() => _ = s_appKit.Value;
@@ -36,6 +38,9 @@ internal static class Frameworks
 
     /// <summary>Loads UniformTypeIdentifiers, whose <c>UTType</c> names kinds of files (macOS 11 and later).</summary>
     public static void EnsureUniformTypeIdentifiersLoaded() => _ = s_uniformTypeIdentifiers.Value;
+
+    /// <summary>Loads ServiceManagement, whose <c>SMAppService</c> makes the app a login item (macOS 13 and later).</summary>
+    public static void EnsureServiceManagementLoaded() => _ = s_serviceManagement.Value;
 
     /// <summary>Loads UserNotifications, whose <c>UNUserNotificationCenter</c> posts the app's notifications (macOS 10.14 and later).</summary>
     public static void EnsureUserNotificationsLoaded() => _ = s_userNotifications.Value;

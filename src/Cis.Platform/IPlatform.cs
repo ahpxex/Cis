@@ -359,6 +359,12 @@ public interface IPlatform
     IGlobalShortcuts? GlobalShortcuts { get; }
 
     /// <summary>
+    /// Whether the system opens the app as the user logs in; null where the app can't ask: on macOS, outside an app
+    /// bundle (<c>dotnet run</c>, a bare executable), which the system's login items are made of.
+    /// </summary>
+    ILaunchAtLogin? LaunchAtLogin { get; }
+
+    /// <summary>
     /// Asks the user with the system's message box, of the app rather than a window: in front of every window, the app
     /// taking no other input until it is answered. For a question about one window's content, use the view's
     /// (<see cref="IPlatformView.ShowAlertAsync"/>). The task completes in work posted to the UI dispatcher.

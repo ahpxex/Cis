@@ -10,6 +10,8 @@ public sealed unsafe partial class MacPlatform
     private MacRecentDocuments? _recentDocuments;
     private string[]? _urlSchemes;
     private MacGlobalShortcuts? _globalShortcuts;
+    private MacLaunchAtLogin? _launchAtLogin;
+    private bool _launchAtLoginChecked;
     private bool _recentDocumentsChecked;
 
     /// <inheritdoc/>
@@ -104,6 +106,21 @@ public sealed unsafe partial class MacPlatform
     public IGlobalShortcuts GlobalShortcuts => _globalShortcuts ??= new MacGlobalShortcuts(this);
 
     IGlobalShortcuts? IPlatform.GlobalShortcuts => GlobalShortcuts;
+
+    /// <inheritdoc/>
+    /// <remarks>ServiceManagement's main app service (<see cref="MacLaunchAtLogin"/>): null outside an app bundle and before macOS 13.</remarks>
+    public ILaunchAtLogin? LaunchAtLogin
+    {
+        get
+        {
+            if (!_launchAtLoginChecked)
+            {
+                _launchAtLoginChecked = true;
+                _launchAtLogin = MacLaunchAtLogin.Create(this);
+            }
+            return _launchAtLogin;
+        }
+    }
 
     private static string[] ReadUrlSchemes()
     {

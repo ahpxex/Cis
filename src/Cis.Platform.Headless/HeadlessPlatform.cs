@@ -35,6 +35,15 @@ public sealed record HeadlessOptions
     /// <summary>Whether the platform has global shortcuts (<see cref="IPlatform.GlobalShortcuts"/>).</summary>
     public bool HasGlobalShortcuts { get; init; } = true;
 
+    /// <summary>Whether the app can ask to be opened at login (<see cref="IPlatform.LaunchAtLogin"/>): as an app in its bundle.</summary>
+    public bool HasLaunchAtLogin { get; init; } = true;
+
+    /// <summary>Whether the user has to allow the app to open at login before it does (<see cref="HeadlessLaunchAtLogin.Approve"/>).</summary>
+    public bool LaunchAtLoginNeedsApproval { get; init; }
+
+    /// <summary>Whether the system refuses to open the app at login, as macOS refuses an app not signed as it requires.</summary>
+    public bool RefusesLaunchAtLogin { get; init; }
+
     /// <summary>
     /// The system's own shortcuts, turned on, which the app can't register as global ones
     /// (<see cref="GlobalShortcutStatus.TakenBySystem"/>). None unless set.

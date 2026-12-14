@@ -7,6 +7,7 @@ public sealed partial class HeadlessPlatform
     private readonly List<HeadlessTrashedItem> _trashed = new();
     private HeadlessRecentDocuments? _recentDocuments;
     private HeadlessGlobalShortcuts? _globalShortcuts;
+    private HeadlessLaunchAtLogin? _launchAtLogin;
 
     /// <summary>The files and folders the app showed in the file manager (<see cref="IPlatform.RevealFile"/>), in order.</summary>
     public IReadOnlyList<string> RevealedFiles => _revealedFiles;
@@ -86,6 +87,12 @@ public sealed partial class HeadlessPlatform
         Options.HasGlobalShortcuts ? _globalShortcuts ??= new HeadlessGlobalShortcuts(this) : null;
 
     IGlobalShortcuts? IPlatform.GlobalShortcuts => GlobalShortcuts;
+
+    /// <summary>Whether the app opens at login, kept in memory; null without <see cref="HeadlessOptions.HasLaunchAtLogin"/>.</summary>
+    public HeadlessLaunchAtLogin? LaunchAtLogin =>
+        Options.HasLaunchAtLogin ? _launchAtLogin ??= new HeadlessLaunchAtLogin(this) : null;
+
+    ILaunchAtLogin? IPlatform.LaunchAtLogin => LaunchAtLogin;
 
     private static void CheckFullPath(string path)
     {
