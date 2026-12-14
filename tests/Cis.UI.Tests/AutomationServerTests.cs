@@ -457,8 +457,15 @@ public sealed class AutomationServerTests : IDisposable
         _count.Text = "changed";
         _platform.RenderFrames();
         Assert.True(_window.View.Statistics.Produced > before);
-        var second = NextEvent(client, "process");
-        Assert.True(Assert.Single(second.GetProperty("windows").EnumerateArray()).GetProperty("frames").GetInt64() >= 1);
+        // A sample taken before them may be on its way already (the sampler runs on its own thread, once a second): the
+        // next ones count them, so one of the next two does.
+        var counted = false;
+        for (var i = 0; i < 2 && !counted; i++)
+        {
+            var next = NextEvent(client, "process");
+            counted = Assert.Single(next.GetProperty("windows").EnumerateArray()).GetProperty("frames").GetInt64() >= 1;
+        }
+        Assert.True(counted, "the frames drawn were counted in a sample after them");
 
         // Allocating shows in the next sample.
         var kept = new byte[4 << 20];
