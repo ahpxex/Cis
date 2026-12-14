@@ -27,7 +27,7 @@ internal static partial class SyntheticFonts
     /// <summary>Every font, by file name, and how it is built.</summary>
     public static IEnumerable<(string Name, Func<byte[]> Build)> All() =>
     [
-        ("composites.ttf", Composites),
+        ("composites.ttf", () => CompositesFont().Build()),
         ("composite-cycle.ttf", CompositeCycle),
         ("names-legacy.ttf", NamesLegacy),
         .. s_matchStatic.Select(f => (f.File, (Func<byte[]>)(() => MatchFace("Cis Match", f.Style, f.Weight, f.Width, f.Selection, f.ItalicAngle).Build()))),
@@ -35,6 +35,8 @@ internal static partial class SyntheticFonts
         ("match-variable-italic.ttf", MatchVariableItalic),
         ("symbols.ttf", Symbols),
         .. CmapFonts(),
+        ("collection.ttc", Collection),
+        ("too-many-axes.ttf", TooManyAxes),
     ];
 
     public static string Run(string[] args)
@@ -97,7 +99,7 @@ internal static partial class SyntheticFonts
     /// composites.ttf: components scaled, scaled per axis, by a 2×2 matrix, with scaled offsets, placed by point
     /// matching, and nested (SyntheticTests, and the reference data fontTools reads).
     /// </summary>
-    private static byte[] Composites()
+    private static FontBuilder CompositesFont()
     {
         (string, TrueTypeGlyph)[] glyphs =
         [
@@ -113,7 +115,7 @@ internal static partial class SyntheticFonts
             // The second square placed by point matching: its point 0 lands on the first one's point 2.
             ("matched", TrueTypeGlyph.Composite(Component("square", flags: GlyphComponent.ArgumentsAreXYValues), new GlyphComponent("square") { Points = (2, 0) })),
         ];
-        return TrueType("Cis Composites", glyphs, Letters('A', glyphs.Skip(1).Select(g => g.Item1))).Build();
+        return TrueType("Cis Composites", glyphs, Letters('A', glyphs.Skip(1).Select(g => g.Item1)));
     }
 
     /// <summary>The glyphs mapped from consecutive characters, from <paramref name="first"/> on.</summary>
@@ -249,5 +251,24 @@ internal static partial class SyntheticFonts
     {
         var cmap = new Dictionary<int, string> { [0x2764] = "heart", [0x263A] = "smile", [0x1F600] = "grin", [0x41] = "A" };
         return TrueType("Cis Symbols", [(".notdef", Square(50, 0, 500)), .. cmap.Values.Select(n => (n, Square(100, 0, 600)))], cmap).Build();
+    }
+
+    /// <summary>
+    /// collection.ttc: composites.ttf and cmap-format6.ttf in one collection, as fontTools saves a collection (each
+    /// font's tables in the order it writes them; tables equal between the fonts once) (SyntheticTests).
+    /// </summary>
+    private static byte[] Collection() => SfntWriter.WriteCollection(
+    [
+        (CompositesFont().Tables().Select(t => (t.Key, t.Value)), SfntWriter.TrueType),
+        (Sfnt.Read(CmapFonts().Single(f => f.Name == "cmap-format6.ttf").Build()).Tables.Select(t => (t.Tag, t.Data)), SfntWriter.TrueType),
+    ]);
+
+    /// <summary>too-many-axes.ttf: composites.ttf with 129 axes, one more than the reader accepts (SyntheticTests).</summary>
+    private static byte[] TooManyAxes()
+    {
+        var builder = CompositesFont();
+        builder.AddRecord(3, 1, 0x409, 256, "Axis");
+        builder.SetTable("fvar", FontVariations.Fvar([.. Enumerable.Range(0, 129).Select(i => new VariationAxis($"X{i:000}", 0, 0, 1, 256))]));
+        return builder.Build();
     }
 }
