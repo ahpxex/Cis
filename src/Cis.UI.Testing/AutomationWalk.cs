@@ -1,6 +1,6 @@
+using System.Diagnostics;
 using Cis.Platform.Headless;
 using Cis.UI.Automation;
-using Xunit;
 
 namespace Cis.UI.Testing;
 
@@ -12,26 +12,26 @@ namespace Cis.UI.Testing;
 /// <remarks>
 /// The client runs on another thread; the test's thread is the app's UI thread, and runs the work the server posts
 /// to it until the script ends, with the platform's clock following real time
-/// (<see cref="HeadlessPlatform.RunInRealTime(Func{bool}, TimeSpan?, string?)"/>), so the app's timers (a pause after typing, a delayed save) fire as
-/// they do in a real window.
+/// (<see cref="HeadlessPlatform.RunInRealTime(Func{bool}, TimeSpan?, bool, string?)"/>), so the app's timers (a pause
+/// after typing, a delayed save) fire as they do in a real window.
 /// </remarks>
-public static class AutomationWalk
+internal static class AutomationWalk
 {
     /// <summary>
-    /// Runs the script in <paramref name="scriptPath"/> to its end, and returns what each command replied; fails the
-    /// test at the first command that fails, saying which and why.
+    /// Runs the script in <paramref name="scriptPath"/> to its end, and returns what each command replied, each command
+    /// a step of the session's trace; fails at the first command that fails, saying which and why.
     /// </summary>
     /// <param name="variables">The script's <c>${NAME}</c> variables.</param>
     /// <param name="timeout">
     /// How long the whole script may take in real time: two minutes unless given, either multiplied by
     /// <see cref="HeadlessPlatform.WaitScaleVariable"/>. Running out names the command the script was waiting on.
     /// </param>
-    public static IReadOnlyList<(AutomationStep Step, AutomationReply Reply)> Run(HeadlessPlatform platform, Application app, string scriptPath,
+    /// <exception cref="ExpectationException">A command failed, or the script ran out of time.</exception>
+    public static IReadOnlyList<(AutomationStep Step, AutomationReply Reply)> Run(AppSession session, Application app, string scriptPath,
         IReadOnlyDictionary<string, string> variables, TimeSpan? timeout = null)
     {
-        ArgumentNullException.ThrowIfNull(platform);
-        ArgumentNullException.ThrowIfNull(app);
-        ArgumentNullException.ThrowIfNull(variables);
+        var platform = session.Platform;
+        var name = Path.GetFileName(scriptPath);
         var steps = AutomationScript.Parse(File.ReadAllText(scriptPath), name => variables.GetValueOrDefault(name));
         var folder = Directory.CreateTempSubdirectory("cis-walk-").FullName;
         try
@@ -49,8 +49,12 @@ public static class AutomationWalk
                 {
                     var step = steps[i];
                     Volatile.Write(ref current, i);
+                    var started = Stopwatch.GetTimestamp();
                     var reply = await client.SendAsync(step.Request).ConfigureAwait(false);
+                    var took = Stopwatch.GetElapsedTime(started);
                     lock (replies) replies.Add((step, reply));
+                    // Recorded on the UI thread, before the next command's work there (the dispatcher keeps the order).
+                    platform.Dispatcher.Post(() => session.Record($"{name}:{step.Line}: {step}", took, reply.Ok ? null : reply.Error));
                     if (!reply.Ok) return;
                 }
             });
@@ -66,13 +70,14 @@ public static class AutomationWalk
                 var where = at < 0
                     ? "it never sent its first command."
                     : $"{at} of {steps.Count} commands were answered, and it was waiting on line {steps[at].Line}: {steps[at]}";
-                throw new TimeoutException($"{ex.Message}\n{Path.GetFileName(scriptPath)}: {where}", ex);
+                throw new ExpectationException($"{ex.Message}\n{name}: {where}", ex);
             }
             walk.GetAwaiter().GetResult();
+            // What the last command's reply posted runs before the walk is judged.
+            platform.RunPending();
             lock (replies)
             {
-                if (replies is [.., var (step, reply)] && !reply.Ok)
-                    Assert.Fail($"{Path.GetFileName(scriptPath)}:{step.Line}: {step}\n{reply.Error}");
+                if (replies is [.., var (step, reply)] && !reply.Ok) throw new ExpectationException($"{name}:{step.Line}: {step}\n{reply.Error}");
                 return replies.ToList();
             }
         }

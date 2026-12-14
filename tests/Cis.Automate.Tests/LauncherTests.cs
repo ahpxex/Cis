@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
 using Cis.Platform.Headless;
+using Cis.Testing;
 using Cis.UI;
 using Cis.UI.Automation;
-using Cis.UI.Testing;
 
 namespace Cis.Automate.Tests;
 

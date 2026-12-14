@@ -21,7 +21,8 @@
     <!-- The tool's launcher, against an automation server this process serves on the headless platform. -->
     <ProjectReference Include="../../tools/Cis.Automate/Cis.Automate.csproj" />
     <ProjectReference Include="../../src/Cis.Platform.Headless/Cis.Platform.Headless.csproj" />
-    <ProjectReference Include="../Cis.UI.Testing/Cis.UI.Testing.csproj" />
+    <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />
+    <ProjectReference Include="../../src/Cis.UI.Testing/Cis.UI.Testing.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,8 +1,8 @@
 using Cis.Platform;
 using Cis.Platform.Headless;
+using Cis.Testing;
 using Cis.UI;
 using Cis.UI.Automation;
-using Cis.UI.Testing;
 
 namespace Cis.Desktop.Tests;
 

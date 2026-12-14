@@ -1,7 +1,11 @@
 using Cis.Platform;
 using Cis.Platform.Headless;
+using Cis.Testing;
 using Cis.UI;
 using Cis.UI.Testing;
+using Cis.UI.Testing.Xunit;
+
+[assembly: CisSessions]
 
 namespace Cis.Todo.Tests;
 
@@ -45,27 +49,26 @@ internal sealed class TodoHarness : IDisposable
         ColorScheme colorScheme = ColorScheme.Light, KeyBindingStyle keyBindings = KeyBindingStyle.Pc,
         bool followClock = false, DateTimeOffset? startTime = null, bool alerts = false, bool grantsNotifications = true)
     {
-        Platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions
-        {
-            ColorScheme = colorScheme,
-            KeyBindings = keyBindings,
-            CheckDamage = checkFrames,
-            CheckSceneLifetime = checkFrames,
-            CheckAccessibility = checkFrames,
-            StartTime = startTime ?? StartTime,
-            GrantsNotificationAccess = grantsNotifications,
-        }));
         App = new TodoApp(store ?? Sample(), storage, followClock, alerts);
-        Platform.Launch(App);
-        View = Platform.Views[^1];
-        if (size is { } resized) View.Resize(resized);
-        View.SetFocus(true);
         _checkFrames = checkFrames;
-        Session = new WindowSession(Platform, View, App.MainWindow!, FramePacing.SameTime, auditLayout: checkFrames);
-        Frames();
+        Ui = AppSession.Launch(App, new AppSessionOptions
+        {
+            Platform = TestSystemFonts.With(new HeadlessOptions
+            {
+                ColorScheme = colorScheme,
+                KeyBindings = keyBindings,
+                StartTime = startTime ?? StartTime,
+                GrantsNotificationAccess = grantsNotifications,
+            }),
+            Size = size,
+            CheckFrames = checkFrames,
+        });
     }
 
-    public HeadlessPlatform Platform { get; }
+    /// <summary>The session the app runs in: its frames, checks, waits, locators and trace.</summary>
+    public AppSession Ui { get; }
+
+    public HeadlessPlatform Platform => Ui.Platform;
 
     /// <summary>The modifier of app shortcuts on the platform under test: Control, or Command with Apple's bindings.</summary>
     public KeyModifiers Shortcut => Platform.KeyBindings.ShortcutModifier();
@@ -74,23 +77,37 @@ internal sealed class TodoHarness : IDisposable
 
     public TodoStore Store => App.Store;
 
-    public HeadlessView View { get; }
+    public HeadlessView View => Ui.View;
 
     /// <summary>The window's frames, checks and waits.</summary>
-    public WindowSession Session { get; }
+    public WindowSession Session => Ui.Session;
 
     /// <summary>Finds things in the window by what assistive technology reads, and sends it input as a user does.</summary>
-    public WindowDriver Driver => Session.Driver;
+    public WindowDriver Driver => Ui.Driver;
 
     /// <summary>
-    /// Produces frames until none is asked for, then checks the idle window's accessibility tree and layout; without
+    /// Produces frames until the window is still, then checks the idle window's accessibility tree and layout; without
     /// checks, produces one frame a refresh interval on.
     /// </summary>
     public void Frames()
     {
-        if (_checkFrames) Session.Frames();
+        if (_checkFrames) Ui.Frames();
         else Session.Frame();
     }
+
+    /// <summary>Runs <paramref name="input"/> and the frames after it as one step of the session's trace.</summary>
+    private T Step<T>(string action, Func<T> input) => Ui.Step(action, () =>
+    {
+        var result = input();
+        Frames();
+        return result;
+    });
+
+    private void Step(string action, Action input) => Step(action, () =>
+    {
+        input();
+        return 0;
+    });
 
     /// <summary>Produces one frame, a refresh interval on, without checking anything (it runs inside allocation measurements).</summary>
     public void Frame() => Session.Frame();
@@ -99,11 +116,7 @@ internal sealed class TodoHarness : IDisposable
     public void Scroll(float x, float y, float dy) => Driver.Scroll(new Point(x, y), 0, dy);
 
     /// <summary>Moves the pointer to (<paramref name="x"/>, <paramref name="y"/>) with no button down.</summary>
-    public void Move(float x, float y)
-    {
-        Driver.MoveTo(new Point(x, y));
-        Frames();
-    }
+    public void Move(float x, float y) => Step($"Move the pointer to ({x}, {y})", () => Driver.MoveTo(new Point(x, y)));
 
     /// <summary>Every node in the window's accessibility tree, parents before their children.</summary>
     public List<IAccessibilityNode> Nodes() => Driver.Nodes();
@@ -162,53 +175,33 @@ internal sealed class TodoHarness : IDisposable
     public IAccessibilityNode TitleField(string title) => Driver.Find(node => node.Label == "Title" && node.Value == title, $"the title box holding \"{title}\"");
 
     /// <summary>Moves to the middle of <paramref name="node"/> and clicks it.</summary>
-    public void Click(IAccessibilityNode node)
-    {
-        Driver.Click(node);
-        Frames();
-    }
+    public void Click(IAccessibilityNode node) => Step($"Click {WindowDriver.DescribeNode(node)}", () => Driver.Click(node));
 
     /// <summary>Moves to the middle of the node read as <paramref name="label"/> and clicks it; <paramref name="clicks"/> 2 double-clicks it.</summary>
-    public void Click(string label, AccessibilityRole? role = null, int clicks = 1)
-    {
-        if (clicks == 2) Driver.DoubleClick(label, role);
-        else Driver.Click(label, role);
-        Frames();
-    }
+    public void Click(string label, AccessibilityRole? role = null, int clicks = 1) =>
+        Step($"{(clicks == 2 ? "Double-click" : "Click")} {NodeQuery.For(label, role)}", () =>
+        {
+            if (clicks == 2) Driver.DoubleClick(label, role);
+            else Driver.Click(label, role);
+        });
 
     /// <summary>Clicks at (<paramref name="x"/>, <paramref name="y"/>) without moving there first; <paramref name="clicks"/> 2 double-clicks.</summary>
-    public void Click(float x, float y, int clicks = 1)
+    public void Click(float x, float y, int clicks = 1) => Step($"Click at ({x}, {y}){(clicks == 2 ? " twice" : "")}", () =>
     {
         var point = new Point(x, y);
         if (clicks == 2) Driver.Click(point);
         Driver.Click(point, clickCount: clicks);
-        Frames();
-    }
+    });
 
     /// <summary>Types <paramref name="text"/> into what has focus, as an input method would commit it.</summary>
-    public void Type(string text)
-    {
-        Driver.Type(text);
-        Frames();
-    }
+    public void Type(string text) => Step($"Type \"{text}\"", () => Driver.Type(text));
 
     /// <summary>Presses and releases <paramref name="key"/>; returns whether the window used the key down.</summary>
-    public bool Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
-    {
-        var used = Driver.Press(key, modifiers);
-        Frames();
-        return used;
-    }
+    public bool Press(Key key, KeyModifiers modifiers = KeyModifiers.None) =>
+        Step($"Press {(modifiers == KeyModifiers.None ? "" : $"{modifiers}+")}{key}", () => Driver.Press(key, modifiers));
 
     /// <summary>Replaces all of the focused text box's text with <paramref name="text"/>: selects it all, then types.</summary>
-    public void Retype(string text)
-    {
-        Driver.Retype(text);
-        Frames();
-    }
+    public void Retype(string text) => Step($"Retype \"{text}\"", () => Driver.Retype(text));
 
-    public void Dispose()
-    {
-        if (!View.IsClosed) View.Dispose();
-    }
+    public void Dispose() => Ui.Dispose();
 }

@@ -15,7 +15,8 @@
          fonts (Cis.UI.Testing), so they look the same on every machine. -->
     <ProjectReference Include="../../src/Cis.UI/Cis.UI.csproj" />
     <ProjectReference Include="../../src/Cis.Platform.Headless/Cis.Platform.Headless.csproj" />
-    <ProjectReference Include="../../tests/Cis.UI.Testing/Cis.UI.Testing.csproj" />
+    <ProjectReference Include="../../tests/Cis.Testing/Cis.Testing.csproj" />
+    <ProjectReference Include="../../src/Cis.UI.Testing/Cis.UI.Testing.csproj" />
   </ItemGroup>
 
   <ItemGroup>

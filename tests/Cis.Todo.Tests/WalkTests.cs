@@ -1,4 +1,3 @@
-using Cis.UI.Testing;
 
 namespace Cis.Todo.Tests;
 
@@ -11,8 +10,7 @@ public class WalkTests
         var output = Directory.CreateTempSubdirectory("cis-todo-walk-").FullName;
         try
         {
-            var replies = AutomationWalk.Run(ui.Platform, ui.App, Path.Combine(AppContext.BaseDirectory, "walk.cis-automate"),
-                new Dictionary<string, string> { ["OUT"] = output });
+            var replies = ui.Ui.RunScript(Path.Combine(AppContext.BaseDirectory, "walk.cis-automate"), new Dictionary<string, string> { ["OUT"] = output });
 
             Assert.Equal("close", replies[^1].Step.Words[0]);
             ui.Platform.RunUntil(() => ui.View.IsClosed);

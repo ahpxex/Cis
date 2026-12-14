@@ -1,6 +1,5 @@
 using Cis.Graphics;
 using Cis.Platform.Headless;
-using Xunit;
 
 namespace Cis.UI.Testing;
 
@@ -148,9 +147,14 @@ public sealed class WindowSession
     }
 
     /// <summary>Fails if the window, as last laid out, has layout problems (see <see cref="Window.AuditLayout"/>), describing it.</summary>
+    /// <exception cref="ExpectationException">The layout has problems.</exception>
     public void CheckLayout() => LayoutChecks.Check(Window);
 
-    private void CheckIdle()
+    /// <summary>
+    /// Checks the idle window as <see cref="Frames"/> does once none is asked for: its accessibility tree against what
+    /// was told (when the platform checks accessibility), and its layout (when the session audits it).
+    /// </summary>
+    public void CheckIdle()
     {
         if (View.IsClosed) return;
         if (Platform.Options.CheckAccessibility) View.CheckAccessibility();
@@ -170,11 +174,12 @@ public static class LayoutChecks
     /// Fails if <paramref name="window"/>, as last laid out, has layout problems (see <see cref="Window.AuditLayout"/>),
     /// with the window's description; a window with layout still to do (its next frame does it) isn't checked.
     /// </summary>
+    /// <exception cref="ExpectationException">The layout has problems.</exception>
     public static void Check(Window window)
     {
         ArgumentNullException.ThrowIfNull(window);
         if (!window.IsOpen || window.Content is { IsLayoutDirty: true }) return;
-        if (window.AuditLayout().Count > 0) Assert.Fail($"The window's layout has problems:\n{window.DescribeLayout()}");
+        if (window.AuditLayout().Count > 0) throw new ExpectationException($"The window's layout has problems:\n{window.DescribeLayout()}");
     }
 
     /// <summary>Checks each of <paramref name="application"/>'s open windows.</summary>

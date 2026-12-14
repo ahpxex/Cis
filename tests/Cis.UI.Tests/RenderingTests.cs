@@ -19,7 +19,7 @@ public class RenderingTests
     [Fact]
     public void The_first_frame_a_resize_and_a_new_theme_redraw_everything()
     {
-        using var ui = new UIHarness(new TestBox(10, 10, Colors.Red));
+        using var ui = new UIHarness(new TestBox(10, 10, Colors.Red), firstFrames: false);
         Assert.Equal(1, ui.Frames());
         Assert.Null(ui.View.LastDamage);
         ui.View.Resize(new Size(220, 150));

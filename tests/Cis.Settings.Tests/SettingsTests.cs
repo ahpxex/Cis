@@ -3,6 +3,9 @@ using Cis.Platform.Headless;
 using Cis.Testing;
 using Cis.UI;
 using Cis.UI.Testing;
+using Cis.UI.Testing.Xunit;
+
+[assembly: CisSessions]
 
 namespace Cis.Settings.Tests;
 
@@ -17,22 +20,13 @@ public sealed class SettingsTests
     {
         public Harness(ColorScheme colorScheme = ColorScheme.Light, Preferences? preferences = null, PreferencesStorage? storage = null)
         {
-            Platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions
-            {
-                ColorScheme = colorScheme,
-                CheckDamage = true,
-                CheckSceneLifetime = true,
-                CheckAccessibility = true,
-            }));
             App = new SettingsApp(preferences ?? new Preferences(), storage);
-            Platform.Launch(App);
-            View = Platform.Views[^1];
-            View.SetFocus(true);
-            Session = new WindowSession(Platform, View, App.MainWindow!, FramePacing.SameTime, auditLayout: true);
-            Session.Settle();
+            Ui = AppSession.Launch(App, new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions { ColorScheme = colorScheme }) });
         }
 
-        public HeadlessPlatform Platform { get; }
+        public AppSession Ui { get; }
+
+        public HeadlessPlatform Platform => Ui.Platform;
 
         public SettingsApp App { get; }
 
@@ -40,23 +34,15 @@ public sealed class SettingsTests
 
         public Window Window => App.MainWindow!;
 
-        public HeadlessView View { get; }
+        public HeadlessView View => Ui.View;
 
-        public WindowSession Session { get; }
+        public WindowSession Session => Ui.Session;
 
-        public WindowDriver Driver => Session.Driver;
+        public WindowDriver Driver => Ui.Driver;
 
-        public void Click(string label, AccessibilityRole? role = null)
-        {
-            Driver.Click(label, role);
-            Session.Settle();
-        }
+        public void Click(string label, AccessibilityRole? role = null) => Ui.Locate(NodeQuery.For(label, role)).Click();
 
-        public void Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
-        {
-            Driver.Press(key, modifiers);
-            Session.Settle();
-        }
+        public void Press(Key key, KeyModifiers modifiers = KeyModifiers.None) => Ui.Press(key, modifiers);
 
         public void Show(Section section)
         {
@@ -75,10 +61,7 @@ public sealed class SettingsTests
 
         public string? Focused => Driver.Focused()?.Label;
 
-        public void Dispose()
-        {
-            if (!View.IsClosed) Window.Close();
-        }
+        public void Dispose() => Ui.Dispose();
     }
 
     [Fact]
@@ -385,8 +368,7 @@ public sealed class SettingsTests
         var output = Directory.CreateTempSubdirectory("cis-settings-walk-").FullName;
         try
         {
-            var replies = AutomationWalk.Run(ui.Platform, ui.App, Path.Combine(AppContext.BaseDirectory, "walk.cis-automate"),
-                new Dictionary<string, string> { ["OUT"] = output });
+            var replies = ui.Ui.RunScript(Path.Combine(AppContext.BaseDirectory, "walk.cis-automate"), new Dictionary<string, string> { ["OUT"] = output });
             Assert.Equal("close", replies[^1].Step.Words[0]);
             ui.Platform.RunUntil(() => ui.View.IsClosed);
             Assert.Equal(5, Directory.GetFiles(output, "*.png").Length);

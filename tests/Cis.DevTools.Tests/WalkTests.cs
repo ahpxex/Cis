@@ -1,4 +1,3 @@
-using Cis.UI.Testing;
 
 namespace Cis.DevTools.Tests;
 
@@ -21,8 +20,7 @@ public sealed class WalkTests : IDisposable
         var output = Directory.CreateTempSubdirectory("cis-devtools-walk-").FullName;
         try
         {
-            var replies = AutomationWalk.Run(_devTools.Platform, _devTools.App, Path.Combine(AppContext.BaseDirectory, "walk.cis-automate"),
-                new Dictionary<string, string> { ["OUT"] = output });
+            var replies = _devTools.Ui.RunScript(Path.Combine(AppContext.BaseDirectory, "walk.cis-automate"), new Dictionary<string, string> { ["OUT"] = output });
 
             Assert.Equal("close", replies[^1].Step.Words[0]);
             _devTools.Platform.RunUntil(() => _devTools.View.IsClosed);

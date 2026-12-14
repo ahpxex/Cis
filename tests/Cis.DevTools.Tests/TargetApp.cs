@@ -1,9 +1,9 @@
 using Cis.Platform;
 using Cis.Platform.Headless;
 using Cis.Reactive;
+using Cis.Testing;
 using Cis.UI;
 using Cis.UI.Automation;
-using Cis.UI.Testing;
 using static Cis.UI.Markup;
 
 namespace Cis.DevTools.Tests;

@@ -73,12 +73,12 @@ public sealed class DevToolsWindowTests : IDisposable
         Assert.Same(Palette.ThemeFor(ColorScheme.Light), content.Theme);
 
         _devTools.View.SetColorScheme(ColorScheme.Dark);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.Same(Palette.ThemeFor(ColorScheme.Dark), content.Theme);
         Assert.Same(Palette.ThemeFor(ColorScheme.Dark), ShownTree().Theme);
 
         _devTools.View.SetColorScheme(ColorScheme.Light);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.Same(Palette.ThemeFor(ColorScheme.Light), ShownTree().Theme);
     }
 
@@ -105,7 +105,7 @@ public sealed class DevToolsWindowTests : IDisposable
         var margin = Driver.Find("Margin");
         var scroll = Element<ScrollView>()!;
         scroll.ScrollBy(0, 60);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         var offset = scroll.Offset;
         Assert.True(offset.Y > 0);
         var fetched = Inspector.Details.Peek();
@@ -165,12 +165,12 @@ public sealed class DevToolsWindowTests : IDisposable
         _devTools.Await(() => Inspector.Details.Peek()?.Id == panel);
 
         Driver.Press(Key.ArrowLeft);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.False(Inspector.IsExpanded(panel));
         Assert.Single(Inspector.Rows.Peek());
         Driver.Press(Key.ArrowRight);
         Driver.Press(Key.ArrowRight);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         // Into its first child, the button.
         Assert.Equal(Find("Button", "Add")!.Id, Inspector.Selected.Peek());
     }
@@ -209,7 +209,7 @@ public sealed class DevToolsWindowTests : IDisposable
 
         Driver.Click("Events", AccessibilityRole.Tab);
         Assert.False(Inspector.WatchingFrames.Peek());
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.True(Driver.Has("Clear Log", AccessibilityRole.Button));
         Driver.Click("Clear Log", AccessibilityRole.Button);
         Assert.Empty(Inspector.Log.Peek());
@@ -229,18 +229,18 @@ public sealed class DevToolsWindowTests : IDisposable
 
         Driver.Click("Filter the console", AccessibilityRole.TextField);
         Driver.Type($"apple {marker}");
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.True(Driver.Has($"apple {marker}"));
         Assert.False(Driver.Has($"pear {marker}"));
         Driver.Retype("");
         Driver.Click("Standard error only", AccessibilityRole.CheckBox);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.True(Driver.Has($"pear {marker}"));
         Assert.False(Driver.Has($"apple {marker}"));
 
         // Clicked, the line shows in full under the list, to copy.
         Driver.Click($"pear {marker}");
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.True(Driver.Has("Copy Line", AccessibilityRole.Button));
         Assert.Contains(Driver.Nodes(), n => n.Label?.EndsWith($"  pear {marker}", StringComparison.Ordinal) == true);
         Driver.Click("Close", AccessibilityRole.Button);
@@ -259,20 +259,20 @@ public sealed class DevToolsWindowTests : IDisposable
         Assert.True(Driver.Has("Drawing"));
 
         Driver.Click("Properties", AccessibilityRole.Disclosure);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.False(Driver.Has("Margin"));
         Assert.True(Driver.Has("Drawing"));
         Assert.False(_devTools.App.View!.PropertiesOpen.Peek());
 
         Driver.Click("Bindings", AccessibilityRole.Disclosure);
         Driver.Click("Box", AccessibilityRole.Disclosure);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.False(Driver.Has("Drawing"));
         Assert.False(Driver.Has("margin top 6"));
 
         // Opened again, the same rows: kept while closed, they followed the fetches.
         Driver.Click("Properties", AccessibilityRole.Disclosure);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.True(Driver.Has("Margin"));
         Assert.Same(margin, Elements(_devTools.App.MainWindow!.Content!).OfType<Label>().Single(label => label.Text == "Margin"));
     }
@@ -288,7 +288,7 @@ public sealed class DevToolsWindowTests : IDisposable
 
         // Closed, nothing of the tab shows and the frames aren't watched; the elements take the height.
         Driver.Click("Close Drawer", AccessibilityRole.Button);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.False(Inspector.WatchingFrames.Peek());
         Assert.False(Driver.Has("Timeline of the frames: how long each took, by its parts", AccessibilityRole.Image));
         Assert.False(Driver.Has("Why Frames?", AccessibilityRole.Button));
@@ -297,12 +297,12 @@ public sealed class DevToolsWindowTests : IDisposable
 
         // Opened by its button, the tab it had; by a tab, that tab.
         Driver.Click("Open Drawer", AccessibilityRole.Button);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.True(Inspector.WatchingFrames.Peek());
         Assert.Equal(open, tree.Bounds.Height);
         Driver.Click("Close Drawer", AccessibilityRole.Button);
         Driver.Click("Events", AccessibilityRole.Tab);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.True(Driver.Has("Clear Log", AccessibilityRole.Button));
         Assert.Equal(open, tree.Bounds.Height);
 
@@ -312,28 +312,28 @@ public sealed class DevToolsWindowTests : IDisposable
         var from = Driver.PointOn(splitter);
         var bottom = _devTools.View.Metrics.Size.Height - 2;
         Driver.Drag(from, new Point(from.X, bottom), steps: 40);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.True(Driver.Has("Open Drawer", AccessibilityRole.Button));
         Driver.Click("Open Drawer", AccessibilityRole.Button);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.Equal(open, tree.Bounds.Height);
 
         // Dragged up from its tabs, it follows the pointer and stays where it is let go.
         Driver.Click("Close Drawer", AccessibilityRole.Button);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         from = Driver.PointOn(Driver.Find("Drawer", AccessibilityRole.Splitter));
         Driver.Drag(from, new Point(from.X, from.Y - 100), steps: 20);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.True(Driver.Has("Close Drawer", AccessibilityRole.Button));
         Assert.Equal(open + 250 - 100 - Palette.HeaderHeight, tree.Bounds.Height, 1);
 
         // The keys too: stepped down to its tabs it closes; a step up from there opens it to a height with room.
         Driver.Find("Drawer", AccessibilityRole.Splitter).Perform(AccessibilityActions.Focus);
         Driver.Press(Key.End);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.True(Driver.Has("Open Drawer", AccessibilityRole.Button));
         Driver.Press(Key.ArrowUp);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.True(Driver.Has("Close Drawer", AccessibilityRole.Button));
         Assert.True(_devTools.App.View!.DrawerHeight.Peek() >= ViewState.LeastOpenHeight);
     }
@@ -362,7 +362,7 @@ public sealed class DevToolsWindowTests : IDisposable
         Assert.True(Driver.Has("Console, 1 new line to standard error", AccessibilityRole.Tab), Driver.DescribeTree());
 
         Driver.Click("Console, 1 new line to standard error", AccessibilityRole.Tab);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.DoesNotContain(Driver.Nodes(), Badge);
 
         // The drawer closed hides the console as well.
@@ -372,7 +372,7 @@ public sealed class DevToolsWindowTests : IDisposable
         _devTools.Await(() => Inspector.Console.ErrorsWritten == written + 4);
         Assert.True(Driver.Has("Console, 2 new lines to standard error", AccessibilityRole.Tab), Driver.DescribeTree());
         Driver.Click("Open Drawer", AccessibilityRole.Button);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.DoesNotContain(Driver.Nodes(), Badge);
     }
 
@@ -381,13 +381,13 @@ public sealed class DevToolsWindowTests : IDisposable
     {
         _devTools.Await(() => Inspector.Process.Count >= 2);
         Driver.Click("Performance", AccessibilityRole.Tab);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.True(Driver.Has("CPU", AccessibilityRole.Group), Driver.DescribeTree());
         Assert.True(Driver.Has("Memory", AccessibilityRole.Group));
         Assert.Contains(Driver.Nodes(), n => n.Label?.EndsWith(" %", StringComparison.Ordinal) == true);
         // The cards are tiles of a list: those out of view are scrolled to.
         Driver.Scroll(Driver.Find("Performance", AccessibilityRole.List), 1000);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.True(Driver.Has("Threads", AccessibilityRole.Group), Driver.DescribeTree());
         Assert.Contains(Driver.Nodes(), n => n.Label?.EndsWith(" fps", StringComparison.Ordinal) == true);
         Assert.Contains(Driver.Nodes(), n => n.Label?.StartsWith("The app uses ", StringComparison.Ordinal) == true);
@@ -401,22 +401,22 @@ public sealed class DevToolsWindowTests : IDisposable
         _devTools.Await(() => Find("Label", "Item 0") is not null);
         Driver.Click("Find elements", AccessibilityRole.TextField);
         Driver.Type("item ");
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         var first = Inspector.Selected.Peek();
         Assert.Equal("Item 0", Inspector.Tree.Peek()!.Find(first!.Value)!.Name);
         Assert.Contains(Driver.Nodes(), n => n.Label?.StartsWith("1 of ", StringComparison.Ordinal) == true);
 
         Driver.Press(Key.Enter);
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.Equal("Item 1", Inspector.Tree.Peek()!.Find(Inspector.Selected.Peek()!.Value)!.Name);
         Assert.Contains(Driver.Nodes(), n => n.Label?.StartsWith("2 of ", StringComparison.Ordinal) == true);
 
         // By type too, and nothing for words no element has.
         Driver.Retype("progressbar");
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.Equal("ProgressBar", Inspector.Tree.Peek()!.Find(Inspector.Selected.Peek()!.Value)!.Type);
         Driver.Retype("nothing has this");
-        _devTools.Session.Frames();
+        _devTools.Ui.Frames();
         Assert.True(Driver.Has("no match"));
     }
 

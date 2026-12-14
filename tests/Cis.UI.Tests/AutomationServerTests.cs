@@ -5,8 +5,8 @@ using System.Text.Json;
 using Cis.Platform;
 using Cis.Platform.Headless;
 using Cis.Reactive;
+using Cis.Testing;
 using Cis.UI.Automation;
-using Cis.UI.Testing;
 
 namespace Cis.UI.Tests;
 

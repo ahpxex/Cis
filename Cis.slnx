@@ -19,6 +19,8 @@
     <Project Path="src/Cis.Rendering.Metal/Cis.Rendering.Metal.csproj" />
     <Project Path="src/Cis.Rendering.Software/Cis.Rendering.Software.csproj" />
     <Project Path="src/Cis.Text/Cis.Text.csproj" />
+    <Project Path="src/Cis.UI.Testing.Xunit/Cis.UI.Testing.Xunit.csproj" />
+    <Project Path="src/Cis.UI.Testing/Cis.UI.Testing.csproj" />
     <Project Path="src/Cis.UI/Cis.UI.csproj" />
     <Project Path="src/Cis/Cis.csproj" />
   </Folder>
@@ -48,7 +50,6 @@
     <Project Path="tests/Cis.Settings.Tests/Cis.Settings.Tests.csproj" />
     <Project Path="tests/Cis.Testing/Cis.Testing.csproj" />
     <Project Path="tests/Cis.Text.Tests/Cis.Text.Tests.csproj" />
-    <Project Path="tests/Cis.UI.Testing/Cis.UI.Testing.csproj" />
     <Project Path="tests/Cis.Books.Tests/Cis.Books.Tests.csproj" />
     <Project Path="tests/Cis.Todo.Tests/Cis.Todo.Tests.csproj" />
     <Project Path="tests/Cis.DevTools.Tests/Cis.DevTools.Tests.csproj" />

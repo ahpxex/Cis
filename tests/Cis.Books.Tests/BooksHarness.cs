@@ -2,8 +2,12 @@ using Cis.Books.Reading;
 using Cis.Books.Tests.Online;
 using Cis.Platform;
 using Cis.Platform.Headless;
+using Cis.Testing;
 using Cis.UI;
 using Cis.UI.Testing;
+using Cis.UI.Testing.Xunit;
+
+[assembly: CisSessions]
 
 namespace Cis.Books.Tests;
 
@@ -25,83 +29,89 @@ internal sealed class BooksHarness : IDisposable
         HttpMessageHandler? http = null, bool checkFrames = true, bool weights = false, IReadOnlyList<string>? opened = null,
         HeadlessSecretStore? secrets = null, bool hasSecrets = true)
     {
-        Platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions
-        {
-            CheckDamage = checkFrames,
-            CheckSceneLifetime = checkFrames,
-            CheckAccessibility = checkFrames,
-            StartTime = new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero),
-            ColorScheme = colorScheme,
-            Secrets = hasSecrets ? secrets ?? new() : null,
-        }, weights ? TestSystemFonts.SansWeights : TestSystemFonts.Sans, [TestSystemFonts.Cjk]));
         App = new BooksApp(folder, imports, http ?? new FakeHttp((_, _) => Task.FromException<HttpResponseMessage>(new HttpRequestException("No network in tests."))));
-        if (opened is not null) Platform.OpenFiles([.. opened]);
-        Platform.Launch(App);
-        View = Platform.Views[^1];
-        if (size is { } given) View.Resize(given);
-        View.SetFocus(true);
-        // Frames a refresh interval apart, so what slides gets there.
-        Session = new WindowSession(Platform, View, App.MainWindow!, FramePacing.RefreshInterval, auditLayout: checkFrames, frameLimit: 60);
-        Frames();
+        Ui = AppSession.Launch(App, new AppSessionOptions
+        {
+            Platform = TestSystemFonts.With(new HeadlessOptions
+            {
+                StartTime = new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero),
+                ColorScheme = colorScheme,
+                Secrets = hasSecrets ? secrets ?? new() : null,
+            }, weights ? TestSystemFonts.SansWeights : TestSystemFonts.Sans, [TestSystemFonts.Cjk]),
+            Size = size,
+            OpenFiles = opened,
+            CheckFrames = checkFrames,
+            // Frames a refresh interval apart, so what slides gets there.
+            Pacing = FramePacing.RefreshInterval,
+        });
     }
 
-    public HeadlessPlatform Platform { get; }
+    /// <summary>The session the app runs in: its frames, checks, waits, locators and trace.</summary>
+    public AppSession Ui { get; }
+
+    public HeadlessPlatform Platform => Ui.Platform;
 
     public BooksApp App { get; }
 
     public AppState State => App.State!;
 
-    public HeadlessView View { get; }
+    public HeadlessView View => Ui.View;
 
     /// <summary>The window's frames, checks and waits.</summary>
-    public WindowSession Session { get; }
+    public WindowSession Session => Ui.Session;
 
     /// <summary>Finds things in the window by what assistive technology reads, and sends it input as a user does.</summary>
-    public WindowDriver Driver => Session.Driver;
+    public WindowDriver Driver => Ui.Driver;
 
     /// <summary>Runs the app's work until <paramref name="task"/> is done, then produces the frames it asks for.</summary>
-    public void WaitFor(Task task) => Session.WaitFor(task);
+    public void WaitFor(Task task) => Ui.WaitFor(task);
 
     /// <summary>
-    /// Produces frames, a display's refresh interval apart (so what slides gets there), until none is asked for, then
-    /// checks the idle window's accessibility tree and layout.
+    /// Produces frames, a display's refresh interval apart (so what slides gets there), until the window is still,
+    /// then checks the idle window's accessibility tree and layout.
     /// </summary>
-    public void Frames() => Session.Frames();
+    public void Frames() => Ui.Frames();
 
     /// <summary>
     /// Starts <paramref name="work"/> on the UI thread, as the app's own events do (so the code after each of its
     /// <c>await</c>s carries on there), and waits for it as <see cref="WaitFor"/> does.
     /// </summary>
-    public void Do(Func<Task> work) => Session.Do(work);
+    public void Do(Func<Task> work) => Ui.Do(work);
 
     /// <summary>Runs the app's work until <paramref name="condition"/> holds, then produces the frames it asks for.</summary>
     public void WaitUntil(Func<bool> condition, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(condition))] string? expression = null) =>
-        Session.WaitUntil(condition, expression);
+        Ui.WaitUntil(condition, expression: expression);
 
     /// <summary>The one node read as <paramref name="label"/>, of <paramref name="role"/> if given.</summary>
     public IAccessibilityNode Find(string label, AccessibilityRole? role = null) => Driver.Find(label, role);
 
     /// <summary>Moves to the middle of the node read as <paramref name="label"/> and clicks it.</summary>
-    public void Click(string label, AccessibilityRole? role = null)
-    {
-        Driver.Click(label, role);
-        Frames();
-    }
+    public void Click(string label, AccessibilityRole? role = null) =>
+        Step($"Click {NodeQuery.For(label, role)}", () => Driver.Click(label, role));
 
     /// <summary>Moves to <paramref name="point"/>, in the view's logical coordinates, and clicks there.</summary>
-    public void Click(Point point)
+    public void Click(Point point) => Step($"Click at {point}", () =>
     {
         Driver.MoveTo(point);
         Driver.Click(point);
-        Frames();
-    }
+    });
 
     /// <summary>Moves the mouse to <paramref name="point"/>, in the view's logical coordinates, pressing nothing.</summary>
-    public void MovePointer(Point point)
+    public void MovePointer(Point point) => Step($"Move the pointer to {point}", () => Driver.MoveTo(point));
+
+    /// <summary>Runs <paramref name="input"/> and the frames after it as one step of the session's trace.</summary>
+    private T Step<T>(string action, Func<T> input) => Ui.Step(action, () =>
     {
-        Driver.MoveTo(point);
+        var result = input();
         Frames();
-    }
+        return result;
+    });
+
+    private void Step(string action, Action input) => Step(action, () =>
+    {
+        input();
+        return 0;
+    });
 
     /// <summary>Clicks the book titled <paramref name="title"/> on the shelf, and waits for its first page.</summary>
     public ReadingSession OpenFromShelf(string title)
@@ -118,12 +128,7 @@ internal sealed class BooksHarness : IDisposable
     public string Footer() => Driver.Find(node => node.Label?.StartsWith("Page ", StringComparison.Ordinal) == true, "the footer (\"Page …\")").Label!;
 
     /// <summary>Presses and releases <paramref name="key"/>; returns whether the window used the key down.</summary>
-    public bool Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
-    {
-        var used = Driver.Press(key, modifiers);
-        Frames();
-        return used;
-    }
+    public bool Press(Key key, KeyModifiers modifiers = KeyModifiers.None) => Ui.Press(key, modifiers);
 
     /// <summary>Every node in the window's accessibility tree, parents before their children.</summary>
     public List<IAccessibilityNode> Nodes() => Driver.Nodes();
@@ -150,11 +155,7 @@ internal sealed class BooksHarness : IDisposable
             $"the place \"{name}\" in the sidebar");
 
     /// <summary>Shows the shelf or catalog <paramref name="name"/>, as a click on it in the sidebar does.</summary>
-    public void Show(string name)
-    {
-        Driver.Click(Place(name));
-        Frames();
-    }
+    public void Show(string name) => Step($"Show \"{name}\"", () => Driver.Click(Place(name)));
 
     /// <summary>Puts the books in the order <paramref name="order"/> ("Title"), as a click on it beside the shelf's name does.</summary>
     public void SortBy(string order) => Click(order, AccessibilityRole.RadioButton);
@@ -163,9 +164,5 @@ internal sealed class BooksHarness : IDisposable
     /// Closes the window and ends the app as a real one ends, which waits for the library to finish its work and close,
     /// so its files can go.
     /// </summary>
-    public void Dispose()
-    {
-        if (!View.IsClosed) View.Dispose();
-        Platform.Exit();
-    }
+    public void Dispose() => Ui.Dispose();
 }

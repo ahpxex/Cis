@@ -1,7 +1,7 @@
 using Cis.Platform;
 using Cis.Platform.Headless;
 using Cis.Reactive;
-using Cis.UI.Testing;
+using Cis.Testing;
 using static Cis.UI.Markup;
 
 namespace Cis.UI.Tests;

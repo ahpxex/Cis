@@ -1,8 +1,8 @@
 using System.Globalization;
 using Cis.Graphics;
 using Cis.Platform.Headless;
+using Cis.Testing;
 using Cis.UI;
-using Cis.UI.Testing;
 
 namespace Cis.SnapshotReview;
 

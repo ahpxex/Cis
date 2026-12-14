@@ -2,9 +2,9 @@ using System.Diagnostics;
 using Cis.Graphics;
 using Cis.Platform.Headless;
 using Cis.Rendering.Software;
+using Cis.Testing;
 using Cis.Text;
 using Cis.UI;
-using Cis.UI.Testing;
 
 namespace Cis.Gallery.Tests;
 

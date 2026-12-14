@@ -1,6 +1,7 @@
 using Cis.Graphics;
 using Cis.Platform;
 using Cis.Platform.Headless;
+using Cis.Testing;
 using Cis.Text;
 using Cis.UI.Testing;
 
@@ -23,38 +24,37 @@ internal sealed class UIHarness : IDisposable
     /// Whether every frame's layout is audited (<see cref="Window.AuditLayout"/>), as it is by default when frames are
     /// checked; turn it off only for a test that means its elements to overflow, and say why there.
     /// </param>
-    public UIHarness(Element? content = null, Size? size = null, HeadlessOptions? options = null, bool checkFrames = true, bool? auditLayout = null)
-        : this(new Window { InitialSize = size ?? new Size(200, 150), Content = content }, options, checkFrames, auditLayout)
+    /// <param name="firstFrames">Whether opening produces the first frames; off for a test of the window before them.</param>
+    public UIHarness(Element? content = null, Size? size = null, HeadlessOptions? options = null, bool checkFrames = true, bool? auditLayout = null,
+        bool firstFrames = true)
+        : this(new Window { InitialSize = size ?? new Size(200, 150), Content = content }, options, checkFrames, auditLayout, firstFrames)
     {
     }
 
-    /// <summary>Opens <paramref name="window"/> (one the <c>Window</c> function made, say).</summary>
-    public UIHarness(Window window, HeadlessOptions? options = null, bool checkFrames = true, bool? auditLayout = null)
+    /// <summary>Opens <paramref name="window"/> (one the <c>Window</c> function made, say), and produces its first frames.</summary>
+    public UIHarness(Window window, HeadlessOptions? options = null, bool checkFrames = true, bool? auditLayout = null, bool firstFrames = true)
     {
         options ??= new HeadlessOptions();
         if (options.Fonts.Count == 0) options = TestSystemFonts.With(options);
-        Platform = new HeadlessPlatform(options with { CheckDamage = checkFrames, CheckSceneLifetime = checkFrames, CheckAccessibility = checkFrames });
-        Fonts = new FontLibrary(new SystemFontSource(Platform.Fonts));
-        Window = window;
-        Window.Open(Platform, Fonts);
-        View = Platform.Views[^1];
-        View.SetFocus(true);
-        Session = new WindowSession(Platform, View, Window, FramePacing.SameTime, auditLayout ?? checkFrames);
+        Ui = AppSession.Open(window, new AppSessionOptions { Platform = options, CheckFrames = checkFrames, AuditLayout = auditLayout, FirstFrames = firstFrames });
     }
 
-    public HeadlessPlatform Platform { get; }
+    /// <summary>The session the window is open in: its platform, frames, checks, waits, locators and trace.</summary>
+    public AppSession Ui { get; }
 
-    public FontLibrary Fonts { get; }
+    public HeadlessPlatform Platform => Ui.Platform;
 
-    public Window Window { get; }
+    public FontLibrary Fonts => Ui.Fonts!;
 
-    public HeadlessView View { get; }
+    public Window Window => Ui.Window;
+
+    public HeadlessView View => Ui.View;
 
     /// <summary>The window's frames, checks and waits.</summary>
-    public WindowSession Session { get; }
+    public WindowSession Session => Ui.Session;
 
     /// <summary>Finds things in the window by what assistive technology reads, and sends it input as a user does.</summary>
-    public WindowDriver Driver => Session.Driver;
+    public WindowDriver Driver => Ui.Driver;
 
     /// <summary>
     /// Produces frames until none is requested, all at the same moment; returns how many there were. When checking
@@ -113,10 +113,7 @@ internal sealed class UIHarness : IDisposable
     /// </summary>
     public bool Press(Key key, KeyModifiers modifiers = KeyModifiers.None) => Driver.Press(key, modifiers);
 
-    public void Dispose()
-    {
-        if (!View.IsClosed) View.Dispose();
-    }
+    public void Dispose() => Ui.Dispose();
 }
 
 /// <summary>An element for tests: a size to ask for, a fill to draw, children anyone can add, and counters of its work.</summary>

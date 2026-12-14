@@ -1,21 +1,24 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Shared support for tests of windows and apps on the headless platform: the repository's test fonts as system
-       fonts, and a session that produces a window's frames, checks them, and drives it with the window driver. A plain
-       library referenced by test projects; it holds no tests. -->
+  <!-- End-to-end tests of Cis apps on the headless platform: a session that launches an app or opens a window and
+       produces its frames, checking each; locators that find what assistive technology reads and act on it as a user
+       does; expectations that wait until they hold; screenshots compared with baselines; traces kept when a test
+       fails; automation scripts run as tests. It references no test framework: a failure is an
+       ExpectationException, which every framework reports as a failure. Shipped in the Cis package. -->
   <PropertyGroup>
-    <IsPackable>false</IsPackable>
+    <IsCisLibrary>true</IsCisLibrary>
+    <Description>End-to-end testing of Cis apps on the headless platform: sessions, locators, expectations, screenshots and traces.</Description>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Checks fail tests with Assert.Fail. -->
-    <PackageReference Include="xunit.v3.assert" />
+    <ProjectReference Include="../Cis.UI/Cis.UI.csproj" />
+    <ProjectReference Include="../Cis.Platform.Headless/Cis.Platform.Headless.csproj" />
+    <!-- The machine's installed fonts, a session's fonts unless it is given others. -->
+    <ProjectReference Include="../Cis.Desktop/Cis.Desktop.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../src/Cis.UI/Cis.UI.csproj" />
-    <ProjectReference Include="../../src/Cis.Platform.Headless/Cis.Platform.Headless.csproj" />
-    <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />
+    <InternalsVisibleTo Include="Cis.UI.Testing.Tests" />
   </ItemGroup>
 
 </Project>

@@ -63,19 +63,15 @@ public class GalleryTests
     [Fact]
     public void The_walk_script_goes_through_every_page_through_the_automation_server()
     {
-        var platform = Platform(checkFrames: true, scale: 2);
-        var app = new GalleryApp(null);
-        platform.Launch(app);
-        var view = platform.Views[^1];
+        using var ui = AppSession.Launch(new GalleryApp(null), new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions { Scale = 2 }) });
         var output = Directory.CreateTempSubdirectory("cis-gallery-walk-").FullName;
         try
         {
-            var replies = AutomationWalk.Run(platform, app, Path.Combine(AppContext.BaseDirectory, "walk.cis-automate"),
-                new Dictionary<string, string> { ["OUT"] = output });
+            var replies = ui.RunScript(Path.Combine(AppContext.BaseDirectory, "walk.cis-automate"), new Dictionary<string, string> { ["OUT"] = output });
 
             // Every command ran, the last closing the window; the screenshots are the window's pixels.
             Assert.Equal("close", replies[^1].Step.Words[0]);
-            platform.RunUntil(() => view.IsClosed);
+            ui.WaitUntil(() => ui.View.IsClosed);
             var shots = Directory.GetFiles(output, "*.png");
             Assert.Equal(54, shots.Length);
             var (width, height, _) = Png.Decode(File.ReadAllBytes(Path.Combine(output, "gallery-small.png")));

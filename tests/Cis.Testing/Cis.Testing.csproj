@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Shared test support (snapshots, PNG, test fonts). A plain library referenced by test projects; it holds no tests. -->
+  <!-- Shared test support (snapshots, PNG, test fonts, and those fonts as a headless platform's). A plain library referenced by test projects; it holds no tests. -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
@@ -18,6 +18,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Cis.Graphics/Cis.Graphics.csproj" />
     <ProjectReference Include="../../src/Cis.Text/Cis.Text.csproj" />
+    <!-- The test fonts as a headless platform's system fonts (TestSystemFonts). -->
+    <ProjectReference Include="../../src/Cis.Platform.Headless/Cis.Platform.Headless.csproj" />
   </ItemGroup>
 
 </Project>

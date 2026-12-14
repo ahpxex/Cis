@@ -1,9 +1,8 @@
 using Cis.Platform;
 using Cis.Platform.Headless;
-using Cis.Testing;
 using Cis.Text;
 
-namespace Cis.UI.Testing;
+namespace Cis.Testing;
 
 /// <summary>The repository's test fonts, as the system fonts a headless platform is given.</summary>
 public static class TestSystemFonts

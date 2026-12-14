@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Cis.UI.Testing's sessions in xunit v3 tests: each named after its test, its trace written and attached to the
+       test's results when the test fails (which the session can't see for itself), and automation scripts run as a
+       theory's cases. It depends on xunit, so it isn't in the Cis package: it is a package of its own, which depends on
+       Cis. Its ID is to be confirmed at publishing: deleted packages on nuget.org still hold their IDs (Cis.Core), and
+       whether this one is free can't be told until it is pushed. -->
+  <PropertyGroup>
+    <IsCisLibrary>true</IsCisLibrary>
+    <IsPackable>true</IsPackable>
+    <PackageId>Cis.UI.Testing.Xunit</PackageId>
+    <Description>Cis.UI.Testing for xunit v3: sessions named after their tests, traces attached to failed tests, automation scripts as theory cases.</Description>
+    <!-- Embedded, as every Cis library's (Directory.Build.targets), but set here: the package carries this project's own
+         build output, and which symbol files it packs is decided from DebugType before Directory.Build.targets is read,
+         so set there it would look for a .pdb the build no longer writes (NU5026). -->
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.extensibility.core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Compiled against the testing library, which the Cis package carries: the package depends on Cis rather than
+         carrying the library again. The reference to the Cis project is what writes that dependency (one that doesn't
+         reference its output writes none); the project has no code, so it brings the compilation no types. -->
+    <ProjectReference Include="../Cis.UI.Testing/Cis.UI.Testing.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Cis/Cis.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cis.UI.Testing.Tests" />
+  </ItemGroup>
+
+</Project>

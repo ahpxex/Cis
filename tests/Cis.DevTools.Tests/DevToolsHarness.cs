@@ -1,6 +1,10 @@
 using Cis.Platform.Headless;
+using Cis.Testing;
 using Cis.UI;
 using Cis.UI.Testing;
+using Cis.UI.Testing.Xunit;
+
+[assembly: CisSessions]
 
 namespace Cis.DevTools.Tests;
 
@@ -10,53 +14,40 @@ namespace Cis.DevTools.Tests;
 /// </summary>
 /// <remarks>
 /// DevTools waits on the app in real time: its requests go over the socket, and it fetches the tree again at most every
-/// <see cref="Inspector.TreeInterval"/> on its dispatcher's clock. So the test waits for it with <see cref="Await"/>,
-/// which runs DevTools' work and timers in real time until the condition holds, then its window's frames until what
-/// moves by itself has run its course (a scroll bar shows as the tree grows past its view, and fades a second after:
-/// longer than the frames a window is allowed to ask for in a row).
+/// <see cref="Inspector.TreeInterval"/> on its dispatcher's clock. So its session runs in real time
+/// (<see cref="AppSessionOptions.RealTime"/>): its timers fire on their own, and every wait runs DevTools' work and
+/// frames until the condition holds, then until its window is still (a scroll bar shows as the tree grows past its
+/// view, and fades a second after).
 /// </remarks>
 internal sealed class DevToolsHarness : IDisposable
 {
     public DevToolsHarness(string targetSocket, Size? size = null, bool closeWithTarget = false)
     {
-        Platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions
-        {
-            CheckDamage = true,
-            CheckSceneLifetime = true,
-            CheckAccessibility = true,
-        }));
         App = new DevToolsApp(targetSocket, closeWithTarget);
-        Platform.Launch(App);
-        View = Platform.Views[^1];
-        if (size is { } resized) View.Resize(resized);
-        View.SetFocus(true);
-        // A refresh interval apart: DevTools runs in real time, so a timer may have started something moving (a scroll
-        // bar fading) by the time frames are made; frames at one moment would never let it finish.
-        Session = new WindowSession(Platform, View, App.MainWindow!, FramePacing.RefreshInterval, auditLayout: true);
-        Session.Frames();
+        Ui = AppSession.Launch(App, new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions()), Size = size, RealTime = true });
     }
 
-    public HeadlessPlatform Platform { get; }
+    /// <summary>The session DevTools runs in: its frames, checks, waits, locators and trace.</summary>
+    public AppSession Ui { get; }
+
+    public HeadlessPlatform Platform => Ui.Platform;
 
     public DevToolsApp App { get; }
 
     public Inspector Inspector => App.Inspector!;
 
-    public HeadlessView View { get; }
+    public HeadlessView View => Ui.View;
 
-    public WindowSession Session { get; }
+    public WindowSession Session => Ui.Session;
 
-    public WindowDriver Driver => Session.Driver;
+    public WindowDriver Driver => Ui.Driver;
 
     /// <summary>
     /// Runs DevTools in real time until <paramref name="condition"/> holds, then the frames its window asks for until it
     /// is still.
     /// </summary>
-    public void Await(Func<bool> condition, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(condition))] string? expression = null)
-    {
-        Platform.RunInRealTime(condition, expression: expression);
-        Session.Settle();
-    }
+    public void Await(Func<bool> condition, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(condition))] string? expression = null) =>
+        Ui.WaitUntil(condition, expression: expression);
 
     /// <summary>Runs DevTools in real time for <paramref name="time"/>.</summary>
     public void RunFor(TimeSpan time)
@@ -64,8 +55,8 @@ internal sealed class DevToolsHarness : IDisposable
         var done = false;
         using var timer = Platform.Dispatcher.PostDelayed(time, () => done = true);
         // The limit is scaled for a busy machine as given, so the default wait's ten seconds go in unscaled.
-        Platform.RunInRealTime(() => done, time + TimeSpan.FromSeconds(10));
-        Session.Settle();
+        Platform.RunInRealTime(() => done, time + TimeSpan.FromSeconds(10), frames: true);
+        Ui.Frames();
     }
 
     /// <summary>Does something on DevTools' UI thread, as its own events do.</summary>
@@ -73,11 +64,8 @@ internal sealed class DevToolsHarness : IDisposable
     {
         Platform.Dispatcher.Post(action);
         Platform.RunPending();
-        Session.Frames();
+        Ui.Frames();
     }
 
-    public void Dispose()
-    {
-        if (!View.IsClosed) View.Dispose();
-    }
+    public void Dispose() => Ui.Dispose();
 }

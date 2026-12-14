@@ -88,7 +88,7 @@ public class FrameRequestTests
             restless.InvalidateMeasure();
             return new Size(10, 10);
         };
-        using var ui = new UIHarness(new StackPanel { new Label("Calm"), restless }, new Size(200, 100), auditLayout: false);
+        using var ui = new UIHarness(new StackPanel { new Label("Calm"), restless }, new Size(200, 100), auditLayout: false, firstFrames: false);
 
         var failure = Assert.Throws<InvalidOperationException>(() => ui.Frames());
 

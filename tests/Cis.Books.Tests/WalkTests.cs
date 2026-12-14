@@ -1,5 +1,4 @@
 using Cis.Books.Online;
-using Cis.UI.Testing;
 
 namespace Cis.Books.Tests;
 
@@ -17,8 +16,7 @@ public sealed class WalkTests : IDisposable
         var output = Directory.CreateDirectory(Path.Combine(_folder.FullName, "shots")).FullName;
         using var ui = new BooksHarness(library, [Path.Combine(AppContext.BaseDirectory, "walk.epub")], http: new Offline());
 
-        var replies = AutomationWalk.Run(ui.Platform, ui.App, Path.Combine(AppContext.BaseDirectory, "walk.cis-automate"),
-            new Dictionary<string, string> { ["OUT"] = output });
+        var replies = ui.Ui.RunScript(Path.Combine(AppContext.BaseDirectory, "walk.cis-automate"), new Dictionary<string, string> { ["OUT"] = output });
 
         Assert.Equal("close", replies[^1].Step.Words[0]);
         ui.Platform.RunInRealTime(() => ui.View.IsClosed);
