@@ -294,9 +294,10 @@ public static class LibraryView
     /// </remarks>
     private static void Tile(AppState state, Computed<Book?> book)
     {
-        StackPanel(width: CoverWidth, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Start,
+        Element? tile = null;
+        tile = StackPanel(width: CoverWidth, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Start,
             margin: new Thickness(0, 0, 0, TileGap), accessibilityLabel: Bind(() => book.Value?.Title ?? ""),
-            contextMenu: () => BookMenu(state, book), content: () =>
+            contextMenu: () => BookMenu(state, book, tile), content: () =>
         {
             // Read as what it shows: the title and authors.
             Button(style: ButtonStyle.Plain, onClick: () => Open(state, book), content: () => TileText(
@@ -347,9 +348,9 @@ public static class LibraryView
 
     /// <summary>
     /// A book's context menu: reading it, its details, its file (shown in the Finder, or shared with the system's share
-    /// menu), and copying its cover.
+    /// menu, pointing at <paramref name="shownFor"/>, the book's tile or card), and copying its cover.
     /// </summary>
-    private static void BookMenu(AppState state, Computed<Book?> book)
+    private static void BookMenu(AppState state, Computed<Book?> book, Element? shownFor)
     {
         var window = UseWindow();
         MenuItem(Bind(() => book.Value?.Position.Value is null ? "Read" : "Continue Reading"), onClick: () => Open(state, book));
@@ -361,9 +362,8 @@ public static class LibraryView
         });
         MenuItem("Share…", visible: window.SupportsSharing, onClick: () =>
         {
-            // The menu has closed and the keyboard is back on the book it was shown for: the share menu points at it.
-            if (book.Peek() is { } shown && state.Library.Peek() is { } library && (window.FocusedElement ?? window.Content) is { } anchor)
-                _ = window.ShareAsync(new ShareContent { Files = [library.PathOf(shown)] }, anchor);
+            if (book.Peek() is { } shown && state.Library.Peek() is { } library && shownFor is { Window: not null })
+                _ = window.ShareAsync(new ShareContent { Files = [library.PathOf(shown)] }, shownFor);
         });
         MenuItem("Copy Cover", enabled: Bind(() => book.Value?.HasCover == true), onClick: () =>
         {
@@ -395,9 +395,10 @@ public static class LibraryView
     /// </summary>
     private static void Card(AppState state, Computed<Book?> book)
     {
-        Box(verticalAlignment: Alignment.Start, margin: new Thickness(0, 0, 0, CardSpacing), cornerRadius: 12,
+        Element? card = null;
+        card = Box(verticalAlignment: Alignment.Start, margin: new Thickness(0, 0, 0, CardSpacing), cornerRadius: 12,
             background: Themed(Palette.Card), accessibilityLabel: Bind(() => book.Value?.Title ?? ""),
-            contextMenu: () => BookMenu(state, book), content: () =>
+            contextMenu: () => BookMenu(state, book, card), content: () =>
             {
                 Button(style: ButtonStyle.Plain, cornerRadius: 12,
                     // Read as the book, its author and how far it is read; what is in it says no more.

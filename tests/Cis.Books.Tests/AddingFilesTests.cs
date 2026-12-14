@@ -281,7 +281,9 @@ public sealed class AddingFilesTests : IDisposable
         ui.Click("Share…", AccessibilityRole.MenuItem);
         var (content, anchor) = ui.View.ShareRequest!.Value;
         Assert.Equal([file], content.Files);
-        Assert.Equal(ui.Session.Window.FocusedElement!.BoundsInWindow, anchor);
+        // Named after the book, not its hash: what the receiver sees.
+        Assert.StartsWith("Emma - ", Path.GetFileName(file), StringComparison.Ordinal);
+        Assert.Equal(ui.Find("Emma", AccessibilityRole.ListItem).Bounds, anchor);
         ui.View.DismissShare();
         ui.Frames();
     }

@@ -508,14 +508,47 @@ public sealed class BookLibrary : IAsyncDisposable
             }
         }
         var record = new BookRecord(metadata.Title, metadata.Authors, metadata.Language, metadata.Description, metadata.Publisher,
-            metadata.Date, Path.Combine(BooksFolder, hash[..32] + ".epub"), hash, size, origin, added, cover is not null);
+            metadata.Date, Path.Combine(BooksFolder, FileNameFor(metadata.Title, metadata.Authors, hash)), hash, size, origin, added, cover is not null);
         return new Prepared(record, metadata.Identifier, cover is null ? null : book.Cover!.MediaType, cover);
+    }
+
+    /// <summary>The longest title-and-author part of a book's file name, in characters.</summary>
+    private const int MaxNamePart = 80;
+
+    /// <summary>
+    /// The name of a book's file in the library: its title and first author, which the Finder, the Dock's recent
+    /// documents and a share show, then part of its hash. The name is a function of the file's bytes alone (the title
+    /// and author come from them), so a file of that name left by an earlier import is the same book
+    /// (<see cref="CopyIn"/>). The title is the book's to say: only what can be a file name's part of it is kept.
+    /// </summary>
+    internal static string FileNameFor(string title, IReadOnlyList<string> authors, string hash)
+    {
+        var text = authors.Count > 0 && authors[0].Length > 0 ? $"{title} - {authors[0]}" : title;
+        var name = new System.Text.StringBuilder(Math.Min(text.Length, MaxNamePart));
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (name.Length + rune.Utf16SequenceLength > MaxNamePart) break;
+            // Separators and controls go; anything else a title holds is a fine file name.
+            if (rune.Value is '/' or '\\' or ':' || System.Text.Rune.IsControl(rune) ||
+                System.Globalization.CharUnicodeInfo.GetUnicodeCategory(rune.Value) is System.Globalization.UnicodeCategory.Format
+                    or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator)
+            {
+                name.Append(' ');
+            }
+            else
+            {
+                name.Append(rune.ToString());
+            }
+        }
+        // No hidden file, nor a name of only spaces and dots.
+        var part = string.Join(' ', name.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries)).TrimStart('.').Trim();
+        return part.Length == 0 ? $"{hash[..32]}.epub" : $"{part} {hash[..16]}.epub";
     }
 
     /// <summary>Copies the file in, whole or not at all: to a temporary name first, then into place.</summary>
     private static void CopyIn(string source, string destination)
     {
-        if (File.Exists(destination)) return; // The same bytes (its name is their hash), left by an earlier import.
+        if (File.Exists(destination)) return; // The same bytes (its name comes from them alone), left by an earlier import.
         // A file of its own: two imports of the same file at once each copy all of it, and the first to finish moves it in.
         var temporary = $"{destination}.{Guid.NewGuid():N}.partial";
         File.Copy(source, temporary, overwrite: true);

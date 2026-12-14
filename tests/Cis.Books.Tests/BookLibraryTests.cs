@@ -271,6 +271,21 @@ public sealed class BookLibraryTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => Wait(opening));
     }
 
+    [Fact]
+    public void A_books_file_is_named_after_its_title_and_author_then_its_hash_and_never_names_another_place()
+    {
+        var hash = new string('a', 32) + new string('b', 32);
+        Assert.Equal($"Emma - Jane Austen {hash[..16]}.epub", BookLibrary.FileNameFor("Emma", ["Jane Austen", "Someone"], hash));
+        Assert.Equal($"Walden {hash[..16]}.epub", BookLibrary.FileNameFor("Walden", [], hash));
+        // Separators, controls and invisible formatting become spaces; a leading dot goes; nothing left falls back to the hash.
+        Assert.Equal($"a b c d e {hash[..16]}.epub", BookLibrary.FileNameFor("../a/b\\c:d\ne\u200B", [], hash));
+        Assert.Equal($"{hash[..32]}.epub", BookLibrary.FileNameFor(" ..// ", [], hash));
+        // Long titles are cut at a whole character, never splitting a surrogate pair.
+        var name = BookLibrary.FileNameFor(string.Concat(Enumerable.Repeat("😀", 60)), [], hash);
+        Assert.Equal(80 / 2, name.Split(' ')[0].EnumerateRunes().Count());
+        Assert.DoesNotContain('/', BookLibrary.FileNameFor("Les Misérables / Tome I", ["Victor Hugo"], hash));
+    }
+
     public void Dispose()
     {
         // The libraries' connections are closed by the tests; their files go with the folder.
