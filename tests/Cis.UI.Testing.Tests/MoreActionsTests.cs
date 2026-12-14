@@ -105,4 +105,39 @@ public sealed class MoreActionsTests
         Expect(list.GetByRole(AccessibilityRole.ListItem).Has(ui.GetByRole(AccessibilityRole.Text))).ToHaveCount(3);
         Assert.Throws<InvalidOperationException>(() => list.GetByRole(AccessibilityRole.ListItem).First.Has(ui.GetByText("Pears")));
     }
+
+    [Fact]
+    public void What_an_accessibility_action_sets_off_carries_on_on_the_UI_thread_past_its_awaits()
+    {
+        Task<int>? work = null;
+        var count = new Signal<int>(0);
+        async Task<int> Count()
+        {
+            await Task.Yield();
+            // Reactive state refuses any thread but the one it was made on: this is the UI thread, or it throws.
+            count.Value++;
+            return Environment.CurrentManagedThreadId;
+        }
+        var window = Window("Work", size: new Size(200, 100), content: () => Button("Count", onClick: () => work = Count()));
+        using var ui = AppSession.Open(window, Apps.Options());
+
+        // Pressed as assistive technology presses it, not through the window's input.
+        ui.GetByRole(AccessibilityRole.Button, "Count").Perform(AccessibilityActions.Press);
+        Assert.Equal(Environment.CurrentManagedThreadId, ui.WaitFor(work!));
+        Assert.Equal(1, count.Peek());
+    }
+
+    [Fact]
+    public void A_failed_step_lets_the_apps_exception_go_on_as_thrown_and_says_an_expectations_once()
+    {
+        using var ui = AppSession.Open(Apps.Counter(), Apps.Options());
+
+        // The app's code throwing: the same exception, where it was thrown.
+        var wrong = new InvalidOperationException("Counted wrong.");
+        Assert.Same(wrong, Assert.Throws<InvalidOperationException>(() => ui.Step("Count wrong", () => throw wrong)));
+
+        // An expectation's message once, not again as an exception it wraps.
+        var missing = Assert.Throws<ExpectationException>(() => Expect(ui.GetByText("5")).ToBeVisible(TimeSpan.FromMilliseconds(100)));
+        Assert.Null(missing.InnerException);
+    }
 }

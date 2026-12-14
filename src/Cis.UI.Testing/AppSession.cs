@@ -328,6 +328,16 @@ public sealed class AppSession : IDisposable
     }
 
     /// <summary>
+    /// Runs the app's work until <paramref name="task"/> is done (throwing what it threw), produces the frames that
+    /// follow, and returns what it gave.
+    /// </summary>
+    public T WaitFor<T>(Task<T> task, TimeSpan? timeout = null, [CallerArgumentExpression(nameof(task))] string? expression = null)
+    {
+        WaitFor((Task)task, timeout, expression);
+        return task.GetAwaiter().GetResult();
+    }
+
+    /// <summary>
     /// Starts <paramref name="work"/> on the UI thread, as the app's own events do (so the code after each of its
     /// <c>await</c>s carries on there), and waits for it as <see cref="WaitFor"/> does.
     /// </summary>
@@ -471,7 +481,9 @@ public sealed class AppSession : IDisposable
     /// Runs <paramref name="body"/> as one step of the test, named <paramref name="action"/>, and returns what it
     /// returns: records it in the trace once done, with the window as it is then; a step that fails marks the session
     /// failed, and writes its trace, before its exception goes on (an expectation's naming the trace). Steps within a
-    /// step are part of it. The body produces the frames its input asks for itself (<see cref="Frames"/>).
+    /// step are part of it. The body produces the frames its input asks for itself (<see cref="Frames"/>), and runs as
+    /// the app's own code does (<see cref="HeadlessPlatform.RunAsApp{T}(Func{T})"/>): what it sets off in the app carries
+    /// on on the UI thread after its awaits, as it does when the system calls in.
     /// </summary>
     public T Step<T>(string action, Func<T> body)
     {
@@ -481,13 +493,18 @@ public sealed class AppSession : IDisposable
         var started = Stopwatch.GetTimestamp();
         try
         {
-            var result = body();
+            // As the app's own code: what a step does to it (an accessibility action, a selection) runs on as on the
+            // UI thread, past its awaits.
+            var result = Platform.RunAsApp(body);
             _trace?.Record(action, clock, Stopwatch.GetElapsedTime(started), null, _window, CurrentView());
             return result;
         }
         catch (Exception ex) when (Failing(action, ex, clock, started) is { } traced)
         {
-            throw new ExpectationException(ex.Message, traced, ex);
+            // The same failure, naming the trace: not wrapping the first, whose message a test runner would print again
+            // (its stack is the library's own waiting; the test's line is on this one's). Only an expectation's own is
+            // caught here: anything else (the app's code throwing) goes on as it was thrown.
+            throw new ExpectationException(ex.Message, traced);
         }
         finally
         {

@@ -182,7 +182,8 @@ public sealed record HeadlessOptions
 /// While app code runs (posted work, a frame, input, a lifecycle call), the thread's synchronization context is the
 /// platform's <see cref="Dispatcher"/>, as a real backend's UI thread has it: an <c>await</c> in a handler resumes as
 /// posted work, so code after it runs on the UI thread, here when the test next pumps (<see cref="RunPending"/>,
-/// <see cref="RunUntil(Func{bool}, TimeSpan?, bool, string?)"/>). Between calls the caller's own context is back.
+/// <see cref="RunUntil(Func{bool}, TimeSpan?, bool, string?)"/>). Between calls the caller's own context is back; a
+/// caller reaching into the app some other way (an accessibility node's action) does it in <see cref="RunAsApp(Action)"/>.
 /// </para>
 /// <para>
 /// An exception a handler or the application throws comes out of the call that ran it (<see cref="RenderFrames"/>, an
@@ -631,6 +632,32 @@ public sealed partial class HeadlessPlatform : IPlatform
 
     /// <summary>Makes the platform's dispatcher the thread's synchronization context until disposed (see the remarks).</summary>
     internal AppCodeScope EnterAppCode() => new(_context);
+
+    /// <summary>
+    /// Runs <paramref name="code"/> as the platform runs the app's own: on this thread, with the platform's dispatcher
+    /// as its synchronization context, so what the app starts and awaits in it carries on in posted work, on the UI
+    /// thread. For calling into the app as a part of the system does, outside the platform's own calls: assistive
+    /// technology's actions on the accessibility tree (a link pressed, a slider stepped, a selection set), a test's step.
+    /// Called from app code, it just runs it.
+    /// </summary>
+    /// <remarks>
+    /// Without it, the app's code after its first <c>await</c> resumes on a thread-pool thread (the caller's thread has
+    /// no context), off the UI thread, where reactive state refuses it.
+    /// </remarks>
+    public void RunAsApp(Action code)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        using var app = EnterAppCode();
+        code();
+    }
+
+    /// <inheritdoc cref="RunAsApp(Action)"/>
+    public T RunAsApp<T>(Func<T> code)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        using var app = EnterAppCode();
+        return code();
+    }
 
     /// <summary>
     /// Runs the work posted by then (<see cref="RunPending"/>), then produces a frame for every open view that requested
