@@ -49,7 +49,7 @@ public partial class Window
         Element? nearest = null;
         for (var each = element; each is not null; each = each.Parent)
         {
-            if (!each.IsVisible || each.IsAccessibilityHidden) return (false, null, null, null);
+            if (!each.IsVisible || each.IsAccessibilityHidden || each.IsInert) return (false, null, null, null);
             if (each.EffectiveAccessibilityRole is { } role)
             {
                 nearest ??= each;
@@ -218,7 +218,7 @@ public partial class Window
     /// <summary>The deepest element with a role at <paramref name="point"/>, within what clips it.</summary>
     private static Element? AccessibleAt(Element element, Point point, Rect clip)
     {
-        if (!element.IsVisible || element.IsAccessibilityHidden) return null;
+        if (!element.IsVisible || element.IsAccessibilityHidden || element.IsInert) return null;
         var bounds = element.BoundsInWindow;
         var role = element.EffectiveAccessibilityRole;
         var hit = clip.Intersect(bounds).Contains(point);

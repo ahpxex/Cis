@@ -998,7 +998,7 @@ public partial class Window : IViewHandler
     /// <returns>What the element and its subtree painted, in the window.</returns>
     private Rect ComposeElement(Element element, float parentX, float parentY, Rect clip, float opacity)
     {
-        if (!element.IsVisible || element.Opacity <= 0) return Rect.Empty;
+        if (!element.IsVisible || element.ComposedOpacity <= 0) return Rect.Empty;
         var bounds = element.Bounds;
         var x = parentX + bounds.X;
         var y = parentY + bounds.Y;
@@ -1009,7 +1009,8 @@ public partial class Window : IViewHandler
 
         var list = element.Render(_recorder);
         var painted = list.PrimitiveCount == 0 ? Rect.Empty : Covered(list.Bounds.Offset(x, y), clip);
-        var effectiveOpacity = opacity * element.Opacity;
+        var composed = element.ComposedOpacity;
+        var effectiveOpacity = opacity * composed;
         ref var state = ref element.Composition;
         var compositionChanged = element.TakeCompositionChange();
         var drawnBefore = state.Frame == _frame - 1;
@@ -1048,8 +1049,8 @@ public partial class Window : IViewHandler
             _nextFrameRequested = true;
         }
 
-        var group = element.Opacity < 1;
-        if (group) _composer.PushOpacity(element.Opacity);
+        var group = composed < 1;
+        if (group) _composer.PushOpacity(composed);
         _composer.DrawDisplayList(list, Matrix3x2.CreateTranslation(x, y));
         var subtree = painted;
         var children = element.Children;

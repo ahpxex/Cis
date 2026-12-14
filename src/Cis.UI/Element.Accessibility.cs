@@ -201,7 +201,7 @@ public abstract partial class Element
 
     private void AppendAccessibleText(System.Text.StringBuilder text)
     {
-        if (!_isVisible || _isAccessibilityHidden) return;
+        if (!_isVisible || _isAccessibilityHidden || _isInert) return;
         var own = _accessibilityLabel ?? DefaultAccessibilityLabel;
         if (own is not null)
         {
@@ -248,7 +248,7 @@ public abstract partial class Element
     /// <summary>Adds the element's node if it has one, or else its accessible descendants'.</summary>
     internal void CollectAccessible(List<IAccessibilityNode> nodes)
     {
-        if (!_isVisible || _isAccessibilityHidden) return;
+        if (!_isVisible || _isAccessibilityHidden || _isInert) return;
         if (EffectiveAccessibilityRole is not null) nodes.Add(Window!.AccessibilityNodeOf(this));
         else CollectAccessibleChildren(nodes);
     }

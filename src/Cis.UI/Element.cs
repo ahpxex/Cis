@@ -57,6 +57,8 @@ public abstract partial class Element : Owner
     private BoxShadow? _shadow;
     private bool _hasShadow;
     private float _opacity = 1;
+    private float _transitionOpacity = 1;
+    private bool _isInert;
     private bool _clipToBounds;
     private bool _isAnimating;
     private Point _childOffset;
@@ -645,6 +647,48 @@ public abstract partial class Element : Owner
             if (_opacity == value) return;
             _opacity = value;
             InvalidateComposition();
+        }
+    }
+
+    /// <summary>
+    /// How opaque a transition makes the element, over its <see cref="Opacity"/>: a <c>Show</c> or <c>Switch</c> branch
+    /// fading in or out (<see cref="Transition"/>), apart from the opacity the app binds.
+    /// </summary>
+    internal float TransitionOpacity
+    {
+        get => _transitionOpacity;
+        set
+        {
+            value = float.IsNaN(value) ? 0 : Math.Clamp(value, 0, 1);
+            if (_transitionOpacity == value) return;
+            _transitionOpacity = value;
+            InvalidateComposition();
+        }
+    }
+
+    /// <summary>How opaque the element and its subtree are composed: its <see cref="Opacity"/> and its <see cref="TransitionOpacity"/>.</summary>
+    internal float ComposedOpacity => _opacity * _transitionOpacity;
+
+    /// <summary>
+    /// Whether the element is inert, as an HTML element can be: laid out and drawn as before, but nothing in its subtree
+    /// is hit by the pointer, takes focus or is read by assistive technology. A branch a transition fades out on its way
+    /// out of the tree is: it is still seen, but no longer there to use. Made inert, it lets go of focus, captures and
+    /// hover, and the popups shown beside it close, as when it is hidden.
+    /// </summary>
+    internal bool IsInert
+    {
+        get => _isInert;
+        set
+        {
+            if (_isInert == value) return;
+            _isInert = value;
+            if (Window is not { } window) return;
+            window.ListingVersion++;
+            if (value) window.OnHidden(this);
+            // Back under a still pointer, it may be what the pointer is over.
+            else window.OnElementsMoved();
+            window.OnAccessibilityExposureChanged(this);
+            if (window.HasModals) window.OnModalsChanged();
         }
     }
 

@@ -255,20 +255,36 @@ public static partial class Markup
     /// <summary>
     /// Builds <paramref name="then"/> while <paramref name="when"/> holds and <paramref name="otherwise"/> while it
     /// doesn't, where this call is among its siblings. Switching disposes what the other side built, with the state and
-    /// bindings it made.
+    /// bindings it made: at once, or once it has faded out with a <paramref name="transition"/>.
     /// </summary>
     /// <param name="when">The condition; it is read again when the reactive values it reads change.</param>
+    /// <param name="transition">
+    /// How what comes and goes does (<see cref="Transition.Fade"/>): faded in, and faded out before it is disposed,
+    /// inert meanwhile. Null, the default, for at once.
+    /// </param>
     /// <remarks>
     /// A branch is built without tracking: reading a signal while building it (to start a text box with a value) doesn't
     /// rebuild it when that signal changes. Only the condition changing does.
     /// </remarks>
     [RequiresContentBlock]
-    public static void Show(Func<bool> when, Content then, Content? otherwise = null)
+    public static void Show(Func<bool> when, Content then, Content? otherwise = null, Transition? transition = null)
     {
         ArgumentNullException.ThrowIfNull(when);
         ArgumentNullException.ThrowIfNull(then);
         var region = new Region(Builder.Target);
         var condition = new Computed<bool>(when);
+        if (transition is not null)
+        {
+            var presence = new Presence(region, transition);
+            var first = true;
+            _ = new Effect(() =>
+            {
+                var content = condition.Value ? then : otherwise;
+                Reactive.Reactive.Untracked(() => presence.Show(content, fades: !first));
+                first = false;
+            });
+            return;
+        }
         // What a run builds belongs to the run: the next run disposes it first.
         _ = new Effect(() =>
         {
@@ -281,22 +297,39 @@ public static partial class Markup
     /// <summary>
     /// Builds <paramref name="build"/> for <paramref name="value"/>, where this call is among its siblings, and builds
     /// it again when the value changes: a page for each tab, a view for each state. Switching disposes what was built
-    /// for the old value, with the state and bindings it made.
+    /// for the old value, with the state and bindings it made: at once, or once it has faded out with a
+    /// <paramref name="transition"/>.
     /// </summary>
     /// <param name="value">What to build for; it is read again when the reactive values it reads change, and only a
     /// different value (by its <see cref="object.Equals(object?)"/>) builds again.</param>
     /// <param name="build">Builds for a value, typically a <c>switch</c> calling one component per case.</param>
+    /// <param name="transition">
+    /// How what comes and goes does (<see cref="Transition.Fade"/>): faded in, and faded out before it is disposed,
+    /// inert meanwhile. Null, the default, for at once.
+    /// </param>
     /// <remarks>
     /// Like <see cref="Show"/>'s branches, what is built isn't tracked: reading a signal while building doesn't build
     /// again when it changes.
     /// </remarks>
     [RequiresContentBlock]
-    public static void Switch<T>(Func<T> value, [ContentBlock] Action<T> build)
+    public static void Switch<T>(Func<T> value, [ContentBlock] Action<T> build, Transition? transition = null)
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(build);
         var region = new Region(Builder.Target);
         var current = new Computed<T>(value);
+        if (transition is not null)
+        {
+            var presence = new Presence(region, transition);
+            var first = true;
+            _ = new Effect(() =>
+            {
+                var shown = current.Value;
+                Reactive.Reactive.Untracked(() => presence.Show(() => build(shown), fades: !first));
+                first = false;
+            });
+            return;
+        }
         // What a run builds belongs to the run: the next run disposes it first.
         _ = new Effect(() =>
         {

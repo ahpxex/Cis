@@ -39,7 +39,7 @@ public partial class Window
             Element? active = null;
             foreach (var modal in _modals)
             {
-                if (!IsShownInTree(modal)) continue;
+                if (!IsUsableInTree(modal)) continue;
                 if (active is null || IsLogicallyWithin(modal, active) || (!IsLogicallyWithin(active, modal) && Precedes(active, modal))) active = modal;
             }
             return active;
@@ -191,7 +191,7 @@ public partial class Window
                 _focusLeftBehind = null;
                 focusWasInIt = _focused is null;
             }
-            else if (previous is not null && (!_modals.Contains(previous) || !IsShownInTree(previous)) && _focusBeforeModal.Remove(previous, out var kept))
+            else if (previous is not null && (!_modals.Contains(previous) || !IsUsableInTree(previous)) && _focusBeforeModal.Remove(previous, out var kept))
             {
                 before = kept;
                 focusWasInIt = _focused is null || IsLogicallyWithin(_focused, previous);
@@ -199,7 +199,7 @@ public partial class Window
             // Where focus was may be in a modal hidden in the same go: back where focus was before that one, and so on out.
             for (var steps = 0; before is not null && !CanFocus(before) && steps <= _focusBeforeModal.Count; steps++)
             {
-                var further = FocusBeforeModalHolding(before, static modal => !IsShownInTree(modal));
+                var further = FocusBeforeModalHolding(before, static modal => !IsUsableInTree(modal));
                 if (further == before) break;
                 before = further;
             }
@@ -239,6 +239,16 @@ public partial class Window
         for (var e = element; e is not null; e = e.Parent)
         {
             if (!e.IsVisible) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Whether <paramref name="element"/> and all it is in are shown and none is inert (<see cref="Element.IsInert"/>): there to use.</summary>
+    internal static bool IsUsableInTree(Element element)
+    {
+        for (var e = element; e is not null; e = e.Parent)
+        {
+            if (!e.IsVisible || e.IsInert) return false;
         }
         return true;
     }

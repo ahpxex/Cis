@@ -162,8 +162,13 @@ internal sealed class Region
 {
     private readonly ChildHost _host;
     private readonly Region? _parent;
-    // Elements and regions, in order.
+    // Elements and regions, in order. An element the app moved away or disposed on its own stays listed (and is
+    // skipped where it is not in the host) until the block builds again or goes: what a block built is its to dispose.
     private readonly List<object> _items = [];
+    // How opaque a transition makes the region's elements, over what the regions around it make them, and whether
+    // it is on its way out (inert): a Show's or Switch's branch fading in or out (Presence).
+    private float _fade = 1;
+    private bool _leaving;
 
     /// <param name="values">
     /// The values provided to the block the region is built for: the current block's for one built now, the declaring
@@ -213,8 +218,59 @@ internal sealed class Region
     /// <summary>Adds <paramref name="element"/> to the host after this region's other elements.</summary>
     public void Add(Element element)
     {
+        // Built into a branch fading in or out, it fades with it.
+        var (fade, leaving) = Transitions();
+        if (fade < 1) element.TransitionOpacity = fade;
+        if (leaving) element.IsInert = true;
         _host.Insert(EndIndex(), element);
         _items.Add(element);
+    }
+
+    /// <summary>
+    /// Makes the region's elements (and those of the regions in it) <paramref name="fade"/> opaque, over what the
+    /// regions around it make them, now and as more are built in it.
+    /// </summary>
+    public void SetFade(float fade)
+    {
+        _fade = fade;
+        ApplyFade(_parent?.Transitions().Fade ?? 1);
+    }
+
+    /// <summary>Makes the region's elements inert (<see cref="Element.IsInert"/>), now and as more are built in it: it is on its way out.</summary>
+    public void Leave()
+    {
+        _leaving = true;
+        foreach (var item in _items)
+        {
+            if (item is Region region) region.Leave();
+            else ((Element)item).IsInert = true;
+        }
+    }
+
+    /// <summary>Forgets <paramref name="region"/>, one of the region's (once its elements were disposed).</summary>
+    public void Remove(Region region) => _items.Remove(region);
+
+    private void ApplyFade(float outer)
+    {
+        var fade = outer * _fade;
+        foreach (var item in _items)
+        {
+            if (item is Region region) region.ApplyFade(fade);
+            else ((Element)item).TransitionOpacity = fade;
+        }
+    }
+
+    /// <summary>How opaque the transitions of this region and those around it make what is built in it, and whether one is on its way out.</summary>
+    private (float Fade, bool Leaving) Transitions()
+    {
+        var fade = 1f;
+        var leaving = false;
+        for (var region = this; region is not null; region = region._parent)
+        {
+            fade *= region._fade;
+            leaving |= region._leaving;
+        }
+        return (fade, leaving);
     }
 
     /// <summary>Forgets the region's elements and regions (once they were disposed).</summary>

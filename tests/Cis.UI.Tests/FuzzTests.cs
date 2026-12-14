@@ -140,6 +140,9 @@ internal sealed class UIFuzzer : IDisposable
     private readonly List<Panel> _hosts = new();
     private readonly List<(WeakReference<Element> Element, string Name)> _made = new();
     private readonly List<(WeakReference<Element> Element, string Name)> _disposed = new();
+    private static readonly object s_placedMark = new();
+    // Elements a block placed (NewPresence), which its region holds while the block lives; see Placed.
+    private readonly ConditionalWeakTable<Element, object> _placed = new();
     private readonly Queue<string> _log = new();
     // How many lines of the log are kept (CIS_FUZZ_LOG), and how many were let go.
     private readonly int _logLength = LogLength();
@@ -594,10 +597,11 @@ internal sealed class UIFuzzer : IDisposable
             7 => _random.Next(8) switch
             {
                 0 => Fill(new Card(), depth),
-                7 => _random.Next(3) switch
+                7 => _random.Next(4) switch
                 {
                     0 => NewExpander(depth),
                     1 => NewTabs(depth),
+                    2 => NewPresence(depth),
                     _ => NewDrawer(depth),
                 },
                 5 => NewNavigationList(),
@@ -789,6 +793,34 @@ internal sealed class UIFuzzer : IDisposable
         if (_random.Next(3) == 0) expander.With(() => _count.Value % 2 == 0, static (e, v) => e.IsExpanded = v);
         expander.ExpandedChanged += _ => React(expander, "expanded changed");
         return expander;
+    }
+
+    /// <summary>
+    /// A panel whose children a block builds with <c>Show</c> and <c>Switch</c> fading (or not) between branches as the
+    /// flag and count change, a branch now and then holding a fading <c>Show</c> of its own: what leaves stays drawn,
+    /// inert, until it has faded, and may be moved, removed or disposed by the run meanwhile, or the panel with it.
+    /// </summary>
+    private StackPanel NewPresence(int depth)
+    {
+        var panel = new StackPanel { Spacing = Next(0, 6) };
+        Transition? Fade() => _random.Next(4) == 0 ? null : Transition.Fade(TimeSpan.FromMilliseconds(_random.Next(5) == 0 ? 0 : _random.Next(1, 300)));
+        void Branch(int level)
+        {
+            Builder.Place(Placed(NewElement(depth + 1)));
+            if (level == 0 && _random.Next(3) == 0) Markup.Show(() => _count.Value % 2 == 0, () => Branch(level + 1), transition: Fade());
+        }
+        var theme = new Signal<Theme>(Theme.Light);
+        using (panel.Enter())
+        {
+            Builder.Fill(new Region(new PanelHost(panel), theme, Window, null), () =>
+            {
+                if (_random.Next(2) == 0) Builder.Place(Placed(Track(NewLabel())));
+                if (_random.Next(2) == 0) Markup.Show(() => _flag.Value, () => Branch(0), _random.Next(2) == 0 ? () => Branch(0) : null, Fade());
+                else Markup.Switch(() => _count.Value % 3, _ => Branch(0), Fade());
+                if (_random.Next(2) == 0) Builder.Place(Placed(Track(NewLabel())));
+            });
+        }
+        return panel;
     }
 
     /// <summary>
@@ -1562,14 +1594,25 @@ internal sealed class UIFuzzer : IDisposable
         Forget();
     }
 
-    /// <summary>Drops the elements seen disposed, noting them to check they are collected.</summary>
+    /// <summary>
+    /// Notes <paramref name="element"/> as one a block placed: the block's region knows it by its place among what the
+    /// block built until the block builds again or goes, so disposing it alone leaves it to be collected with the
+    /// block, once the run ends, not at once.
+    /// </summary>
+    private T Placed<T>(T element) where T : Element
+    {
+        _placed.AddOrUpdate(element, s_placedMark);
+        return element;
+    }
+
+    /// <summary>Drops the elements seen disposed, noting them to check they are collected (those a block placed, with the block).</summary>
     private void Forget()
     {
         for (var i = _mine.Count - 1; i >= 0; i--)
         {
             if (!_mine[i].IsDisposed) continue;
             var reference = _made.Find(m => m.Element.TryGetTarget(out var e) && ReferenceEquals(e, _mine[i]));
-            _disposed.Add(reference);
+            if (!_placed.TryGetValue(_mine[i], out _)) _disposed.Add(reference);
             _mine.RemoveAt(i);
         }
     }

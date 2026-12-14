@@ -83,7 +83,7 @@ public partial class Window
 
     private static Element? HitTest(Element element, Point point)
     {
-        if (!element.IsVisible || !element.IsHitTestVisible) return null;
+        if (!element.IsVisible || !element.IsHitTestVisible || element.IsInert) return null;
         var bounds = element.Bounds;
         var local = new Point(point.X - bounds.X, point.Y - bounds.Y);
         var inside = local.X >= 0 && local.Y >= 0 && local.X < bounds.Width && local.Y < bounds.Height;
@@ -705,7 +705,7 @@ public partial class Window
         if (_modals.Count > 0 && ActiveModal is { } modal && !IsLogicallyWithin(element, modal)) return false;
         for (var e = element; e is not null; e = e.Parent)
         {
-            if (!e.IsVisible) return false;
+            if (!e.IsVisible || e.IsInert) return false;
         }
         return true;
     }
