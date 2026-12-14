@@ -170,7 +170,9 @@ internal sealed partial class LaterRuns
             return;
         }
         Check(view.Placement == before, $"back where it was: {view.Placement}, was {before}");
-        Check(view.Metrics.Size == before.Bounds.Size, $"at its size: {view.Metrics.Size}");
+        // The placement is read from the window, the metrics come with the view's own resize, which AppKit may make
+        // after it says the window left full screen (seen on a busy machine): wait for it rather than read it once.
+        Check(await Within(s_transition, () => view.Metrics.Size == before.Bounds.Size), $"at its size: {view.Metrics.Size}");
     }
 
     /// <summary>Whether <paramref name="done"/> came true within <paramref name="limit"/>, asked every 50 ms on the UI thread.</summary>
