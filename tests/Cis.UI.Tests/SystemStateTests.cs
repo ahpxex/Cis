@@ -1,5 +1,6 @@
 using Cis.Platform;
 using Cis.Platform.Headless;
+using Cis.Reactive;
 using Cis.Testing;
 using static Cis.UI.Markup;
 
@@ -179,6 +180,40 @@ public class SystemStateTests
         Assert.False(bare.SupportsGlobalShortcuts);
         Assert.Null(bare.TryRegisterGlobalShortcut(gesture, () => { }, out status));
         Assert.Equal(GlobalShortcutStatus.NotSupported, status);
+    }
+
+    [Fact]
+    public void Opening_at_login_is_read_as_the_app_launches_and_comes_back_and_set_through_the_platform()
+    {
+        var before = new Application();
+        Assert.Null(before.LaunchAtLogin);
+        Assert.Throws<InvalidOperationException>(() => before.SetLaunchAtLogin(true));
+
+        var (app, platform) = Launch(new HeadlessOptions { LaunchAtLoginNeedsApproval = true });
+        var login = Assert.IsType<HeadlessLaunchAtLogin>(platform.LaunchAtLogin);
+        var seen = new List<LaunchAtLoginStatus?>();
+        using var effect = new Effect(() => seen.Add(app.LaunchAtLogin));
+        Assert.Equal([LaunchAtLoginStatus.Off], seen);
+
+        Assert.Equal(LaunchAtLoginStatus.NeedsApproval, app.SetLaunchAtLogin(true));
+        Assert.Equal([LaunchAtLoginStatus.Off, LaunchAtLoginStatus.NeedsApproval], seen);
+        app.OpenLoginItemsSettings();
+        Assert.Equal(1, login.SettingsOpened);
+
+        // Allowed in the system's settings meanwhile: read as the app comes back.
+        login.Approve();
+        Assert.Equal(LaunchAtLoginStatus.NeedsApproval, app.LaunchAtLogin);
+        platform.SetActive(false);
+        platform.SetActive(true);
+        Assert.Equal(LaunchAtLoginStatus.On, app.LaunchAtLogin);
+
+        Assert.Equal(LaunchAtLoginStatus.Off, app.SetLaunchAtLogin(false));
+        Assert.Equal(LaunchAtLoginStatus.Off, app.LaunchAtLogin);
+
+        var (bare, _) = Launch(new HeadlessOptions { HasLaunchAtLogin = false });
+        Assert.Null(bare.LaunchAtLogin);
+        Assert.Throws<InvalidOperationException>(() => bare.SetLaunchAtLogin(true));
+        bare.OpenLoginItemsSettings();
     }
 
     [Fact]
