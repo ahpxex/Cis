@@ -1,4 +1,5 @@
 using Cis.Platform;
+using Cis.UI;
 
 namespace Cis.Todo.Tests;
 
@@ -30,6 +31,7 @@ public class ShellTests
               "Search" Control+F
               ---
               "Show Today in Menu Bar"
+              "Quick Add from Anywhere (Ctrl+Alt+Space)"
             "Reminder"
               "Completed" Shift, Control+C (disabled)
               "Flagged" Shift, Control+F (disabled)
@@ -200,6 +202,77 @@ public class ShellTests
         // Shown again, it is back as it was left.
         bar.Find("View", "Show Today in Menu Bar")!.Choose();
         Assert.Equal("4", Assert.Single(ui.Platform.StatusItems).Text);
+    }
+
+    private const string QuickAddCommand = "Quick Add from Anywhere (Ctrl+Alt+Space)";
+    private static readonly MenuShortcut s_quickAddKeys = new(Key.Space, KeyModifiers.Control | KeyModifiers.Alt);
+
+    [Fact]
+    public void Quick_add_from_anywhere_brings_the_window_forward_with_a_new_reminder_until_turned_off()
+    {
+        using var ui = new TodoHarness();
+        var bar = ui.Platform.MenuBar!;
+        var shortcuts = ui.Platform.GlobalShortcuts!;
+        Assert.False(bar.Find("View", QuickAddCommand)!.IsChecked);
+        Assert.False(shortcuts.Press(s_quickAddKeys));
+
+        bar.Find("View", QuickAddCommand)!.Choose();
+        Assert.True(ui.App.QuickAdd);
+        Assert.True(bar.Find("View", QuickAddCommand)!.IsChecked);
+        Assert.Equal([s_quickAddKeys], shortcuts.Registered);
+
+        // Pressed with the window showing the completed ones, where nothing is added: it shows Today, with one to type.
+        ui.App.View!.Show(SmartList.Completed);
+        ui.Frames();
+        var activations = ui.View.Activations;
+        var count = ui.Store.Reminders.Peek().Count;
+        Assert.True(shortcuts.Press(s_quickAddKeys));
+        ui.Frames();
+        Assert.Equal(activations + 1, ui.View.Activations);
+        Assert.True(ui.App.View.IsShowing(SmartList.Today));
+        Assert.Equal(count + 1, ui.Store.Reminders.Peek().Count);
+        var made = ui.Store.Reminders.Peek()[^1];
+        Assert.Same(made, ui.App.View.Selected.Peek());
+        Assert.Equal(TodoHarness.Today, made.Due.Peek());
+        Assert.Equal("Title", ui.Focused().Label);
+        ui.Type("Call the plumber");
+        ui.Frames();
+        Assert.Equal("Call the plumber", made.Title.Peek());
+
+        bar.Find("View", QuickAddCommand)!.Choose();
+        Assert.False(ui.App.QuickAdd);
+        Assert.False(bar.Find("View", QuickAddCommand)!.IsChecked);
+        Assert.Empty(shortcuts.Registered);
+        Assert.False(shortcuts.Press(s_quickAddKeys));
+    }
+
+    [Fact]
+    public void Quick_add_held_by_another_app_or_the_system_stays_off_and_the_window_says_who_has_its_keys()
+    {
+        using (var ui = new TodoHarness())
+        {
+            ui.Platform.GlobalShortcuts!.HoldInAnotherApp(s_quickAddKeys);
+            ui.Platform.MenuBar!.Find("View", QuickAddCommand)!.Choose();
+            ui.Frames();
+            Assert.False(ui.App.QuickAdd);
+            Assert.False(ui.Platform.MenuBar.Find("View", QuickAddCommand)!.IsChecked);
+            var toast = Assert.Single(ui.App.MainWindow!.Toasts);
+            Assert.Equal(NoticeStyle.Warning, toast.Style);
+            Assert.Equal("Quick Add is off. Another app uses Ctrl+Alt+Space already.", toast.Message);
+
+            // Given up there, it turns on.
+            ui.Platform.GlobalShortcuts.ReleaseInAnotherApp(s_quickAddKeys);
+            Assert.Equal(GlobalShortcutStatus.Registered, ui.App.SetQuickAdd(true));
+            Assert.True(ui.App.QuickAdd);
+        }
+        using (var ui = new TodoHarness(systemShortcuts: [s_quickAddKeys]))
+        {
+            Assert.Equal(GlobalShortcutStatus.TakenBySystem, ui.App.SetQuickAdd(true));
+            ui.Frames();
+            Assert.False(ui.App.QuickAdd);
+            Assert.Equal("Quick Add is off. Ctrl+Alt+Space is one of the system's shortcuts. Turn it off in System Settings > Keyboard > Keyboard Shortcuts to use it here.",
+                Assert.Single(ui.App.MainWindow!.Toasts).Message);
+        }
     }
 
     [Fact]

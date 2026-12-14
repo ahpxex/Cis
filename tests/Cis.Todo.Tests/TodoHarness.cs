@@ -45,9 +45,11 @@ internal sealed class TodoHarness : IDisposable
     /// <param name="alerts">Whether the app leaves reminders with the platform as notifications (<see cref="TodoAlerts"/>).</param>
     /// <param name="grantsNotifications">What the user answers when the app asks to post notifications.</param>
     /// <param name="startTime">When the platform's clock starts: <see cref="StartTime"/> unless given.</param>
+    /// <param name="systemShortcuts">The system's own shortcuts, which the app can't hold as global ones.</param>
     public TodoHarness(TodoStore? store = null, Size? size = null, TodoStorage? storage = null, bool checkFrames = true,
         ColorScheme colorScheme = ColorScheme.Light, KeyBindingStyle keyBindings = KeyBindingStyle.Pc,
-        bool followClock = false, DateTimeOffset? startTime = null, bool alerts = false, bool grantsNotifications = true)
+        bool followClock = false, DateTimeOffset? startTime = null, bool alerts = false, bool grantsNotifications = true,
+        IReadOnlyList<MenuShortcut>? systemShortcuts = null)
     {
         App = new TodoApp(store ?? Sample(), storage, followClock, alerts);
         _checkFrames = checkFrames;
@@ -61,6 +63,7 @@ internal sealed class TodoHarness : IDisposable
                 GrantsNotificationAccess = grantsNotifications,
                 // As its bundle declares (Cis.Todo.csproj).
                 UrlSchemes = [TodoLink.Scheme],
+                SystemShortcuts = systemShortcuts ?? [],
             }),
             Size = size,
             CheckFrames = checkFrames,

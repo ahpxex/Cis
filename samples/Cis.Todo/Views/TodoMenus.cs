@@ -16,7 +16,10 @@ public static class TodoMenus
 {
     /// <param name="window">The window open, which an export asks where to save in.</param>
     /// <param name="showsToday">Whether today's reminders are at the right of the menu bar too, which View turns on and off.</param>
-    public static void Bar(Signal<ViewState?> view, Func<Window?> window, Signal<bool> showsToday)
+    /// <param name="quickAddKeys">The quick-add shortcut as the platform writes it, which View's command names.</param>
+    /// <param name="quickAdd">Whether the quick-add shortcut is on, as the command's check mark shows.</param>
+    /// <param name="toggleQuickAdd">Turns the quick-add shortcut on or off.</param>
+    public static void Bar(Signal<ViewState?> view, Func<Window?> window, Signal<bool> showsToday, string quickAddKeys, Func<bool> quickAdd, Action toggleQuickAdd)
     {
         MenuItem("File", submenu: () =>
         {
@@ -44,6 +47,7 @@ public static class TodoMenus
                 onClick: () => view.Peek()?.StartSearch());
             MenuSeparator();
             MenuItem("Show Today in Menu Bar", isChecked: showsToday, onClick: () => showsToday.Value = !showsToday.Peek());
+            MenuItem($"Quick Add from Anywhere ({quickAddKeys})", isChecked: Bind(quickAdd), onClick: toggleQuickAdd);
         });
         MenuItem("Reminder", submenu: () =>
         {

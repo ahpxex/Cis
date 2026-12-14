@@ -29,6 +29,8 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
     private TodoAlerts? _alerts;
     private StatusItem? _todayItem;
     private Effect? _showingToday;
+    private readonly Signal<bool> _quickAdd = new(false);
+    private GlobalShortcut? _quickAddShortcut;
 
     /// <summary>How long after a change the store is written, at most: what changes meanwhile goes with it.</summary>
     public static readonly TimeSpan SaveDelay = TimeSpan.FromSeconds(0.5);
@@ -44,6 +46,15 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
     /// </summary>
     public Signal<bool> ShowsToday { get; } = new(false);
 
+    /// <summary>The shortcut that adds a reminder from anywhere while <see cref="QuickAdd"/> is on: Control-Option-Space.</summary>
+    public static readonly KeyGesture QuickAddShortcut = new(Key.Space, KeyModifiers.Control | KeyModifiers.Alt);
+
+    /// <summary>
+    /// Whether <see cref="QuickAddShortcut"/> adds a reminder wherever the user is, in front of whatever app they work
+    /// in, for this run: View &gt; Quick Add from Anywhere turns it on and off (<see cref="SetQuickAdd"/>). Off at launch.
+    /// </summary>
+    public bool QuickAdd => _quickAdd.Value;
+
     /// <summary>What the window open shows; null while none is open.</summary>
     public ViewState? View => _view.Peek();
 
@@ -55,7 +66,7 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
         Icon = AppIcon.Load();
         // Reminders dragged in from another copy of the app show as reminders, not only their titles.
         RegisterDataTypes(ReminderTransfer.DataType);
-        MenuBar = () => TodoMenus.Bar(_view, () => MainWindow, ShowsToday);
+        MenuBar = () => TodoMenus.Bar(_view, () => MainWindow, ShowsToday, QuickAddShortcut.Describe(Platform.KeyBindings), () => QuickAdd, () => SetQuickAdd(!_quickAdd.Peek()));
         var dueToday = new Computed<string?>(() => store.Count(SmartList.Today) is > 0 and var count
             ? count.ToString(CultureInfo.CurrentCulture) : null);
         Tile.Badge = dueToday;
@@ -155,6 +166,46 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
         var made = store.Add(list, [draft]);
         view.Show(list);
         view.Choose(made[0]);
+    }
+
+    /// <summary>
+    /// Turns <see cref="QuickAddShortcut"/> on or off. Held already, by another app or by the system (as one of its
+    /// own shortcuts), it stays off and the window says so: the user can free it there.
+    /// </summary>
+    /// <returns>How registering went, or <see cref="GlobalShortcutStatus.Registered"/> when turned off.</returns>
+    public GlobalShortcutStatus SetQuickAdd(bool on)
+    {
+        if (!on)
+        {
+            _quickAddShortcut?.Dispose();
+            _quickAddShortcut = null;
+            _quickAdd.Value = false;
+            return GlobalShortcutStatus.Registered;
+        }
+        if (_quickAddShortcut is not null) return GlobalShortcutStatus.Registered;
+        _quickAddShortcut = TryRegisterGlobalShortcut(QuickAddShortcut, AddFromAnywhere, out var status);
+        _quickAdd.Value = _quickAddShortcut is not null;
+        if (_quickAddShortcut is null && MainWindow is { IsOpen: true } window)
+        {
+            var keys = QuickAddShortcut.Describe(Platform.KeyBindings);
+            var why = status switch
+            {
+                GlobalShortcutStatus.TakenBySystem => $"{keys} is one of the system's shortcuts. Turn it off in System Settings > Keyboard > Keyboard Shortcuts to use it here.",
+                GlobalShortcutStatus.TakenByAnotherApp => $"Another app uses {keys} already.",
+                _ => $"{keys} can't be used from other apps here.",
+            };
+            window.ShowToast(new Toast($"Quick Add is off. {why}") { Style = NoticeStyle.Warning });
+        }
+        return status;
+    }
+
+    /// <summary>The quick-add shortcut was pressed, wherever the user was: the window comes forward with a new reminder to type.</summary>
+    private void AddFromAnywhere()
+    {
+        if (_view.Peek() is not { } view || MainWindow is not { IsOpen: true } window) return;
+        window.Activate();
+        if (!view.CanAdd) view.Show(SmartList.Today);
+        view.Add();
     }
 
     private ReminderList? ListNamed(string name) =>
