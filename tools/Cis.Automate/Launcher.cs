@@ -169,7 +169,9 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
             error.WriteLine($"cis-automate: couldn't start {string.Join(' ', command)}: {e.Message}");
             return 2;
         }
-        var record = new Record(pid, StartTicks(pid));
+        // An app that fails at once can be gone before it is asked when it started: it exited before it served.
+        if (StartTicks(pid) is not { } started) return ExitedEarly();
+        var record = new Record(pid, started);
         File.WriteAllText(Path.Combine(folder, "pid"), string.Create(CultureInfo.InvariantCulture, $"{record.Pid} {record.Started}\n"));
         File.WriteAllLines(Path.Combine(folder, "command"), command);
 
@@ -178,12 +180,7 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
         {
             using (var process = Running(record))
             {
-                if (process is null)
-                {
-                    error.WriteLine($"{name} (pid {pid}) exited before it served automation with a window open. The end of its log ({log}):");
-                    error.WriteLine(Tail(log));
-                    return 1;
-                }
+                if (process is null) return ExitedEarly();
             }
             if (await WindowsAsync(socket).ConfigureAwait(false) is { } windows)
             {
@@ -200,6 +197,13 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
                 return 1;
             }
             await Task.Delay(200).ConfigureAwait(false);
+        }
+
+        int ExitedEarly()
+        {
+            error.WriteLine($"{name} (pid {pid}) exited before it served automation with a window open. The end of its log ({log}):");
+            error.WriteLine(Tail(log));
+            return 1;
         }
     }
 
@@ -434,10 +438,18 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
             : null;
     }
 
-    private static long StartTicks(int pid)
+    /// <summary>When the process <paramref name="pid"/> started, or null once it has ended.</summary>
+    private static long? StartTicks(int pid)
     {
-        using var process = Process.GetProcessById(pid);
-        return process.StartTime.ToUniversalTime().Ticks;
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            return process.StartTime.ToUniversalTime().Ticks;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
