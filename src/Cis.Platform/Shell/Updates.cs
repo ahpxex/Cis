@@ -100,6 +100,14 @@ public sealed class UpdateInstallOptions
     /// update came from. Off unless the app turns it on.
     /// </summary>
     public bool AllowAdHocSigned { get; init; }
+
+    /// <summary>
+    /// The SHA-256 of the archive, as the publisher's signed feed gives it (32 bytes), or empty. When given, the archive
+    /// is checked against it in the same opening of the file it is unpacked from, so the archive staged is the one the
+    /// feed names even if the file was changed after it was downloaded. Needed to update an app signed ad hoc, for which
+    /// this is the only tie to the publisher.
+    /// </summary>
+    public ReadOnlyMemory<byte> ArchiveSha256 { get; init; }
 }
 
 /// <summary>Why an update can't be installed (<see cref="UpdateInstallException.Problem"/>).</summary>

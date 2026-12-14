@@ -7,7 +7,6 @@ namespace Cis.Platform.MacOS.Tests;
 /// </summary>
 public sealed class UpdateInstallerTests : IDisposable
 {
-    private static readonly UpdateInstallOptions s_adHoc = new() { AllowAdHocSigned = true };
 
     private readonly string _root = Directory.CreateTempSubdirectory("cis-updater-").FullName;
     private readonly string _installed;
@@ -49,6 +48,12 @@ public sealed class UpdateInstallerTests : IDisposable
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    /// <summary>Stages <paramref name="archive"/> for an app signed ad hoc, as an app does with what its feed says of it.</summary>
+    private static Task<IStagedUpdate> Stage(MacUpdateInstaller installer, string archive, CancellationToken cancellation) =>
+        installer.StageAsync(archive, new UpdateInstallOptions { AllowAdHocSigned = true, ArchiveSha256 = Sha256(archive) }, cancellation);
+
+    private static byte[] Sha256(string path) => System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path));
 
     private string[] Leftovers(MacUpdateInstaller installer) =>
         Directory.GetDirectories(_installed, $".{System.IO.Path.GetFileName(installer.AppPath)}.cis-update-*");
@@ -119,7 +124,7 @@ public sealed class UpdateInstallerTests : IDisposable
         var archive = Archive("2.0", sequester: sequester);
         Assert.Null(installer.Refusal);
 
-        using (var staged = await installer.StageAsync(archive, s_adHoc, Token))
+        using (var staged = await Stage(installer, archive, Token))
         {
             Assert.Equal("2.0", staged.Version);
             Assert.False(staged.IsInstalled);
@@ -155,7 +160,7 @@ public sealed class UpdateInstallerTests : IDisposable
         var installer = Install("1.0");
         var archive = Archive("2.0", change: bundle => File.AppendAllText(System.IO.Path.Combine(bundle, "Contents", "Resources", "greeting.txt"), " and more"));
 
-        var refusal = await Assert.ThrowsAsync<UpdateInstallException>(() => installer.StageAsync(archive, s_adHoc, Token));
+        var refusal = await Assert.ThrowsAsync<UpdateInstallException>(() => Stage(installer, archive, Token));
 
         Assert.Equal(UpdateInstallProblem.SignatureMismatch, refusal.Problem);
         Assert.Equal("1.0", TestBundles.VersionOf(installer.AppPath));
@@ -168,7 +173,7 @@ public sealed class UpdateInstallerTests : IDisposable
     {
         var installer = Install();
         var archive = Archive("2.0", change: bundle => File.WriteAllText(System.IO.Path.Combine(bundle, "Contents", "Resources", "extra.txt"), "unsealed"));
-        Assert.Equal(UpdateInstallProblem.SignatureMismatch, (await Assert.ThrowsAsync<UpdateInstallException>(() => installer.StageAsync(archive, s_adHoc, Token))).Problem);
+        Assert.Equal(UpdateInstallProblem.SignatureMismatch, (await Assert.ThrowsAsync<UpdateInstallException>(() => Stage(installer, archive, Token))).Problem);
     }
 
     [Fact]
@@ -177,7 +182,7 @@ public sealed class UpdateInstallerTests : IDisposable
         var installer = Install();
         // Its assembly's signature stripped, as a zip made without ditto would lose it.
         var archive = Archive("2.0", change: bundle => TestBundles.Run("/usr/bin/xattr", "-c", System.IO.Path.Combine(bundle, "Contents", "MacOS", "Library.dll")));
-        Assert.Equal(UpdateInstallProblem.SignatureMismatch, (await Assert.ThrowsAsync<UpdateInstallException>(() => installer.StageAsync(archive, s_adHoc, Token))).Problem);
+        Assert.Equal(UpdateInstallProblem.SignatureMismatch, (await Assert.ThrowsAsync<UpdateInstallException>(() => Stage(installer, archive, Token))).Problem);
     }
 
     [Fact]
@@ -185,7 +190,7 @@ public sealed class UpdateInstallerTests : IDisposable
     {
         var installer = Install();
         var archive = Archive("2.0", identifier: "org.example.impostor");
-        var refusal = await Assert.ThrowsAsync<UpdateInstallException>(() => installer.StageAsync(archive, s_adHoc, Token));
+        var refusal = await Assert.ThrowsAsync<UpdateInstallException>(() => Stage(installer, archive, Token));
         Assert.Equal(UpdateInstallProblem.SignatureMismatch, refusal.Problem);
         Assert.Contains("org.example.impostor", refusal.Message, StringComparison.Ordinal);
         Assert.Equal("1.0", TestBundles.VersionOf(installer.AppPath));
@@ -196,7 +201,7 @@ public sealed class UpdateInstallerTests : IDisposable
     {
         var installer = Install();
         var archive = Archive("2.0", sign: false);
-        Assert.Equal(UpdateInstallProblem.SignatureMismatch, (await Assert.ThrowsAsync<UpdateInstallException>(() => installer.StageAsync(archive, s_adHoc, Token))).Problem);
+        Assert.Equal(UpdateInstallProblem.SignatureMismatch, (await Assert.ThrowsAsync<UpdateInstallException>(() => Stage(installer, archive, Token))).Problem);
     }
 
     [Fact]
@@ -211,11 +216,33 @@ public sealed class UpdateInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task The_archive_staged_is_the_one_the_feed_names()
+    {
+        var installer = Install();
+        var archive = Archive("2.0");
+        var other = Archive("3.0");
+
+        // Another archive than the feed's, even a good one of this app: refused before anything is unpacked.
+        var refusal = await Assert.ThrowsAsync<UpdateInstallException>(() => installer.StageAsync(archive, new UpdateInstallOptions { AllowAdHocSigned = true, ArchiveSha256 = Sha256(other) }, Token));
+        Assert.Equal(UpdateInstallProblem.InvalidArchive, refusal.Problem);
+        Assert.Contains("SHA-256", refusal.Message, StringComparison.Ordinal);
+        Assert.Empty(Leftovers(installer));
+
+        // An app signed ad hoc has no other tie to its publisher: no hash, no update.
+        refusal = await Assert.ThrowsAsync<UpdateInstallException>(() => installer.StageAsync(archive, new UpdateInstallOptions { AllowAdHocSigned = true }, Token));
+        Assert.Equal(UpdateInstallProblem.SignatureMismatch, refusal.Problem);
+        Assert.Contains("ArchiveSha256", refusal.Message, StringComparison.Ordinal);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => installer.StageAsync(archive, new UpdateInstallOptions { AllowAdHocSigned = true, ArchiveSha256 = new byte[31] }, Token));
+        Assert.Equal("1.0", TestBundles.VersionOf(installer.AppPath));
+    }
+
+    [Fact]
     public async Task An_unsigned_app_is_never_updated()
     {
         var app = TestBundles.Make(_installed, "1.0", sign: false);
         var installer = new MacUpdateInstaller(app, MacCodeIdentity.OfBundle(app), "/usr/bin/true", _ => []);
-        var refusal = await Assert.ThrowsAsync<UpdateInstallException>(() => installer.StageAsync(Archive("2.0"), s_adHoc, Token));
+        var refusal = await Assert.ThrowsAsync<UpdateInstallException>(() => Stage(installer, Archive("2.0"), Token));
         Assert.Contains("isn't signed", refusal.Message, StringComparison.Ordinal);
     }
 
@@ -245,7 +272,7 @@ public sealed class UpdateInstallerTests : IDisposable
     public async Task An_update_not_installed_is_removed_when_let_go_of_and_a_cancelled_one_leaves_nothing()
     {
         var installer = Install();
-        var staged = await installer.StageAsync(Archive("2.0"), s_adHoc, Token);
+        var staged = await Stage(installer, Archive("2.0"), Token);
         Assert.Single(Leftovers(installer));
         staged.Dispose();
         Assert.Empty(Leftovers(installer));
@@ -253,7 +280,7 @@ public sealed class UpdateInstallerTests : IDisposable
 
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => installer.StageAsync(Archive("3.0"), s_adHoc, cancelled.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Stage(installer, Archive("3.0"), cancelled.Token));
         Assert.Empty(Leftovers(installer));
         Assert.Equal("1.0", TestBundles.VersionOf(installer.AppPath));
     }
@@ -295,7 +322,7 @@ public sealed class UpdateInstallerTests : IDisposable
         try
         {
             Assert.Contains("You can't change", installer.Refusal, StringComparison.Ordinal);
-            var refusal = await Assert.ThrowsAsync<UpdateInstallException>(() => installer.StageAsync(Archive("2.0"), s_adHoc, Token));
+            var refusal = await Assert.ThrowsAsync<UpdateInstallException>(() => Stage(installer, Archive("2.0"), Token));
             Assert.Equal(UpdateInstallProblem.CannotReplace, refusal.Problem);
         }
         finally
@@ -314,7 +341,7 @@ public sealed class UpdateInstallerTests : IDisposable
     public async Task The_relaunch_opens_the_installed_app_after_the_process_ends()
     {
         var installer = Install();
-        using (var staged = await installer.StageAsync(Archive("2.0"), s_adHoc, Token)) staged.Install();
+        using (var staged = await Stage(installer, Archive("2.0"), Token)) staged.Install();
         var marker = System.IO.Path.Combine(_root, "opened.txt");
         var opener = RelaunchTests.Recorder(_root, marker);
         var relauncher = new MacUpdateInstaller(installer.AppPath, MacCodeIdentity.OfBundle(installer.AppPath), opener, app => ["-n", app]);

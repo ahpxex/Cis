@@ -103,15 +103,27 @@ internal sealed class MacUpdateInstaller : IUpdateInstaller
     public Task<IStagedUpdate> StageAsync(string archivePath, UpdateInstallOptions? options = null, CancellationToken cancellation = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(archivePath);
-        var allowAdHoc = options?.AllowAdHocSigned ?? false;
-        return Task.Run<IStagedUpdate>(() => Stage(archivePath, allowAdHoc, cancellation), cancellation);
+        options ??= new UpdateInstallOptions();
+        if (!options.ArchiveSha256.IsEmpty && options.ArchiveSha256.Length != SHA256.HashSizeInBytes)
+        {
+            throw new ArgumentException("A SHA-256 is 32 bytes.", nameof(options));
+        }
+        return Task.Run<IStagedUpdate>(() => Stage(archivePath, options, cancellation), cancellation);
     }
 
-    private MacStagedUpdate Stage(string archivePath, bool allowAdHoc, CancellationToken cancellation)
+    private MacStagedUpdate Stage(string archivePath, UpdateInstallOptions options, CancellationToken cancellation)
     {
         if (Refusal is { } refusal) throw new UpdateInstallException(UpdateInstallProblem.CannotReplace, refusal);
         // Before unpacking anything: an app that can't be updated says so at once.
+        var allowAdHoc = options.AllowAdHocSigned;
         _ = _identity.RequirementForUpdate(allowAdHoc);
+        if (_identity.IsAdHoc && options.ArchiveSha256.IsEmpty)
+        {
+            throw new UpdateInstallException(UpdateInstallProblem.SignatureMismatch,
+                "The running app is signed ad hoc, so its update is installed only as the archive its signed feed names (UpdateInstallOptions.ArchiveSha256).");
+        }
+        using var archive = OpenArchive(archivePath);
+        if (!options.ArchiveSha256.IsEmpty) CheckHash(archive, options.ArchiveSha256.Span, cancellation);
         var staging = MakeStagingFolder();
         var held = Lock(staging);
         try
@@ -120,7 +132,7 @@ internal sealed class MacUpdateInstaller : IUpdateInstaller
             {
                 throw new UpdateInstallException(UpdateInstallProblem.CannotReplace, "The app's folder is on another volume than the app, so it can't be replaced in one step.");
             }
-            var bundle = MacBundleArchive.Extract(archivePath, Path.Combine(staging, "new"), cancellation);
+            var bundle = MacBundleArchive.Extract(archive, Path.Combine(staging, "new"), cancellation);
             cancellation.ThrowIfCancellationRequested();
             _identity.CheckUpdate(bundle, allowAdHoc);
             return new MacStagedUpdate(this, staging, bundle, held);
@@ -130,6 +142,45 @@ internal sealed class MacUpdateInstaller : IUpdateInstaller
             held.Dispose();
             DeleteQuietly(staging);
             throw;
+        }
+    }
+
+    private static FileStream OpenArchive(string path)
+    {
+        try
+        {
+            return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new UpdateInstallException(UpdateInstallProblem.Failed, $"The update's archive can't be read: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>Checks the archive's SHA-256 and goes back to its start, where it is unpacked from.</summary>
+    private static void CheckHash(FileStream archive, ReadOnlySpan<byte> expected, CancellationToken cancellation)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[1 << 16];
+        try
+        {
+            int read;
+            while ((read = archive.Read(buffer)) > 0)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                hash.AppendData(buffer, 0, read);
+            }
+            archive.Position = 0;
+        }
+        catch (IOException ex)
+        {
+            throw new UpdateInstallException(UpdateInstallProblem.Failed, $"The update's archive can't be read: {ex.Message}", ex);
+        }
+        Span<byte> actual = stackalloc byte[SHA256.HashSizeInBytes];
+        _ = hash.GetHashAndReset(actual);
+        if (!actual.SequenceEqual(expected))
+        {
+            throw new UpdateInstallException(UpdateInstallProblem.InvalidArchive, "The update's archive isn't the one its feed names: its SHA-256 differs.");
         }
     }
 

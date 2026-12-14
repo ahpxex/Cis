@@ -62,10 +62,25 @@ internal static class MacBundleArchive
     /// <exception cref="UpdateInstallException">It isn't a bundle's archive, or holds what no bundle should (<see cref="UpdateInstallProblem.InvalidArchive"/>), or the disk failed.</exception>
     public static string Extract(string archive, string destination, CancellationToken cancellation)
     {
+        FileStream stream;
+        try
+        {
+            stream = File.OpenRead(archive);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw Failed(ex);
+        }
+        using (stream) return Extract(stream, destination, cancellation);
+    }
+
+    /// <summary>Unpacks the archive read from <paramref name="archive"/> (which stays open) as <see cref="Extract(string, string, CancellationToken)"/> does.</summary>
+    public static string Extract(Stream archive, string destination, CancellationToken cancellation)
+    {
         ZipArchive zip;
         try
         {
-            zip = ZipFile.OpenRead(archive);
+            zip = new ZipArchive(archive, ZipArchiveMode.Read, leaveOpen: true);
         }
         catch (InvalidDataException ex)
         {
