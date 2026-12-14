@@ -1293,6 +1293,51 @@ public class MarkupTests
     }
 
     /// <summary>
+    /// A write that refuses the user's change (the system wouldn't open the app at login) or keeps another value leaves
+    /// the control showing what the binding reads, though that didn't change; one that keeps the change, the change.
+    /// </summary>
+    [Fact]
+    public void A_control_shows_what_its_bindings_write_left_when_that_isnt_the_users_change()
+    {
+        var on = new Signal<bool>(false);
+        var refuse = true;
+        var writes = 0;
+        CheckBox? box = null;
+        using var ui = Open(() => box = CheckBox(new Binding<bool>(() => on.Value, v =>
+        {
+            writes++;
+            if (!refuse) on.Value = v;
+        }), text: "Open at login"));
+        ui.Frames();
+
+        var at = box!.BoundsInWindow.Center;
+        ui.Click(at.X, at.Y);
+        ui.Frames();
+        Assert.Equal(1, writes);
+        Assert.False(box.IsChecked);
+
+        refuse = false;
+        ui.Click(at.X, at.Y);
+        ui.Frames();
+        Assert.Equal(2, writes);
+        Assert.True(on.Value);
+        Assert.True(box.IsChecked);
+
+        // A slider's binding (its bounds and step bound with it) the same: the write kept another value.
+        var level = new Signal<double>(2);
+        Slider? slider = null;
+        using var other = Open(() => slider = Slider(new Binding<double>(() => level.Value, v => level.Value = Math.Min(v, 5)), maximum: 10));
+        other.Frames();
+        slider!.Value = 8;
+        other.Frames();
+        Assert.Equal(5, level.Value);
+        Assert.Equal(5, slider.Value);
+        slider.Value = 9;
+        other.Frames();
+        Assert.Equal(5, slider.Value);
+    }
+
+    /// <summary>
     /// A value the control can't hold (a number past a number box's bound) becomes the one it holds, which goes back
     /// through the binding once, so the app's value and the control's agree.
     /// </summary>

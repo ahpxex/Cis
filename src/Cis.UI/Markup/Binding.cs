@@ -14,7 +14,11 @@ public readonly struct Binding<T>
     private readonly Action<T>? _write;
 
     /// <param name="read">Reads the value; reactive values it reads update the control.</param>
-    /// <param name="write">Called with the control's value whenever the user changes it.</param>
+    /// <param name="write">
+    /// Called with the control's value whenever the user changes it, to store it (or another, or none) before it
+    /// returns: the control then shows the value read again, so one the write refused or changed doesn't stay shown. A
+    /// binding that acts on the value later (after a pause in typing) stores it at once and defers the work instead.
+    /// </param>
     public Binding(Func<T> read, Action<T> write)
     {
         ArgumentNullException.ThrowIfNull(read);
@@ -76,7 +80,21 @@ public readonly struct Binding<T>
         var applying = false;
         var reported = false;
         T held = default!;
-        element.Bind(read, value =>
+        Action<T> show = Show;
+        element.Bind(read, show);
+        return value =>
+        {
+            if (!applying)
+            {
+                write(value);
+                ShowWhatTheWriteLeft(read, value, show);
+                return;
+            }
+            held = value;
+            reported = true;
+        };
+
+        void Show(T value)
         {
             applying = true;
             reported = false;
@@ -89,17 +107,18 @@ public readonly struct Binding<T>
                 applying = false;
             }
             if (reported && !EqualityComparer<T>.Default.Equals(held, value)) write(held);
-        });
-        return value =>
-        {
-            if (!applying)
-            {
-                write(value);
-                return;
-            }
-            held = value;
-            reported = true;
-        };
+        }
+    }
+
+    /// <summary>
+    /// After the user's change has gone to the write, shows the value read again where it isn't the one the user gave
+    /// (the write refused it, or kept another), so the control shows what its binding has, as it does after the
+    /// binding's own changes; where the value read didn't change, the binding wouldn't set the control again by itself.
+    /// </summary>
+    private static void ShowWhatTheWriteLeft(Func<T> read, T given, Action<T> show)
+    {
+        var now = Reactive.Reactive.Untracked(read);
+        if (!EqualityComparer<T>.Default.Equals(now, given)) show(now);
     }
 
     /// <summary>
@@ -144,9 +163,23 @@ public readonly struct Binding<T>
             var held = get(element);
             if (!EqualityComparer<T>.Default.Equals(held, state.Item2)) write(held);
         });
+        Action<T> show = value =>
+        {
+            applying = true;
+            try
+            {
+                set(element, value);
+            }
+            finally
+            {
+                applying = false;
+            }
+        };
         return value =>
         {
-            if (!applying) write(value);
+            if (applying) return;
+            write(value);
+            ShowWhatTheWriteLeft(read, value, show);
         };
     }
 }
