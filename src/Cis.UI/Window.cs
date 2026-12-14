@@ -225,6 +225,25 @@ public partial class Window : IViewHandler
         _ = view.TryActivate();
     }
 
+    /// <summary>
+    /// The screen the window is on (the one with most of it), one of <see cref="Application.Screens"/>; null while it
+    /// isn't open or isn't on screen (hidden, minimized). Reading it while tracking follows it as the window moves and
+    /// the screens change.
+    /// </summary>
+    public Screen? Screen
+    {
+        get
+        {
+            _ = _placement.Value;
+            if (Application is { } app)
+            {
+                _ = app.Screens;
+                _ = app.IsHidden;
+            }
+            return _view?.Screen;
+        }
+    }
+
     /// <summary>Whether the window is minimized (<see cref="Placement"/>); reading it while tracking follows it.</summary>
     public bool IsMinimized => _placement.Value?.IsMinimized ?? false;
 

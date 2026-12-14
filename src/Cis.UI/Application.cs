@@ -12,7 +12,7 @@ namespace Cis.UI;
 /// </summary>
 [SuppressMessage("Reliability", "CA1001:Types that own disposable fields should be disposable",
     Justification = "An app ends with the platform's run, not when disposed: what it shows outside its windows comes down then (IApplication.OnExiting).")]
-public class Application : IApplication
+public partial class Application : IApplication
 {
     private readonly Func<Application, Window>? _createMainWindow;
     private readonly List<Window> _windows = new();
@@ -276,6 +276,7 @@ public class Application : IApplication
         BuildMenuBar();
         Tile.Attach(platform);
         foreach (var item in _statusItems.ToArray()) item.Attach();
+        ReadSystem(platform);
         OnStarted();
     }
 
@@ -343,6 +344,7 @@ public class Application : IApplication
         finally
         {
             DetachShell();
+            ReleaseSleepPreventions();
         }
     }
 

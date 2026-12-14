@@ -1,0 +1,141 @@
+using Cis.Platform;
+using Cis.Platform.Headless;
+using Cis.UI.Testing;
+using static Cis.UI.Markup;
+
+namespace Cis.UI.Tests;
+
+/// <summary>
+/// What the system tells the app (<see cref="Application.SystemEventOccurred"/>) and the state the app tracks of it:
+/// screens, colors, activation and hiding, the session's lock, power, keeping awake; played by the headless platform.
+/// </summary>
+public class SystemStateTests
+{
+    private static (Application App, HeadlessPlatform Platform) Launch(HeadlessOptions? options = null, ActivationPolicy? policy = null)
+    {
+        var app = new Application(() => Window("System", size: new Size(300, 200), content: () => Label("Hello")));
+        if (policy is { } p) app.ActivationPolicy = p;
+        var platform = new HeadlessPlatform(TestSystemFonts.With(options ?? new HeadlessOptions()));
+        platform.Launch(app);
+        platform.RenderFrames();
+        return (app, platform);
+    }
+
+    [Fact]
+    public void Before_launch_the_state_is_empty_and_what_needs_the_platform_says_so()
+    {
+        var app = new Application();
+        Assert.Empty(app.Screens);
+        Assert.Null(app.MainScreen);
+        Assert.Null(app.PointerPosition);
+        Assert.Null(app.GetSystemColors(ColorScheme.Light));
+        Assert.False(app.Activate());
+        Assert.False(app.IsHidden);
+        app.IsHidden = false;
+        Assert.Throws<InvalidOperationException>(() => app.IsHidden = true);
+        Assert.Throws<InvalidOperationException>(() => app.PreventSleep("Working"));
+        app.Beep();
+    }
+
+    [Fact]
+    public void The_tracked_state_follows_what_the_system_tells_and_the_event_comes_after_it()
+    {
+        var (app, platform) = Launch();
+        var events = new List<string>();
+        app.SystemEventOccurred += e => events.Add($"{e} active={app.IsActive} hidden={app.IsHidden} locked={app.IsSessionLocked} power={app.Power.Source}");
+        var screenCount = 0;
+        var active = true;
+        var power = PowerSource.Unknown;
+        using var watchScreens = new Reactive.Effect(() => screenCount = app.Screens.Count);
+        using var watchActive = new Reactive.Effect(() => active = app.IsActive);
+        using var watchPower = new Reactive.Effect(() => power = app.Power.Source);
+        Assert.Equal(1, screenCount);
+        Assert.Equal(PowerSource.External, power);
+        Assert.Equal(platform.Screens[0], app.MainScreen);
+
+        platform.SetScreens(platform.Screens[0], new Screen("2", "Second", new Rect(1440, 0, 800, 600), new Rect(1440, 0, 800, 600), 1, 60, false));
+        Assert.Equal(2, screenCount);
+        platform.SetActive(false);
+        Assert.False(active);
+        platform.SetPower(new PowerState(PowerSource.Battery, 0.5, false));
+        Assert.Equal(PowerSource.Battery, power);
+        platform.SetSessionLocked(true);
+        Assert.True(app.IsSessionLocked);
+
+        app.IsHidden = true;
+        Assert.True(app.IsHidden);
+        Assert.True(platform.IsHidden);
+        Assert.True(app.Activate());
+        Assert.False(app.IsHidden);
+        Assert.True(app.IsActive);
+
+        Assert.Equal(
+            [
+                "ScreensChanged active=True hidden=False locked=False power=External",
+                "Deactivated active=False hidden=False locked=False power=External",
+                "PowerChanged active=False hidden=False locked=False power=Battery",
+                "SessionLocked active=False hidden=False locked=True power=Battery",
+                "Hidden active=False hidden=True locked=True power=Battery",
+                "Unhidden active=False hidden=False locked=True power=Battery",
+                "Activated active=True hidden=False locked=True power=Battery",
+            ],
+            events);
+    }
+
+    [Fact]
+    public void A_theme_computed_from_the_system_colors_follows_the_users_choice()
+    {
+        var (app, platform) = Launch();
+        var accent = default(Color);
+        using var watch = new Reactive.Effect(() => accent = app.GetSystemColors(ColorScheme.Light)!.Value.Accent);
+        Assert.Equal(Color.FromRgb(0x00, 0x7A, 0xFF), accent);
+
+        var purple = Color.FromRgb(0x95, 0x3D, 0x96);
+        platform.SetSystemColors(new SystemColors(purple, purple), null);
+        Assert.Equal(purple, accent);
+    }
+
+    [Fact]
+    public void A_window_is_on_the_screen_with_most_of_it_and_tracking_follows_it_across_screens()
+    {
+        var (app, platform) = Launch();
+        var window = app.MainWindow!;
+        var right = new Screen("2", "Second", new Rect(1440, 0, 800, 600), new Rect(1440, 0, 800, 600), 2, 120, false);
+        platform.SetScreens(platform.Screens[0], right);
+        string? on = null;
+        using var watch = new Reactive.Effect(() => on = window.Screen?.Name);
+        Assert.Equal("Headless Display", on);
+
+        platform.Views[0].Move(new Point(1500, 50));
+        Assert.Equal("Second", on);
+        window.Minimize();
+        Assert.Null(on);
+        window.Restore();
+        Assert.Equal("Second", on);
+        app.IsHidden = true;
+        Assert.Null(on);
+    }
+
+    [Fact]
+    public void Keeping_awake_lasts_until_disposed_or_the_app_exits_and_the_policy_set_before_launch_applies()
+    {
+        var (app, platform) = Launch(policy: ActivationPolicy.Accessory);
+        Assert.Equal(ActivationPolicy.Accessory, platform.ActivationPolicy);
+        Assert.Equal(ActivationPolicy.Accessory, app.ActivationPolicy);
+        app.ActivationPolicy = ActivationPolicy.Regular;
+        Assert.Equal(ActivationPolicy.Regular, platform.ActivationPolicy);
+
+        var export = app.PreventSleep("Exporting");
+        var video = app.PreventSleep("Playing", SleepPrevention.Display);
+        Assert.Equal(["Exporting", "Playing"], platform.SleepPreventions.Select(p => p.Reason));
+        export.Dispose();
+        export.Dispose();
+        Assert.Equal(SleepPrevention.Display, Assert.Single(platform.SleepPreventions).What);
+        Assert.True(platform.Exit());
+        Assert.Empty(platform.SleepPreventions);
+        video.Dispose();
+
+        app.Beep();
+        Assert.Equal(1, platform.Beeps);
+    }
+}

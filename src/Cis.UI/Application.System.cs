@@ -1,0 +1,170 @@
+using Cis.Platform;
+using Cis.Reactive;
+
+namespace Cis.UI;
+
+// What the system tells the app and what it is now: screens, the pointer, the user's colors, activation and hiding,
+// sleep, the session's lock and power. The state is tracked: a binding or computation that reads it runs again when
+// the system says it changed.
+public partial class Application
+{
+    private readonly Signal<IReadOnlyList<Screen>> _screens = new([], ReferenceEqualityComparer.Instance);
+    private readonly Signal<bool> _isActive = new(false);
+    private readonly Signal<bool> _isHidden = new(false);
+    private readonly Signal<bool> _sessionLocked = new(false);
+    private readonly Signal<PowerState> _power = new(new PowerState(PowerSource.Unknown, null, false));
+    // Bumped when the user's system colors change, so what reads them reads them again.
+    private readonly Signal<int> _systemColors = new(0);
+    private ActivationPolicy _activationPolicy;
+    private readonly List<KeepAwake> _keepAwake = [];
+
+    /// <summary>
+    /// The screens the desktop is shown on, the main one first (<see cref="IPlatform.Screens"/>); none before launch.
+    /// Tracked.
+    /// </summary>
+    public IReadOnlyList<Screen> Screens => _screens.Value;
+
+    /// <summary>The main screen, the one desktop coordinates start from; null before launch. Tracked.</summary>
+    public Screen? MainScreen => _screens.Value is [var main, ..] ? main : null;
+
+    /// <summary>
+    /// Where the mouse pointer is on the desktop now, wherever it is (over another app too); null before launch or
+    /// where there is no pointer. Not tracked: read it when needed (as a window is placed by it).
+    /// </summary>
+    public Point? PointerPosition => _platform?.PointerPosition;
+
+    /// <summary>
+    /// The colors the user chose for the system (the accent and the text highlight) as they show in
+    /// <paramref name="scheme"/>; null before launch or where the system has none. Tracked: a theme computed from it
+    /// (<c>Window(theme: scheme => ...)</c>) follows the user's choice.
+    /// </summary>
+    public SystemColors? GetSystemColors(ColorScheme scheme)
+    {
+        _ = _systemColors.Value;
+        return _platform?.GetSystemColors(scheme);
+    }
+
+    /// <summary>Whether the app is the active one, in front and taking the keyboard. Tracked.</summary>
+    public bool IsActive => _isActive.Value;
+
+    /// <summary>
+    /// Asks for the app to become the active one, in front with its windows (on macOS, which may keep the app the user
+    /// works in in front instead). <see cref="Window.Activate"/> brings one window forward with it.
+    /// </summary>
+    /// <returns>Whether the platform was asked: false before launch or where an app can't ask.</returns>
+    public bool Activate() => _platform?.TryActivate() ?? false;
+
+    /// <summary>
+    /// Whether the app is hidden, all its windows off screen (on macOS, as Command-H hides it); set it to hide or show
+    /// the app. Tracked.
+    /// </summary>
+    public bool IsHidden
+    {
+        get => _isHidden.Value;
+        set
+        {
+            if (_platform is not { } platform)
+            {
+                if (value) throw new InvalidOperationException("The app hasn't launched yet.");
+                return;
+            }
+            if (platform.TryHide(value)) _isHidden.Value = platform.IsHidden;
+        }
+    }
+
+    /// <summary>
+    /// How the app shows itself: an ordinary app in the Dock and the app switcher, one of the menu bar's right
+    /// (<see cref="ActivationPolicy.Accessory"/>, with a status item), or not at all. Set before launch, the app starts
+    /// so; where the platform can't change it, it stays <see cref="ActivationPolicy.Regular"/>.
+    /// </summary>
+    public ActivationPolicy ActivationPolicy
+    {
+        get => _platform?.ActivationPolicy ?? _activationPolicy;
+        set
+        {
+            if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value));
+            _activationPolicy = value;
+            _ = _platform?.TrySetActivationPolicy(value);
+        }
+    }
+
+    /// <summary>Whether the user's session is locked, or switched away from: the user isn't at the app. Tracked.</summary>
+    public bool IsSessionLocked => _sessionLocked.Value;
+
+    /// <summary>What powers the computer and how charged its battery is. Tracked.</summary>
+    public PowerState Power => _power.Value;
+
+    /// <summary>
+    /// Keeps the computer (or its screens too) from sleeping for want of the user while the app works on: a download,
+    /// an export, a video. Until the result is disposed, or the app ends; the user can still put it to sleep.
+    /// </summary>
+    /// <param name="reason">What the app is doing, which the system shows the user who asks why the computer stays awake.</param>
+    /// <returns>What keeps it awake: dispose it when the work is done. Where the platform can't, it does nothing.</returns>
+    /// <exception cref="InvalidOperationException">The app hasn't launched yet.</exception>
+    public IDisposable PreventSleep(string reason, SleepPrevention what = SleepPrevention.System)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        if (_platform is not { } platform) throw new InvalidOperationException("The app hasn't launched yet.");
+        Dispatcher.VerifyAccess();
+        var keeper = new KeepAwake(this, platform.PreventSleep(what, reason));
+        _keepAwake.Add(keeper);
+        return keeper;
+    }
+
+    /// <summary>Plays the system's alert sound: for a refusal with nothing to show (a key that does nothing here).</summary>
+    public void Beep() => _platform?.Beep();
+
+    /// <summary>
+    /// The system told the app something changed (<see cref="IApplication.OnSystemEvent"/>): screens, colors, whether
+    /// the app is in front, sleep, the session's lock, power. Raised on the UI thread, by <see cref="OnSystemEvent"/>,
+    /// after the tracked state (<see cref="Screens"/>, <see cref="IsActive"/>, <see cref="Power"/>...) took the change.
+    /// </summary>
+    public event Action<SystemEvent>? SystemEventOccurred;
+
+    /// <summary>The system told the app <paramref name="e"/>: the default raises <see cref="SystemEventOccurred"/>.</summary>
+    protected virtual void OnSystemEvent(SystemEvent e) => SystemEventOccurred?.Invoke(e);
+
+    void IApplication.OnSystemEvent(SystemEvent e)
+    {
+        if (_platform is not { } platform) return;
+        if (e == SystemEvent.ScreensChanged) _screens.Value = [.. platform.Screens];
+        if (e == SystemEvent.ColorsChanged) _systemColors.Value++;
+        ReadState(platform);
+        OnSystemEvent(e);
+    }
+
+    /// <summary>Reads what the platform says of the system as the app launches.</summary>
+    private void ReadSystem(IPlatform platform)
+    {
+        _screens.Value = [.. platform.Screens];
+        if (_activationPolicy != ActivationPolicy.Regular) _ = platform.TrySetActivationPolicy(_activationPolicy);
+        ReadState(platform);
+    }
+
+    private void ReadState(IPlatform platform)
+    {
+        _isActive.Value = platform.IsActive;
+        _isHidden.Value = platform.IsHidden;
+        _sessionLocked.Value = platform.IsSessionLocked;
+        _power.Value = platform.Power;
+    }
+
+    /// <summary>Lets the computer sleep as the app ends.</summary>
+    private void ReleaseSleepPreventions()
+    {
+        foreach (var keeper in _keepAwake.ToArray()) keeper.Dispose();
+    }
+
+    private sealed class KeepAwake(Application app, IDisposable? prevention) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            app._keepAwake.Remove(this);
+            prevention?.Dispose();
+        }
+    }
+}
