@@ -35,10 +35,11 @@ public enum MediaState
 /// </summary>
 /// <remarks>
 /// <para>
-/// Video pictures go into <see cref="Video"/>, a picture at a time: the one drawing the video asks the player each frame
-/// it draws to bring the surface up to the picture due now (<see cref="UpdateVideo"/>), so a picture is copied only when
-/// it is shown and at the display's pace, and nothing is copied while nobody shows the video. Audio plays through the
-/// system's output by itself.
+/// Video pictures go into <see cref="Video"/>, a picture at a time: while it plays, the one drawing the video asks the
+/// player each frame it draws to bring the surface up to the picture due now (<see cref="UpdateVideo"/>), so a picture
+/// is copied only when it is shown and at the display's pace, and nothing is copied while nobody shows the video. While
+/// it doesn't play (ready, paused, after a seek) the player brings in the picture where it stands itself, once decoded,
+/// and tells <see cref="Changed"/>, as no frame may come to ask. Audio plays through the system's output by itself.
 /// </para>
 /// <para>
 /// What changes on its own — the state, the duration, the video's size, an error, a seek that finished — is posted to the
@@ -62,7 +63,10 @@ public interface IMediaPlayer : IDisposable
     /// <summary>The source open now; null when <see cref="MediaState.Idle"/>.</summary>
     Uri? Source { get; }
 
-    /// <summary>Plays from the position (from the start when it had ended). Does nothing while idle or failed.</summary>
+    /// <summary>
+    /// Plays from the position (from the start when it had ended); while loading, it plays once ready. Does nothing while
+    /// idle or failed.
+    /// </summary>
     void Play();
 
     /// <summary>Pauses where it is. Does nothing unless playing (or loading, when it then won't start playing on its own).</summary>
@@ -112,6 +116,9 @@ public interface IMediaPlayer : IDisposable
     /// </summary>
     bool UpdateVideo();
 
-    /// <summary>The state, the duration, the video's size or the error changed, or a seek finished. Raised on the UI thread.</summary>
+    /// <summary>
+    /// The state, the duration, the video's size or the error changed, a seek finished, or the picture where it stands
+    /// came in while it doesn't play. Raised on the UI thread.
+    /// </summary>
     event Action? Changed;
 }

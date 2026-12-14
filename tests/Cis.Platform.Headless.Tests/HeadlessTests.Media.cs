@@ -40,8 +40,8 @@ public partial class HeadlessTests
             Assert.Equal((160, 90), player.VideoSize);
             Assert.Equal(1, changes);
 
-            // The first picture is shown before playing.
-            Assert.True(player.UpdateVideo());
+            // The first picture is brought in before playing, by the player itself.
+            Assert.True(player.Video.HasFrame);
             Assert.False(player.UpdateVideo());
             var frame = player.Video.Acquire()!;
             var first = HeadlessMediaPlayer.PictureColor(0);
@@ -100,10 +100,38 @@ public partial class HeadlessTests
         Assert.Equal(0, changes);
         platform.RunPending();
         Assert.Equal(1, changes);
+        // Paused, the picture where it landed is brought in by the player.
+        Assert.Equal(TimeSpan.FromMinutes(1), player.Video.Acquire()!.Timestamp);
         player.Seek(TimeSpan.FromHours(1));
         Assert.Equal(TimeSpan.FromMinutes(3), player.Position);
         player.Seek(TimeSpan.FromSeconds(-4));
         Assert.Equal(TimeSpan.Zero, player.Position);
+    }
+
+    [Fact]
+    public void Played_while_loading_a_player_plays_once_ready_unless_paused_meanwhile()
+    {
+        var (platform, media) = LaunchWithMedia();
+        var file = TempFile(".mp4");
+        try
+        {
+            var player = media.CreatePlayer();
+            player.Open(new Uri(file));
+            player.Play();
+            Assert.Equal(MediaState.Loading, player.State);
+            platform.RunPending();
+            Assert.Equal(MediaState.Playing, player.State);
+
+            player.Open(new Uri(file));
+            player.Play();
+            player.Pause();
+            platform.RunPending();
+            Assert.Equal(MediaState.Ready, player.State);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
     }
 
     [Fact]

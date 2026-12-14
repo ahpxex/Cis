@@ -59,7 +59,10 @@ internal static class Frameworks
 
     public static nint UserNotificationsHandle => s_userNotifications.Value;
 
-    /// <summary>AVFoundation, whose <c>AVCaptureDevice</c> asks for the camera and microphone; loading it makes its classes visible.</summary>
+    /// <summary>
+    /// AVFoundation, whose <c>AVCaptureDevice</c> asks for the camera and microphone and whose players, recorders and
+    /// capture sessions the media backend uses; loading it makes its classes visible (AVFAudio's too, which it re-exports).
+    /// </summary>
     public static nint AVFoundationHandle => s_avFoundation.Value;
 
     /// <summary>Loads LocalAuthentication, whose <c>LAContext</c> asks the user to authenticate.</summary>

@@ -21,6 +21,10 @@ internal static unsafe partial class CoreFoundation
     [LibraryImport(Frameworks.CoreFoundation)]
     public static partial nuint CFGetTypeID(nint obj);
 
+    /// <summary>Whether two CoreFoundation objects are equal (CFEqual; a Boolean, one byte).</summary>
+    [LibraryImport(Frameworks.CoreFoundation)]
+    public static partial byte CFEqual(nint a, nint b);
+
     [LibraryImport(Frameworks.CoreFoundation)]
     public static partial nint CFArrayGetCount(nint array);
 

@@ -127,6 +127,36 @@ internal static unsafe class Msg
         return ((delegate* unmanaged<nint, nint, CGRect, nint, CGRect>)Handle)(obj, sel, a, b);
     }
 
+    /// <summary>A method returning a <see cref="CMTime"/> (24 bytes: through memory the caller gives, as CGRect).</summary>
+    public static CMTime SendTime(nint obj, nint sel)
+    {
+        if (UseStret)
+        {
+            CMTime r;
+            ((delegate* unmanaged<CMTime*, nint, nint, void>)s_stret)(&r, obj, sel);
+            return r;
+        }
+        return ((delegate* unmanaged<nint, nint, CMTime>)Handle)(obj, sel);
+    }
+
+    /// <summary>A method taking a <c>CFTimeInterval</c> and returning a <see cref="CMTime"/> (<c>itemTimeForHostTime:</c>).</summary>
+    public static CMTime SendTime(nint obj, nint sel, double a)
+    {
+        if (UseStret)
+        {
+            CMTime r;
+            ((delegate* unmanaged<CMTime*, nint, nint, double, void>)s_stret)(&r, obj, sel, a);
+            return r;
+        }
+        return ((delegate* unmanaged<nint, nint, double, CMTime>)Handle)(obj, sel, a);
+    }
+
+    public static bool SendBool(nint obj, nint sel, CMTime a) => ((delegate* unmanaged<nint, nint, CMTime, byte>)Handle)(obj, sel, a) != 0;
+    public static nint Send(nint obj, nint sel, CMTime a, CMTime* b) => ((delegate* unmanaged<nint, nint, CMTime, CMTime*, nint>)Handle)(obj, sel, a, b);
+    public static void SendVoid(nint obj, nint sel, CMTime a) => ((delegate* unmanaged<nint, nint, CMTime, void>)Handle)(obj, sel, a);
+    public static void SendVoid(nint obj, nint sel, CMTime a, CMTime b, CMTime c, nint d) =>
+        ((delegate* unmanaged<nint, nint, CMTime, CMTime, CMTime, nint, void>)Handle)(obj, sel, a, b, c, d);
+
     /// <summary>16-byte structs (CGSize/CGPoint/NSRange) are returned in registers on both architectures.</summary>
     public static CGSize SendSize(nint obj, nint sel) => ((delegate* unmanaged<nint, nint, CGSize>)Handle)(obj, sel);
 

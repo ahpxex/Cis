@@ -307,6 +307,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         await OpenPanel();
         await FilesAndSharing();
         await SystemDialogs();
+        await Media();
 
         Step("screens asleep");
         // As when the displays sleep: AppKit reports no occlusion, the platform's own observer must hide the view.

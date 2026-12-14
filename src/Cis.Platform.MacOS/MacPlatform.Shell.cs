@@ -14,6 +14,7 @@ public sealed unsafe partial class MacPlatform
     private MacUpdateInstaller? _updates;
     private bool _updatesRead;
     private MacScreenCapture? _screenCapture;
+    private MacMedia? _media;
     private MacRecentDocuments? _recentDocuments;
     private string[]? _urlSchemes;
     private MacGlobalShortcuts? _globalShortcuts;
@@ -175,8 +176,11 @@ public sealed unsafe partial class MacPlatform
     /// <remarks>ScreenCaptureKit (<see cref="MacScreenCapture"/>), from macOS 14; null before.</remarks>
     public IScreenCapture? ScreenCapture => MacScreenCapture.IsSupported ? _screenCapture ??= new MacScreenCapture(this) : null;
 
-    // AVFoundation's player, recorder and cameras come with the next change.
-    IMedia? IPlatform.Media => null;
+    /// <inheritdoc cref="IPlatform.Media"/>
+    /// <remarks>AVFoundation (<see cref="MacMedia"/>).</remarks>
+    public IMedia Media => _media ??= new MacMedia(this);
+
+    IMedia? IPlatform.Media => Media;
 
     private static string[] ReadUrlSchemes()
     {

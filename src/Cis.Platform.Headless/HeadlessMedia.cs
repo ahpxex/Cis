@@ -113,6 +113,7 @@ public sealed class HeadlessMediaPlayer : IMediaPlayer
     private float _volume = 1;
     private long _picture = -1;
     private int _generation;
+    private bool _playWhenReady;
     private bool _disposed;
 
     internal HeadlessMediaPlayer(HeadlessPlatform platform, HeadlessMedia media)
@@ -213,6 +214,9 @@ public sealed class HeadlessMediaPlayer : IMediaPlayer
             {
                 _source = found;
                 _state = MediaState.Ready;
+                // As the system's, the first picture comes in before anything plays.
+                UpdateVideo();
+                if (_playWhenReady) StartPlaying(found);
             }
             RaiseNow();
         });
@@ -230,18 +234,25 @@ public sealed class HeadlessMediaPlayer : IMediaPlayer
     public void Play()
     {
         CheckUsable();
+        if (_state == MediaState.Loading) _playWhenReady = true;
         if (_source is not { } source || _state is MediaState.Idle or MediaState.Loading or MediaState.Failed or MediaState.Playing) return;
+        StartPlaying(source);
+        Raise();
+    }
+
+    private void StartPlaying(HeadlessMediaSource source)
+    {
         if (_state == MediaState.Ended || _position >= source.Duration) _position = TimeSpan.Zero;
         Anchor(_position);
         _state = MediaState.Playing;
         ScheduleEnd();
-        Raise();
     }
 
     /// <inheritdoc/>
     public void Pause()
     {
         CheckUsable();
+        if (_state == MediaState.Loading) _playWhenReady = false;
         if (_state != MediaState.Playing) return;
         _position = Position;
         _end.Stop();
@@ -265,8 +276,14 @@ public sealed class HeadlessMediaPlayer : IMediaPlayer
         {
             _state = MediaState.Paused;
         }
-        // As the system's, the seek finishes a moment later.
-        Raise();
+        // As the system's, the seek finishes a moment later, the picture there brought in while it doesn't play.
+        var generation = _generation;
+        _platform.Dispatcher.Post(() =>
+        {
+            if (_disposed || generation != _generation) return;
+            if (_state != MediaState.Playing) UpdateVideo();
+            RaiseNow();
+        });
     }
 
     /// <inheritdoc/>
@@ -349,6 +366,7 @@ public sealed class HeadlessMediaPlayer : IMediaPlayer
         Source = null;
         Error = null;
         _state = MediaState.Idle;
+        _playWhenReady = false;
         _position = TimeSpan.Zero;
         _picture = -1;
         Video.Clear();
