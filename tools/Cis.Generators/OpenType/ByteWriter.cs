@@ -29,7 +29,7 @@ internal sealed class ByteWriter
     }
 
     /// <summary>A 16.16 fixed-point number, as fontTools packs one (rounded to the nearest 1/65536).</summary>
-    public ByteWriter Fixed(double value) => I32((long)Math.Round(value * 65536, MidpointRounding.ToEven));
+    public ByteWriter Fixed(double value) => I32((long)Math.Floor(value * 65536 + 0.5));
 
     /// <summary>A four-character tag.</summary>
     public ByteWriter Tag(string tag)

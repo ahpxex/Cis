@@ -3,20 +3,32 @@ using Cis.Generators.OpenType.Layout;
 
 namespace Cis.Generators.OpenType;
 
+/// <summary>Which post table a font gets: format 2 with the glyph names, format 3 without them, or none.</summary>
+internal enum PostFormat
+{
+    Names,
+    NoNames,
+    None,
+}
+
 /// <summary>
 /// Builds a TrueType font from glyphs, a character map, metrics and names, table for table as fontTools 4.63's
 /// <c>FontBuilder</c> builds one and <c>TTFont.save</c> compiles it, with the values each table recalculates on saving
 /// (bounds, maxima, averages, first and last characters, the hmtx run length, the loca format). Tables made elsewhere
-/// (layout, Apple tables) are added as bytes.
+/// (layout, variations, Apple tables) are added as bytes.
 /// </summary>
 /// <remarks>
 /// The test fonts were first built with fontTools, so building them the same way keeps their files unchanged; each
 /// default and recalculation here is fontTools' (<c>fontBuilder.py</c> and the table modules of <c>ttLib/tables</c>).
-/// Only what the test fonts use is here: simple glyphs, format 4 and 12 character maps, Windows and Macintosh English
-/// names, post format 2 and OS/2 version 3.
+/// Only what the test fonts use is here: simple and composite glyphs, format 4 and 12 character maps (others are
+/// compiled elsewhere and set as the cmap), names on the Windows, Macintosh and Unicode platforms, post formats 2 and
+/// 3, and OS/2 versions 0 to 4.
 /// </remarks>
 internal sealed class FontBuilder
 {
+    private static readonly Encoding s_macRoman = CodePagesEncodingProvider.Instance.GetEncoding(10000)
+        ?? throw new GeneratorException("no Mac OS Roman encoding");
+
     private readonly Dictionary<string, int> _ids;
     private readonly Dictionary<string, byte[]> _tables = new(StringComparer.Ordinal);
     private readonly List<NameRecord> _names = [];
@@ -32,8 +44,14 @@ internal sealed class FontBuilder
 
     public int UnitsPerEm { get; init; } = 1000;
 
-    /// <summary>head's created and modified time, in seconds since 1904 (fixed, so files don't change between builds).</summary>
+    /// <summary>
+    /// head's created and modified time, in seconds since 1904 (fixed, so files don't change between builds): fontBuilder
+    /// stamps both when it makes the head and doesn't stamp them again on saving, so a head made again with
+    /// <c>setupHead</c> has 0 for both.
+    /// </summary>
     public required ulong Timestamp { get; init; }
+
+    public int MacStyle { get; init; }
 
     /// <summary>Character to glyph name.</summary>
     public required IReadOnlyDictionary<int, string> CharacterMap { get; init; }
@@ -51,27 +69,78 @@ internal sealed class FontBuilder
     public int WinAscent { get; init; }
     public int WinDescent { get; init; }
 
+    public int Os2Version { get; init; } = 3;
+    public int WeightClass { get; init; } = 400;
+    public int WidthClass { get; init; } = 5;
+
+    /// <summary>OS/2's fsSelection.</summary>
+    public int Selection { get; init; }
+
     /// <summary>OS/2's usMaxContext, which fontTools' feature compiler sets from the layout it compiled.</summary>
     public int MaxContext { get; set; }
+
+    public PostFormat Post { get; init; } = PostFormat.Names;
+
+    public double ItalicAngle { get; init; }
+
+    /// <summary>
+    /// Whether bounds are measured as the font is saved (fontTools' <c>recalcBBoxes</c>). Without, composites keep
+    /// bounds of zero (glyphs that refer to themselves can't be measured), and head's bounds, hhea's extents and maxp's
+    /// maxima keep fontBuilder's defaults.
+    /// </summary>
+    public bool RecalculateBounds { get; init; } = true;
+
+    /// <summary>
+    /// The characters the Unicode subtables of a cmap set with <see cref="SetTable"/> map, from which OS/2's first and
+    /// last characters are taken again as the font is saved; null or empty keeps those of <see cref="CharacterMap"/>,
+    /// as fontTools keeps them when the cmap it saves has none (or is bytes it doesn't read).
+    /// </summary>
+    public IReadOnlyCollection<int>? CmapCharacters { get; set; }
 
     /// <summary>The glyph id of a name in the glyph order.</summary>
     public int Gid(string name) => _ids.TryGetValue(name, out var id) ? id : throw new GeneratorException($"no glyph '{name}'");
 
     /// <summary>
     /// Adds an English name on Windows and, when <paramref name="mac"/>, on the Mac, as fontTools'
-    /// <c>addMultilingualName</c> does; with no <paramref name="nameId"/>, the first unused one from 256 up.
+    /// <c>addMultilingualName</c> does. With no <paramref name="nameId"/>, the id of the lowest name that already has
+    /// the same records, else the first unused one from 256 up.
     /// </summary>
     public int AddName(string text, int? nameId = null, bool mac = true)
     {
-        var id = nameId ?? Math.Max(256, _names.Count == 0 ? 0 : _names.Max(n => n.NameId) + 1);
-        _names.Add(new(3, 1, 0x409, id, Encoding.BigEndianUnicode.GetBytes(text)));
-        if (mac)
+        if (nameId is null)
         {
-            if (text.Any(c => c > 0x7F)) throw new GeneratorException($"a Macintosh name beyond ASCII: {text}");
-            _names.Add(new(1, 0, 0, id, Encoding.ASCII.GetBytes(text)));
+            var wanted = mac ? 2 : 1;
+            var existing = _names.Where(n => n.Text == text && ((n.Platform, n.Encoding, n.Language) == (3, 1, 0x409) || (mac && (n.Platform, n.Encoding, n.Language) == (1, 0, 0))))
+                .GroupBy(n => n.NameId)
+                .Where(g => g.Select(n => n.Platform).Distinct().Count() == wanted)
+                .Select(g => (int?)g.Key)
+                .Min();
+            if (existing is { } id) return id;
         }
-        return id;
+        var assigned = nameId ?? Math.Max(256, _names.Count == 0 ? 0 : _names.Max(n => n.NameId) + 1);
+        AddRecord(3, 1, 0x409, assigned, text);
+        if (mac) AddRecord(1, 0, 0, assigned, text);
+        return assigned;
     }
+
+    /// <summary>
+    /// Adds one name record, as fontTools' <c>setName</c> does: UTF-16 on the Windows and Unicode platforms, Mac OS
+    /// Roman on the Macintosh's.
+    /// </summary>
+    public void AddRecord(int platform, int encoding, int language, int nameId, string text)
+    {
+        if (platform == 1 && encoding != 0) throw new GeneratorException("only Macintosh names in Roman are written");
+        if (platform == 1 && s_macRoman.GetString(s_macRoman.GetBytes(text)) != text) throw new GeneratorException($"a Macintosh name beyond Mac OS Roman: {text}");
+        _names.RemoveAll(n => (n.Platform, n.Encoding, n.Language, n.NameId) == (platform, encoding, language, nameId));
+        _names.Add(new(platform, encoding, language, nameId, text));
+    }
+
+    /// <summary>Removes every name, for a name table made again.</summary>
+    public void ClearNames() => _names.Clear();
+
+    /// <summary>The first English name with <paramref name="nameId"/>, as fontTools' <c>getDebugName</c> picks it.</summary>
+    public string? DebugName(int nameId) =>
+        _names.Where(n => n.NameId == nameId).OrderBy(n => (n.Platform, n.Encoding, n.Language) == (3, 1, 0x409) ? 0 : 1).Select(n => n.Text).FirstOrDefault();
 
     /// <summary>Adds a table compiled elsewhere, or replaces one.</summary>
     public void SetTable(string tag, byte[] data) => _tables[tag] = data;
@@ -100,8 +169,14 @@ internal sealed class FontBuilder
         return compiled;
     }
 
-    /// <summary>The font file.</summary>
-    public byte[] Build()
+    /// <summary>The bounds of a glyph as the font saves them.</summary>
+    public (int XMin, int YMin, int XMax, int YMax) Bounds(string name) =>
+        !RecalculateBounds && GlyphSet[name].IsComposite ? (0, 0, 0, 0) : GlyphSet.Bounds(name);
+
+    private GlyphSet GlyphSet => field ??= new GlyphSet(Glyphs);
+
+    /// <summary>The font's tables, compiled.</summary>
+    public Dictionary<string, byte[]> Tables()
     {
         var tables = new Dictionary<string, byte[]>(_tables, StringComparer.Ordinal);
         var (glyf, loca, longOffsets) = CompileGlyphs();
@@ -113,14 +188,14 @@ internal sealed class FontBuilder
         tables["hhea"] = CompileHorizontalHeader(hmetrics);
         tables["maxp"] = CompileMaximumProfile();
         tables["OS/2"] = CompileOs2();
-        tables["cmap"] = CompileCharacterMap();
+        if (!_tables.ContainsKey("cmap")) tables["cmap"] = CompileCharacterMap();
         tables["name"] = CompileNames();
-        tables["post"] = CompilePost();
-        return SfntWriter.Write(tables.Select(t => (t.Key, t.Value)));
+        if (Post != PostFormat.None) tables["post"] = CompilePost();
+        return tables;
     }
 
-    private TrueTypeGlyph GlyphOf(string name) =>
-        Glyphs.TryGetValue(name, out var glyph) ? glyph : throw new GeneratorException($"no outline for glyph '{name}'");
+    /// <summary>The font file.</summary>
+    public byte[] Build() => SfntWriter.Write(Tables().Select(t => (t.Key, t.Value)));
 
     private (int Advance, int LeftSideBearing) MetricsOf(string name) =>
         Metrics.TryGetValue(name, out var metrics) ? metrics : throw new GeneratorException($"no metrics for glyph '{name}'");
@@ -128,7 +203,7 @@ internal sealed class FontBuilder
     /// <summary>glyf and loca: each glyph's data, odd lengths padded to even when short offsets then fit.</summary>
     private (byte[] Glyf, byte[] Loca, bool LongOffsets) CompileGlyphs()
     {
-        var data = GlyphOrder.Select(name => GlyphOf(name).Compile()).ToList();
+        var data = GlyphOrder.Select(name => GlyphSet[name].Compile(Bounds(name), Gid)).ToList();
         var total = data.Sum(d => d.Length);
         var odd = data.Count(d => d.Length % 2 == 1);
         if (total < 0x20000 && odd > 0 && total + odd < 0x20000)
@@ -154,7 +229,7 @@ internal sealed class FontBuilder
         var metrics = GlyphOrder.Select(MetricsOf).ToList();
         var last = metrics[^1].Advance;
         var count = metrics.Count;
-        while (metrics[count - 2].Advance == last)
+        while (count > 1 && metrics[count - 2].Advance == last)
         {
             count--;
             if (count <= 1)
@@ -172,43 +247,50 @@ internal sealed class FontBuilder
         return (data.ToArray(), count);
     }
 
-    private IEnumerable<(string Name, TrueTypeGlyph Glyph)> Outlined() =>
-        GlyphOrder.Select(name => (name, GlyphOf(name))).Where(g => !g.Item2.IsEmpty);
+    /// <summary>The glyphs with data in glyf (simple glyphs with contours, and composites), in order.</summary>
+    private List<string> Outlined() => [.. GlyphOrder.Where(name => !GlyphSet[name].IsEmpty)];
 
     private byte[] CompileHead(bool longOffsets)
     {
-        var outlined = Outlined().ToList();
-        var bounds = outlined.Select(g => g.Glyph.Bounds).ToList();
-        var (xMin, yMin, xMax, yMax) = bounds.Count == 0
-            ? (0, 0, 0, 0)
-            : (bounds.Min(b => b.XMin), bounds.Min(b => b.YMin), bounds.Max(b => b.XMax), bounds.Max(b => b.YMax));
-        // Bit 1, left side bearing at x = 0, is set when every outlined glyph's bearing is its xMin.
-        var flags = outlined.All(g => MetricsOf(g.Name).LeftSideBearing == g.Glyph.Bounds.XMin) ? 0x0003 : 0x0001;
+        int xMin = 0, yMin = 0, xMax = 0, yMax = 0, flags = 0x0003;
+        if (RecalculateBounds)
+        {
+            var outlined = Outlined();
+            var bounds = outlined.Select(Bounds).ToList();
+            if (bounds.Count > 0)
+                (xMin, yMin, xMax, yMax) = (bounds.Min(b => b.XMin), bounds.Min(b => b.YMin), bounds.Max(b => b.XMax), bounds.Max(b => b.YMax));
+            // Bit 1, left side bearing at x = 0, is set when every outlined glyph's bearing is its xMin.
+            if (!outlined.All(name => MetricsOf(name).LeftSideBearing == Bounds(name).XMin)) flags = 0x0001;
+        }
         return new ByteWriter()
             .Fixed(1.0).Fixed(1.0).U32(0).U32(0x5F0F3CF5).U16(flags).U16(UnitsPerEm)
             .U64(Timestamp).U64(Timestamp)
             .I16(xMin).I16(yMin).I16(xMax).I16(yMax)
-            .U16(0).U16(3).I16(2).I16(longOffsets ? 1 : 0).I16(0)
+            .U16(MacStyle).U16(3).I16(2).I16(longOffsets ? 1 : 0).I16(0)
             .ToArray();
     }
 
     private byte[] CompileHorizontalHeader(int longMetrics)
     {
-        var advanceMax = GlyphOrder.Max(name => MetricsOf(name).Advance);
-        int minLeft = 0, minRight = 0, maxExtent = 0;
-        var outlined = Outlined().ToList();
-        if (outlined.Count > 0)
+        int advanceMax = 0, minLeft = 0, minRight = 0, maxExtent = 0;
+        if (RecalculateBounds)
         {
-            minLeft = int.MaxValue;
-            minRight = int.MaxValue;
-            maxExtent = int.MinValue;
-            foreach (var (name, glyph) in outlined)
+            advanceMax = GlyphOrder.Max(name => MetricsOf(name).Advance);
+            var outlined = Outlined();
+            if (outlined.Count > 0)
             {
-                var (advance, left) = MetricsOf(name);
-                var width = glyph.Bounds.XMax - glyph.Bounds.XMin;
-                minLeft = Math.Min(minLeft, left);
-                minRight = Math.Min(minRight, advance - left - width);
-                maxExtent = Math.Max(maxExtent, left + width);
+                minLeft = int.MaxValue;
+                minRight = int.MaxValue;
+                maxExtent = int.MinValue;
+                foreach (var name in outlined)
+                {
+                    var (advance, left) = MetricsOf(name);
+                    var bounds = Bounds(name);
+                    var width = bounds.XMax - bounds.XMin;
+                    minLeft = Math.Min(minLeft, left);
+                    minRight = Math.Min(minRight, advance - left - width);
+                    maxExtent = Math.Max(maxExtent, left + width);
+                }
             }
         }
         return new ByteWriter()
@@ -221,31 +303,57 @@ internal sealed class FontBuilder
 
     private byte[] CompileMaximumProfile()
     {
-        var outlined = Outlined().Select(g => g.Glyph).ToList();
+        int points = 0, contours = 0, compositePoints = 0, compositeContours = 0, elements = 0, depth = 0;
+        if (RecalculateBounds)
+        {
+            foreach (var name in Outlined())
+            {
+                var glyph = GlyphSet[name];
+                if (!glyph.IsComposite)
+                {
+                    points = Math.Max(points, glyph.PointCount);
+                    contours = Math.Max(contours, glyph.Contours.Count);
+                    continue;
+                }
+                var (p, c, d) = GlyphSet.CompositeMaxpValues(name);
+                compositePoints = Math.Max(compositePoints, p);
+                compositeContours = Math.Max(compositeContours, c);
+                elements = Math.Max(elements, glyph.Components!.Count);
+                depth = Math.Max(depth, d);
+            }
+        }
         return new ByteWriter()
             .I32(0x00010000).U16(GlyphOrder.Count)
-            .U16(outlined.Count == 0 ? 0 : outlined.Max(g => g.PointCount))
-            .U16(outlined.Count == 0 ? 0 : outlined.Max(g => g.Contours.Count))
-            .U16(0).U16(0).U16(2).U16(0).U16(0).U16(0).U16(0).U16(0).U16(0).U16(0).U16(0)
+            .U16(points).U16(contours).U16(compositePoints).U16(compositeContours)
+            .U16(2).U16(0).U16(0).U16(0).U16(0).U16(0).U16(0)
+            .U16(elements).U16(depth)
             .ToArray();
     }
 
+    /// <summary>
+    /// OS/2 in its <see cref="Os2Version"/>'s layout: the average advance and the Unicode ranges of
+    /// <see cref="CharacterMap"/> (fontBuilder's <c>setupOS2</c> works them out), the first and last characters of the
+    /// cmap saved.
+    /// </summary>
     private byte[] CompileOs2()
     {
         var widths = GlyphOrder.Select(name => MetricsOf(name).Advance).Where(w => w > 0).ToList();
         var average = widths.Count == 0 ? 0 : (int)Math.Floor((double)widths.Sum() / widths.Count + 0.5);
         var ranges = new long[4];
         foreach (var bit in UnicodeRanges.Of(CharacterMap.Keys)) ranges[bit / 32] |= 1L << (bit % 32);
-        var first = CharacterMap.Count == 0 ? 0 : Math.Min(0xFFFF, CharacterMap.Keys.Min());
-        var last = CharacterMap.Count == 0 ? 0 : Math.Min(0xFFFF, CharacterMap.Keys.Max());
+        var characters = CmapCharacters is { Count: > 0 } ? [.. CmapCharacters] : CharacterMap.Keys.ToList();
+        var first = characters.Count == 0 ? 0 : Math.Min(0xFFFF, characters.Min());
+        var last = characters.Count == 0 ? 0 : Math.Min(0xFFFF, characters.Max());
         var os2 = new ByteWriter()
-            .U16(3).I16(average).U16(400).U16(5).U16(0x0004)
+            .U16(Os2Version).I16(average).U16(WeightClass).U16(WidthClass).U16(0x0004)
             .Zeros(2 * 11) // subscript, superscript and strikeout sizes and positions; sFamilyClass
             .Zeros(10) // panose
             .U32(ranges[0]).U32(ranges[1]).U32(ranges[2]).U32(ranges[3])
-            .Tag("????").U16(0).U16(first).U16(last)
-            .I16(TypoAscender).I16(TypoDescender).I16(0).U16(WinAscent).U16(WinDescent)
-            .U32(0).U32(0).I16(0).I16(0).U16(0).U16(32).U16(MaxContext);
+            .Tag("????").U16(Selection).U16(first).U16(last)
+            .I16(TypoAscender).I16(TypoDescender).I16(0).U16(WinAscent).U16(WinDescent);
+        if (Os2Version >= 1) os2.U32(0).U32(0);
+        if (Os2Version >= 2) os2.I16(0).I16(0).U16(0).U16(32).U16(MaxContext);
+        if (Os2Version > 4) throw new GeneratorException($"OS/2 version {Os2Version} isn't written");
         return os2.ToArray();
     }
 
@@ -430,6 +538,7 @@ internal sealed class FontBuilder
         return data.ToArray();
     }
 
+
     /// <summary>name, format 0: the records sorted by platform, encoding, language and id, equal strings stored once.</summary>
     private byte[] CompileNames()
     {
@@ -439,7 +548,8 @@ internal sealed class FontBuilder
         var placed = new List<(byte[] Data, int Offset)>();
         foreach (var record in records)
         {
-            var index = placed.FindIndex(p => p.Data.AsSpan().SequenceEqual(record.Text));
+            var text = record.Platform == 1 ? s_macRoman.GetBytes(record.Text) : Encoding.BigEndianUnicode.GetBytes(record.Text);
+            var index = placed.FindIndex(p => p.Data.AsSpan().SequenceEqual(text));
             int offset;
             if (index >= 0)
             {
@@ -448,18 +558,22 @@ internal sealed class FontBuilder
             else
             {
                 offset = strings.Length;
-                strings.Bytes(record.Text);
-                placed.Add((record.Text, offset));
+                strings.Bytes(text);
+                placed.Add((text, offset));
             }
-            head.U16(record.Platform).U16(record.Encoding).U16(record.Language).U16(record.NameId).U16(record.Text.Length).U16(offset);
+            head.U16(record.Platform).U16(record.Encoding).U16(record.Language).U16(record.NameId).U16(text.Length).U16(offset);
         }
         return [.. head.ToArray(), .. strings.ToArray()];
     }
 
-    /// <summary>post, format 2: each glyph's index in the standard Macintosh names, or among the font's own after them.</summary>
+    /// <summary>
+    /// post: format 2, each glyph's index in the standard Macintosh names or among the font's own after them; or format
+    /// 3, the header alone.
+    /// </summary>
     private byte[] CompilePost()
     {
-        var post = new ByteWriter().Fixed(2.0).Fixed(0).I16(0).I16(0).U32(0).U32(0).U32(0).U32(0).U32(0);
+        var post = new ByteWriter().Fixed(Post == PostFormat.Names ? 2.0 : 3.0).Fixed(ItalicAngle).I16(0).I16(0).U32(0).U32(0).U32(0).U32(0).U32(0);
+        if (Post == PostFormat.NoNames) return post.ToArray();
         post.U16(GlyphOrder.Count);
         var extra = new List<string>();
         foreach (var name in GlyphOrder)
@@ -486,5 +600,5 @@ internal sealed class FontBuilder
         return post.ToArray();
     }
 
-    private sealed record NameRecord(int Platform, int Encoding, int Language, int NameId, byte[] Text);
+    private sealed record NameRecord(int Platform, int Encoding, int Language, int NameId, string Text);
 }

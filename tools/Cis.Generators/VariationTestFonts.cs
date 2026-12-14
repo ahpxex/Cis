@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Cis.Generators.OpenType;
 using Cis.Generators.OpenType.Layout;
 
 namespace Cis.Generators;
@@ -55,7 +56,8 @@ internal static class VariationTestFonts
     public static byte[] Build()
     {
         var builder = AatTestFonts.BaseFont(gpos: false);
-        builder.SetTable("fvar", Fvar(s_axes.Select(tag => (tag, builder.AddName(tag, mac: false)))));
+        // Each axis from -1 to 1, default 0, with no instances.
+        builder.SetTable("fvar", FontVariations.Fvar([.. s_axes.Select(tag => new VariationAxis(tag, -1, 0, 1, builder.AddName(tag, mac: false)))]));
         var compiled = builder.AddFeatures(Features, ["GSUB", "GPOS"]);
         var glyphs = new GlyphMap(builder.GlyphOrder);
         foreach (var tag in new[] { "GSUB", "GPOS" })
@@ -70,32 +72,6 @@ internal static class VariationTestFonts
             builder.SetTable(tag, [.. data, .. tag == "GSUB" ? GsubVariations(features) : GposVariations(features)]);
         }
         return builder.Build();
-    }
-
-    /// <summary>fvar with the axes, each from -1 to 1 with default 0 and the name given, and no instances.</summary>
-    private static byte[] Fvar(IEnumerable<(string Tag, int NameId)> axes)
-    {
-        var list = axes.ToList();
-        var bytes = new List<byte>();
-        void U16(int value) => bytes.AddRange([(byte)(value >> 8), (byte)value]);
-        void U32(long value) => bytes.AddRange([(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value]);
-        U32(0x00010000);
-        U16(16);
-        U16(2);
-        U16(list.Count);
-        U16(20);
-        U16(0);
-        U16(4 + (4 * list.Count));
-        foreach (var (tag, nameId) in list)
-        {
-            bytes.AddRange(tag.Select(c => (byte)c));
-            U32(-1 * 65536);
-            U32(0);
-            U32(1 * 65536);
-            U16(0);
-            U16(nameId);
-        }
-        return [.. bytes];
     }
 
     private static byte[] GsubVariations(Dictionary<string, int> features)
