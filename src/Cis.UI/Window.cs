@@ -658,6 +658,12 @@ public partial class Window : IViewHandler
     /// <exception cref="InvalidOperationException">The window isn't open.</exception>
     public FontLibrary Fonts => _fonts ?? throw new InvalidOperationException("The window isn't open, so it has no fonts.");
 
+    /// <summary>
+    /// Whether the window's elements set their text now, in <see cref="Fonts"/>: while it is open, or always for a window
+    /// that lays out pages (which never opens; see <see cref="PrintPages"/>).
+    /// </summary>
+    internal bool SetsText => IsOpen || IsOffScreen;
+
     /// <summary>Whether the view can be seen (it isn't covered, minimized or on a sleeping display).</summary>
     public bool IsShown { get; private set; } = true;
 
@@ -713,6 +719,7 @@ public partial class Window : IViewHandler
         ArgumentNullException.ThrowIfNull(platform);
         ArgumentNullException.ThrowIfNull(fonts);
         if (_view is not null) throw new InvalidOperationException("The window is already open.");
+        if (IsOffScreen) throw new InvalidOperationException("A window that lays out pages never opens.");
         _fonts = fonts;
         _platform = platform;
         Clipboard = platform.Clipboard;

@@ -442,7 +442,7 @@ public partial class TextBox : Element
     /// <summary>The layout of what is shown, made again only when the text, the style or what is shown changed.</summary>
     private TextLayout? Prepare()
     {
-        if (Window is not { IsOpen: true } window) return null;
+        if (Window is not { SetsText: true } window) return null;
         if (_layout is null || _layout.Fonts != window.Fonts)
         {
             _layout = new TextLayout(window.Fonts);

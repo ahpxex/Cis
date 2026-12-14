@@ -78,6 +78,13 @@ internal static class Builder
     public static void FillPanel(Panel panel, Content content, IReadOnlySignal<Theme> theme) =>
         Fill(new Region(new PanelHost(panel), theme, s_target?.Window, s_target?.Values), content);
 
+    /// <summary>
+    /// Builds <paramref name="content"/> into a panel's children, in <paramref name="theme"/>, for <paramref name="window"/>:
+    /// a root of its own (a page's), which values provided where it is built don't reach.
+    /// </summary>
+    public static void FillRoot(Panel panel, Content content, IReadOnlySignal<Theme> theme, Window window) =>
+        Fill(new Region(new PanelHost(panel), theme, window, null), content);
+
     /// <summary>Builds <paramref name="content"/> into a slot that holds one element (a button's content, a window's), in <paramref name="theme"/>.</summary>
     /// <param name="what">What the slot is, for the message when the block makes more than one element: "A button's content".</param>
     /// <param name="window">The window the content is for, when the slot is a window's; else the block's.</param>

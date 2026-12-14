@@ -386,7 +386,7 @@ public class Label : Element
     /// <summary>
     /// The width <paramref name="text"/> takes on one line in the label's style: for a control that shows one of several
     /// texts in the label at a time and keeps to the width of the widest (a combo box). Laid out in a layout of its own,
-    /// kept for the next; 0 outside an open window.
+    /// kept for the next; 0 outside a window that sets text.
     /// </summary>
     internal float WidthOf(string text)
     {
@@ -398,10 +398,10 @@ public class Label : Element
         return _sizer.Width;
     }
 
-    /// <summary>The layout, with the label's text in its current style; null outside an open window.</summary>
+    /// <summary>The layout, with the label's text in its current style; null outside a window that sets text (<see cref="Window.SetsText"/>).</summary>
     private TextLayout? Prepare()
     {
-        if (Window is not { IsOpen: true } window) return null;
+        if (Window is not { SetsText: true } window) return null;
         if (_layout is null || _layout.Fonts != window.Fonts)
         {
             _layout = new TextLayout(window.Fonts);
