@@ -803,6 +803,25 @@ public partial class Window : IViewHandler
     }
 
     /// <summary>
+    /// Asks the user with the system's alert attached to the window (a sheet on macOS): which button they pressed, and
+    /// whether they checked the suppression check box (<see cref="AlertOptions.SuppressionText"/>); the button is -1
+    /// when the window closed meanwhile. The window takes no input while it is up.
+    /// </summary>
+    /// <remarks>
+    /// The alert has the system's look and order of buttons: the first is the default (Return presses it), a cancel
+    /// button answers Escape. For a question styled as the app, use <c>Dialog</c> or <c>Confirm</c>; for one not about
+    /// any window, <see cref="Application.ShowAlertAsync"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The options say nothing, or have no button or two cancel buttons.</exception>
+    /// <exception cref="InvalidOperationException">The window isn't open, or a dialog of it is up already.</exception>
+    public Task<AlertResult> ShowAlertAsync(AlertOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var view = _view ?? throw new InvalidOperationException("The window isn't open, so it can't show an alert.");
+        return view.ShowAlertAsync(options);
+    }
+
+    /// <summary>
     /// Opens <paramref name="url"/> in the app the system has for it, a browser for a web address
     /// (<see cref="IPlatform.OpenUrl"/>), whether or not the window was opened in an <see cref="Application"/>; false when
     /// the system has nothing to open it with.
