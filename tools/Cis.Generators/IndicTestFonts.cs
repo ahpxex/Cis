@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Cis.Generators.OpenType;
 
 namespace Cis.Generators;
@@ -90,6 +91,108 @@ internal static class IndicTestFonts
             foreach (var (role, character) in Roles(script)) map[character] = $"{script.ToLowerInvariant()}.{role}";
         }
         return map;
+    }
+
+    /// <summary>
+    /// The lookups of one script, each glyph name prefixed by the script (Deva's Ka is deva.ka): $s is the prefix, the
+    /// other fields come from <see cref="ScriptLookups"/>. The lookups applied only from within others are declared
+    /// outside any feature, so that no feature applies them directly.
+    /// </summary>
+    /// <remarks>
+    /// The forms the lookups make: rphf a reph of Ra and virama; akhn a ligature of Ga and virama, which rkrf multiplies
+    /// back into the two (so the virama glyph is ligated and multiplied, and the shaper must take it for a halant
+    /// again); blwf a below-base Ya of the virama and Ya, but only before the anusvara (a context, which the shaper
+    /// heeds when it asks the font where Ya goes only with the old tags and in Malayalam), and a below-base form of Ca
+    /// alone (so of Ca before the base only); pref a pre-base-reordering La of the virama and La, except before the
+    /// anusvara; half a half form of Ka and virama, and of Kha alone; pstf a post-base Va of the virama and Va; vatu a
+    /// Ra of the virama and Ra; cjct a ligature of Ta, virama and Kha; init a form of the left matra; liga a ligature
+    /// of Ka and Ka (which the shaper turns off).
+    /// </remarks>
+    private const string Lookups = """
+
+        lookup $s_BLWF_YA { sub $ya by $s.ya.blwf; } $s_BLWF_YA;
+        lookup $s_PREF_LA { sub $la by $s.la.pref; } $s_PREF_LA;
+        feature rphf { sub $s.ra $s.virama by $s.reph; } rphf;
+        feature akhn { sub $s.ga $s.virama by $s.ga_virama; } akhn;
+        feature rkrf { sub $s.ga_virama by $s.ga $s.virama; } rkrf;
+        feature blwf {
+            lookup $s_BLWF_CONTEXT { sub $ya_marked $s.anusvara; } $s_BLWF_CONTEXT;
+            lookup $s_BLWF_CA { sub $s.ca by $s.ca.blwf; } $s_BLWF_CA;
+        } blwf;
+        feature pref {
+            lookup $s_PREF {
+                ignore sub $la_ignored $s.anusvara;
+                sub $la_marked;
+            } $s_PREF;
+        } pref;
+        feature half {
+            lookup $s_HALF_KA { sub $s.ka $s.virama by $s.ka.half; } $s_HALF_KA;
+            lookup $s_HALF_KHA { sub $s.kha by $s.kha.half; } $s_HALF_KHA;
+        } half;
+        feature pstf { sub $va by $s.va.pstf; } pstf;
+        feature vatu { sub $ra by $s.ra.vatu; } vatu;
+        feature cjct { sub $s.ta $s.virama $s.kha by $s.ta_virama_kha; } cjct;
+        feature liga { sub $s.ka $s.ka by $s.ka_ka; } liga;
+
+        """;
+
+    /// <summary>
+    /// <see cref="Lookups"/> for a script, its below-base, pre-base-reordering, post-base and vatu forms made of the
+    /// virama and the consonant in the order of the tags: after it with the old ones (the shaper moves a halant after
+    /// the base there), before it with the new.
+    /// </summary>
+    private static string ScriptLookups(string prefix, bool old)
+    {
+        string Pair(string consonant) => old ? $"{prefix}.{consonant} {prefix}.virama" : $"{prefix}.virama {prefix}.{consonant}";
+        string Marked(string consonant, string lookup)
+        {
+            var glyphs = Pair(consonant).Split(' ');
+            return $"{glyphs[0]}' lookup {prefix}_{lookup} {glyphs[1]}'";
+        }
+        var fields = new Dictionary<string, string>
+        {
+            ["s"] = prefix,
+            ["ya"] = Pair("ya"),
+            ["la"] = Pair("la"),
+            ["va"] = Pair("va"),
+            ["ra"] = Pair("ra"),
+            ["ya_marked"] = Marked("ya", "BLWF_YA"),
+            ["la_marked"] = Marked("la", "PREF_LA"),
+            ["la_ignored"] = string.Join(' ', Pair("la").Split(' ').Select(g => g + "'")),
+        };
+        // A field is the longest name after the $ that is one: $s_PREF is the prefix and _PREF, $ya_marked a field.
+        return Regex.Replace(Lookups, @"\$([a-z_]+)", m =>
+        {
+            for (var length = m.Groups[1].Length; length > 0; length--)
+            {
+                if (fields.TryGetValue(m.Groups[1].Value[..length], out var value)) return value + m.Groups[1].Value[length..];
+            }
+            throw new GeneratorException($"no field {m.Value}");
+        });
+    }
+
+    /// <summary>
+    /// The feature file: every script's lookups (and the initial form of its left matra, where it has one), filed
+    /// under every script's tag, new or old (each script's glyphs are its own).
+    /// </summary>
+    public static string FeatureFile(bool old)
+    {
+        List<string> lines = ["languagesystem DFLT dflt;", .. s_scripts.Select(s => $"languagesystem {(old ? s.OldTag : s.NewTag)} dflt;")];
+        foreach (var script in Scripts)
+        {
+            var prefix = script.ToLowerInvariant();
+            lines.Add(ScriptLookups(prefix, old));
+            if (Roles(script).Any(r => r.Role == "i")) lines.Add($"feature init {{ sub {prefix}.i by {prefix}.i.init; }} init;\n");
+        }
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>The font file: <see cref="Builder"/>'s font with the GSUB of <see cref="FeatureFile"/>.</summary>
+    public static byte[] Build(bool old)
+    {
+        var builder = Builder(old);
+        builder.AddFeatures(FeatureFile(old), ["GSUB"]);
+        return builder.Build();
     }
 
     /// <summary>

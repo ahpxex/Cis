@@ -63,7 +63,7 @@ namespace Cis.Testing;
 /// <c>make_shaping_reference.py</c>).</item>
 /// <item><c>IndicTest-New.ttf</c>, <c>IndicTest-Old.ttf</c>: rectangles for a few letters and signs of each script of
 /// the Indic shaper, with a GSUB (under the new script tags in one, the old in the other) whose lookups reach the
-/// shaper's steps that real fonts leave alone (<c>indic_fonts.py</c>, run by <c>make_shaping_reference.py</c>).</item>
+/// shaper's steps that real fonts leave alone (<c>Cis.Generators shaping-fonts</c>, from <c>IndicTestFonts</c>).</item>
 /// <item><c>UseTest.ttf</c>, <c>UseTest-Dev3.ttf</c>: rectangles for some Devanagari and Malayalam letters and a character
 /// of each category of the Universal Shaping Engine's that those scripts lack, with a GSUB and GPOS under the third
 /// version of the Indic tags (with and without <c>dev2</c> beside <c>dev3</c>), whose lookups reach the shaper's steps

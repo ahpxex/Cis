@@ -1,13 +1,15 @@
-"""Builds the shaping test fonts the reference data is written for (Cis.Generators shaping-reference, which takes the
-path of an hb-shape of the HarfBuzz release Cis.Text's shaper is ported from):
+"""Builds the shaping test fonts the reference data is written for that Cis.Generators shaping-fonts doesn't build yet
+(Cis.Generators shaping-reference takes the path of an hb-shape of the HarfBuzz release Cis.Text's shaper is ported
+from):
 
     python3 -I tests/Cis.Text.Tests/Shaping/make_shaping_reference.py
+    dotnet run -c Release --project tools/Cis.Generators -- shaping-fonts
     dotnet run -c Release --project tools/Cis.Generators -- shaping-reference <hb-shape>
 
 It compiles synthetic.fea onto NotoSans-Subset.ttf's glyphs, replacing its layout tables, into NotoSans-Synthetic.ttf;
 synthetic-arabic.fea onto NotoSansArabic-Subset.ttf, replacing only its GSUB, into NotoSansArabic-Synthetic.ttf, and
 synthetic-myanmar.fea likewise onto NotoSansMyanmar-Subset.ttf into NotoSansMyanmar-Synthetic.ttf; makes
-NotoSansThai-Pua.ttf; and builds the fonts of aat_fonts.py, variation_fonts.py, indic_fonts.py and use_fonts.py.
+NotoSansThai-Pua.ttf; and builds the fonts of aat_fonts.py, variation_fonts.py and use_fonts.py.
 """
 
 import os
@@ -41,12 +43,10 @@ def build_synthetic_fonts():
     sys.path.insert(0, HERE)
     sys.dont_write_bytecode = True
     import aat_fonts
-    import indic_fonts
     import use_fonts
     import variation_fonts
     aat_fonts.build(FONTS)
     variation_fonts.build(FONTS)
-    indic_fonts.build(FONTS)
     use_fonts.build(FONTS)
 
     for source, fea, tables, target in (("NotoSans-Subset.ttf", "synthetic.fea", ("GSUB", "GPOS", "GDEF"), SYNTHETIC),

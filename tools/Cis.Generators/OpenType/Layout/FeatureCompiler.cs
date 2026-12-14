@@ -62,10 +62,6 @@ internal sealed class FeatureCompiler
         return result;
     }
 
-    /// <summary>The usMaxContext of a font with these layout tables (<c>maxCtxFont</c>).</summary>
-    public static int MaxContext(IEnumerable<LayoutHeader> tables) =>
-        tables.SelectMany(t => t.Lookups).SelectMany(l => l.Subtables).Select(s => s.MaxContext).DefaultIfEmpty(0).Max();
-
     private void Build(FeaStatement statement)
     {
         switch (statement)

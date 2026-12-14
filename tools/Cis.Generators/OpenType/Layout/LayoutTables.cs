@@ -213,9 +213,6 @@ internal sealed record ValueRecord(int? XPlacement = null, int? YPlacement = nul
 internal abstract class Subtable : LayoutTable
 {
     public abstract int LookupType { get; }
-
-    /// <summary>The most glyphs the subtable looks at, as fontTools' <c>maxCtxSubtable</c> counts them.</summary>
-    public abstract int MaxContext { get; }
 }
 
 internal sealed class Lookup(int lookupType, int lookupFlag, IReadOnlyList<Subtable> subtables, int? markFilteringSet) : LayoutTable
@@ -245,7 +242,6 @@ internal sealed class ExtensionSubtable(bool gpos, Subtable inner) : Subtable
 
     public override int LookupType => gpos ? 9 : 7;
 
-    public override int MaxContext => Inner.MaxContext;
 
     public override void Write(TableWriter writer, GlyphMap glyphs)
     {
@@ -260,7 +256,6 @@ internal sealed class SingleSubst(IReadOnlyList<(string In, string Out)> mapping
 {
     public override int LookupType => 1;
 
-    public override int MaxContext => 1;
 
     public override void Write(TableWriter writer, GlyphMap glyphs)
     {
@@ -297,7 +292,6 @@ internal sealed class MultipleSubst(IReadOnlyDictionary<string, IReadOnlyList<st
 {
     public override int LookupType => 2;
 
-    public override int MaxContext => 1;
 
     public override void Write(TableWriter writer, GlyphMap glyphs)
     {
@@ -323,7 +317,6 @@ internal sealed class AlternateSubst(IReadOnlyDictionary<string, IReadOnlyList<s
 {
     public override int LookupType => 3;
 
-    public override int MaxContext => 1;
 
     public override void Write(TableWriter writer, GlyphMap glyphs)
     {
@@ -343,7 +336,6 @@ internal sealed class LigatureSubst(IReadOnlyDictionary<string, List<Ligature>> 
 {
     public override int LookupType => 4;
 
-    public override int MaxContext => ligatures.Values.SelectMany(l => l).Select(l => l.Components.Count + 1).DefaultIfEmpty(0).Max();
 
     /// <summary>Ligatures by their components (first one included), longest first, the rest in the order given.</summary>
     public static LigatureSubst Of(IEnumerable<(IReadOnlyList<string> Components, string Glyph)> ligatures)
@@ -392,7 +384,6 @@ internal sealed class ReverseChainSingleSubst(
 {
     public override int LookupType => 8;
 
-    public override int MaxContext => 1 + lookAhead.Count;
 
     public override void Write(TableWriter writer, GlyphMap glyphs)
     {
@@ -463,8 +454,6 @@ internal abstract class ContextSubtable(bool gpos, bool chaining) : Subtable
         }
     }
 
-    protected static int RuleContext(ContextRule rule, bool chaining) => chaining ? rule.InputCount + rule.LookAhead.Count : rule.InputCount;
-
     protected sealed class RuleSet(ContextSubtable owner, IReadOnlyList<ContextRule> rules, bool classes) : LayoutTable
     {
         public IReadOnlyList<ContextRule> Rules { get; } = rules;
@@ -486,7 +475,6 @@ internal abstract class ContextSubtable(bool gpos, bool chaining) : Subtable
 /// <summary>Format 1: rules of glyphs, in sets by their first glyph, in the order of the coverage.</summary>
 internal sealed class ContextFormat1(bool gpos, bool chaining, Coverage coverage, IReadOnlyList<IReadOnlyList<ContextRule>> ruleSets) : ContextSubtable(gpos, chaining)
 {
-    public override int MaxContext => ruleSets.SelectMany(s => s).Select(r => RuleContext(r, Chaining)).DefaultIfEmpty(0).Max();
 
     public override void Write(TableWriter writer, GlyphMap glyphs)
     {
@@ -502,7 +490,6 @@ internal sealed class ContextFormat2(
     bool gpos, bool chaining, Coverage coverage, ClassDef? backtrackClasses, ClassDef inputClasses, ClassDef? lookAheadClasses,
     IReadOnlyList<IReadOnlyList<ContextRule>?> classSets) : ContextSubtable(gpos, chaining)
 {
-    public override int MaxContext => classSets.Where(s => s is not null).SelectMany(s => s!).Select(r => RuleContext(r, Chaining)).DefaultIfEmpty(0).Max();
 
     public override void Write(TableWriter writer, GlyphMap glyphs)
     {
@@ -528,7 +515,6 @@ internal sealed class ContextFormat3(
     bool gpos, bool chaining, IReadOnlyList<Coverage> backtrack, IReadOnlyList<Coverage> input, IReadOnlyList<Coverage> lookAhead,
     IReadOnlyList<LookupRecord> lookups) : ContextSubtable(gpos, chaining)
 {
-    public override int MaxContext => Chaining ? input.Count + lookAhead.Count : input.Count;
 
     public override void Write(TableWriter writer, GlyphMap glyphs)
     {
@@ -559,7 +545,6 @@ internal sealed class SinglePos(Coverage coverage, int valueFormat, IReadOnlyLis
 
     public override int LookupType => 1;
 
-    public override int MaxContext => 1;
 
     public override void Write(TableWriter writer, GlyphMap glyphs)
     {
@@ -583,7 +568,6 @@ internal sealed class PairPosFormat1(Coverage coverage, int valueFormat1, int va
 {
     public override int LookupType => 2;
 
-    public override int MaxContext => 2;
 
     public override void Write(TableWriter writer, GlyphMap glyphs)
     {
@@ -616,7 +600,6 @@ internal sealed class PairPosFormat2(
 {
     public override int LookupType => 2;
 
-    public override int MaxContext => 2;
 
     public override void Write(TableWriter writer, GlyphMap glyphs)
     {
@@ -643,7 +626,6 @@ internal sealed class CursivePos(Coverage coverage, IReadOnlyList<(Anchor? Entry
 {
     public override int LookupType => 3;
 
-    public override int MaxContext => 0;
 
     public override void Write(TableWriter writer, GlyphMap glyphs)
     {
@@ -688,7 +670,6 @@ internal sealed class MarkAttachPos(
 {
     public override int LookupType => markToMark ? 6 : 4;
 
-    public override int MaxContext => 0;
 
     public override void Write(TableWriter writer, GlyphMap glyphs)
     {
@@ -707,7 +688,6 @@ internal sealed class MarkLigPos(
 {
     public override int LookupType => 5;
 
-    public override int MaxContext => 0;
 
     public override void Write(TableWriter writer, GlyphMap glyphs)
     {

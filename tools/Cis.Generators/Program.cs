@@ -15,7 +15,8 @@ namespace Cis.Generators;
 /// <code>dotnet run -c Release --project tools/Cis.Generators -- &lt;generator&gt; &lt;arguments&gt;</code>
 /// HarfBuzz's sources are its release tarball, unpacked (<c>&lt;harfbuzz&gt;</c>), or the <c>src</c> directory in it; the UCD is
 /// UCD.zip, unpacked. Some commands make test data rather than tables: <c>language-tag-reference</c> asks the HarfBuzz
-/// library, <c>shaping-reference</c> asks hb-shape, <c>inhouse-cases</c> prepares HarfBuzz's in-house tests for it, and
+/// library, <c>shaping-reference</c> asks hb-shape, <c>inhouse-cases</c> prepares HarfBuzz's in-house tests for it, <c>shaping-fonts</c> builds the test fonts the shaping
+/// reference is written for, and
 /// <c>colr-reference</c> has Chrome draw the color glyphs of the synthetic COLR font, and <c>jpeg-suite</c> has libjpeg-turbo
 /// encode and decode the JPEG decoder's test images. <c>walk-book</c> writes the book the books app's walk script reads, and <c>app-icons</c> draws the samples' app icons.
 /// </remarks>
@@ -35,6 +36,7 @@ internal static class Program
         new("language-tag-reference", "<harfbuzz>", LanguageTagReference.Run),
         new("inhouse-cases", "<harfbuzz> <ucd> <cases.json>", InhouseCases.Run),
         new("colr-reference", "[<chrome>]", ColrReference.Run),
+        new("shaping-fonts", "", ShapingFonts.Run),
         new("shaping-reference", "<hb-shape> [<cases.json> <output.txt.gz>]", ShapingReference.Run),
         new("jpeg-suite", "[<cjpeg> <djpeg>]", JpegSuite.Run),
         new("markup-functions", "", MarkupFunctions.Run),

@@ -1,4 +1,5 @@
 using System.Text;
+using Cis.Generators.OpenType.Layout;
 
 namespace Cis.Generators.OpenType;
 
@@ -78,6 +79,25 @@ internal sealed class FontBuilder
     public void RemoveTable(string tag) => _tables.Remove(tag);
 
     public bool HasTable(string tag) => _tables.ContainsKey(tag);
+
+    public byte[]? Table(string tag) => _tables.GetValueOrDefault(tag);
+
+    /// <summary>
+    /// Compiles a feature file into the font, as fontTools' <c>addOpenTypeFeaturesFromString</c> does: each of
+    /// <paramref name="tables"/> (of GSUB, GPOS and GDEF) is the one compiled, or is removed when the file makes nothing
+    /// for it; usMaxContext is then that of the font's GSUB and GPOS, when it has either.
+    /// </summary>
+    public void AddFeatures(string featureFile, IReadOnlyCollection<string> tables, bool writeGpos7 = false)
+    {
+        var glyphs = new GlyphMap(GlyphOrder);
+        var compiled = FeatureCompiler.Compile(featureFile, glyphs, tables, writeGpos7);
+        foreach (var (tag, table) in compiled)
+        {
+            if (table is not null) _tables[tag] = table.Compile(glyphs);
+            else _tables.Remove(tag);
+        }
+        if (HasTable("GSUB") || HasTable("GPOS")) MaxContext = Layout.MaxContext.Of(Table("GSUB"), Table("GPOS"));
+    }
 
     /// <summary>The font file.</summary>
     public byte[] Build()

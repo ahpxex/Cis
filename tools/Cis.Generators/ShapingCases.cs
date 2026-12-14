@@ -256,7 +256,7 @@ internal static partial class ShapingCases
         cases.Add(new() { Font = DevanagariOld, Script = "Deva", Texts = s_devanagariText });
         cases.Add(new() { Font = MalayalamOld, Script = "Mlym", Texts = s_malayalamText });
         cases.Add(new() { Font = KannadaOld, Script = "Knda", Texts = s_kannadaText });
-        // The steps of the Indic shaper that real fonts leave alone (indic_fonts.py), in each script with each set of tags.
+        // The steps of the Indic shaper that real fonts leave alone (IndicTestFonts), in each script with each set of tags.
         foreach (var font in new[] { IndicTestFonts.New, IndicTestFonts.Old })
         {
             foreach (var script in IndicTestFonts.Scripts)
