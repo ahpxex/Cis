@@ -1099,6 +1099,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
             var hidden = Stopwatch.GetElapsedTime(Volatile.Read(ref _hiddenSince));
             if (hidden < HiddenLimit) return;
             Console.Error.WriteLine($"window tests: the window stayed hidden for {hidden.TotalSeconds:F0} s during '{_step}' (covered by other windows, or the screen locked or asleep?)");
+            Console.Error.WriteLine($"window tests: the script's window is {_view?.DescribeVisibility()}");
             Console.Error.WriteLine($"window tests: on screen, front to back, down to this process's windows:{Environment.NewLine}{OnScreenWindows.DescribeDownToOurs()}");
             ReportCutShort();
             Environment.Exit(4);

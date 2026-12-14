@@ -1332,6 +1332,13 @@ internal sealed partial class MacView : IPlatformView
 
     // ---- window state --------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// Why the view is visible or not as the platform last worked out (see <see cref="UpdateVisibility"/>), for
+    /// diagnostics: read from any thread, it says what AppKit and the app last told, asking AppKit nothing.
+    /// </summary>
+    internal string DescribeVisibility() =>
+        $"{(_visible ? "visible" : "hidden")}: {(_occluded ? "occluded" : "not occluded")}, {(_hidden ? "hidden by the app" : "not hidden by the app")}, {_platform.DescribeScreens()}";
+
     internal void OnOcclusionChanged()
     {
         if (_closed) return;

@@ -360,6 +360,11 @@ public sealed partial class MacPlatform : IPlatform
     /// </summary>
     internal bool ScreensShown => !_screensAsleep && !_screenLocked && !_sessionInactive;
 
+    /// <summary>Why <see cref="ScreensShown"/> is false, or that it isn't, for diagnostics: read from any thread.</summary>
+    internal string DescribeScreens() => ScreensShown
+        ? "screens shown"
+        : string.Join(", ", new[] { _screensAsleep ? "screens asleep" : null, _screenLocked ? "screen locked" : null, _sessionInactive ? "session not on the console" : null }.OfType<string>());
+
     public IPlatformView CreateView(ViewOptions options, IViewHandler handler)
     {
         ArgumentNullException.ThrowIfNull(options);
