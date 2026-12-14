@@ -188,6 +188,24 @@ public sealed class CrashReporterTests : IDisposable
     }
 
     [Fact]
+    public void A_run_the_process_exits_from_through_the_runtime_exited()
+    {
+        // SIGTERM, Environment.Exit and Main returning all raise ProcessExit: the run was asked to end.
+        using (var run = Run())
+        {
+            run.Start();
+            Assert.NotNull(run.MarkerPath);
+            run.OnProcessExit(null, EventArgs.Empty);
+            Assert.Null(run.MarkerPath);
+        }
+        Assert.Empty(Markers());
+        using var next = Run();
+        next.Start();
+        Assert.Empty(next.Pending);
+        next.Exited();
+    }
+
+    [Fact]
     public void A_run_that_ended_without_exiting_is_reported_by_the_next_with_the_systems_crash_log()
     {
         DateTimeOffset started;

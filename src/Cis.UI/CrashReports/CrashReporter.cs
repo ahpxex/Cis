@@ -20,7 +20,9 @@ namespace Cis.UI;
 /// the marker away as it exits as it should (<see cref="Exited"/>), or once it has written the report of its failure
 /// (<see cref="Report(Exception, string?)"/>: an exception the app threw into the platform, or one nothing caught on
 /// any thread, <see cref="AppDomain.UnhandledException"/>). A marker the next run finds unlocked is a run that ended
-/// otherwise: killed, force-quit, or crashed outside managed code. That run is reported as having ended without
+/// otherwise: killed (SIGKILL, force-quit), or crashed outside managed code. A process that exits through the runtime
+/// (<see cref="AppDomain.ProcessExit"/>: <c>Main</c> returning, <see cref="Environment.Exit(int)"/>, or SIGTERM, as a
+/// development loop's restart sends) exited: it was asked to end. That run is reported as having ended without
 /// exiting, with the system's own crash log of it where one is found (<see cref="FindSystemCrashLog"/>). A marker
 /// still locked is a run going on beside this one, and left alone.
 /// </para>
@@ -54,6 +56,7 @@ public sealed class CrashReporter : IDisposable
     private readonly ReactiveList<CrashReport> _pending = new();
     private readonly HashSet<Exception> _reported = new(ReferenceEqualityComparer.Instance);
     private readonly UnhandledExceptionEventHandler _unhandled;
+    private readonly EventHandler _processExiting;
     private readonly int _keep = 10;
     private IDisposable? _consoleListener;
     private FileStream? _marker;
@@ -72,6 +75,7 @@ public sealed class CrashReporter : IDisposable
         Folder = System.IO.Path.GetFullPath(folder);
         AppName = appName;
         _unhandled = OnUnhandledException;
+        _processExiting = OnProcessExit;
     }
 
     /// <summary>The folder the reports go in.</summary>
@@ -153,6 +157,7 @@ public sealed class CrashReporter : IDisposable
         }
         _consoleListener = ConsoleCapture.Listen(KeepLine);
         AppDomain.CurrentDomain.UnhandledException += _unhandled;
+        AppDomain.CurrentDomain.ProcessExit += _processExiting;
     }
 
     /// <summary>
@@ -207,6 +212,7 @@ public sealed class CrashReporter : IDisposable
         if (_disposed) return;
         _disposed = true;
         AppDomain.CurrentDomain.UnhandledException -= _unhandled;
+        AppDomain.CurrentDomain.ProcessExit -= _processExiting;
         _consoleListener?.Dispose();
         _consoleListener = null;
         lock (_lock)
@@ -226,6 +232,11 @@ public sealed class CrashReporter : IDisposable
             lock (_lock) return _marker is null ? null : _markerPath;
         }
     }
+
+    // The process exits through the runtime (Main returned, Environment.Exit, or SIGTERM, which .NET turns into an exit):
+    // asked to end, not ended badly, so the run exited (a development loop's restart is not a crash). An exception
+    // nothing caught, Environment.FailFast, SIGKILL and a native crash end the process without this.
+    internal void OnProcessExit(object? sender, EventArgs e) => Exited();
 
     // An exception nothing caught, on any thread: written before the process ends, as it does after this.
     internal void OnUnhandledException(object? sender, UnhandledExceptionEventArgs e)
