@@ -26,20 +26,7 @@ public class CalendarTests
         return (ui, (Calendar)((Panel)ui.Window.Content!).GetChild(0));
     }
 
-    /// <summary>Runs <paramref name="test"/> in <paramref name="culture"/>, which the calendar takes as it is made.</summary>
-    private static void In(string culture, Action test)
-    {
-        var before = CultureInfo.CurrentCulture;
-        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
-        try
-        {
-            test();
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = before;
-        }
-    }
+    private static void In(string culture, Action test) => TestCultures.In(culture, test);
 
     private static string Name(DateOnly date) => date.ToString(CultureInfo.CurrentCulture.DateTimeFormat.LongDatePattern, CultureInfo.CurrentCulture);
 
