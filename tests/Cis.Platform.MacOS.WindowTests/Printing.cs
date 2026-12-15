@@ -18,6 +18,9 @@ internal sealed partial class WindowScript
     private async Task Printing()
     {
         Step("printing");
+        // The print panel is wider than the other panels: on a small screen (CI's is 1024 by 768) the sheet hanging from
+        // this window covers the script's, which then shows no frames, by design, until it goes.
+        _coveredOnPurpose = true;
         var handler = new RecordingApp(_ => { });
         var window = (MacView)_platform!.CreateView(new ViewOptions { Title = "Cis window tests (printing)", Size = new Size(240, 160) }, handler);
         try
@@ -86,6 +89,7 @@ internal sealed partial class WindowScript
         finally
         {
             window.Dispose();
+            _coveredOnPurpose = false;
         }
     }
 
