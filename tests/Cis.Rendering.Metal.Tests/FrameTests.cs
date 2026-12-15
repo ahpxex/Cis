@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Numerics;
 using Cis.Graphics;
+using Cis.Graphics.Rasterization;
+using Cis.Rendering.Gpu.Testing;
 using Cis.Testing;
 using static Cis.Testing.TestScenes;
 
@@ -10,111 +12,15 @@ namespace Cis.Rendering.Metal.Tests;
 [CollectionDefinition(nameof(WholeDevice), DisableParallelization = true)]
 public sealed class WholeDevice;
 
-/// <summary>Steady-state costs and failure handling of whole frames.</summary>
+/// <summary>
+/// Steady-state costs and failure handling of whole frames: shared by every backend (<see cref="GpuFrameTests"/>), and
+/// here what Metal's device shared by every renderer adds, and the frame budgets.
+/// </summary>
 [Collection(nameof(WholeDevice))]
-public class FrameTests
+public sealed class FrameTests : GpuFrameTests
 {
-    /// <summary>
-    /// A screenful of UI-like content: <see cref="TestScenes.Everything"/> tiled 12 x 10 (about 1 300 primitives and
-    /// 360 opacity layers), optionally under a path too large to cache, which is rasterized on every draw.
-    /// </summary>
-    private static Scene Screen(bool withHugePath)
-    {
-        var everything = RecordList(Everything);
-        var huge = Path.Circle(new Point(600, 3400), 3000);
-        return Record(ctx =>
-        {
-            for (var row = 0; row < 10; row++)
-            {
-                for (var column = 0; column < 12; column++)
-                    ctx.DrawDisplayList(everything, Matrix3x2.CreateTranslation(column * 100, row * 76));
-            }
-            if (withHugePath) ctx.FillPath(huge, Color.FromRgba(0, 0, 255, 40));
-        }, Colors.White);
-    }
-
-    private static readonly Size s_screen = new(1200, 760);
-
-    [Fact]
-    public void Steady_state_frames_allocate_no_managed_memory_and_no_gpu_memory()
-    {
-        var scene = Screen(withHugePath: true);
-        using var renderer = Gpu.CreateRenderer();
-        void Frames(int count, int phase)
-        {
-            for (var i = 0; i < count; i++)
-            {
-                renderer.Render(scene, s_screen, 2, null);
-                renderer.Render(scene, s_screen, 2, new Rect(100 + ((phase + i) % 50), 100, 300, 200));
-            }
-        }
-        // The first frames fill the caches and grow the buffers. Afterwards the runtime still allocates now and then on
-        // the thread that triggers its own work (seen in the CPU renderer's test: a few KB, once, with no GC or JIT on
-        // the thread, also with tiered compilation off): warm up until frames run allocation-free, which they never
-        // would if rendering itself allocated.
-        Frames(100, 0);
-        var settled = false;
-        for (var attempt = 0; attempt < 40 && !settled; attempt++)
-        {
-            var start = GC.GetAllocatedBytesForCurrentThread();
-            Frames(25, attempt);
-            settled = GC.GetAllocatedBytesForCurrentThread() == start;
-        }
-        Assert.True(settled, "Frames kept allocating.");
-
-        // GPU memory is compared with the GPU idle: a frame still running holds what it uploaded in a buffer of its own
-        // (the huge path's mask, rasterized every draw), released once the GPU is done with it, so a reading taken while
-        // the last frame runs counts that buffer. On a slow GPU (CI's) it was still there for one of the two readings.
-        var device = renderer.Device;
-        Assert.True(renderer.FinishFrames());
-        var gpuBefore = GpuMemory.Settled(device);
-        var allocated = Allocations.Measure(() => Frames(500, 0));
-        Assert.True(renderer.FinishFrames());
-        Assert.Equal(0, allocated);
-        Assert.Equal(gpuBefore, GpuMemory.WaitFor(device, gpuBefore));
-    }
-
-    /// <summary>
-    /// A frame that nests opacity layers six deep (a page per level), then frames without layers: once the deep frame's
-    /// pages have gone unused for a while they are given up, and GPU memory returns to the plain frames' level. Pages
-    /// still in use every other frame are kept.
-    /// </summary>
-    [Fact]
-    public void Layer_pages_left_unused_are_given_up_and_pages_in_use_are_kept()
-    {
-        var size = new Size(600, 400);
-        var deep = Record(ctx => Nest(ctx, 6), Colors.White);
-        var shallow = Record(ctx => Nest(ctx, 1), Colors.White);
-        var plain = Record(ctx => ctx.FillRectangle(new Rect(20, 20, 300, 200), Colors.Teal), Colors.White);
-        using var renderer = Gpu.CreateRenderer();
-        for (var i = 0; i < 3; i++) renderer.Render(plain, size, 2, null);
-        long Allocated() => GpuMemory.Allocated(renderer.Device);
-        // Earlier tests' renderers may still be giving their memory back.
-        var plainMemory = GpuMemory.Settled(renderer.Device);
-
-        renderer.Render(deep, size, 2, null);
-        Assert.Equal(6, renderer.LayerPageCount);
-        Assert.True(Allocated() > plainMemory);
-        // A layer every other frame keeps its page, never making another; the five deeper levels' go.
-        var created = renderer.LayerPagesCreated;
-        for (var i = 0; i < 300; i++) renderer.Render(i % 2 == 0 ? shallow : plain, size, 2, null);
-        Assert.Equal(1, renderer.LayerPageCount);
-        Assert.Equal(created, renderer.LayerPagesCreated);
-        for (var i = 0; i < 200; i++) renderer.Render(plain, size, 2, null);
-        Assert.Equal(0, renderer.LayerPageCount);
-        Assert.Equal(plainMemory, GpuMemory.WaitFor(renderer.Device, plainMemory));
-
-        static void Nest(DrawingContext ctx, int depth)
-        {
-            if (depth == 0) return;
-            using (ctx.PushOpacity(0.9f))
-            {
-                ctx.FillRectangle(new Rect(10 * depth, 10 * depth, 400, 300), Color.FromRgb((byte)(40 * depth), 90, 160));
-                ctx.FillRectangle(new Rect((10 * depth) + 20, (10 * depth) + 20, 400, 300), Colors.Orange);
-                Nest(ctx, depth - 1);
-            }
-        }
-    }
+    protected override GpuTestRenderer CreateRenderer(MaskAtlas? atlas = null, MaskAtlas? colorAtlas = null) =>
+        Gpu.ForSharedTests(atlas, colorAtlas);
 
     /// <summary>Layers whose sizes follow the target's, with masks, a bitmap and a large path inside.</summary>
     private static Scene Churn(Size size) => Record(ctx =>
@@ -181,7 +87,7 @@ public class FrameTests
     }
 
     /// <summary>
-    /// The frame-time baseline: a full redraw of <see cref="Screen"/> at 2400 x 1520 device pixels, measured from
+    /// The frame-time baseline: a full redraw of <see cref="GpuFrameTests.Screen"/> at 2400 x 1520 device pixels, measured from
     /// <see cref="MetalRenderer.Render"/> until the GPU finishes. On an M-series Mac this takes about 3.5 ms; the budget
     /// is generous so that only a real regression fails it.
     /// </summary>
@@ -198,12 +104,12 @@ public class FrameTests
         var pixels = new byte[2400 * 1520 * 4];
         // Render runs once a frame: the JIT optimizes it (and what it calls) only after some 30 calls, so the frames
         // timed are those after it has, not the first ones run in unoptimized code.
-        for (var i = 0; i < 60; i++) renderer.Render(scene, s_screen, 2, null);
+        for (var i = 0; i < 60; i++) renderer.Render(scene, ScreenSize, 2, null);
         Assert.True(renderer.TryReadPixels(pixels));
 
         const int Frames = 60;
         var clock = Stopwatch.StartNew();
-        for (var i = 0; i < Frames; i++) renderer.Render(scene, s_screen, 2, null);
+        for (var i = 0; i < Frames; i++) renderer.Render(scene, ScreenSize, 2, null);
         // Reading back waits for the last frame, so the time covers the GPU work too.
         Assert.True(renderer.TryReadPixels(pixels));
         var perFrame = clock.Elapsed.TotalMilliseconds / Frames;
@@ -215,7 +121,7 @@ public class FrameTests
     private static Rect PartialDamage(int frame) => new(100 + (frame % 50), 100, 150, 100);
 
     /// <summary>
-    /// What a frame asks of the GPU follows its content and its damage. A full frame of <see cref="Screen"/> draws in
+    /// What a frame asks of the GPU follows its content and its damage. A full frame of <see cref="GpuFrameTests.Screen"/> draws in
     /// two passes (the opacity layers' pages, then the frame) and about ten draw calls a tile: a batch binds one texture,
     /// and each tile switches between the glyph atlas, the color glyph atlas, a bitmap and layer pages. A partial repaint
     /// draws only what meets its damage. Presenting adds one pass that copies the whole frame into the drawable, since a
@@ -229,16 +135,16 @@ public class FrameTests
         using var offscreen = Gpu.CreateRenderer();
         using var presenter = new TestPresenter();
         using var presenting = Gpu.CreateRenderer(presenter: presenter);
-        offscreen.Render(scene, s_screen, 2, null);
+        offscreen.Render(scene, ScreenSize, 2, null);
         var full = offscreen.LastFrameWork;
         Assert.Equal(2, full.Passes);
         Assert.InRange(full.DrawCalls, 1, 1250);
 
-        presenting.Render(scene, s_screen, 2, null);
+        presenting.Render(scene, ScreenSize, 2, null);
         for (var i = 0; i < 3; i++)
         {
-            offscreen.Render(scene, s_screen, 2, PartialDamage(i));
-            presenting.Render(scene, s_screen, 2, PartialDamage(i));
+            offscreen.Render(scene, ScreenSize, 2, PartialDamage(i));
+            presenting.Render(scene, ScreenSize, 2, PartialDamage(i));
         }
         var partial = offscreen.LastFrameWork;
         Assert.InRange(partial.DrawCalls, 1, 40);
@@ -254,12 +160,12 @@ public class FrameTests
         }, presenting.LastFrameWork);
 
         // Nothing damaged: nothing drawn.
-        offscreen.Render(scene, s_screen, 2, Rect.Empty);
+        offscreen.Render(scene, ScreenSize, 2, Rect.Empty);
         Assert.Equal(default, offscreen.LastFrameWork);
     }
 
     /// <summary>
-    /// The first-frame baseline: a new renderer's first frame of <see cref="Screen"/>, with every cache empty (glyphs and
+    /// The first-frame baseline: a new renderer's first frame of <see cref="GpuFrameTests.Screen"/>, with every cache empty (glyphs and
     /// paths rasterized, the atlas uploaded), until the GPU finishes: about 9 to 16 ms on an M5 Pro. The fastest of three
     /// is taken, each from a new renderer; the budget leaves the same room as the full frame's, so that only a real
     /// regression fails it. (Creating the shared context is timed where it happens once, at an app's start: the
@@ -277,7 +183,7 @@ public class FrameTests
         // Optimize what a frame runs before timing it.
         using (var warm = Gpu.CreateRenderer(validate: false))
         {
-            for (var i = 0; i < 60; i++) warm.Render(scene, s_screen, 2, null);
+            for (var i = 0; i < 60; i++) warm.Render(scene, ScreenSize, 2, null);
         }
 
         var first = double.MaxValue;
@@ -285,7 +191,7 @@ public class FrameTests
         {
             var clock = Stopwatch.StartNew();
             using var renderer = Gpu.CreateRenderer(validate: false);
-            Assert.Equal(RenderResult.Presented, renderer.Render(scene, s_screen, 2, null));
+            Assert.Equal(RenderResult.Presented, renderer.Render(scene, ScreenSize, 2, null));
             Assert.True(renderer.FinishFrames());
             first = Math.Min(first, clock.Elapsed.TotalMilliseconds);
         }
@@ -294,7 +200,7 @@ public class FrameTests
     }
 
     /// <summary>
-    /// The partial-repaint baseline: <see cref="PartialDamage"/> redrawn over <see cref="Screen"/> at 2400 x 1520 device
+    /// The partial-repaint baseline: <see cref="PartialDamage"/> redrawn over <see cref="GpuFrameTests.Screen"/> at 2400 x 1520 device
     /// pixels and presented, measured per frame from <see cref="MetalRenderer.Render"/> until the GPU finishes them all
     /// (about 0.16 ms) and as GPU time (about 0.22 ms, half of it the copy into the drawable) on an M5 Pro.
     /// </summary>
@@ -312,14 +218,14 @@ public class FrameTests
         using var renderer = Gpu.CreateRenderer(presenter: presenter, validate: false);
         for (var i = 0; i < 100; i++)
         {
-            renderer.Render(scene, s_screen, 2, null);
-            renderer.Render(scene, s_screen, 2, PartialDamage(i));
+            renderer.Render(scene, ScreenSize, 2, null);
+            renderer.Render(scene, ScreenSize, 2, PartialDamage(i));
         }
         Assert.True(renderer.FinishFrames());
         var before = renderer.GpuTimeSpent;
         const int Frames = 300;
         var clock = Stopwatch.StartNew();
-        for (var i = 0; i < Frames; i++) renderer.Render(scene, s_screen, 2, PartialDamage(i));
+        for (var i = 0; i < Frames; i++) renderer.Render(scene, ScreenSize, 2, PartialDamage(i));
         Assert.True(renderer.FinishFrames());
         var perFrame = clock.Elapsed.TotalMilliseconds / Frames;
         var after = renderer.GpuTimeSpent;
@@ -328,28 +234,6 @@ public class FrameTests
         TestContext.Current.TestOutputHelper?.WriteLine($"Partial repaint: {perFrame:F3} ms, GPU {gpuPerFrame:F3} ms");
         Assert.True(perFrame < BudgetMilliseconds, $"A partial repaint took {perFrame:F3} ms, over the {BudgetMilliseconds} ms budget.");
         Assert.True(gpuPerFrame < BudgetMilliseconds, $"A partial repaint took {gpuPerFrame:F3} ms of GPU time, over the {BudgetMilliseconds} ms budget.");
-    }
-
-    [Fact]
-    public void A_lost_device_is_reported_and_a_new_renderer_recovers()
-    {
-        var scene = Record(Everything, Colors.White);
-        var size = new Size(100, 76);
-        using (var renderer = Gpu.CreateRenderer())
-        {
-            Assert.Equal(RenderResult.Presented, renderer.Render(scene, size, 1, null));
-            renderer.SimulateDeviceLoss();
-            Assert.Equal(RenderResult.DeviceLost, renderer.Render(scene, size, 1, null));
-            Assert.Equal(RenderResult.DeviceLost, renderer.Render(scene, size, 1, null));
-            Assert.False(renderer.TryReadPixels(new byte[100 * 76 * 4]));
-        }
-        // The lost context was released with its last renderer; the next one starts on a fresh context.
-        using var recovered = Gpu.CreateRenderer();
-        Assert.Equal(RenderResult.Presented, recovered.Render(scene, size, 1, null));
-        var image = Gpu.Read(recovered);
-        Snapshot.MatchReference(image.Pixels, image.Width, image.Height,
-            System.IO.Path.Combine(ReferenceScenes.BaselineDirectory, "everything_1x.png"), Directory.CreateTempSubdirectory().FullName,
-            "everything_1x", new SnapshotTolerance(2, 20));
     }
 
     [Fact]

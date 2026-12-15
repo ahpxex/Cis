@@ -1,5 +1,6 @@
 using Cis.Graphics;
 using Cis.Graphics.Rasterization;
+using Cis.Rendering.Gpu.Testing;
 using Cis.Testing;
 
 namespace Cis.Rendering.D3D11.Tests;
@@ -26,6 +27,13 @@ internal static class Gpu
         Require();
         return D3D11Renderer.TryCreate(atlas ?? new MaskAtlas(), colorAtlas, validate: true)
             ?? throw new InvalidOperationException("The Direct3D 11 device went away.");
+    }
+
+    /// <summary>A new renderer for the GPU tests shared by every backend (<c>Cis.Rendering.Gpu.Testing</c>), validating.</summary>
+    public static GpuTestRenderer ForSharedTests(MaskAtlas? atlas, MaskAtlas? colorAtlas)
+    {
+        var renderer = CreateRenderer(atlas, colorAtlas);
+        return new GpuTestRenderer(renderer, renderer.Core, renderer.TryReadPixels);
     }
 
     public static RenderedImage Read(D3D11Renderer renderer)

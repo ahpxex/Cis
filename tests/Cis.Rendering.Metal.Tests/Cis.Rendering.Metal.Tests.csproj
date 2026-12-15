@@ -25,6 +25,7 @@
     <ProjectReference Include="../../src/Cis.Rendering.Metal/Cis.Rendering.Metal.csproj" />
     <ProjectReference Include="../../src/Cis.Rendering.Software/Cis.Rendering.Software.csproj" />
     <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />
+    <ProjectReference Include="../Cis.Rendering.Gpu.Testing/Cis.Rendering.Gpu.Testing.csproj" />
   </ItemGroup>
 
 </Project>

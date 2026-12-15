@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Cis.Graphics;
 using Cis.Graphics.Rasterization;
 using Cis.Interop.ObjC;
+using Cis.Rendering.Gpu.Testing;
 using Cis.Testing;
 
 namespace Cis.Rendering.Metal.Tests;
@@ -32,6 +33,13 @@ internal static class Gpu
         Require();
         return MetalRenderer.TryCreate(presenter, atlas ?? new MaskAtlas(), colorAtlas, validate)
             ?? throw new InvalidOperationException("The Metal device went away.");
+    }
+
+    /// <summary>A new renderer for the GPU tests shared by every backend (<c>Cis.Rendering.Gpu.Testing</c>), validating.</summary>
+    public static GpuTestRenderer ForSharedTests(MaskAtlas? atlas, MaskAtlas? colorAtlas)
+    {
+        var renderer = CreateRenderer(atlas, colorAtlas: colorAtlas);
+        return new GpuTestRenderer(renderer, renderer.Core, renderer.TryReadPixels);
     }
 
     public static RenderedImage Read(MetalRenderer renderer)

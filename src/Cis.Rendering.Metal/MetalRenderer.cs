@@ -120,6 +120,9 @@ public sealed class MetalRenderer : IRenderer
 
     // ---- for tests and statistics ------------------------------------------------------------------------
 
+    /// <summary>The renderer's core, whose caches and counts the GPU tests shared by every backend read.</summary>
+    internal GpuRenderer Core => _core;
+
     /// <inheritdoc cref="GpuRenderer.GpuTimeSpent"/>
     internal GpuTime GpuTimeSpent => _core.GpuTimeSpent;
 
@@ -128,41 +131,4 @@ public sealed class MetalRenderer : IRenderer
 
     /// <inheritdoc cref="GpuRenderer.LastFrameWork"/>
     internal FrameWork LastFrameWork => _core.LastFrameWork;
-
-    /// <inheritdoc cref="GpuRenderer.SkipsCoveredShadowInterior"/>
-    internal bool SkipsCoveredShadowInterior
-    {
-        get => _core.SkipsCoveredShadowInterior;
-        set => _core.SkipsCoveredShadowInterior = value;
-    }
-
-    /// <inheritdoc cref="MetalBackend.UploadBufferCapacity"/>
-    internal long UploadBufferCapacity => _backend.UploadBufferCapacity;
-
-    /// <inheritdoc cref="GpuRenderer.StagingCapacity"/>
-    internal int StagingCapacity => _core.StagingCapacity;
-
-    /// <inheritdoc cref="GpuRenderer.TrimFrames"/>
-    internal const int TrimFrames = GpuRenderer.TrimFrames;
-
-    /// <inheritdoc cref="GpuRenderer.VideoIdleFrames"/>
-    internal const int VideoIdleFrames = GpuRenderer.VideoIdleFrames;
-
-    /// <inheritdoc cref="GpuRenderer.VideoTextureCount"/>
-    internal int VideoTextureCount => _core.VideoTextureCount;
-
-    /// <inheritdoc cref="GpuRenderer.LayerPageCount"/>
-    internal int LayerPageCount => _core.LayerPageCount;
-
-    /// <inheritdoc cref="GpuRenderer.LayerPagesCreated"/>
-    internal int LayerPagesCreated => _core.LayerPagesCreated;
-
-    /// <inheritdoc cref="GpuRenderer.BitmapTexturesMade"/>
-    internal int BitmapTexturesMade => _core.BitmapTexturesMade;
-
-    /// <inheritdoc cref="GpuRenderer.BitmapRewrites"/>
-    internal int BitmapRewrites => _core.BitmapRewrites;
-
-    /// <inheritdoc cref="GpuRenderer.CachedBitmaps"/>
-    internal (int Count, long Bytes) CachedBitmaps => _core.CachedBitmaps;
 }
