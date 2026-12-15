@@ -80,6 +80,9 @@ internal sealed unsafe class D3D11Backend : IGpuBackend
     /// keep at all (it stays 0 after a 16 MB texture, seen on CI), so it couldn't show one renderer's memory staying
     /// bounded. What the driver keeps for itself on top isn't counted.
     /// </summary>
+    /// <summary>Whether the device is on the debug layer, whose complaints fail the frame (<see cref="D3D11Device.OnDebugLayer"/>).</summary>
+    public bool OnDebugLayer => _device.OnDebugLayer;
+
     public long AllocatedBytes => _textureBytes + _instances.Bytes + _clips.Bytes + ((long)_readbackWidth * _readbackHeight * 4) + Shaders.Constants.Size;
 
     /// <summary>None: <c>UpdateSubresource</c> copies from the core's staging.</summary>

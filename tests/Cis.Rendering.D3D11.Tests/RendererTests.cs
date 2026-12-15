@@ -1,4 +1,5 @@
 using Cis.Graphics;
+using Cis.Graphics.Rasterization;
 using static Cis.Testing.TestScenes;
 
 namespace Cis.Rendering.D3D11.Tests;
@@ -7,6 +8,38 @@ namespace Cis.Rendering.D3D11.Tests;
 /// <remarks>The colors are pure primaries rather than <see cref="Colors"/>' system tints, so each channel is all or nothing.</remarks>
 public class RendererTests
 {
+    /// <summary>
+    /// Where the debug layer is installed (CI's machines have it), a renderer made for tests (validating) runs on it, so
+    /// the checks of what the layer reports, made after every frame and when a device goes, are made rather than
+    /// quietly skipped; a renderer for an app's frames never runs on it.
+    /// </summary>
+    [Fact]
+    public void A_validating_renderer_runs_on_the_debug_layer_where_it_is_installed()
+    {
+        using var validating = Gpu.CreateRenderer();
+        using var plain = D3D11Renderer.TryCreate(new MaskAtlas()) ?? throw new InvalidOperationException("The Direct3D 11 device went away.");
+        var installed = IsDebugLayerInstalled();
+        TestContext.Current.TestOutputHelper?.WriteLine($"The debug layer is {(installed ? "" : "not ")}installed.");
+        Assert.Equal(installed, validating.OnDebugLayer);
+        Assert.False(plain.OnDebugLayer);
+    }
+
+    /// <summary>Whether the system makes a device on the debug layer, asked directly rather than through the renderer.</summary>
+    private static unsafe bool IsDebugLayerInstalled()
+    {
+        var wanted = Interop.Windows.D3DFeatureLevel.Level11_0;
+        Interop.Windows.ID3D11Device* device;
+        Interop.Windows.ID3D11DeviceContext* context;
+        Interop.Windows.D3DFeatureLevel level;
+        var hr = Interop.Windows.D3D11.D3D11CreateDevice(null, Interop.Windows.D3DDriverType.Hardware, 0,
+            Interop.Windows.D3D11CreateDeviceFlags.BgraSupport | Interop.Windows.D3D11CreateDeviceFlags.Debug,
+            &wanted, 1, Interop.Windows.D3D11.SdkVersion, &device, &level, &context);
+        if (hr < 0) return false;
+        Interop.Windows.Com.Release(ref context);
+        Interop.Windows.Com.Release(ref device);
+        return true;
+    }
+
     [Fact]
     public void A_rectangle_fills_exactly_the_pixels_it_covers_over_the_background()
     {

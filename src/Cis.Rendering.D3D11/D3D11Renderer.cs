@@ -68,6 +68,9 @@ public sealed class D3D11Renderer : IRenderer
     /// </summary>
     internal long DeviceAllocatedSize => _backend.AllocatedBytes;
 
+    /// <summary>Whether the device is on the debug layer: a validating renderer's is where the layer is installed.</summary>
+    internal bool OnDebugLayer => _backend.OnDebugLayer;
+
     /// <summary>The number of device pixels that <paramref name="logical"/> units span at <paramref name="scale"/>.</summary>
     public static int ToPixels(float logical, float scale) => GpuRenderer.ToPixels(logical, scale);
 
