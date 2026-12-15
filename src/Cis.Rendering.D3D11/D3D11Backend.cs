@@ -74,22 +74,13 @@ internal sealed unsafe class D3D11Backend : IGpuBackend
     public void MarkLost() => _lost = true;
 
     /// <summary>
-    /// The memory the process uses on the adapter, local and non-local (on WARP and integrated GPUs it is all system
-    /// memory), as the adapter reports it; where it can't (before Windows 10), the bytes of this backend's textures
-    /// and buffers.
+    /// The bytes of the GPU resources this backend made and still holds: textures, the instance and clip buffers, the
+    /// readback copy and the constants. Counted here rather than asked of the adapter, whose count
+    /// (<c>IDXGIAdapter3::QueryVideoMemoryInfo</c>) is the whole process's, across every device, and which WARP doesn't
+    /// keep at all (it stays 0 after a 16 MB texture, seen on CI), so it couldn't show one renderer's memory staying
+    /// bounded. What the driver keeps for itself on top isn't counted.
     /// </summary>
-    public long AllocatedBytes
-    {
-        get
-        {
-            var adapter = _device.Adapter;
-            if (adapter is null) return _textureBytes + _instances.Bytes + _clips.Bytes;
-            DxgiQueryVideoMemoryInfo local, nonLocal;
-            if (adapter->QueryVideoMemoryInfo(0, IDXGIAdapter3.SegmentGroupLocal, &local) < 0) return 0;
-            if (adapter->QueryVideoMemoryInfo(0, IDXGIAdapter3.SegmentGroupNonLocal, &nonLocal) < 0) return 0;
-            return (long)(local.CurrentUsage + nonLocal.CurrentUsage);
-        }
-    }
+    public long AllocatedBytes => _textureBytes + _instances.Bytes + _clips.Bytes + ((long)_readbackWidth * _readbackHeight * 4) + Shaders.Constants.Size;
 
     public nint EmptyTexture => _emptyTexture;
 

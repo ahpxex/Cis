@@ -30,7 +30,6 @@ internal sealed unsafe class D3D11Device : IDisposable
     private ID3D11BlendState* _blend;
     private ID3D11RasterizerState* _rasterizer;
     private ID3D11Buffer* _constants;
-    private IDXGIAdapter3* _adapter;
 
     private D3D11Device(ID3D11Device* device, ID3D11DeviceContext* context)
     {
@@ -54,9 +53,6 @@ internal sealed unsafe class D3D11Device : IDisposable
 
     /// <summary>The constant buffer <c>Frame</c> (<see cref="Shaders.Constants"/>), written before each draw.</summary>
     public ID3D11Buffer* Constants => _constants;
-
-    /// <summary>The adapter, for its report of the memory the process uses; null before Windows 10.</summary>
-    public IDXGIAdapter3* Adapter => _adapter;
 
     /// <summary>Whether the system can make a device for the renderer.</summary>
     public static bool IsSupported
@@ -161,33 +157,11 @@ internal sealed unsafe class D3D11Device : IDisposable
         Com.ThrowIfFailed(_device->CreateBuffer(&constants, null, &buffer), "ID3D11Device::CreateBuffer (constants)");
         _constants = buffer;
 
-        _adapter = TryGetAdapter();
-    }
-
-    private IDXGIAdapter3* TryGetAdapter()
-    {
-        IDXGIDevice* dxgi = null;
-        IDXGIAdapter1* adapter = null;
-        try
-        {
-            var iid = IDXGIDevice.Iid;
-            if (((IUnknown*)_device)->QueryInterface(&iid, (void**)&dxgi) < 0) return null;
-            if (dxgi->GetAdapter(&adapter) < 0) return null;
-            iid = IDXGIAdapter3.Iid;
-            IDXGIAdapter3* adapter3;
-            return ((IUnknown*)adapter)->QueryInterface(&iid, (void**)&adapter3) < 0 ? null : adapter3;
-        }
-        finally
-        {
-            Com.Release(ref adapter);
-            Com.Release(ref dxgi);
-        }
     }
 
     public void Dispose()
     {
         if (_context is not null) _context->ClearState();
-        Com.Release(ref _adapter);
         Com.Release(ref _constants);
         Com.Release(ref _rasterizer);
         Com.Release(ref _blend);
