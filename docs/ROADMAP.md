@@ -1021,7 +1021,10 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
      - 少的约 400 项是只在 macOS 上跑的三个测试项目：`Cis.Interop.ObjC.Tests`（24）、`Cis.Platform.MacOS.Tests`（约 270，含开真实窗口的 WindowTests）、`Cis.Rendering.Metal.Tests`（约 105）；Windows 多出 `Cis.Interop.Windows.Tests` 的 6 项。它们的 Windows 对应物是 2.1 的 D3D11 渲染器测试和 2.2 的 Windows 后端测试。
      - 只在 Windows 上跳过的 84 项：PDF 的输出由 CoreGraphics 和 PDFKit 读回检查（69，macOS 的 PDF 阅读器当独立的参照；Windows 上要另找参照，如 `Windows.Data.Pdf` 渲染，放到 2.2 做打印时）；`iconutil` 读 `.icns`（6，只有 macOS 有，Windows 的图标是 `.ico`，由本节第 6 项的打包另测）；UI 测试里用 Metal 检查 damage 的随机树（4，2.1 有了 D3D11 再加对应的）；`cis-automate launch`（3，2.2）；文件夹的 Unix 权限（1，Windows 上由 DACL 的测试代替）；Apple Color Emoji 没装（1）。
      - 两边都跳过的 8 项：本机的书库和整形参照（`CIS_BOOKS_CORPUS` 4 项、`CIS_BOOKS_LIVE_EPUB`、`CIS_SHAPING_REFERENCE`），CI 没装 qpdf 和 pdftotext（各 1）。macOS 的第 9 项是从终端启动时没法激活应用的那一项窗口检查。
-     - 计时测试还没在 Windows 上跑：合进 `ci.yml` 时照 macOS 那样单独一步跑，先记下 Windows 机器的基线。
+     - 计时测试（2026-12-16）在 Windows 上第一次跑，有两处超了预算，都不是 Windows 机器慢：
+       - CPU 渲染器把混合后的像素转回字节时，`Vector128.ConvertToUInt32` 在没有 AVX-512 的 x64 上被拆成四次标量转换、经过栈，`Min`、`Max` 为了 NaN 和正负零多出比较。逐像素混合因此比 arm64 慢五到七倍：阴影 28.4 ms，半透明面板 21.9 ms；Gallery 的整页重绘比本机慢 1.4 到 5 倍，越多半透明和阴影的页慢得越多。在 Mac 上用 Rosetta 跑 x64 运行时复现，看了 JIT 的代码。改用平台自己的指令（`ConvertToInt32Native`、`MinNative`、`MaxNative`，对夹在 [0, 255] 的有限值结果相同）后，两种架构上快照和标量定义的比较都逐字节相同。Windows 上阴影降到 4.6 ms、半透明面板 2.8 ms，Gallery 各页的整页重绘与 M5 Pro 本机相当（0.7 到 1.6 倍，平均 1.1 倍）。
+       - Todo 在 5000 条提醒里勾一条超了一帧的预算（18.3 ms）：侧栏和菜单的计数每次都把全部提醒数一遍。`TodoStore` 改成随提醒的变化增量维护计数（每条提醒一个 effect，增删在列表告知时记下、变化结束后再计），Windows 上降到 8.7 ms、本机 4.2 ms；随机变化的测试每步把计数与逐条数的结果比较。
+       - 之后 Windows 上的计时测试全过，在 `ci.yml` 里单独一个任务跑（不和别的测试共用机器），测到的数和 macOS 的一样从报告里打出来。
 2. **私有的文件夹和通道**：`PrivateFolder`、单实例、自动操作和 `DevelopmentServer` 的 socket、`cis-automate` 都靠“目录只有本用户能进，socket 是 0600”。Windows 上不能跳过这一条。
    - 文件夹设受保护、不继承的 DACL，只给当前用户一项。
    - 通道用命名管道，同样只给当前用户（`PipeSecurity`）。AF_UNIX 在 Windows 上 connect 时是否检查 socket 文件的权限，没有官方文档，所以不用它。
@@ -1043,16 +1046,27 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 实例数据在一个大缓冲里，每批从某个偏移开始。HLSL 的 `SV_InstanceID` 不含 `DrawInstanced` 的起始实例号（同 Metal 的 `instance_id` 不同），所以批的起点经常量缓冲交给着色器，接口里就这样定，不让两个后端各算一套。
    - Metal 先改用它。所有 Metal 测试不改地通过：参考快照的误差、局部重绘逐字节一致、零分配、显存、帧预算。这一步在 Mac 上就能验证。
    - D3D11（2.1）和以后 Linux 的后端都建在它上面。
-   - 已做（2026-12-16）：`GpuRenderer`（录制、分批、pass 的顺序（最深的图层先画）、空纹理的绑定规则、全部缓存和上传暂存）和后端接口 `IGpuBackend`：建纹理和上传缓冲、放开（核心不再提它，后端替已编码的工作留到 GPU 用完）、一帧开始（等这个槽的上一帧，`FramesInFlight` 由后端定）、上传、设这次 flush 的实例和裁剪节点、开 pass、选 pipeline（混合或替换）、绑纹理、`Draw(起点, 个数)`、结束 pass、提交（可带呈现）、读回。批的起点作为参数交给后端：Metal 用 `baseInstance`，D3D11 放进常量缓冲。`MetalRenderer` 成了核心加 `MetalBackend` 的外壳，公开 API 和测试用的成员不变。先在 Metal 程序集里切开、再原样挪进新项目，两步各自提交；改动前后 73 个像素哈希（参考场景的首帧和第二帧、局部重绘、小图集在帧中途腾页、大图独占上传缓冲、缓冲池复用、视频多帧、呈现到 drawable 和跳过的帧）逐字节相同，Metal 测试全过。路上修了太大不保留的视频帧每帧漏掉一个上传缓冲（4800×4800 时每帧 92 MB）。还没验收的：计时测试的前后对照（做的时候机器的负载在 200 左右，前后都在同一范围里，数不可信）、真实窗口里的 Gallery 冒烟和 soak（屏幕锁着，窗口测试以 4 退出），等机器空闲、屏幕亮着时补跑。
+   - 已做（2026-12-16）：`GpuRenderer`（录制、分批、pass 的顺序（最深的图层先画）、空纹理的绑定规则、全部缓存和上传暂存）和后端接口 `IGpuBackend`：建纹理和上传缓冲、放开（核心不再提它，后端替已编码的工作留到 GPU 用完）、一帧开始（等这个槽的上一帧，`FramesInFlight` 由后端定）、上传、设这次 flush 的实例和裁剪节点、开 pass、选 pipeline（混合或替换）、绑纹理、`Draw(起点, 个数)`、结束 pass、提交（可带呈现）、读回。批的起点作为参数交给后端：Metal 用 `baseInstance`，D3D11 放进常量缓冲。`MetalRenderer` 成了核心加 `MetalBackend` 的外壳，公开 API 和测试用的成员不变。先在 Metal 程序集里切开、再原样挪进新项目，两步各自提交；改动前后 73 个像素哈希（参考场景的首帧和第二帧、局部重绘、小图集在帧中途腾页、大图独占上传缓冲、缓冲池复用、视频多帧、呈现到 drawable 和跳过的帧）逐字节相同，Metal 测试全过。路上修了太大不保留的视频帧每帧漏掉一个上传缓冲（4800×4800 时每帧 92 MB）。计时测试的前后对照在负载约 20 时补做了：改动前后的工作树交替各跑 4 轮，整帧的中位数约 1.93 和 2.0 毫秒、局部重绘约 0.187 和 0.193 毫秒，差在轮与轮之间的波动里，没有量得出的变慢（第一帧不能比：两边的测试顺序不同）。还没验收的：真实窗口里的 Gallery 冒烟和 soak（屏幕锁着，窗口测试以 4 退出），等屏幕亮着时补跑。
+   - 之后（2026-12-16）各后端共用的 GPU 测试写成一份：`tests/Cis.Rendering.Gpu.Testing` 是测试库，放抽象的测试类（帧的机制、路径遮罩、上传、阴影、视频帧、稳定状态和图层页、设备丢失、参考快照的误差和必须失败的改动），Metal 和 D3D11 的测试类各自继承、只给出怎么建渲染器和自己的误差表，xunit 跨程序集发现继承来的测试。后端差别经接口说清：`UploadBufferCapacity`（Metal 每个槽有暂存的上传缓冲，D3D11 没有）、`CountsUploadBuffers`（设备内存算不算上传缓冲）。挪动前后 Metal 的测试列表逐项相同。
 5. **HLSL 着色器**：照 `Shaders.cs` 的 MSL 写一份 Shader Model 5.0 的 HLSL，两份逐段对应。
    - 实例和裁剪节点的布局由 C# 一处定义。Metal 的布局用现在的 `cis_layout` kernel 检查；HLSL 的用系统编译器的反射（`D3DReflect`）读出，再与 C# 比较。
    - 对不对由 Windows CI 上的参考快照测试判定。
+   - 已做（2026-12-16）：`Cis.Rendering.D3D11/Shaders.cs`，与 MSL 逐段对应。`ShaderTests` 在 Windows CI 上严格编译、警告即错误，在每个优化级别都编得过，经 `D3DReflect` 读出实例、裁剪节点和每帧常量缓冲的布局，与 C# 的镜像逐个成员比较（名字、偏移、类型、分量数），并检查每个资源绑在渲染器绑的寄存器上。WARP 上每个参考场景量到的误差：边缘与 Metal 量到的完全相同，平坦区域最多差一级（`box_shadows` 的平坦区域 D3D11 是 2、Metal 是 1），所以两个后端用同一张误差表。
 6. **入口和打包**：
    - `Cis.Desktop` 在 Windows 上选 Windows 后端。
    - `build/Cis.targets` 给 Windows 写应用清单：Per-Monitor V2 DPI、UTF-8 代码页、长路径、Common Controls 6。
    - 图标资源（`.ico`）由 `Cis.Generators app-icons` 画出。
    - NativeAOT 发布 `win-x64` 和 `win-arm64`。它要 Windows 上的 MSVC 链接器，CI 的 Windows 机器上有，Mac 上做不了。
+   - 已做（2026-12-16）：
+     - `app-icons` 给每个应用写 `AppIcon.ico`：16、20、24、32、40、48、64 像素是 32 位位图，256 是 PNG。Windows 的图标铺满方块，所以图块画到边（留 1/32 的边距），不画 macOS 那样的阴影。各示例的测试在 Windows CI 上让系统自己读（`LoadImageW` 从文件按每个尺寸取）：取到的正是那个尺寸的图，像素与写进去的相同。
+     - `Cis.targets` 在为 Windows 构建时（`win-*` 的 RID，或在 Windows 上不给 RID）给可执行文件加上框架的应用清单（`build/Cis.app.manifest`：PerMonitorV2、长路径、UTF-8 代码页、Common Controls 6、`asInvoker`、声明支持 Windows 10 和 11）和 `CisWindowsIcon` 给的图标；应用自己设了 `ApplicationManifest`、`ApplicationIcon` 就用自己的。各示例和 DevTools 都设了图标。
+     - Windows CI 的 `publish` 任务用 NativeAOT 发布计数器的 `win-x64` 和 `win-arm64`（Arm64 是交叉编译），没有裁剪或 AOT 警告；测试以数据方式载入每个可执行文件，用 shell 取图标的方式（`PrivateExtractIconsW`）在每个尺寸取到 `.ico` 里那张图，用加载器的方式（`RT_MANIFEST` 资源 1）读到的清单与写的逐字相同。图标和清单从托管程序集到原生可执行文件一路没丢。
+     - 还不能说明的：现在的可执行文件只有约 2.1 MB，因为还没有 Windows 后端，`DesktopApp.Run` 在 Windows 上选不到平台，后面的整套框架被裁掉了。框架整体在 Windows 上的 NativeAOT 编译（警告、大小、启动时间）要等 2.2 有了后端再看。
+     - 还要定的：发布时是否设 `WinExe`（GUI 子系统，启动时不开控制台窗口）。开发时保留控制台（冒烟运行、DevTools 的控制台都读标准输出）。`OutputType` 在 SDK 里有些地方是在求值时读的，从包的 `Cis.targets` 改它是否来得及，要在包的导入顺序下验证（读 PE 头的子系统），2.2 有窗口时一起做。
 7. **离屏的 D3D11 渲染器**：不呈现到窗口的那一半（设备、着色器编译、整个 Scene 画进纹理、读回）不需要窗口，在 Windows CI 的 WARP 上就能跑全部参考快照、局部重绘逐字节一致和零分配测试，所以放在这里做，2.2 第 3 项只剩呈现。
+   - 已做（2026-12-16）：`D3D11Renderer` 是核心加 `D3D11Backend`：按硬件类型在系统默认的适配器上建设备（没有显卡时系统给的就是 WARP），实例和裁剪节点在按需长大的动态结构化缓冲里（`MAP_WRITE_DISCARD`），批的起点在常量缓冲里，帧的 GPU 时间用时间戳查询量，读回经 staging 纹理按行距拷出。Windows CI 的 WARP 上 D3D11 的 120 项测试（大部分是与 Metal 共用的抽象测试类）在调试层上全过：全部参考快照在误差内、局部重绘与整帧重绘逐字节一致、稳定状态每帧零托管分配、设备内存不增长、视频帧、图层页、上传、阴影、路径遮罩和设备丢失后重建。
+   - 设备内存由后端自己数（纹理、实例和裁剪缓冲、读回纹理、常量缓冲的字节），不问适配器：WARP 的 `IDXGIAdapter3::QueryVideoMemoryInfo` 建了 16 MB 的纹理前后都报 0。真显卡会报，2.2 的 soak 在真机上再拿两者对照。
+   - 测试里的渲染器（`validate: true`）在装了调试层的机器上（CI 有）建调试设备：每帧和每次读回后读 `ID3D11InfoQueue`，有警告或错误就抛出、带调试层自己的话；放开时用 `ID3D11Debug::ReportLiveDeviceObjects` 查还活着的对象，除了设备和上下文自己，有就抛出。计时的测试不验证。有测试确认：系统能建调试设备时测试的渲染器就在调试层上（检查不会悄悄跳过），应用的渲染器从不在。开调试层后第一次运行时，每帧检查都新建一个空列表，三个零分配测试因此失败，已改成没有消息时什么都不分配。
 
 ### 2.1 第二套 GPU 后端与着色器策略
 
@@ -1067,6 +1081,10 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 着色器：MSL 和 HLSL 各手写一份，都与同一批 CPU 基准图按误差比较，哪份写偏了测试会说。等第三种目标（Linux）定下来，再决定是否改成用 C# 写、生成各种语言。
 
 启动时编译统一着色器的时间要量，算进第一帧的预算。超了就把编译结果缓存在应用的本地数据目录，按源码和编译器版本的哈希取。
+
+- 量过（2026-12-16，CI 的 WARP 机器）：整个统一着色器的 `vs_5_0` 8.5 到 13.8 毫秒，`ps_5_0` 在 O3、O1、O0 都约 2.0 到 2.3 秒，跳过优化约 0.7 到 0.9 秒（代码 150372 字节，优化的 81372 字节）。第一个设备连同编译 1.1 到 3 秒（与并行的测试抢 CPU）。一个窗口从启动到第一帧上屏，macOS 上 NativeAOT 约 160 毫秒（冒烟运行的上限是 5 秒），等两秒的编译是不能接受的，所以做了缓存。CPU 的编译时间与显卡无关，真机上应差不多，到时再量。
+- 已做：`ShaderCache` 把编译出的代码存在 `%LOCALAPPDATA%\Cis\Shaders`，文件名是源码、入口、profile、编译选项和编译器身份（`d3dcompiler_47.dll` 的路径、版本、大小和修改时间：系统更新换了它就重编）的 SHA-256；文件里带代码自己的 SHA-256，截断、改坏、空的、别的格式都重编并换掉；先写别的名字再整个挪过去；最多留 64 个，旧的先删；目录读写不了就编译，不失败。同一用户的各个 Cis 应用共用这个目录，同样的着色器只编一次。测试在 CI 上比较真的编译和从盘上读：像素着色器编译 1150 到 1220 毫秒，从盘上读 0.2 毫秒。测试把缓存目录设在临时文件夹里，不写用户的目录；读不出编译器身份时不用缓存、照常编译。
+- 还剩：每台机器上第一次启动仍等编译。2.2 做窗口时再定：在建窗口的同时在后台线程上编译（与建 Win32 窗口、第一次布局重叠），或者发布时把 DXBC 带进程序集（要在构建时有编译器：Windows 上构建时调系统的编译器，Mac 上交叉发布时没有）。
 
 呈现：
 - 用 DXGI flip model 交换链（`FLIP_DISCARD`，带 waitable object）。每个窗口一个渲染线程，UI 线程最多领先一帧，同 macOS。
