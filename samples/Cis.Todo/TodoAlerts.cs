@@ -17,7 +17,7 @@ namespace Cis.Todo;
 /// A change costs what it touched, however many reminders there are: each reminder has an effect of its own that only
 /// notes the reminder changed, and what the notes name is settled together once changes stop for <see cref="Settle"/>
 /// (typing a title posts once, with the title typed). Only reminders coming or going, and a new day, look through all
-/// of them, as the store's own counts do.
+/// of them.
 /// </remarks>
 public sealed class TodoAlerts : IDisposable
 {
