@@ -1,4 +1,5 @@
 using Cis.Platform;
+using Cis.Platform.Headless;
 using Cis.Reactive;
 using static Cis.UI.Markup;
 using static Cis.UI.Testing.Expectations;
@@ -9,6 +10,9 @@ namespace Cis.UI.Testing.Tests;
 public sealed class ExpectationTests
 {
     private static readonly TimeSpan s_short = TimeSpan.FromMilliseconds(100);
+
+    // How a failure says it waited s_short: stretched by CIS_WAIT_SCALE, as every wait is (set on CI).
+    private static readonly string s_waited = $"after {HeadlessPlatform.ScaledWait(s_short).TotalSeconds:0.#} s";
 
     [Fact]
     public void An_expectation_waits_for_work_from_another_thread()
@@ -34,11 +38,11 @@ public sealed class ExpectationTests
         using var ui = AppSession.Open(Apps.Counter(), Apps.Options());
 
         var missing = Assert.Throws<ExpectationException>(() => Expect(ui.GetByText("5")).ToBeVisible(s_short));
-        Assert.StartsWith("Expecting read as \"5\" with role Text to be visible: after 0.1 s, Nothing in the window is", missing.Message, StringComparison.Ordinal);
+        Assert.StartsWith($"Expecting read as \"5\" with role Text to be visible: {s_waited}, Nothing in the window is", missing.Message, StringComparison.Ordinal);
         Assert.Contains("The window has:", missing.Message, StringComparison.Ordinal);
 
         var wrong = Assert.Throws<ExpectationException>(() => Expect(ui.GetByRole(AccessibilityRole.Button, "Clear")).ToBeEnabled(s_short));
-        Assert.StartsWith("Expecting read as \"Clear\" with role Button to be enabled: after 0.1 s, it is disabled: Button \"Clear\"", wrong.Message, StringComparison.Ordinal);
+        Assert.StartsWith($"Expecting read as \"Clear\" with role Button to be enabled: {s_waited}, it is disabled: Button \"Clear\"", wrong.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -76,7 +80,7 @@ public sealed class ExpectationTests
         level.Value = 0.5;
         Expect(progress).ToHaveValue(0.5);
         var failure = Assert.Throws<ExpectationException>(() => Expect(progress).ToHaveValue(0.75, s_short));
-        Assert.Contains("to have the range value 0.75: after 0.1 s, its value is", failure.Message, StringComparison.Ordinal);
+        Assert.Contains($"to have the range value 0.75: {s_waited}, its value is", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
