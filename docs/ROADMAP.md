@@ -1008,11 +1008,13 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 
 1. **CI 加 Windows**：在 `windows-latest` 上构建整个解决方案，跑不依赖平台的测试：Core、Graphics、Text、Pdf、CPU 渲染器、Headless、UI、UI.Testing、Generators，以及各示例在 Headless 上的测试。
    - macOS 专属的测试项目（Platform.MacOS、Rendering.Metal）在别的系统上报告为跳过，写明原因，不算失败。
-   - 失败的就是真实的适配清单。预计会有这几类：
+   - 失败的就是真实的适配清单。第一次在 Windows CI 上跑（2026-12-15，5998 项里 68 项失败）实际是这几类，不是预计的字体和 SQLite（那两样直接通过）：
      - 换行符：`.gitattributes` 统一 LF，生成器的逐字节比较和 `dotnet format` 不随 checkout 变。
-     - 路径：分隔符、`/tmp`、`$TMPDIR`。
-     - 读本机字体的测试：在 Windows 上读 Windows 的字体。
-     - SQLite：Books 的绑定在 Windows 上用系统自带的 `winsqlite3.dll`。
+     - 测试里写死的 Unix 路径（`/tmp/...`），Windows 上不是完整路径，要完整路径的 API 拒绝它：测试改用 `Cis.Testing.TestPaths.Rooted`；拼进 JSON 请求的 Windows 路径要转义反斜杠。
+     - 文件还开着就删：Windows 上只有每个打开都共享删除时才能删。崩溃报告的标记（共享删除，Unix 上仍是独占的 `flock`）、字体的内存映射（同样共享删除，删掉后映射照样有数据，同 Unix 的 unlink）、更新的下载文件夹（退出时先等取消的下载停下再删，删不掉时留下锁文件给下次清理）。
+     - 系统的区域数据不同：Windows 的 ICU 给 en-US 的最短星期名是 “S” 而不是 “Su”，时间用普通空格而不是窄空格，日期和时间控件的快照因此不同。画日期的测试改用 `Cis.Testing.TestCultures`（en-US 的日期格式写死成 CLDR 的）。
+     - 只有 Unix 有的东西：点开头的文件在 Windows 上不算隐藏（测试另设 Hidden 属性），git 的只读对象文件要先去掉只读才能删，DevTools 启动测试的替身原来是 shell 脚本（换成 C# 写的小程序 `tests/Cis.Desktop.DevToolsStandIn`）。
+     - 异常的 `ToString()` 用系统的换行符：崩溃报告把它统一成 `\n`。
    - 退出：Windows job 绿；它跑的测试数比 macOS 少多少，逐项说明为什么。
 2. **私有的文件夹和通道**：`PrivateFolder`、单实例、自动操作和 `DevelopmentServer` 的 socket、`cis-automate` 都靠“目录只有本用户能进，socket 是 0600”。Windows 上不能跳过这一条。
    - 文件夹设受保护、不继承的 DACL，只给当前用户一项。
@@ -1021,6 +1023,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 单实例的锁文件用独占打开（进程怎么结束系统都会放开），旁边的 socket 换成管道。
    - 做不到的时候（设不上 DACL）不服务，并说出原因。
    - 测试在 Windows CI 上读回 DACL：只有一项，就是当前用户的 SID。只检查“有 DACL”不够，那样放所有人进来也会通过。
+   - 已做（2026-12-16）：`Cis.UI.Automation.PrivateChannel`（Unix 上是 socket，Windows 上是名字取自路径哈希的命名管道，`CurrentUserOnly`，第一个实例用 `FirstPipeInstance` 防抢占，路径处另放一个只有本用户能读的标记文件）和 `PrivateFolder`（Windows 上建时设受保护的 DACL，检查时属主必须是本用户，允许项只能是本用户、令牌的属主、SYSTEM 和 Administrators）。自动操作的服务端和客户端、单实例、`DevelopmentServer`、`cis-automate` 和各测试的假服务端都改走它。`cis-automate launch` 在 Windows 上仍拒绝，等 2.2。
 3. **互操作项目 `Cis.Interop.Windows`**：internal，规则同 `Cis.Interop.ObjC`，只对 Windows 后端、渲染器和它们的测试开放。
    - Win32 函数用 `LibraryImport`，只用 blittable 的参数。
    - COM 用 .NET 的 COM 源生成器（`GeneratedComInterface`、`GeneratedComClass`、`StrategyBasedComWrappers`）。调用系统的对象和把自己的对象交给系统都能做：后者是 UI Automation 的提供者、TSF 的文本存储、拖放目标。它在编译时生成，能 AOT、能裁剪，不用反射。
@@ -1029,6 +1032,8 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 在 Mac 上编译（`SupportedOSPlatform("windows")`，CA1416 守边界），在 Windows CI 上测。
 4. **平台无关的 GPU 渲染核心 `Cis.Rendering.Gpu`**：把 `MetalRenderer.Scene.cs` 里与 API 无关的部分提出来：图层打包、遮罩和彩色图集、实例构建、裁剪树、damage、上传暂存、缓存的淘汰。
    - 后端只实现一个小的设备接口：缓冲、纹理、一条 pipeline、编码一个 pass、提交、呈现。
+   - 接口要写明资源的寿命：核心交给后端的缓冲和纹理，在用到它们的那一帧的 GPU 工作完成前不改写、不释放。Metal 靠帧的完成回调做到；D3D11 释放资源时驱动自己等 GPU 用完，但改写还在用的缓冲要靠 `MAP_WRITE_DISCARD` 或按帧轮换，同样由核心按帧数管理，不靠各后端各自小心。
+   - 实例数据在一个大缓冲里，每批从某个偏移开始。HLSL 的 `SV_InstanceID` 不含 `DrawInstanced` 的起始实例号（同 Metal 的 `instance_id` 不同），所以批的起点经常量缓冲交给着色器，接口里就这样定，不让两个后端各算一套。
    - Metal 先改用它。所有 Metal 测试不改地通过：参考快照的误差、局部重绘逐字节一致、零分配、显存、帧预算。这一步在 Mac 上就能验证。
    - D3D11（2.1）和以后 Linux 的后端都建在它上面。
 5. **HLSL 着色器**：照 `Shaders.cs` 的 MSL 写一份 Shader Model 5.0 的 HLSL，两份逐段对应。
@@ -1039,6 +1044,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - `build/Cis.targets` 给 Windows 写应用清单：Per-Monitor V2 DPI、UTF-8 代码页、长路径、Common Controls 6。
    - 图标资源（`.ico`）由 `Cis.Generators app-icons` 画出。
    - NativeAOT 发布 `win-x64` 和 `win-arm64`。它要 Windows 上的 MSVC 链接器，CI 的 Windows 机器上有，Mac 上做不了。
+7. **离屏的 D3D11 渲染器**：不呈现到窗口的那一半（设备、着色器编译、整个 Scene 画进纹理、读回）不需要窗口，在 Windows CI 的 WARP 上就能跑全部参考快照、局部重绘逐字节一致和零分配测试，所以放在这里做，2.2 第 3 项只剩呈现。
 
 ### 2.1 第二套 GPU 后端与着色器策略
 
@@ -1046,7 +1052,8 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 
 - 渲染器用到的 GPU 能力很少：一条 pipeline、实例化的统一着色器、纹理上传、呈现。D3D11 都有。D3D12 要显式管理内存、屏障和同步，多出的复杂度在这里换不来东西。
 - 着色器在运行时用系统自带的 HLSL 编译器（`d3dcompiler_47.dll`，Windows 8.1 起在系统里）从源码编译，同 Metal 的 `newLibraryWithSource`。不需要构建机上的工具，也不依赖交叉编译库。D3D12 新的着色器格式 DXIL 要用 DXC 编译，DXC 不在系统里。
-- 没有显卡的机器（CI、虚拟机、远程桌面）上，系统自带软件实现 WARP（“Microsoft Basic Render Driver”）。所以 Windows CI 上的 GPU 渲染测试真的会跑，不会跳过。认 WARP 要看适配器的厂商和设备号（0x1414、0x8C），它的 `DXGI_ADAPTER_FLAG_SOFTWARE` 不一定设上。这一点在 CI 上确认。
+- 没有显卡的机器（CI、虚拟机、远程桌面）上，系统自带软件实现 WARP（“Microsoft Basic Render Driver”）。所以 Windows CI 上的 GPU 渲染测试真的会跑，不会跳过。认 WARP 要看适配器的厂商和设备号（0x1414、0x8C），不能只看 `DXGI_ADAPTER_FLAG_SOFTWARE`。
+- 在 CI 上确认过（2026-12-15，`windows-latest`，Windows 10.0.26100）：列出两个适配器，都是 Basic Render Driver（0x1414、0x8C），第一个的标志是 0、第二个才是 SOFTWARE；按硬件类型建设备得到的就是它，功能级别 11_0；WARP 类型也是 11_0。系统的 `d3dcompiler_47.dll`（10.0.26100）编译带结构化缓冲和常量缓冲的 `vs_5_0` 第一次 17.7 毫秒、`ps_5_0` 1.9 毫秒。
 - Vulkan 在 Windows 上要显卡驱动带的 loader，CI 和虚拟机上没有。
 
 着色器：MSL 和 HLSL 各手写一份，都与同一批 CPU 基准图按误差比较，哪份写偏了测试会说。等第三种目标（Linux）定下来，再决定是否改成用 C# 写、生成各种语言。
@@ -1078,7 +1085,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 用 DirectWrite 的系统字体集（含用户自己装的字体），只取文件路径、PostScript 名、家族名和命名实例，同 `ISystemFonts` 的契约，字体本身仍由 Text 读。
    - `%WINDIR%\Fonts` 下归 TrustedInstaller 所有的文件不会被原地改写，可以映射，其余按区间读。
    - 回退列表用 Windows 自带的字体：Segoe UI、Microsoft YaHei、Yu Gothic、Malgun Gothic、Segoe UI Emoji 等。
-3. **D3D11 渲染器 `Cis.Rendering.D3D11`**：建在 2.0 第 4 项的核心上，测试与 Metal 同一套。
+3. **D3D11 渲染器 `Cis.Rendering.D3D11` 的呈现**：离屏部分在 2.0 第 7 项；这里是交换链、按刷新出帧、改大小时同步出帧和设备丢失后重建（见 2.1）。
 4. **外观和标题栏**：
    - 系统的深浅色和强调色，变了告知。标题栏按应用的深浅画（`DWMWA_USE_IMMERSIVE_DARK_MODE`）。
    - 叠加标题栏：`WM_NCCALCSIZE` 把内容铺进标题栏，`WM_NCHITTEST` 经已有的 `HitTestWindow` 回答；窗口按钮仍由 DWM 画。
