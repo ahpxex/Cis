@@ -100,7 +100,7 @@ public sealed unsafe class DebugLayerTests
         }
 
         /// <summary>The objects the app holds, as the debug layer tells them, the immediate context released first.</summary>
-        public List<DebugLayerMessage> LiveObjects()
+        public IReadOnlyList<DebugLayerMessage> LiveObjects()
         {
             _context->ClearState();
             _context->Flush();

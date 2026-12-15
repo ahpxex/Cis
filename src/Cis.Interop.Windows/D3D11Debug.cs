@@ -63,17 +63,20 @@ internal unsafe struct ID3D11InfoQueue
 
     /// <summary>
     /// The stored messages of <paramref name="worst"/> severity or worse (a lower number), oldest first; the store is
-    /// emptied. Allocates: for checks in tests, not for every frame of an app.
+    /// emptied. Allocates only for the messages it gives, so a renderer can check after every frame and allocate
+    /// nothing while the layer has nothing to say.
     /// </summary>
-    public List<DebugLayerMessage> Take(D3D11MessageSeverity worst)
+    public IReadOnlyList<DebugLayerMessage> Take(D3D11MessageSeverity worst)
     {
-        var messages = new List<DebugLayerMessage>();
+        List<DebugLayerMessage>? messages = null;
         var count = GetNumStoredMessages();
+        // Messages are a few hundred bytes; a longer one, or one kept, is read into its own block.
+        Span<byte> small = stackalloc byte[1024];
         for (ulong i = 0; i < count; i++)
         {
             nuint length = 0;
             Com.ThrowIfFailed(GetMessage(i, null, &length), "ID3D11InfoQueue::GetMessage");
-            var block = new byte[(int)length];
+            var block = length <= (nuint)small.Length ? small : new byte[(int)length];
             fixed (byte* bytes = block)
             {
                 var message = (D3D11Message*)bytes;
@@ -81,11 +84,11 @@ internal unsafe struct ID3D11InfoQueue
                 if (message->Severity > worst) continue;
                 var textLength = (int)message->DescriptionByteLength;
                 while (textLength > 0 && message->Description[textLength - 1] == 0) textLength--;
-                messages.Add(new DebugLayerMessage(message->Severity, message->Id, Encoding.UTF8.GetString(message->Description, textLength)));
+                (messages ??= []).Add(new DebugLayerMessage(message->Severity, message->Id, Encoding.UTF8.GetString(message->Description, textLength)));
             }
         }
-        ClearStoredMessages();
-        return messages;
+        if (count != 0) ClearStoredMessages();
+        return messages is null ? [] : messages;
     }
 }
 

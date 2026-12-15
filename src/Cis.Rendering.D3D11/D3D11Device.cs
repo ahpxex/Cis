@@ -220,12 +220,12 @@ internal sealed unsafe class D3D11Device : IDisposable
         Com.Release(ref _pixelShader);
         Com.Release(ref _vertexShader);
         Com.Release(ref _context);
-        List<DebugLayerMessage>? complaints = null, alive = null;
+        IReadOnlyList<DebugLayerMessage>? complaints = null, alive = null;
         if (_messages is not null && _debug is not null)
         {
             complaints = _messages->Take(D3D11MessageSeverity.Warning);
             if (_debug->ReportLiveDeviceObjects(D3D11ReportLiveObjects.Detail | D3D11ReportLiveObjects.IgnoreInternal) >= 0)
-                alive = _messages->Take(D3D11MessageSeverity.Message).FindAll(m => !IsTheDeviceItself(m));
+                alive = [.. _messages->Take(D3D11MessageSeverity.Message).Where(m => !IsTheDeviceItself(m))];
         }
         Com.Release(ref _debug);
         Com.Release(ref _messages);
