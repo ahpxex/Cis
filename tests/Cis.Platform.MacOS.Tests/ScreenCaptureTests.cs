@@ -126,14 +126,6 @@ public sealed class ScreenCaptureTests
     }
 
     [Fact]
-    public void A_cmtime_reads_as_its_seconds()
-    {
-        Assert.Equal(TimeSpan.FromMilliseconds(1500), new CMTime(3, 2).ToTimeSpan());
-        Assert.InRange(new CMTime(1000, 30000).ToTimeSpan().Ticks, (TimeSpan.TicksPerSecond / 30) - 1, (TimeSpan.TicksPerSecond / 30) + 1);
-        Assert.Equal(TimeSpan.Zero, default(CMTime).ToTimeSpan());
-    }
-
-    [Fact]
     public void The_streams_output_class_answers_the_streams_output_and_delegate_methods()
     {
         // Loading ScreenCaptureKit and registering the class call nothing of it: the system asks nothing.

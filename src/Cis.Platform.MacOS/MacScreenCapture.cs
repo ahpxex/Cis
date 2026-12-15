@@ -28,10 +28,9 @@ namespace Cis.Platform.MacOS;
 /// </param>
 internal sealed unsafe partial class MacScreenCapture(MacPlatform platform, Func<bool>? readsAllowed = null) : IScreenCapture
 {
-    // SCStream.h: SCStreamOutputType, SCFrameStatus; CoreVideo's kCVPixelFormatType_32BGRA ('BGRA').
+    // SCStream.h: SCStreamOutputType, SCFrameStatus.
     internal const nint OutputTypeScreen = 0;
     internal const nint FrameStatusComplete = 0;
-    internal const uint PixelFormatBgra = 0x42475241;
 
     // SCError.h: SCStreamErrorCode.
     internal const long ErrorUserDeclined = -3801;
@@ -40,9 +39,6 @@ internal sealed unsafe partial class MacScreenCapture(MacPlatform platform, Func
     internal const long ErrorNoCaptureSource = -3815;
     internal const long ErrorUserStopped = -3817;
     internal const long ErrorSystemStoppedStream = -3821;
-
-    // CVPixelBuffer.h: kCVPixelBufferLock_ReadOnly.
-    internal const ulong LockReadOnly = 1;
 
     private static readonly Lazy<ObjCClass> s_output = new(RegisterOutput);
 
@@ -250,7 +246,7 @@ internal sealed unsafe partial class MacScreenCapture(MacPlatform platform, Func
         var config = Msg.Send(Msg.Send(ObjCRuntime.GetClass("SCStreamConfiguration"), Sel.Get("alloc")), Sel.Get("init"));
         Msg.SendVoid(config, Sel.Get("setWidth:"), width);
         Msg.SendVoid(config, Sel.Get("setHeight:"), height);
-        ((delegate* unmanaged<nint, nint, uint, void>)Msg.Handle)(config, Sel.Get("setPixelFormat:"), PixelFormatBgra);
+        ((delegate* unmanaged<nint, nint, uint, void>)Msg.Handle)(config, Sel.Get("setPixelFormat:"), CoreMedia.PixelFormat32Bgra);
         Msg.SendVoid(config, Sel.Get("setColorSpaceName:"), Frameworks.ReadPointerConstant(Frameworks.CoreGraphicsHandle, "kCGColorSpaceSRGB"));
         Msg.SendVoid(config, Sel.Get("setShowsCursor:"), options.ShowsCursor);
         // A window resized while recorded is scaled into the frames, its proportions kept; and taken without its shadow.
@@ -595,23 +591,6 @@ internal sealed unsafe partial class MacScreenCapture(MacPlatform platform, Func
     private static partial nint CGImageGetHeight(nint image);
 }
 
-/// <summary>CoreMedia's <c>CMTime</c>: <see cref="Value"/> / <see cref="Timescale"/> seconds.</summary>
-[StructLayout(LayoutKind.Sequential)]
-internal readonly struct CMTime(long value, int timescale)
-{
-    // CMTime.h: kCMTimeFlags_Valid.
-    private const uint FlagValid = 1;
-
-    public readonly long Value = value;
-    public readonly int Timescale = timescale;
-    public readonly uint Flags = FlagValid;
-    public readonly long Epoch;
-
-    public bool IsValid => (Flags & FlagValid) != 0 && Timescale > 0;
-
-    public TimeSpan ToTimeSpan() => IsValid ? TimeSpan.FromTicks((long)((double)Value / Timescale * TimeSpan.TicksPerSecond)) : TimeSpan.Zero;
-}
-
 /// <summary>
 /// A recording with an <c>SCStream</c>: the stream calls its output (<see cref="MacScreenCapture.OutputClass"/>) with
 /// each frame on a serial queue of its own, where the frame's pixel buffer is swizzled into a frame of the pool.
@@ -704,22 +683,24 @@ internal sealed unsafe partial class MacScreenRecording : ScreenRecording
     /// <summary>A frame from the stream, on its queue: a complete one is written into a frame of the pool.</summary>
     public void OnSample(nint sampleBuffer)
     {
-        if (sampleBuffer == 0 || CMSampleBufferIsValid(sampleBuffer) == 0) return;
+        if (sampleBuffer == 0 || CoreMedia.CMSampleBufferIsValid(sampleBuffer) == 0) return;
         // Frames the system sends without an image (nothing changed, the display went blank) carry another status.
-        var attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, 0);
+        var attachments = CoreMedia.CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, 0);
         if (attachments == 0 || CFArrayGetCount(attachments) == 0) return;
         var info = CFArrayGetValueAtIndex(attachments, 0);
         var status = Native.CFDictionaryGetValue(info, Frameworks.ReadPointerConstant(Frameworks.ScreenCaptureKitHandle, "SCStreamFrameInfoStatus"));
         if (status == 0 || Msg.Send(status, Sel.Get("integerValue")) != MacScreenCapture.FrameStatusComplete) return;
-        var image = CMSampleBufferGetImageBuffer(sampleBuffer);
-        if (image == 0 || CVPixelBufferGetPixelFormatType(image) != MacScreenCapture.PixelFormatBgra) return;
-        var time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).ToTimeSpan().Ticks;
+        var image = CoreMedia.CMSampleBufferGetImageBuffer(sampleBuffer);
+        if (image == 0 || CoreMedia.CVPixelBufferGetPixelFormatType(image) != CoreMedia.PixelFormat32Bgra) return;
+        // A complete frame has a time; one without isn't placed.
+        if (CoreMedia.CMSampleBufferGetPresentationTimeStamp(sampleBuffer).ToTimeSpan() is not { } presented) return;
+        var time = presented.Ticks;
         if (_start == long.MinValue) _start = time;
-        if (CVPixelBufferLockBaseAddress(image, MacScreenCapture.LockReadOnly) != 0) return;
+        if (CoreMedia.CVPixelBufferLockBaseAddress(image, CoreMedia.LockReadOnly) != 0) return;
         try
         {
-            var pixels = new Pixels(CVPixelBufferGetBaseAddress(image), (int)CVPixelBufferGetWidth(image), (int)CVPixelBufferGetHeight(image),
-                (int)CVPixelBufferGetBytesPerRow(image));
+            var pixels = new Pixels(CoreMedia.CVPixelBufferGetBaseAddress(image), (int)CoreMedia.CVPixelBufferGetWidth(image),
+                (int)CoreMedia.CVPixelBufferGetHeight(image), (int)CoreMedia.CVPixelBufferGetBytesPerRow(image));
             if (pixels.Base == 0) return;
             WriteFrame(_points, TimeSpan.FromTicks(time - _start), (pixels, FrameWidth, FrameHeight), static (frame, state) =>
             {
@@ -729,7 +710,7 @@ internal sealed unsafe partial class MacScreenRecording : ScreenRecording
         }
         finally
         {
-            _ = CVPixelBufferUnlockBaseAddress(image, MacScreenCapture.LockReadOnly);
+            _ = CoreMedia.CVPixelBufferUnlockBaseAddress(image, CoreMedia.LockReadOnly);
         }
     }
 
@@ -750,42 +731,9 @@ internal sealed unsafe partial class MacScreenRecording : ScreenRecording
     [LibraryImport("/usr/lib/libSystem.B.dylib")]
     private static partial void dispatch_release(nint queue);
 
-    [LibraryImport(Frameworks.CoreMedia)]
-    private static partial byte CMSampleBufferIsValid(nint buffer);
-
-    [LibraryImport(Frameworks.CoreMedia)]
-    private static partial nint CMSampleBufferGetSampleAttachmentsArray(nint buffer, byte createIfNecessary);
-
-    [LibraryImport(Frameworks.CoreMedia)]
-    private static partial nint CMSampleBufferGetImageBuffer(nint buffer);
-
-    [LibraryImport(Frameworks.CoreMedia)]
-    private static partial CMTime CMSampleBufferGetPresentationTimeStamp(nint buffer);
-
     [LibraryImport(Frameworks.CoreFoundation)]
     private static partial nint CFArrayGetCount(nint array);
 
     [LibraryImport(Frameworks.CoreFoundation)]
     private static partial nint CFArrayGetValueAtIndex(nint array, nint index);
-
-    [LibraryImport(Frameworks.CoreVideo)]
-    private static partial int CVPixelBufferLockBaseAddress(nint buffer, ulong flags);
-
-    [LibraryImport(Frameworks.CoreVideo)]
-    private static partial int CVPixelBufferUnlockBaseAddress(nint buffer, ulong flags);
-
-    [LibraryImport(Frameworks.CoreVideo)]
-    private static partial nint CVPixelBufferGetBaseAddress(nint buffer);
-
-    [LibraryImport(Frameworks.CoreVideo)]
-    private static partial nint CVPixelBufferGetBytesPerRow(nint buffer);
-
-    [LibraryImport(Frameworks.CoreVideo)]
-    private static partial nint CVPixelBufferGetWidth(nint buffer);
-
-    [LibraryImport(Frameworks.CoreVideo)]
-    private static partial nint CVPixelBufferGetHeight(nint buffer);
-
-    [LibraryImport(Frameworks.CoreVideo)]
-    private static partial uint CVPixelBufferGetPixelFormatType(nint buffer);
 }

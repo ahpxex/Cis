@@ -52,7 +52,7 @@ internal readonly struct CMTime(long value, int timescale, uint flags = CMTime.F
     public override string ToString() => IsNumeric ? $"{Value}/{Timescale}" : $"(flags {Flags})";
 }
 
-/// <summary>Bindings to the parts of CoreMedia and CoreVideo the media backend uses: sample buffers and pixel buffers.</summary>
+/// <summary>Bindings to the parts of CoreMedia and CoreVideo the media backend and screen capture use: sample buffers and pixel buffers.</summary>
 internal static unsafe partial class CoreMedia
 {
     /// <summary>kCVPixelFormatType_32BGRA: 8-bit B, G, R, A, one plane.</summary>
@@ -104,6 +104,14 @@ internal static unsafe partial class CoreMedia
 
     [LibraryImport(Frameworks.CoreVideo)]
     public static partial void CVBufferRelease(nint buffer);
+
+    /// <summary>Whether the sample buffer's data is ready and valid.</summary>
+    [LibraryImport(Frameworks.CoreMedia)]
+    public static partial byte CMSampleBufferIsValid(nint sampleBuffer);
+
+    /// <summary>The sample buffer's per-sample attachments (a CFArray of CFDictionary, not retained), or 0.</summary>
+    [LibraryImport(Frameworks.CoreMedia)]
+    public static partial nint CMSampleBufferGetSampleAttachmentsArray(nint sampleBuffer, byte createIfNecessary);
 
     /// <summary>The image of a video sample buffer (not retained), or 0 for one without (a dropped frame's marker).</summary>
     [LibraryImport(Frameworks.CoreMedia)]
