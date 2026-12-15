@@ -286,7 +286,8 @@ internal static class Shaders
                 float start = clamp(-3 * sigma, low, high), end = clamp(3 * sigma, low, high);
                 float dy = (end - start) / samples;
                 float y = start + dy * 0.5f;
-                for (int i = 0; i < samples; i++) {
+                // Kept a loop: unrolled, sixteen inlined copies of the row would make the shader larger and slower to compile.
+                [loop] for (int i = 0; i < samples; i++) {
                     float row = p.y - y;
                     float rl = row < 0 ? radii.x : radii.w;
                     float rr = row < 0 ? radii.y : radii.z;
