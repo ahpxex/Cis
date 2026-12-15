@@ -262,6 +262,32 @@ public class VideoViewTests
         }));
     }
 
+    [Fact]
+    public void A_player_plays_sound_alone_to_its_end_without_a_picture()
+    {
+        var sound = new Uri("https://example.com/memo.m4a");
+        MediaPlayer? player = null;
+        using var ui = new UIHarness(Window("Sound", size: new Size(200, 120), content: () =>
+        {
+            player = UseMediaPlayer(sound, autoPlay: true);
+            VideoView(player: player, accessibilityLabel: "Memo");
+        }), new HeadlessOptions
+        {
+            MediaSources = new Dictionary<Uri, HeadlessMediaSource> { [sound] = new(TimeSpan.FromSeconds(2), HasVideo: false) },
+        });
+        ui.Frames();
+        Assert.Equal(MediaState.Playing, player!.State.Peek());
+        Assert.Equal(TimeSpan.FromSeconds(2), player.Duration.Peek());
+        Assert.Null(player.VideoSize.Peek());
+        Assert.Null(player.Video.PictureSize);
+        // Playing sound alone, the view has no pictures to bring in, so it asks for no frames (Frames() above settled).
+        Assert.False(ui.Window.DescribeFrameRequests().Contains("VideoView", StringComparison.Ordinal));
+        ui.Platform.AdvanceTime(TimeSpan.FromSeconds(2.5));
+        ui.Frames();
+        Assert.Equal(MediaState.Ended, player.State.Peek());
+        Assert.Null(player.Video.PictureSize);
+    }
+
     private static HeadlessOptions CameraAllowed() => new()
     {
         PermissionStatuses = new Dictionary<PermissionKind, PermissionStatus> { [PermissionKind.Camera] = PermissionStatus.Granted },

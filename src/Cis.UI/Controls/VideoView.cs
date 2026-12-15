@@ -14,8 +14,8 @@ namespace Cis.UI;
 /// bitmap; before the first picture it has none, so give it a width (or a height) where the layout shouldn't move.
 /// </para>
 /// <para>
-/// While its player plays it asks for a frame after frame, as an animation does, and brings the player's picture up to
-/// the one due as each starts; otherwise it asks for none, and draws again only when a picture is written (from any
+/// While its player plays video it asks for a frame after frame, as an animation does, and brings the player's picture
+/// up to the one due as each starts; otherwise (paused, or playing sound alone) it asks for none, and draws again only when a picture is written (from any
 /// thread: a camera's comes on its own) or the player brings one in (paused, after a seek). The picture it draws stays
 /// as it is until the scenes drawing it are rendered, so a stream of pictures reuses a few buffers and allocates
 /// nothing.
@@ -144,11 +144,12 @@ public sealed class VideoView : Element
     }
 
     // The player or surface shown changed, or the view joined a window: listen to the surface shown, and animate
-    // while the player plays.
+    // while the player plays video (sound alone has no pictures to bring in; its size is known once it is ready, and
+    // the player tells when it changes).
     private void Shown()
     {
         Watch(Window is null ? null : Surface);
-        IsAnimating = Window is not null && _player?.State.Peek() == MediaState.Playing;
+        IsAnimating = Window is not null && _player is { } player && player.State.Peek() == MediaState.Playing && player.VideoSize.Peek() is not null;
         InvalidateMeasure();
         InvalidateVisual();
     }
