@@ -25,10 +25,16 @@ jobs:
       - name: Build
         run: dotnet build Cis.slnx -c Release
 
+      # First, so a shader that doesn't compile is told within minutes; the full test step runs whatever its result.
+      - name: Test the Direct3D 11 renderer
+        run: dotnet test tests/Cis.Rendering.D3D11.Tests -c Release --no-build
+
       - name: Check code style
+        if: ${{ !cancelled() }}
         run: dotnet format Cis.slnx --verify-no-changes --severity warn --no-restore
 
       - name: Test
+        if: ${{ !cancelled() }}
         run: dotnet test Cis.slnx -c Release --no-build -- --filter-not-trait "Category=Timed"
 
       - name: Keep the test results
