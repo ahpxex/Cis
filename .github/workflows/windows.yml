@@ -89,6 +89,36 @@ jobs:
           CIS_WINDOWS_EXECUTABLES: ${{ github.workspace }}\artifacts\publish\Cis.Counter\release_win-x64\Cis.Counter.exe;${{ github.workspace }}\artifacts\publish\Cis.Counter\release_win-arm64\Cis.Counter.exe
         run: dotnet test tests/Cis.Counter.Tests -c Release -- --filter-method '*Windows_executables*' --minimum-expected-tests 1
 
+  # The timing budgets on a Windows machine, as the macOS CI runs them (one assembly at a time with nothing beside
+  # them), so the Windows numbers are on record before ci.yml takes this job in: what each test measured is printed
+  # from the reports, failing or not.
+  timed:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      CIS_REQUIRE_D3D11: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build Cis.slnx -c Release
+
+      - name: Timed tests
+        run: dotnet test Cis.slnx -c Release --no-build --max-parallel-test-modules 1 --results-directory TestResults/timed --report-xunit-trx -- --filter-trait "Category=Timed" --ignore-exit-code 8
+
+      - name: Show what the tests measured
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          for report in $(find TestResults/timed -name '*.trx'); do
+            grep -o '<UnitTestResult testName="[^"]*"\|<Message>[^<]*</Message>' "$report" \
+              | sed -e 's/^<UnitTestResult testName="\(.*\)"$/\1/' -e 's/^<Message>\(.*\)<\/Message>$/    \1/'
+          done
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
