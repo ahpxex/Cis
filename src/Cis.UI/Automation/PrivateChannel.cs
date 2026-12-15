@@ -6,6 +6,7 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
+using System.Threading.Channels;
 
 namespace Cis.UI.Automation;
 
@@ -102,7 +103,7 @@ internal static class PrivateChannel
             // Left behind by a run that ended without removing it.
             File.Delete(path);
         }
-        return OperatingSystem.IsWindows() ? new PipeListener(path) : new SocketListener(path, backlog);
+        return OperatingSystem.IsWindows() ? new PipeListener(path, backlog) : new SocketListener(path, backlog);
     }
 
     /// <summary>Connects to the channel at <paramref name="path"/>, or null when nothing serves there now.</summary>
@@ -205,61 +206,133 @@ internal static class PrivateChannel
     [SupportedOSPlatform("windows")]
     private sealed class PipeListener : PrivateListener
     {
+        /// <summary>
+        /// How much each way a pipe holds that the other end hasn't read yet. A pipe made without (0, the default)
+        /// holds nothing: every write waits until the other end has read it all, and fails if that end drops the
+        /// connection instead, where a socket would have taken it. With this a write waits only for what is past it.
+        /// </summary>
+        private const int BufferSize = 64 * 1024;
+
         private readonly string _name;
         private readonly Lock _gate = new();
-        // The instance waiting for the next client; there always is one, so a client connects at once.
-        private NamedPipeServerStream? _waiting;
+        private readonly CancellationTokenSource _closing = new();
+        // Connections made and not yet accepted.
+        private readonly Channel<NamedPipeServerStream> _connected = Channel.CreateUnbounded<NamedPipeServerStream>();
+        // The instances waiting for a client. There are as many as the backlog, less the connections made and not yet
+        // accepted: as a socket's backlog, a client connects at once whether or not the server is accepting just then
+        // (its thread may be busy, or the pool short of threads), and no more connections wait than the backlog says.
+        private readonly HashSet<NamedPipeServerStream> _listening = new();
+        private bool _closed;
 
-        public PipeListener(string path)
+        public PipeListener(string path, int backlog)
             : base(path)
         {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(backlog);
             _name = NewPipeName();
             // The first instance must be this one's: a pipe of a random name that exists already would be another's.
-            _waiting = Create(first: true);
+            var first = Create(first: true);
             try
             {
                 PrivateFolder.CreateMarker(path, _name);
             }
             catch (IOException e) when (File.Exists(path))
             {
-                _waiting.Dispose();
+                first.Dispose();
                 throw new InvalidOperationException($"Something serves at '{path}' already: another run put its file there first.", e);
             }
             catch
             {
-                _waiting.Dispose();
+                first.Dispose();
                 throw;
             }
+            Listen(first);
+            for (var i = 1; i < backlog; i++) Listen(Create(first: false));
         }
 
         private NamedPipeServerStream Create(bool first) => new(
             _name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | (first ? PipeOptions.FirstPipeInstance : PipeOptions.None));
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | (first ? PipeOptions.FirstPipeInstance : PipeOptions.None),
+            BufferSize, BufferSize);
+
+        /// <summary>Has <paramref name="instance"/> wait for a client, and queues the connection when one comes.</summary>
+        private void Listen(NamedPipeServerStream instance)
+        {
+            lock (_gate)
+            {
+                if (_closed)
+                {
+                    instance.Dispose();
+                    return;
+                }
+                _listening.Add(instance);
+            }
+            _ = Wait(instance);
+        }
+
+        private async Task Wait(NamedPipeServerStream instance)
+        {
+            try
+            {
+                await instance.WaitForConnectionAsync(_closing.Token).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
+            {
+                // Closing.
+                Forget(instance);
+                return;
+            }
+            catch (IOException)
+            {
+                // The client was gone before the connection was made: the instance waits for another in its place.
+                if (Forget(instance)) Listen(Create(first: false));
+                return;
+            }
+            if (!Forget(instance) || !_connected.Writer.TryWrite(instance)) instance.Dispose();
+        }
+
+        /// <summary>Takes <paramref name="instance"/> out of those waiting; false once closed (and it is disposed).</summary>
+        private bool Forget(NamedPipeServerStream instance)
+        {
+            lock (_gate)
+            {
+                _listening.Remove(instance);
+                if (!_closed) return true;
+            }
+            instance.Dispose();
+            return false;
+        }
 
         public override async Task<Stream> AcceptAsync(CancellationToken cancellation)
         {
-            NamedPipeServerStream waiting;
-            lock (_gate)
+            NamedPipeServerStream connection;
+            try
             {
-                ObjectDisposedException.ThrowIf(_waiting is null, this);
-                waiting = _waiting;
+                connection = await _connected.Reader.ReadAsync(cancellation).ConfigureAwait(false);
             }
-            await waiting.WaitForConnectionAsync(cancellation).ConfigureAwait(false);
-            lock (_gate)
+            catch (ChannelClosedException e)
             {
-                ObjectDisposedException.ThrowIf(_waiting is null, this);
-                _waiting = Create(first: false);
+                throw new ObjectDisposedException(nameof(PipeListener), e);
             }
-            return waiting;
+            // Its place in the backlog is free again.
+            Listen(Create(first: false));
+            return connection;
         }
 
         protected override void Close()
         {
+            NamedPipeServerStream[] listening;
             lock (_gate)
             {
-                _waiting?.Dispose();
-                _waiting = null;
+                if (_closed) return;
+                _closed = true;
+                listening = [.. _listening];
+                _listening.Clear();
             }
+            _closing.Cancel();
+            _connected.Writer.TryComplete();
+            foreach (var instance in listening) instance.Dispose();
+            while (_connected.Reader.TryRead(out var queued)) queued.Dispose();
+            _closing.Dispose();
         }
     }
 }

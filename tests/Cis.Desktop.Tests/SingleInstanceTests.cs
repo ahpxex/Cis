@@ -144,16 +144,9 @@ public sealed class SingleInstanceTests : IDisposable
         {
             using var channel = PrivateChannel.TryConnect(first.SocketPath)!;
             if (junk.Length == 0) continue;
-            try
-            {
-                channel.Write(junk);
-                channel.Flush();
-                Assert.Equal(0, channel.Read(new byte[4]));
-            }
-            catch (IOException)
-            {
-                // Dropped while it was still sending: a pipe on Windows takes a write only as the other end reads it.
-            }
+            channel.Write(junk);
+            channel.Flush();
+            Assert.Equal(0, channel.Read(new byte[4]));
         }
         Assert.Null(Claim("app", out _, "real"));
         SpinWait.SpinUntil(() =>
