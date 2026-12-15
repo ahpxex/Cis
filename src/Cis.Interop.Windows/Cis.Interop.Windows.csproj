@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsCisLibrary>true</IsCisLibrary>
+    <Description>Win32, COM and Direct3D interop used by the Windows backends.</Description>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Windows-only: see Properties/AssemblyInfo.cs ([assembly: SupportedOSPlatform("windows")]). -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Interop surface is an implementation detail shared only with the Windows backends and their tests. -->
+    <InternalsVisibleTo Include="Cis.Interop.Windows.Tests" />
+  </ItemGroup>
+
+</Project>

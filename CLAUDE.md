@@ -95,6 +95,7 @@ Cis.Text            OpenType 解析、字形轮廓、彩色字形、字体文件
 Cis.Pdf             把 Scene 写成 PDF：矢量、图片、嵌入的字体子集（带 ToUnicode，文字可选、可搜）；窗口的打印和导出 PDF 用它
 Cis.Platform        平台抽象：窗口、输入、剪贴板、字体发现
 Cis.Interop.ObjC    ObjC runtime 互操作（internal，只对 Apple 后端可见）
+Cis.Interop.Windows Win32、COM 和 Direct3D 互操作（internal，只对 Windows 后端可见）
 Cis.Rendering.Software CPU 参考渲染器：测试基准、GPU 不可用时的兜底、Headless 的渲染器
 Cis.Rendering.Metal Metal 渲染器
 Cis.Platform.MacOS  AppKit 后端：窗口、每个窗口一个渲染线程、输入、剪贴板
@@ -138,6 +139,7 @@ tests/*             各库对应的测试项目
 
 渲染器与平台后端
   Cis.Interop.ObjC       （无依赖）
+  Cis.Interop.Windows    （无依赖）
   Cis.Rendering.Software → Graphics（纯 C#，各平台通用）
   Cis.Rendering.Metal    → Graphics, Interop.ObjC
   Cis.Platform.MacOS     → Platform, Interop.ObjC, Rendering.Metal, Rendering.Software（没有 Metal 时的兜底）
@@ -162,7 +164,7 @@ tests/*             各库对应的测试项目
   - `IRenderer`（Graphics）是 Scene 与 GPU 后端之间的接口，由 Metal 渲染器实现。
   - `IGlyphTypeface`（Graphics）是绘制与字体之间的接口，将由 Text 实现。
 - **平台代码放在各自的项目里**，在 `Properties/AssemblyInfo.cs` 标 `[assembly: SupportedOSPlatform("...")]`，由 CA1416 在编译期守住边界。
-- **互操作层是实现细节**：`Cis.Interop.ObjC` 全部是 `internal`，只通过 `InternalsVisibleTo` 开放给 Apple 后端及其测试，不进入公共 API。
+- **互操作层是实现细节**：`Cis.Interop.ObjC` 和 `Cis.Interop.Windows` 全部是 `internal`，只通过 `InternalsVisibleTo` 开放给各自系统的后端及其测试，不进入公共 API。
 - **框架代码不用反射**：后端选择是普通的条件代码，测试访问 internal 用 `InternalsVisibleTo`。这样能 AOT、能裁剪，行为在编译期就确定。
 - **渲染热路径不做逐帧、逐操作的堆分配**：一帧的 Scene 是值类型 `SceneOp` 的扁平数组。新增的显示列表、布局、输入路径也照这个标准，需要的缓冲区复用，不在每帧重新分配。
 - **新增的库要发布时**，在 `src/Cis/Cis.csproj` 里加一条 `PrivateAssets="all"` 的 ProjectReference（见“发布”）。
