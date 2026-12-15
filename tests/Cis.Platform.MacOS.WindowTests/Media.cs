@@ -9,7 +9,8 @@ internal sealed partial class WindowScript
     /// Plays the gallery's clip (<c>sample.mp4</c>: 3 s of 320×180 H.264, no audio track, muted besides) through
     /// AVFoundation into a video surface, as a view drawing it would: the first picture comes in before it plays, the
     /// pictures follow as frames pull them, a seek lands, the end is told; a file that isn't media fails with the
-    /// system's reason. Nothing records or asks for a permission.
+    /// system's reason; a system sound, sound alone, plays muted to its end without a picture. Nothing records or asks
+    /// for a permission.
     /// </summary>
     private async Task Media()
     {
@@ -98,6 +99,27 @@ internal sealed partial class WindowScript
         player.Open(new Uri(notMedia));
         await WithinTime(limit, () => player.State is not MediaState.Loading);
         Check(player.State == MediaState.Failed && player.Error == $"There's no file at {notMedia}.", $"a file that isn't there fails, saying so: {Describe(player)}");
+
+        // Sound alone, still muted: one of the system's own sounds (read, never changed), which has no pictures.
+        const string Sound = "/System/Library/Sounds/Tink.aiff";
+        if (File.Exists(Sound))
+        {
+            player.Open(new Uri(Sound));
+            await WithinTime(limit, () => player.State is not MediaState.Loading);
+            Check(player.State == MediaState.Ready && player.VideoSize is null && player.Duration > TimeSpan.Zero,
+                $"a sound opens ready, without pictures: {Describe(player)}");
+            player.Play();
+            Check(await WithinTime(limit, () =>
+            {
+                player.UpdateVideo();
+                return player.State != MediaState.Playing;
+            }), $"the sound plays to its end: {Describe(player)}");
+            Check(player.State == MediaState.Ended && !player.Video.HasFrame, $"the sound ended, with no picture: {Describe(player)}");
+        }
+        else
+        {
+            NotChecked($"playing sound alone: {Sound} isn't on this system");
+        }
 
         player.Close();
         Check(player.State == MediaState.Idle && player.Source is null, $"closed, it is idle: {player.State}");
