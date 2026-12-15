@@ -35,8 +35,8 @@ public sealed unsafe class Direct3DTests
         float4 ps(Varyings v) : SV_Target { return v.color; }
         """;
 
-    private const uint Width = 8;
-    private const uint Height = 4;
+    internal const uint Width = 8;
+    internal const uint Height = 4;
 
     // Pixels read back as 32-bit values of a BGRA texture: 0xAARRGGBB.
     private const uint Black = 0xFF000000;
@@ -162,7 +162,7 @@ public sealed unsafe class Direct3DTests
     /// A device on the hardware driver if it does feature level 11_0, else on WARP, as the renderer will choose; the
     /// caller owns both.
     /// </summary>
-    private static ID3D11Device* MakeDevice(out ID3D11DeviceContext* context)
+    internal static ID3D11Device* MakeDevice(out ID3D11DeviceContext* context)
     {
         var wanted = D3DFeatureLevel.Level11_0;
         var failures = new List<string>();
@@ -183,10 +183,11 @@ public sealed unsafe class Direct3DTests
     }
 
     /// <summary>
-    /// What a draw needs, made once: the device, the shaders, three instances (green over everything, red on the left
-    /// half, blue on the right half), the target and the copy read back through.
+    /// What a draw needs, made once: the device, the shaders, four instances (green over everything, red on the left
+    /// half, blue on the right half, premultiplied half-transparent red over everything), the target and the copy read
+    /// back through.
     /// </summary>
-    private sealed class Gpu : IDisposable
+    internal sealed class Gpu : IDisposable
     {
         private ID3D11Device* _device;
         private ID3D11DeviceContext* _context;
@@ -252,6 +253,7 @@ public sealed unsafe class Direct3DTests
                 -1, -1, 1, 1, 0, 1, 0, 1,
                 -1, -1, 0, 1, 1, 0, 0, 1,
                 0, -1, 1, 1, 0, 0, 1, 1,
+                -1, -1, 1, 1, 0.5f, 0, 0, 0.5f,
             ];
             var desc = new D3D11BufferDesc
             {
@@ -268,7 +270,7 @@ public sealed unsafe class Direct3DTests
                 Com.ThrowIfFailed(_device->CreateBuffer(&desc, &initial, &buffer), "ID3D11Device::CreateBuffer (structured)");
                 _instances = buffer;
             }
-            var view = new D3D11ShaderResourceViewDesc { Format = DxgiFormat.Unknown, ViewDimension = D3DSrvDimension.Buffer, First = 0, Count = 3 };
+            var view = new D3D11ShaderResourceViewDesc { Format = DxgiFormat.Unknown, ViewDimension = D3DSrvDimension.Buffer, First = 0, Count = 4 };
             ID3D11ShaderResourceView* instanceView;
             Com.ThrowIfFailed(_device->CreateShaderResourceView((ID3D11Resource*)_instances, &view, &instanceView), "ID3D11Device::CreateShaderResourceView");
             _instanceView = instanceView;
@@ -301,8 +303,15 @@ public sealed unsafe class Direct3DTests
             _readBack = texture;
         }
 
-        /// <summary>Clears the target to black, draws, and reads it back, row by row.</summary>
-        public uint[] Draw(uint baseInstance, uint instanceCount, uint startInstance)
+        public ID3D11Device* Device => _device;
+
+        public ID3D11DeviceContext* Context => _context;
+
+        /// <summary>
+        /// Clears the target to <paramref name="clear"/> (red, green, blue, alpha; black by default), draws with
+        /// <paramref name="blend"/> (none: the shader's color replaces the target's), and reads it back, row by row.
+        /// </summary>
+        public uint[] Draw(uint baseInstance, uint instanceCount, uint startInstance, ID3D11BlendState* blend = null, ReadOnlySpan<float> clear = default)
         {
             var context = _context;
             var batch = stackalloc uint[4] { baseInstance, 0, 0, 0 };
@@ -320,8 +329,10 @@ public sealed unsafe class Direct3DTests
             var viewport = new D3D11Viewport { Width = Width, Height = Height, MaxDepth = 1 };
             context->RSSetViewports(1, &viewport);
             context->OMSetRenderTargets(1, &targetView, null);
-            var black = stackalloc float[4] { 0, 0, 0, 1 };
-            context->ClearRenderTargetView(targetView, black);
+            var color = stackalloc float[4] { 0, 0, 0, 1 };
+            if (!clear.IsEmpty) clear.CopyTo(new Span<float>(color, 4));
+            context->ClearRenderTargetView(targetView, color);
+            context->OMSetBlendState(blend, null, 0xFFFFFFFF);
             context->DrawInstanced(4, instanceCount, 0, startInstance);
 
             context->CopyResource((ID3D11Resource*)_readBack, (ID3D11Resource*)_target);

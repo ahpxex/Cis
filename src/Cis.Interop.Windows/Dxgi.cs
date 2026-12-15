@@ -98,3 +98,40 @@ internal unsafe struct IDXGIFactory1
     public int EnumAdapters1(uint index, IDXGIAdapter1** adapter) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<IDXGIFactory1*, uint, IDXGIAdapter1**, int>)Com.Slot(ref this, 12))(Com.This(ref this), index, adapter);
 }
+
+/// <summary>The DXGI side of a Direct3D device (IDXGIDevice), which every ID3D11Device is: its adapter.</summary>
+internal unsafe struct IDXGIDevice
+{
+    public static Guid Iid => new(0x54ec77fa, 0x1377, 0x44e6, 0x8c, 0x32, 0x88, 0xfd, 0x5f, 0x44, 0xc8, 0x4c);
+
+    /// <summary>The adapter the device was made on, which the caller owns.</summary>
+    public int GetAdapter(IDXGIAdapter1** adapter) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IDXGIDevice*, IDXGIAdapter1**, int>)Com.Slot(ref this, 7))(Com.This(ref this), adapter);
+}
+
+/// <summary>An adapter that reports its memory (IDXGIAdapter3, Windows 10 and later).</summary>
+internal unsafe struct IDXGIAdapter3
+{
+    public static Guid Iid => new(0x645967a4, 0x1392, 0x4310, 0xa7, 0x98, 0x80, 0x53, 0xce, 0x3e, 0x93, 0xfd);
+
+    /// <summary>The adapter's own memory (DXGI_MEMORY_SEGMENT_GROUP_LOCAL), as opposed to system memory it can reach.</summary>
+    public const uint SegmentGroupLocal = 0;
+
+    /// <summary>System memory the adapter reaches (DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL); on WARP and integrated GPUs, the memory there is.</summary>
+    public const uint SegmentGroupNonLocal = 1;
+
+    /// <summary>How much of a segment group of <paramref name="nodeIndex"/> this process uses and may use.</summary>
+    public int QueryVideoMemoryInfo(uint nodeIndex, uint segmentGroup, DxgiQueryVideoMemoryInfo* info) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IDXGIAdapter3*, uint, uint, DxgiQueryVideoMemoryInfo*, int>)Com.Slot(ref this, 14))(
+            Com.This(ref this), nodeIndex, segmentGroup, info);
+}
+
+/// <summary>A process's use of an adapter's memory (DXGI_QUERY_VIDEO_MEMORY_INFO), in bytes.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct DxgiQueryVideoMemoryInfo
+{
+    public ulong Budget;
+    public ulong CurrentUsage;
+    public ulong AvailableForReservation;
+    public ulong CurrentReservation;
+}
