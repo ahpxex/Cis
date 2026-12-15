@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Cis.Interop.Windows;
 
@@ -18,8 +19,16 @@ public sealed unsafe class ShaderTests
     [Fact]
     public void Both_entry_points_compile_with_warnings_as_errors()
     {
+        var started = Stopwatch.GetTimestamp();
         var vertex = D3DCompiler.Compile(Shaders.Source, Shaders.VertexEntry, Shaders.VertexProfile);
+        var vertexTime = Stopwatch.GetElapsedTime(started);
+        started = Stopwatch.GetTimestamp();
         var pixel = D3DCompiler.Compile(Shaders.Source, Shaders.PixelEntry, Shaders.PixelProfile);
+        var pixelTime = Stopwatch.GetElapsedTime(started);
+        // Counted in the first frame's budget (roadmap 2.1): told, to decide whether compiled code is kept on disk.
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            $"Compiling took {vertexTime.TotalMilliseconds:F1} ms ({Shaders.VertexProfile}) and {pixelTime.TotalMilliseconds:F1} ms ({Shaders.PixelProfile}); " +
+            $"{vertex->GetBufferSize()} and {pixel->GetBufferSize()} bytes of code.");
         try
         {
             Assert.True(vertex->GetBufferSize() > 0);
