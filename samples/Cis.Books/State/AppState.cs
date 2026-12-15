@@ -44,6 +44,8 @@ public sealed class AppState : IDisposable
     // Cancelled as the state closes: what is fetched for it (a sign-in, the catalogs' covers) stops there. Never
     // disposed: it has no timer, and the tokens it handed out stay good to ask.
     private readonly CancellationTokenSource _closing = new();
+    private Task<StoredLibrary>? _libraryReading;
+    private Task? _libraryClosing;
     private readonly FontLibrary _fonts;
     // Books closed whose files may still be closing, which closing the app waits for.
     private readonly List<Task> _closingBooks = [];
@@ -535,7 +537,12 @@ public sealed class AppState : IDisposable
         BookLibrary library;
         try
         {
-            library = await BookLibrary.Open(folder, dispatcher);
+            // Read off the UI thread, and held as it is for closing (CloseLibrary); made the library back on it.
+            _libraryReading = BookLibrary.Read(folder);
+            var stored = await _libraryReading;
+            // The window closed while it opened: closing has it, and closes it.
+            if (_libraryClosing is not null) return;
+            library = BookLibrary.Of(stored, dispatcher);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Data.SqliteException or InvalidOperationException)
         {
@@ -921,8 +928,29 @@ public sealed class AppState : IDisposable
         // What came of a download under way is kept, to carry on from next time.
         _ = Downloads.Peek()?.Close();
         // The place is saved before the library closes, which waits for it to be written.
-        var library = Library.Peek()?.DisposeAsync().AsTask() ?? Task.CompletedTask;
-        Closed = _dispatcher.Complete(Task.WhenAll([.. _closingBooks, .. _keeping, library]));
+        Closed = _dispatcher.Complete(Task.WhenAll([.. _closingBooks, .. _keeping, CloseLibrary()]));
+    }
+
+    /// <summary>
+    /// Closes the library, once: the one shown at once; one still opening once it has opened, needing no UI thread
+    /// (it may be the app exiting, after which posted work never runs), and then it is never shown.
+    /// </summary>
+    private Task CloseLibrary() => _libraryClosing ??= Library.Peek() is { } library ? library.DisposeAsync().AsTask() : CloseOnceRead(_libraryReading);
+
+    private static async Task CloseOnceRead(Task<StoredLibrary>? reading)
+    {
+        if (reading is null) return;
+        StoredLibrary library;
+        try
+        {
+            library = await reading.ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Data.SqliteException or InvalidOperationException)
+        {
+            // Never opened (the user was told): nothing to close.
+            return;
+        }
+        await library.DisposeAsync().ConfigureAwait(false);
     }
 
     /// <summary>Closes the state, as <see cref="Close"/> does.</summary>
@@ -933,5 +961,5 @@ public sealed class AppState : IDisposable
     /// (<see cref="BooksApp.OnExiting"/>), where posted work no longer runs, so the writes still queued (the last
     /// reading position) are made before the process exits.
     /// </summary>
-    public Task Finish() => Task.WhenAll([.. _closingBooks, .. _keeping, Library.Peek()?.DisposeAsync().AsTask() ?? Task.CompletedTask]);
+    public Task Finish() => Task.WhenAll([.. _closingBooks, .. _keeping, CloseLibrary()]);
 }

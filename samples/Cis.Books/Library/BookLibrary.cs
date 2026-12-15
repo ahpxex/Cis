@@ -66,9 +66,20 @@ public sealed class BookLibrary : IAsyncDisposable
     /// <param name="time">The clock books are dated by; the dispatcher's by default.</param>
     public static Task<BookLibrary> Open(string folder, Dispatcher dispatcher, TimeProvider? time = null)
     {
-        ArgumentException.ThrowIfNullOrEmpty(folder);
         ArgumentNullException.ThrowIfNull(dispatcher);
-        return dispatcher.Complete(Task.Run(async () =>
+        return dispatcher.Complete(Read(folder), stored => Of(stored, dispatcher, time));
+    }
+
+    /// <summary>
+    /// Opens the library's database in <paramref name="folder"/> as <see cref="Open"/> does and reads it, completing
+    /// wherever that ends, needing no UI thread; <see cref="Of"/> makes the library of it, on the UI thread. For an app
+    /// that may close or exit while the library opens, after which posted work may never run: what it holds can still
+    /// be closed (<see cref="StoredLibrary.DisposeAsync"/>) rather than keep the database open until the process ends.
+    /// </summary>
+    internal static Task<StoredLibrary> Read(string folder)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        return Task.Run(async () =>
         {
             var books = Directory.CreateDirectory(Path.Combine(folder, BooksFolder));
             // Copies an import never finished: the app quit or failed during it.
@@ -82,15 +93,26 @@ public sealed class BookLibrary : IAsyncDisposable
                     var preferences = connection.Query("SELECT name, value FROM preferences", row => KeyValuePair.Create(row.GetString(0), row.GetString(1)));
                     return (ReadBooks(connection), preferences.ToImmutableDictionary(StringComparer.Ordinal));
                 }).ConfigureAwait(false);
-                return (Worker: worker, Rows: rows, Preferences: preferences);
+                return new StoredLibrary(folder, worker, rows, preferences);
             }
             catch
             {
                 await worker.DisposeAsync().ConfigureAwait(false);
                 throw;
             }
-        }), opened => new BookLibrary(folder, opened.Worker, dispatcher, time ?? dispatcher.Time,
-            [.. opened.Rows.Select(row => new Book(row.Id, row.Record))], opened.Preferences));
+        });
+    }
+
+    /// <summary>
+    /// The library <paramref name="stored"/> holds, made on the UI thread (its state is the thread's), which then closes
+    /// the database; <paramref name="stored"/> no longer does.
+    /// </summary>
+    internal static BookLibrary Of(StoredLibrary stored, Dispatcher dispatcher, TimeProvider? time = null)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+        ArgumentNullException.ThrowIfNull(dispatcher);
+        return new BookLibrary(stored.Folder, stored.Claim(), dispatcher, time ?? dispatcher.Time,
+            [.. stored.Rows.Select(row => new Book(row.Id, row.Record))], stored.Preferences);
     }
 
     /// <summary>The reader's choices as they were saved when the library opened, by name (see <see cref="SavePreference"/>).</summary>
@@ -619,4 +641,34 @@ public sealed class BookLibrary : IAsyncDisposable
                 return (id, record);
             });
     }
+}
+
+/// <summary>
+/// A library's database, opened and read off the UI thread, before <see cref="BookLibrary.Of"/> makes the library of
+/// it; disposing it closes the database unless a library was made of it, which closes it itself.
+/// </summary>
+internal sealed class StoredLibrary : IAsyncDisposable
+{
+    private ExclusiveWorker<SqliteConnection>? _db;
+
+    internal StoredLibrary(string folder, ExclusiveWorker<SqliteConnection> db, IReadOnlyList<(long Id, BookRecord Record)> rows,
+        ImmutableDictionary<string, string> preferences)
+    {
+        Folder = folder;
+        _db = db;
+        Rows = rows;
+        Preferences = preferences;
+    }
+
+    public string Folder { get; }
+
+    public IReadOnlyList<(long Id, BookRecord Record)> Rows { get; }
+
+    public ImmutableDictionary<string, string> Preferences { get; }
+
+    /// <summary>Hands the database over, once, to the library made of it.</summary>
+    internal ExclusiveWorker<SqliteConnection> Claim() =>
+        Interlocked.Exchange(ref _db, null) ?? throw new InvalidOperationException("A library was already made of this, or it was closed.");
+
+    public ValueTask DisposeAsync() => Interlocked.Exchange(ref _db, null)?.DisposeAsync() ?? ValueTask.CompletedTask;
 }
