@@ -106,6 +106,39 @@ public class VideoFrameTests
     }
 
     [Fact]
+    public void A_picture_too_large_to_keep_is_drawn_and_leaves_no_gpu_memory_behind()
+    {
+        using var renderer = Gpu.CreateRenderer();
+        var device = renderer.Device;
+        var plain = TestScenes.Record(ctx => ctx.FillRectangle(new Rect(0, 0, 10, 10), Colors.Teal), Colors.White);
+        // Both frames in flight have their buffers before the baseline.
+        for (var i = 0; i < 2; i++) renderer.Render(plain, VideoPlayback.Size, 2, null);
+        _ = Gpu.Read(renderer);
+        Assert.True(renderer.FinishFrames());
+        var before = GpuMemory.Settled(device);
+
+        // 4800 x 4800 pixels: with its upload buffers, more than the video budget, so it is drawn and not kept.
+        var surface = new VideoSurface();
+        foreach (var value in new[] { 60, 160 })
+        {
+            surface.Write(4800, 4800, (byte)value, static (pixels, v) =>
+            {
+                pixels.Fill(v);
+                for (var i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+            });
+            var frame = surface.Acquire()!;
+            var scene = TestScenes.Record(ctx => ctx.DrawVideoFrame(frame, VideoPlayback.Damage), Colors.White);
+            renderer.Render(scene, VideoPlayback.Size, 2, null);
+            var shown = Gpu.Read(renderer);
+            Assert.Equal(value, shown.Pixels[((30 * shown.Width) + 40) * 4]);
+            Assert.Equal(0, renderer.VideoTextureCount);
+        }
+        for (var i = 0; i < 4; i++) renderer.Render(plain, VideoPlayback.Size, 2, null);
+        Assert.True(renderer.FinishFrames());
+        Assert.Equal(before, GpuMemory.WaitFor(device, before));
+    }
+
+    [Fact]
     public void A_surface_not_drawn_for_a_while_gives_up_its_texture_and_goes_up_again_when_drawn()
     {
         using var renderer = Gpu.CreateRenderer();

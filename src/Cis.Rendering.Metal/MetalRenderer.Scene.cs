@@ -1056,18 +1056,27 @@ public sealed partial class MetalRenderer
     /// passes of earlier frames that still sample the texture. A frame older than the one the texture holds (two windows'
     /// frames of the surface in one scene) is drawn as the newer one: a texture holds one picture per command buffer.
     /// </summary>
-    private unsafe nint VideoTextureFor(VideoFrame frame)
+    private nint VideoTextureFor(VideoFrame frame)
     {
         var id = frame.Surface.Id;
+        var kept = true;
         if (!_videoTextures.TryGet(id, out var video) || video.Width != frame.Width || video.Height != frame.Height)
         {
             video = new VideoTexture(
                 _context.NewTexture(MTL.PixelFormatBGRA8Unorm, frame.Width, frame.Height, MTL.TextureUsageShaderRead), frame.Width, frame.Height);
-            // Over budget on its own: used for this frame only.
-            if (!_videoTextures.Add(id, video, (long)frame.Stride * frame.Height * (FramesInFlight + 1))) RetireVideo(video);
+            // Over budget on its own: used for this frame only, and given up, with the upload buffer made for it, once
+            // its upload is recorded.
+            kept = _videoTextures.Add(id, video, (long)frame.Stride * frame.Height * (FramesInFlight + 1));
         }
         video.LastFrame = _frameIndex;
-        if (frame.Sequence <= video.Sequence) return video.Texture;
+        if (frame.Sequence > video.Sequence) UploadVideo(video, frame);
+        if (!kept) RetireVideo(video);
+        return video.Texture;
+    }
+
+    /// <summary>Copies <paramref name="frame"/> into the upload buffer of this frame's slot and records its upload.</summary>
+    private unsafe void UploadVideo(VideoTexture video, VideoFrame frame)
+    {
         video.Sequence = frame.Sequence;
         var size = (long)frame.Stride * frame.Height;
         ref var staging = ref video.Staging[_slotIndex];
@@ -1079,7 +1088,6 @@ public sealed partial class MetalRenderer
         frame.Pixels.CopyTo(new Span<byte>((void*)Msg.Send(staging, Sel.Get("contents")), (int)size));
         // The upload holds a reference of its own, given up once encoded (the command buffer keeps the buffer until the GPU is done).
         _uploads.Add(new Upload(video.Texture, new PixelRect(0, 0, frame.Width, frame.Height), 0, frame.Stride, ObjCRuntime.objc_retain(staging)));
-        return video.Texture;
     }
 
     /// <summary>
