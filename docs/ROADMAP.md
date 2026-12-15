@@ -1015,7 +1015,13 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
      - 系统的区域数据不同：Windows 的 ICU 给 en-US 的最短星期名是 “S” 而不是 “Su”，时间用普通空格而不是窄空格，日期和时间控件的快照因此不同。画日期的测试改用 `Cis.Testing.TestCultures`（en-US 的日期格式写死成 CLDR 的）。
      - 只有 Unix 有的东西：点开头的文件在 Windows 上不算隐藏（测试另设 Hidden 属性），git 的只读对象文件要先去掉只读才能删，DevTools 启动测试的替身原来是 shell 脚本（换成 C# 写的小程序 `tests/Cis.Desktop.DevToolsStandIn`）。
      - 异常的 `ToString()` 用系统的换行符：崩溃报告把它统一成 `\n`。
+     - 之后几轮又找出的：Books 在书库还在打开时关窗口或退出，打开到一半的书库没人关（读库改在 UI 线程外，读完才在 UI 线程上建 `BookLibrary`，关的一方等读完再关）；书的文件开着时删不掉（`EpubBook` 打开时共享删除）；命名管道的默认缓冲是 0 字节，写的一方要等读的一方读走才返回，而且管道没有 socket 那样的积压，下一个实例建出来前连进来的客户端会被拒（通道给管道 64 KB 缓冲，同时留几个实例在等）；进程加载着的程序集删不掉、被结束的进程还会占着它一会儿（DevTools 替身从它构建出的地方运行，只写测试的文件夹）；一个文件一边写一边读时两边的共享方式互相挡住（替身每次运行写自己的文件，写完改名）。
    - 退出：Windows job 绿；它跑的测试数比 macOS 少多少，逐项说明为什么。
+   - 已对照（2026-12-16，a6d6ed4 前后的两次运行）：Windows 跑 6007 项、跳过 92 项；macOS CI 跑 6400 项、跳过 9 项，另在单独一步跑 80 项计时测试。
+     - 少的约 400 项是只在 macOS 上跑的三个测试项目：`Cis.Interop.ObjC.Tests`（24）、`Cis.Platform.MacOS.Tests`（约 270，含开真实窗口的 WindowTests）、`Cis.Rendering.Metal.Tests`（约 105）；Windows 多出 `Cis.Interop.Windows.Tests` 的 6 项。它们的 Windows 对应物是 2.1 的 D3D11 渲染器测试和 2.2 的 Windows 后端测试。
+     - 只在 Windows 上跳过的 84 项：PDF 的输出由 CoreGraphics 和 PDFKit 读回检查（69，macOS 的 PDF 阅读器当独立的参照；Windows 上要另找参照，如 `Windows.Data.Pdf` 渲染，放到 2.2 做打印时）；`iconutil` 读 `.icns`（6，只有 macOS 有，Windows 的图标是 `.ico`，2.3 的打包另测）；UI 测试里用 Metal 检查 damage 的随机树（4，2.1 有了 D3D11 再加对应的）；`cis-automate launch`（3，2.2）；文件夹的 Unix 权限（1，Windows 上由 DACL 的测试代替）；Apple Color Emoji 没装（1）。
+     - 两边都跳过的 8 项：本机的书库和整形参照（`CIS_BOOKS_CORPUS` 4 项、`CIS_BOOKS_LIVE_EPUB`、`CIS_SHAPING_REFERENCE`），CI 没装 qpdf 和 pdftotext（各 1）。macOS 的第 9 项是从终端启动时没法激活应用的那一项窗口检查。
+     - 计时测试还没在 Windows 上跑：合进 `ci.yml` 时照 macOS 那样单独一步跑，先记下 Windows 机器的基线。
 2. **私有的文件夹和通道**：`PrivateFolder`、单实例、自动操作和 `DevelopmentServer` 的 socket、`cis-automate` 都靠“目录只有本用户能进，socket 是 0600”。Windows 上不能跳过这一条。
    - 文件夹设受保护、不继承的 DACL，只给当前用户一项。
    - 通道用命名管道，同样只给当前用户（`PipeSecurity`）。AF_UNIX 在 Windows 上 connect 时是否检查 socket 文件的权限，没有官方文档，所以不用它。
