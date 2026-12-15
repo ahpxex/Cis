@@ -222,11 +222,11 @@ public class SystemStateTests
         var (app, platform) = Launch();
         var heard = new List<SecondInstance>();
         app.SecondInstanceStarted += heard.Add;
-        platform.StartSecondInstance(["notes.txt", "/tmp/other.txt"], "/Users/someone/Documents");
+        platform.StartSecondInstance(["notes.txt", TestPaths.Rooted("/tmp/other.txt")], TestPaths.Rooted("/Users/someone/Documents"));
         var instance = Assert.Single(heard);
-        Assert.Equal(["notes.txt", "/tmp/other.txt"], instance.Arguments);
-        Assert.Equal("/Users/someone/Documents/notes.txt", instance.ResolvePath(instance.Arguments[0]));
-        Assert.Equal("/tmp/other.txt", instance.ResolvePath(instance.Arguments[1]));
+        Assert.Equal(["notes.txt", TestPaths.Rooted("/tmp/other.txt")], instance.Arguments);
+        Assert.Equal(TestPaths.Rooted("/Users/someone/Documents/notes.txt"), instance.ResolvePath(instance.Arguments[0]));
+        Assert.Equal(TestPaths.Rooted("/tmp/other.txt"), instance.ResolvePath(instance.Arguments[1]));
         Assert.Throws<ArgumentException>(() => instance.ResolvePath(""));
     }
 

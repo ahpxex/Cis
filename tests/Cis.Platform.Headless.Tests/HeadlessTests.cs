@@ -742,11 +742,11 @@ public partial class HeadlessTests
         Assert.Null(await shared.GetImageAsync());
         Assert.Empty(await shared.GetFilesAsync());
 
-        shared.Set(new ClipboardContent { Text = "A picture", Image = picture, Files = ["/tmp/a.epub", "/tmp/b.epub"] });
+        shared.Set(new ClipboardContent { Text = "A picture", Image = picture, Files = [TestPaths.Rooted("/tmp/a.epub"), TestPaths.Rooted("/tmp/b.epub")] });
         Assert.Equal(ClipboardFormats.Text | ClipboardFormats.Image | ClipboardFormats.Files, shared.Formats);
         Assert.Equal("A picture", await shared.GetTextAsync());
         Assert.Same(picture, await shared.GetImageAsync());
-        Assert.Equal(["/tmp/a.epub", "/tmp/b.epub"], (await shared.GetFilesAsync()).Select(file => file.Path));
+        Assert.Equal([TestPaths.Rooted("/tmp/a.epub"), TestPaths.Rooted("/tmp/b.epub")], (await shared.GetFilesAsync()).Select(file => file.Path));
 
         // A copy replaces all of the last one; one that can't be put leaves it.
         shared.SetText("words");
@@ -759,9 +759,9 @@ public partial class HeadlessTests
 
         // Another app, as a test stands in for it, offers a kind of its own.
         clipboard.Text = null;
-        clipboard.Files = ["/tmp/c.epub"];
+        clipboard.Files = [TestPaths.Rooted("/tmp/c.epub")];
         Assert.Equal(ClipboardFormats.Files, shared.Formats);
-        Assert.Equal(["/tmp/c.epub"], (await shared.GetFilesAsync()).Select(file => file.Path));
+        Assert.Equal([TestPaths.Rooted("/tmp/c.epub")], (await shared.GetFilesAsync()).Select(file => file.Path));
     }
 
     [Fact]

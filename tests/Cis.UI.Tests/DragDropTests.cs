@@ -13,7 +13,7 @@ namespace Cis.UI.Tests;
 /// </summary>
 public class DragDropTests
 {
-    private static readonly string[] s_files = ["/tmp/Emma.epub", "/tmp/Walden.epub"];
+    private static readonly string[] s_files = [TestPaths.Rooted("/tmp/Emma.epub"), TestPaths.Rooted("/tmp/Walden.epub")];
 
     /// <summary>
     /// A shelf that takes copies, with a slot in it that takes links, then a place that takes nothing; each reports into

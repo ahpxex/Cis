@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Cis.Testing;
 
 namespace Cis.Platform.Headless.Tests;
 
@@ -11,7 +12,7 @@ public partial class HeadlessTests
 
         public Updater(bool signedAdHoc = true)
         {
-            var platform = new HeadlessPlatform(new HeadlessOptions { HasUpdateInstaller = true, UpdatesSignedAdHoc = signedAdHoc, UpdateAppPath = "/Applications/Notes.app" });
+            var platform = new HeadlessPlatform(new HeadlessOptions { HasUpdateInstaller = true, UpdatesSignedAdHoc = signedAdHoc, UpdateAppPath = TestPaths.Rooted("/Applications/Notes.app") });
             platform.Launch(new RecordingApplication { ViewCount = 0 });
             Updates = platform.Updates!;
             Archive = System.IO.Path.Combine(_folder, "Notes.zip");
@@ -36,7 +37,7 @@ public partial class HeadlessTests
         Assert.Null(((IPlatform)new HeadlessPlatform()).Updates);
         var platform = new HeadlessPlatform(new HeadlessOptions { HasUpdateInstaller = true });
         Assert.Same(platform.Updates, ((IPlatform)platform).Updates);
-        Assert.Equal("/Applications/Headless App.app", platform.Updates!.AppPath);
+        Assert.Equal(TestPaths.Rooted("/Applications/Headless App.app"), platform.Updates!.AppPath);
         Assert.True(platform.Updates.IsSignedAdHoc);
         Assert.Null(platform.Updates.Refusal);
     }
@@ -54,7 +55,7 @@ public partial class HeadlessTests
 
         Assert.Equal("2.0", staged.Version);
         Assert.Equal(hash, staged.ArchiveSha256);
-        Assert.Equal("/Applications/.Notes.app.cis-update-headless0/new/Notes.app", staged.BundlePath);
+        Assert.Equal(TestPaths.Rooted("/Applications/.Notes.app.cis-update-headless0/new/Notes.app"), staged.BundlePath);
         var request = Assert.Single(updates.StageRequests);
         Assert.Equal(archive, request.ArchivePath);
         Assert.True(request.AllowAdHocSigned);
@@ -66,7 +67,7 @@ public partial class HeadlessTests
         Assert.True(staged.IsInstalled);
         Assert.Same(staged, updates.Installed);
         var relaunch = Assert.IsType<HeadlessRelaunch>(updates.RelaunchAfterExit());
-        Assert.Equal("/Applications/Notes.app", relaunch.AppPath);
+        Assert.Equal(TestPaths.Rooted("/Applications/Notes.app"), relaunch.AppPath);
         Assert.False(relaunch.IsCancelled);
         relaunch.Cancel();
         Assert.True(relaunch.IsCancelled);

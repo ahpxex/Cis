@@ -1,3 +1,5 @@
+using Cis.Testing;
+
 namespace Cis.Platform.Headless.Tests;
 
 /// <summary>
@@ -281,11 +283,12 @@ public partial class HeadlessTests
     {
         var app = new RecordingApplication();
         var platform = new HeadlessPlatform(new HeadlessOptions { UrlSchemes = ["cis-todo"] });
-        platform.StartSecondInstance(["--open", "Walden.epub"], "/Users/someone");
+        var someone = TestPaths.Rooted("/Users/someone");
+        platform.StartSecondInstance(["--open", "Walden.epub"], someone);
         platform.OpenUrls(new Uri("cis-todo://show/today"));
         Assert.Empty(app.Calls);
         platform.Launch(app);
-        Assert.Equal(["launched", "second instance --open Walden.epub in /Users/someone", "open links cis-todo://show/today"], app.Calls);
+        Assert.Equal(["launched", $"second instance --open Walden.epub in {someone}", "open links cis-todo://show/today"], app.Calls);
         platform.StartSecondInstance([]);
         Assert.Equal($"second instance  in {Environment.CurrentDirectory}", app.Calls[^1]);
         Assert.Throws<ArgumentException>(() => platform.StartSecondInstance([], "relative"));
