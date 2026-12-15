@@ -35,6 +35,9 @@ public sealed class BooksAppTests : IDisposable
     }
 
     [Fact]
+    public void Its_icon_file_for_Windows_reads_as_Windows_reads_it() => AppIconFiles.CheckIco(Path.Combine(AppContext.BaseDirectory, "AppIcon.ico"));
+
+    [Fact]
     public void It_opens_the_library_in_the_background_and_shows_the_books_it_was_given()
     {
         using (var ui = new BooksHarness(Library, [MakeBook("Emma", "Jane Austen"), MakeBook("Moby Dick", "Herman Melville")]))

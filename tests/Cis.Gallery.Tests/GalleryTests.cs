@@ -634,6 +634,9 @@ public class GalleryTests
         AppIconFiles.Check(Path.Combine(AppContext.BaseDirectory, "AppIcon.icns"), png);
     }
 
+    [Fact]
+    public void Its_icon_file_for_Windows_reads_as_Windows_reads_it() => AppIconFiles.CheckIco(Path.Combine(AppContext.BaseDirectory, "AppIcon.ico"));
+
     private static HeadlessPlatform Platform(bool checkFrames, float scale) => new(TestSystemFonts.With(new HeadlessOptions
     {
         Scale = scale,

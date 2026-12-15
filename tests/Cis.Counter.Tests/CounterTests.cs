@@ -86,6 +86,9 @@ public sealed class CounterTests
     }
 
     [Fact]
+    public void Its_icon_file_for_Windows_reads_as_Windows_reads_it() => AppIconFiles.CheckIco(Path.Combine(AppContext.BaseDirectory, "AppIcon.ico"));
+
+    [Fact]
     public void The_walk_script_runs_through_the_automation_server()
     {
         using var ui = Launch();

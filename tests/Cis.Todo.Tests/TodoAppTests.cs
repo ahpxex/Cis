@@ -64,6 +64,9 @@ public class TodoAppTests
     }
 
     [Fact]
+    public void Its_icon_file_for_Windows_reads_as_Windows_reads_it() => AppIconFiles.CheckIco(Path.Combine(AppContext.BaseDirectory, "AppIcon.ico"));
+
+    [Fact]
     public void It_opens_on_Today_and_the_sidebar_shows_the_other_lists()
     {
         using var ui = new TodoHarness();
