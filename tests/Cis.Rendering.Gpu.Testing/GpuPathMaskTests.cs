@@ -64,13 +64,15 @@ public abstract class GpuPathMaskTests : GpuRendererTests
         // the turning star allocated.
         Frames(100);
         var settled = false;
+        long managed = 0;
         for (var attempt = 0; attempt < 20 && !settled; attempt++)
         {
             var start = GC.GetAllocatedBytesForCurrentThread();
             Frames(25);
-            settled = GC.GetAllocatedBytesForCurrentThread() == start;
+            managed = GC.GetAllocatedBytesForCurrentThread() - start;
+            settled = managed == 0;
         }
-        Assert.True(settled, "Frames kept allocating.");
+        Assert.True(settled, $"Frames kept allocating: {managed} bytes in the last 25 frames.");
         Assert.Equal(0, Allocations.Measure(() => Frames(100)));
         Assert.Equal(0, atlas.PageCount);
     }

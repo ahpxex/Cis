@@ -51,13 +51,15 @@ public abstract class GpuVideoFrameTests : GpuRendererTests
         }
         Frames(20);
         var settled = false;
+        long managed = 0;
         for (var attempt = 0; attempt < 40 && !settled; attempt++)
         {
             var start = GC.GetAllocatedBytesForCurrentThread();
             Frames(10);
-            settled = GC.GetAllocatedBytesForCurrentThread() == start;
+            managed = GC.GetAllocatedBytesForCurrentThread() - start;
+            settled = managed == 0;
         }
-        Assert.True(settled, "Frames kept allocating.");
+        Assert.True(settled, $"Frames kept allocating: {managed} bytes in the last 10 frames.");
 
         Assert.True(renderer.Core.FinishFrames());
         var gpuBefore = GpuMemory.Settled(renderer);

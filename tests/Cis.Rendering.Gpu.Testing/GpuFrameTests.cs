@@ -52,13 +52,15 @@ public abstract class GpuFrameTests : GpuRendererTests
         // would if rendering itself allocated.
         Frames(100, 0);
         var settled = false;
+        long managed = 0;
         for (var attempt = 0; attempt < 40 && !settled; attempt++)
         {
             var start = GC.GetAllocatedBytesForCurrentThread();
             Frames(25, attempt);
-            settled = GC.GetAllocatedBytesForCurrentThread() == start;
+            managed = GC.GetAllocatedBytesForCurrentThread() - start;
+            settled = managed == 0;
         }
-        Assert.True(settled, "Frames kept allocating.");
+        Assert.True(settled, $"Frames kept allocating: {managed} bytes in the last 25 frames.");
 
         // GPU memory is compared with the GPU idle: a frame still running holds what it uploaded in a buffer of its own
         // (the huge path's mask, rasterized every draw), released once the GPU is done with it, so a reading taken while
