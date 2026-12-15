@@ -48,7 +48,9 @@ public sealed unsafe class Direct3DTests
     {
         Assert.Equal(8, sizeof(DxgiSampleDesc));
         Assert.Equal(312, sizeof(DxgiAdapterDesc1));
-        Assert.Equal(304, (int)(nint)(&((DxgiAdapterDesc1*)null)->Flags));
+        // Measured on an instance: taking a field's address through a null pointer is checked for null at run time.
+        var adapter = default(DxgiAdapterDesc1);
+        Assert.Equal(304, (int)((byte*)&adapter.Flags - (byte*)&adapter));
         Assert.Equal(24, sizeof(D3D11BufferDesc));
         Assert.Equal(44, sizeof(D3D11Texture2DDesc));
         Assert.Equal(16, sizeof(D3D11SubresourceData));
