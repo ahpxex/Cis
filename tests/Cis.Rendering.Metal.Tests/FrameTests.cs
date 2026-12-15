@@ -194,7 +194,7 @@ public class FrameTests
 #endif
         const double BudgetMilliseconds = 12;
         var scene = Screen(withHugePath: false);
-        using var renderer = Gpu.CreateRenderer();
+        using var renderer = Gpu.CreateRenderer(validate: false);
         var pixels = new byte[2400 * 1520 * 4];
         // Render runs once a frame: the JIT optimizes it (and what it calls) only after some 30 calls, so the frames
         // timed are those after it has, not the first ones run in unoptimized code.
@@ -275,7 +275,7 @@ public class FrameTests
         const double BudgetMilliseconds = 120;
         var scene = Screen(withHugePath: false);
         // Optimize what a frame runs before timing it.
-        using (var warm = Gpu.CreateRenderer())
+        using (var warm = Gpu.CreateRenderer(validate: false))
         {
             for (var i = 0; i < 60; i++) warm.Render(scene, s_screen, 2, null);
         }
@@ -284,7 +284,7 @@ public class FrameTests
         for (var attempt = 0; attempt < 3; attempt++)
         {
             var clock = Stopwatch.StartNew();
-            using var renderer = Gpu.CreateRenderer();
+            using var renderer = Gpu.CreateRenderer(validate: false);
             Assert.Equal(RenderResult.Presented, renderer.Render(scene, s_screen, 2, null));
             Assert.True(renderer.FinishFrames());
             first = Math.Min(first, clock.Elapsed.TotalMilliseconds);
@@ -309,7 +309,7 @@ public class FrameTests
         const double BudgetMilliseconds = 2.5;
         var scene = Screen(withHugePath: false);
         using var presenter = new TestPresenter();
-        using var renderer = Gpu.CreateRenderer(presenter: presenter);
+        using var renderer = Gpu.CreateRenderer(presenter: presenter, validate: false);
         for (var i = 0; i < 100; i++)
         {
             renderer.Render(scene, s_screen, 2, null);

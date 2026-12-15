@@ -23,11 +23,14 @@ internal static class Gpu
         Assert.Skip("No Metal device on this machine.");
     }
 
-    public static MetalRenderer CreateRenderer(MaskAtlas? atlas = null, IMetalPresenter? presenter = null, MaskAtlas? colorAtlas = null)
+    /// <summary>
+    /// A renderer that checks the core keeps the backend's contract, which Metal would forgive where Direct3D wouldn't;
+    /// timed tests turn it off (<paramref name="validate"/>), to time the renderer as it ships.
+    /// </summary>
+    public static MetalRenderer CreateRenderer(MaskAtlas? atlas = null, IMetalPresenter? presenter = null, MaskAtlas? colorAtlas = null, bool validate = true)
     {
         Require();
-        // Every test checks that the core keeps the backend's contract, which Metal would forgive where Direct3D wouldn't.
-        return MetalRenderer.TryCreate(presenter, atlas ?? new MaskAtlas(), colorAtlas, validate: true)
+        return MetalRenderer.TryCreate(presenter, atlas ?? new MaskAtlas(), colorAtlas, validate)
             ?? throw new InvalidOperationException("The Metal device went away.");
     }
 
