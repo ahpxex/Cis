@@ -11,8 +11,17 @@ internal static unsafe partial class D3DCompiler
 {
     private const string Library = "d3dcompiler_47.dll";
 
+    /// <summary>D3DCOMPILE_SKIP_OPTIMIZATION: no optimization at all.</summary>
+    public const uint SkipOptimization = 1 << 2;
+
     /// <summary>D3DCOMPILE_ENABLE_STRICTNESS: deprecated syntax is an error.</summary>
     public const uint EnableStrictness = 1 << 11;
+
+    /// <summary>D3DCOMPILE_OPTIMIZATION_LEVEL0: the least optimization short of none.</summary>
+    public const uint OptimizationLevel0 = 1 << 14;
+
+    /// <summary>D3DCOMPILE_OPTIMIZATION_LEVEL1, the compiler's default, is no bit at all.</summary>
+    public const uint OptimizationLevel1 = 0;
 
     /// <summary>D3DCOMPILE_OPTIMIZATION_LEVEL3: the most optimization.</summary>
     public const uint OptimizationLevel3 = 1 << 15;

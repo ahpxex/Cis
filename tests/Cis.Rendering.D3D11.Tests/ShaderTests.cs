@@ -41,6 +41,30 @@ public sealed unsafe class ShaderTests
         }
     }
 
+    [Theory]
+    [InlineData(D3DCompiler.SkipOptimization)]
+    [InlineData(D3DCompiler.OptimizationLevel0)]
+    [InlineData(D3DCompiler.OptimizationLevel1)]
+    [InlineData(D3DCompiler.OptimizationLevel3)]
+    public void The_pixel_shader_compiles_at_every_optimization_level(uint optimization)
+    {
+        // What each level costs is told, as the first frame waits for it (roadmap 2.1).
+        var started = Stopwatch.GetTimestamp();
+        var pixel = D3DCompiler.Compile(Shaders.Source, Shaders.PixelEntry, Shaders.PixelProfile,
+            D3DCompiler.EnableStrictness | D3DCompiler.WarningsAreErrors | optimization);
+        var time = Stopwatch.GetElapsedTime(started);
+        try
+        {
+            TestContext.Current.TestOutputHelper?.WriteLine(
+                $"Flags 0x{optimization:X}: {time.TotalMilliseconds:F1} ms, {pixel->GetBufferSize()} bytes of code.");
+            Assert.True(pixel->GetBufferSize() > 0);
+        }
+        finally
+        {
+            Com.Release(ref pixel);
+        }
+    }
+
     [Fact]
     public void Instance_mirrors_the_shader_struct_member_for_member()
     {
