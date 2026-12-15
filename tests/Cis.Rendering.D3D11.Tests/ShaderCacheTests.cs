@@ -122,6 +122,27 @@ public sealed class ShaderCacheTests : IDisposable
     }
 
     [Fact]
+    public void A_compiler_that_cannot_be_told_apart_means_compiling_without_keeping()
+    {
+        Assert.Null(D3D11Device.CompiledShaders.Identify(() => throw new IOException("The file went.")));
+        Assert.Null(D3D11Device.CompiledShaders.Identify(() => throw new WindowsException("GetModuleFileNameW failed.", unchecked((int)0x80070005))));
+        Assert.Equal("compiler", D3D11Device.CompiledShaders.Identify(() => "compiler"));
+
+        var code = D3D11Device.CompiledShaders.Get(new ShaderCache(_folder.FullName), null, Shaders.VertexEntry, Shaders.VertexProfile, out var kept);
+        Assert.NotEmpty(code);
+        Assert.False(kept);
+        Assert.Empty(_folder.GetFileSystemInfos());
+    }
+
+    [Fact]
+    public void The_tests_keep_their_code_in_a_folder_of_their_own()
+    {
+        var folder = Assert.IsType<ShaderCache>(D3D11Device.CompiledShaders.Cache).Directory;
+        Assert.StartsWith(System.IO.Path.GetTempPath(), folder, StringComparison.OrdinalIgnoreCase);
+        Assert.NotEqual(ShaderCache.ForUser()?.Directory, folder);
+    }
+
+    [Fact]
     public void The_renderers_pixel_shader_read_back_from_disk_takes_a_fraction_of_compiling_it()
     {
         var cache = new ShaderCache(_folder.FullName);

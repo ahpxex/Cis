@@ -244,8 +244,9 @@ internal sealed unsafe class D3D11Device : IDisposable
         message.Text.Contains("ID3D11Device", StringComparison.Ordinal) || message.Text.Contains("ID3D11Context", StringComparison.Ordinal);
 
     /// <summary>
-    /// The shaders compiled once per process, the first time a device is made: compiling the pixel shader takes tens
-    /// of milliseconds, which each window's first frame would otherwise wait for.
+    /// The shaders got once per process, the first time a device is made, from the disk when the code was kept
+    /// (<see cref="ShaderCache"/>): compiling the pixel shader takes about two seconds on CI's machines, which each
+    /// window's first frame would otherwise wait for.
     /// </summary>
     internal static class CompiledShaders
     {
@@ -255,6 +256,13 @@ internal sealed unsafe class D3D11Device : IDisposable
 
         /// <summary>The time getting the code took the first device, for the first frame's budget.</summary>
         public static TimeSpan CompileTime { get; private set; }
+
+        /// <summary>
+        /// Where compiled code is kept: the user's folder (<see cref="ShaderCache.ForUser"/>) unless set before the
+        /// first device is made. The renderer's tests set a folder of their own, so they neither write the user's nor
+        /// depend on what it holds.
+        /// </summary>
+        public static ShaderCache? Cache { get; set; } = ShaderCache.ForUser();
 
         /// <summary>Whether the first device's code came from the disk (<see cref="ShaderCache"/>) rather than the compiler.</summary>
         public static bool FromDisk { get; private set; }
@@ -266,8 +274,8 @@ internal sealed unsafe class D3D11Device : IDisposable
                 if (s_vertex is null || s_pixel is null)
                 {
                     var started = System.Diagnostics.Stopwatch.GetTimestamp();
-                    var cache = ShaderCache.ForUser();
-                    var compiler = D3DCompiler.Identity();
+                    var cache = Cache;
+                    var compiler = cache is null ? null : Identify(D3DCompiler.Identity);
                     s_vertex = Get(cache, compiler, Shaders.VertexEntry, Shaders.VertexProfile, out var vertexKept);
                     s_pixel = Get(cache, compiler, Shaders.PixelEntry, Shaders.PixelProfile, out var pixelKept);
                     CompileTime = System.Diagnostics.Stopwatch.GetElapsedTime(started);
@@ -277,12 +285,31 @@ internal sealed unsafe class D3D11Device : IDisposable
             }
         }
 
-        /// <summary>The code of one entry point, from the cache when it has it, compiled and kept when not.</summary>
-        internal static byte[] Get(ShaderCache? cache, string compiler, string entry, string profile, out bool kept)
+        /// <summary>
+        /// The code of one entry point, from the cache when it has it, compiled and kept when not; compiled and not kept
+        /// without a cache or a <paramref name="compiler"/> identity.
+        /// </summary>
+        internal static byte[] Get(ShaderCache? cache, string? compiler, string entry, string profile, out bool kept)
         {
             kept = false;
-            if (cache is null) return Compile(entry, profile);
+            if (cache is null || compiler is null) return Compile(entry, profile);
             return cache.Get(ShaderCache.FileName(Shaders.Source, entry, profile, D3DCompiler.DefaultFlags, compiler), () => Compile(entry, profile), out kept);
+        }
+
+        /// <summary>
+        /// The compiler's identity, or null when the system can't tell it: then nothing is read or kept, since code kept
+        /// from a compiler that can't be told apart could be used with another. The cache never makes a device fail.
+        /// </summary>
+        internal static string? Identify(Func<string> identity)
+        {
+            try
+            {
+                return identity();
+            }
+            catch (Exception e) when (e is WindowsException or IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
         }
 
         private static byte[] Compile(string entry, string profile)
