@@ -1023,7 +1023,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 单实例的锁文件用独占打开（进程怎么结束系统都会放开），旁边的 socket 换成管道。
    - 做不到的时候（设不上 DACL）不服务，并说出原因。
    - 测试在 Windows CI 上读回 DACL：只有一项，就是当前用户的 SID。只检查“有 DACL”不够，那样放所有人进来也会通过。
-   - 已做（2026-12-16）：`Cis.UI.Automation.PrivateChannel`（Unix 上是 socket，Windows 上是名字取自路径哈希的命名管道，`CurrentUserOnly`，第一个实例用 `FirstPipeInstance` 防抢占，路径处另放一个只有本用户能读的标记文件）和 `PrivateFolder`（Windows 上建时设受保护的 DACL，检查时属主必须是本用户，允许项只能是本用户、令牌的属主、SYSTEM 和 Administrators）。自动操作的服务端和客户端、单实例、`DevelopmentServer`、`cis-automate` 和各测试的假服务端都改走它。`cis-automate launch` 在 Windows 上仍拒绝，等 2.2。
+   - 已做（2026-12-16）：`Cis.UI.Automation.PrivateChannel`（Unix 上是 socket，Windows 上是 `CurrentUserOnly` 的命名管道。管道的名字空间所有用户共用，名字由路径算出的话别的用户能抢先建同名管道，让应用无法服务，所以名字是随机的，写在路径处只有本用户能读的文件里，客户端从那里读；这个文件只在路径处没有文件时才放上去，两个进程同时在一个路径服务时只有一个成功）和 `PrivateFolder`（Windows 上建时设受保护的 DACL，检查时属主必须是本用户，允许项只能是本用户、令牌的属主、SYSTEM 和 Administrators）。自动操作的服务端和客户端、单实例、`DevelopmentServer`、`cis-automate` 和各测试的假服务端都改走它。`cis-automate launch` 在 Windows 上仍拒绝，等 2.2。
 3. **互操作项目 `Cis.Interop.Windows`**：internal，规则同 `Cis.Interop.ObjC`，只对 Windows 后端、渲染器和它们的测试开放。
    - Win32 函数用 `LibraryImport`，只用 blittable 的参数。
    - COM 用 .NET 的 COM 源生成器（`GeneratedComInterface`、`GeneratedComClass`、`StrategyBasedComWrappers`）。调用系统的对象和把自己的对象交给系统都能做：后者是 UI Automation 的提供者、TSF 的文本存储、拖放目标。它在编译时生成，能 AOT、能裁剪，不用反射。

@@ -899,6 +899,21 @@ public sealed class AutomationServerTests : IDisposable
         // What an earlier run left behind, that nothing serves on, is taken over.
         File.WriteAllText(SocketPath, "");
         AutomationServer.Start(_app, SocketPath).Dispose();
+
+        // On Windows, where pipes share one namespace with every user, the pipe's name can't be worked out from the
+        // path, so no other user can make it first: each run serves on a new random one.
+        if (OperatingSystem.IsWindows())
+        {
+            string? Served()
+            {
+                using var run = AutomationServer.Start(_app, SocketPath);
+                return PrivateChannel.ReadPipeName(SocketPath);
+            }
+            var (one, two) = (Served(), Served());
+            Assert.NotNull(one);
+            Assert.NotNull(two);
+            Assert.NotEqual(one, two);
+        }
     }
 
     /// <summary>Lets other users into <paramref name="folder"/>: group read and enter on Unix, everyone on Windows.</summary>
@@ -926,7 +941,7 @@ public sealed class AutomationServerTests : IDisposable
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static void AssertPipeIsTheUsersAlone(string path)
     {
-        using var pipe = new NamedPipeClientStream(".", PrivateChannel.PipeName(path), PipeDirection.InOut,
+        using var pipe = new NamedPipeClientStream(".", PrivateChannel.ReadPipeName(path)!, PipeDirection.InOut,
             PipeOptions.CurrentUserOnly);
         pipe.Connect(1000);
         var security = pipe.GetAccessControl();

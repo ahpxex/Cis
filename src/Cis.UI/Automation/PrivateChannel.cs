@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.IO.Pipes;
 using System.Net.Sockets;
 using System.Runtime.Versioning;
@@ -19,13 +20,16 @@ namespace Cis.UI.Automation;
 /// in a folder only they can enter (mode 700).
 /// </para>
 /// <para>
-/// On Windows it is a named pipe's, named after the path (<see cref="PipeName"/>), that only the current user may open
-/// (<see cref="PipeOptions.CurrentUserOnly"/>: the pipe's access list holds the user alone, and a client checks that the
-/// pipe is the user's before it sends anything). Pipe access control is documented; whether connecting to a Windows
-/// AF_UNIX socket checks the socket file's access list isn't, so the sockets aren't used there. An empty file at the path,
-/// the user's alone, marks the channel, so that a folder lists its channels on Windows as on Unix and a client finds one
-/// by its path either way. The pipe, not the file, decides whether something serves: a file a run that was killed left
-/// behind is removed by the next to serve there.
+/// On Windows it is a named pipe that only the current user may open (<see cref="PipeOptions.CurrentUserOnly"/>: the
+/// pipe's access list holds the user alone, and a client checks that the pipe is the user's before it sends anything).
+/// Pipe access control is documented; whether connecting to a Windows AF_UNIX socket checks the socket file's access
+/// list isn't, so the sockets aren't used there. Pipes share one namespace with every user on the machine, so the name
+/// is random, never derived from the path: one another user could work out, they could make first, and the app could
+/// no longer serve. The name is written in a file at the path (<see cref="ReadPipeName"/>), the user's alone in a folder
+/// of the user's alone, where clients read it; so a folder lists its channels on Windows as on Unix and a client finds
+/// one by its path either way. The pipe, not the file, decides whether something serves: a file a run that was killed
+/// left behind is removed by the next to serve there. The file is put in place only if none is there, so of two runs
+/// serving at a path at once one does.
 /// </para>
 /// </remarks>
 internal static class PrivateChannel
@@ -42,9 +46,41 @@ internal static class PrivateChannel
     /// <summary>Whether <paramref name="path"/> fits a channel's (<see cref="MaxPathBytes"/>).</summary>
     public static bool Fits(string path) => Encoding.UTF8.GetByteCount(path) <= MaxPathBytes;
 
-    /// <summary>The named pipe for the channel at <paramref name="path"/> on Windows: a hash of its full path, which Windows compares without case.</summary>
-    internal static string PipeName(string path) =>
-        "cis-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant())))[..32];
+    private const string PipePrefix = "cis-";
+    // The random part of a pipe's name: 128 bits, as hexadecimal digits.
+    private const int PipeRandomChars = 32;
+    private static readonly SearchValues<char> s_lowerHex = SearchValues.Create("0123456789abcdef");
+
+    /// <summary>A new pipe name for a channel on Windows: random, so no other user can know it before it is served.</summary>
+    private static string NewPipeName() => PipePrefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(PipeRandomChars / 2));
+
+    /// <summary>
+    /// The named pipe the channel at <paramref name="path"/> is served on, on Windows, from the file there; null when
+    /// there is no file, or it doesn't hold a pipe's name (it is being written, or isn't a channel's).
+    /// </summary>
+    /// <exception cref="UnauthorizedAccessException">The file isn't the user's to read: another user's channel.</exception>
+    internal static string? ReadPipeName(string path)
+    {
+        Span<byte> bytes = stackalloc byte[PipePrefix.Length + PipeRandomChars + 1];
+        int length;
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+            length = file.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+        catch (IOException)
+        {
+            // Being put in place or removed meanwhile.
+            return null;
+        }
+        if (length != PipePrefix.Length + PipeRandomChars) return null;
+        var name = Encoding.ASCII.GetString(bytes[..length]);
+        return name.StartsWith(PipePrefix, StringComparison.Ordinal) && !name.AsSpan(PipePrefix.Length).ContainsAnyExcept(s_lowerHex) ? name : null;
+    }
 
     /// <summary>
     /// Serves the channel at <paramref name="path"/>, whose folder must be the user's alone. A channel left behind by a
@@ -76,15 +112,17 @@ internal static class PrivateChannel
         ArgumentNullException.ThrowIfNull(path);
         if (OperatingSystem.IsWindows())
         {
-            var pipe = new NamedPipeClientStream(".", PipeName(path), PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            if (ReadPipeName(path) is not { } name) return null;
+            var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             try
             {
                 // A server always keeps an instance waiting, so a pipe that exists takes the connection at once.
                 await pipe.ConnectAsync(s_connectTime, cancellation).ConfigureAwait(false);
                 return pipe;
             }
-            catch (TimeoutException)
+            catch (Exception e) when (e is TimeoutException or IOException)
             {
+                // Not served (any more): the run that wrote the file is gone, or is going.
                 await pipe.DisposeAsync().ConfigureAwait(false);
                 return null;
             }
@@ -175,23 +213,17 @@ internal static class PrivateChannel
         public PipeListener(string path)
             : base(path)
         {
-            _name = PipeName(path);
+            _name = NewPipeName();
+            // The first instance must be this one's: a pipe of a random name that exists already would be another's.
+            _waiting = Create(first: true);
             try
             {
-                // The first instance must be this one's: if a pipe of the name exists, someone else serves it.
-                _waiting = Create(first: true);
+                PrivateFolder.CreateMarker(path, _name);
             }
-            catch (UnauthorizedAccessException e)
+            catch (IOException e) when (File.Exists(path))
             {
-                throw new InvalidOperationException($"Something serves at '{path}' already (its pipe {_name} exists).", e);
-            }
-            catch (IOException e)
-            {
-                throw new InvalidOperationException($"Something serves at '{path}' already (its pipe {_name} exists).", e);
-            }
-            try
-            {
-                PrivateFolder.CreateMarker(path);
+                _waiting.Dispose();
+                throw new InvalidOperationException($"Something serves at '{path}' already: another run put its file there first.", e);
             }
             catch
             {
@@ -325,14 +357,27 @@ internal static class PrivateFolder
     }
 
     /// <summary>
-    /// Makes the empty file that marks a channel at <paramref name="path"/>, the user's alone; one there already is
-    /// replaced.
+    /// Puts the file that names a channel's pipe at <paramref name="path"/>, the user's alone, holding
+    /// <paramref name="pipeName"/>: written beside it, then moved into place whole, and only if no file is there.
     /// </summary>
+    /// <exception cref="IOException">A file is at the path already.</exception>
     [SupportedOSPlatform("windows")]
-    internal static void CreateMarker(string path)
+    internal static void CreateMarker(string path, string pipeName)
     {
-        using var _ = new FileInfo(path).Create(FileMode.Create, FileSystemRights.FullControl, FileShare.Read | FileShare.Delete, 4096,
-            FileOptions.None, UsersAlone<FileSecurity>(InheritanceFlags.None));
+        var written = path + ".new-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
+        try
+        {
+            using (var file = new FileInfo(written).Create(FileMode.CreateNew, FileSystemRights.FullControl, FileShare.None, 4096,
+                FileOptions.None, UsersAlone<FileSecurity>(InheritanceFlags.None)))
+            {
+                file.Write(Encoding.ASCII.GetBytes(pipeName));
+            }
+            File.Move(written, path, overwrite: false);
+        }
+        finally
+        {
+            File.Delete(written);
+        }
     }
 
     /// <summary>A security descriptor owned by the current user that grants them alone everything and inherits nothing.</summary>
