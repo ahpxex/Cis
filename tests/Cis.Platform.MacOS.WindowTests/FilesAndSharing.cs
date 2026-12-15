@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Cis.Interop.ObjC;
 
 namespace Cis.Platform.MacOS.WindowTests;
@@ -68,23 +69,44 @@ internal sealed partial class WindowScript
         }
         var before = Windows();
         var appeared = new List<string>();
+        var active = platform.IsActive;
+        // How long the menu may take to show: on a busy or virtual machine, longer than on a desk.
+        var limit = TimeSpan.FromSeconds(5 * WaitScale);
         // AppKit may track the picker's menu before ShareAsync returns: the window closes from the dispatcher's work,
-        // which runs meanwhile, as in any menu.
-        _ = CloseLater();
+        // which runs meanwhile, as in any menu, once the menu's window is there (or it never came).
+        _ = CloseOnceShown();
         var shared = window.ShareAsync(new ShareContent { Text = "Shared by the Cis window tests", Url = new Uri("https://example.com/") }, new Rect(20, 20, 80, 24));
-        await WithinTime(TimeSpan.FromSeconds(5), () => shared.IsCompleted);
+        await WithinTime(limit + TimeSpan.FromSeconds(5), () => shared.IsCompleted);
         // A popover (_NSPopoverWindow) on macOS 26, also while another app is active.
-        Check(appeared.Count > 0, $"the share menu shows a window of its own: {string.Join(", ", appeared)}");
+        Check(appeared.Count > 0, appeared.Count > 0
+            ? $"the share menu shows a window of its own: {string.Join(", ", appeared)}"
+            : $"the share menu shows a window of its own: none came within {limit.TotalSeconds:0.#} s (the app {(active ? "active" : "behind another")}, {SharingServices()} sharing services for the items)");
         Check(shared.IsCompletedSuccessfully && shared.Result is null, $"closing the window took the menu down, nothing chosen: {shared.Status} {(shared.IsCompletedSuccessfully ? shared.Result : null)}");
 
-        async Task CloseLater()
+        async Task CloseOnceShown()
         {
-            await Task.Delay(700);
-            foreach (var w in Windows())
+            var started = Stopwatch.GetTimestamp();
+            while (appeared.Count == 0 && Stopwatch.GetElapsedTime(started) < limit)
             {
-                if (!before.Contains(w)) appeared.Add(NSString.ToManaged(Msg.Send(Msg.Send(w, Sel.Get("className")), Sel.Get("description"))));
+                await Task.Delay(50);
+                Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
+                foreach (var w in Windows())
+                {
+                    if (!before.Contains(w)) appeared.Add(NSString.ToManaged(Msg.Send(Msg.Send(w, Sel.Get("className")), Sel.Get("description"))));
+                }
             }
+            // Shown a moment, as a user would see it, before the window goes and takes it down.
+            await Task.Delay(200);
             window.Dispose();
+        }
+
+        // How many services the system offers for what is shared, as the picker lists them.
+        static long SharingServices()
+        {
+            using var pool = AutoreleasePool.Push();
+            var items = Msg.Send(ObjCRuntime.GetClass("NSArray"), Sel.Get("arrayWithObject:"), NSString.Create("Shared by the Cis window tests"));
+            var services = Msg.Send(ObjCRuntime.GetClass("NSSharingService"), Sel.Get("sharingServicesForItems:"), items);
+            return services == 0 ? 0 : (long)Msg.Send(services, Sel.Get("count"));
         }
     }
 }
