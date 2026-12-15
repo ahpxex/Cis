@@ -33,12 +33,15 @@ internal static unsafe partial class D3DCompiler
     public static partial int D3DCompile(void* source, nuint sourceSize, byte* sourceName, void* defines, void* include, byte* entryPoint,
         byte* target, uint flags1, uint flags2, ID3DBlob** code, ID3DBlob** errors);
 
+    /// <summary>The flags <see cref="Compile"/> compiles with unless told otherwise: strict, fully optimized, warnings as errors.</summary>
+    public const uint DefaultFlags = EnableStrictness | OptimizationLevel3 | WarningsAreErrors;
+
     /// <summary>
     /// Compiles <paramref name="entryPoint"/> of the HLSL <paramref name="source"/> for <paramref name="target"/>
     /// (<c>vs_5_0</c>, <c>ps_5_0</c>), giving the code, which the caller owns. Throws with the compiler's own message
     /// if the source doesn't compile.
     /// </summary>
-    public static ID3DBlob* Compile(string source, string entryPoint, string target, uint flags = EnableStrictness | OptimizationLevel3 | WarningsAreErrors)
+    public static ID3DBlob* Compile(string source, string entryPoint, string target, uint flags = DefaultFlags)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrEmpty(entryPoint);
@@ -68,6 +71,26 @@ internal static unsafe partial class D3DCompiler
         finally
         {
             Com.Release(ref errors);
+        }
+    }
+
+    /// <summary>
+    /// What tells this compiler from another: the file it was loaded from, with its version, size and time of last
+    /// change. Compiled code kept from one compiler isn't used with another (a Windows update replaces the file).
+    /// </summary>
+    public static string Identity()
+    {
+        var handle = NativeLibrary.Load(Library, typeof(D3DCompiler).Assembly, null);
+        try
+        {
+            var path = Kernel32.ModulePath(handle);
+            var file = new FileInfo(path);
+            var version = System.Diagnostics.FileVersionInfo.GetVersionInfo(path).FileVersion;
+            return $"{path}|{version}|{file.Length}|{file.LastWriteTimeUtc.Ticks}";
+        }
+        finally
+        {
+            NativeLibrary.Free(handle);
         }
     }
 
