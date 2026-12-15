@@ -12,6 +12,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 60
     env:
       CIS_WAIT_SCALE: "3"
     steps:
@@ -20,6 +21,11 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+
+      # Scratch: what the runner offers Direct3D 11 and its shader compiler (roadmap 2.1).
+      - name: Direct3D probe
+        continue-on-error: true
+        run: dotnet run .github/probe/D3DProbe.cs
 
       - name: Build
         run: dotnet build Cis.slnx -c Release
