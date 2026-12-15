@@ -102,7 +102,7 @@ public sealed class D3D11Renderer : IRenderer
     /// <summary>The renderer's core, whose caches and counts the GPU tests shared by every backend read.</summary>
     internal GpuRenderer Core => _core;
 
-    /// <summary>How long the process took to compile the shaders, the first time a device was made.</summary>
+    /// <summary>How long the process took to get the shaders, compiled or from the disk, the first time a device was made.</summary>
     internal static TimeSpan ShaderCompileTime => D3D11Device.CompiledShaders.CompileTime;
 
     /// <inheritdoc cref="GpuRenderer.GpuTimeSpent"/>

@@ -253,8 +253,11 @@ internal sealed unsafe class D3D11Device : IDisposable
         private static byte[]? s_vertex;
         private static byte[]? s_pixel;
 
-        /// <summary>The time compiling took, for the first frame's budget.</summary>
+        /// <summary>The time getting the code took the first device, for the first frame's budget.</summary>
         public static TimeSpan CompileTime { get; private set; }
+
+        /// <summary>Whether the first device's code came from the disk (<see cref="ShaderCache"/>) rather than the compiler.</summary>
+        public static bool FromDisk { get; private set; }
 
         public static (byte[] Vertex, byte[] Pixel) Get()
         {
@@ -263,12 +266,23 @@ internal sealed unsafe class D3D11Device : IDisposable
                 if (s_vertex is null || s_pixel is null)
                 {
                     var started = System.Diagnostics.Stopwatch.GetTimestamp();
-                    s_vertex = Compile(Shaders.VertexEntry, Shaders.VertexProfile);
-                    s_pixel = Compile(Shaders.PixelEntry, Shaders.PixelProfile);
+                    var cache = ShaderCache.ForUser();
+                    var compiler = D3DCompiler.Identity();
+                    s_vertex = Get(cache, compiler, Shaders.VertexEntry, Shaders.VertexProfile, out var vertexKept);
+                    s_pixel = Get(cache, compiler, Shaders.PixelEntry, Shaders.PixelProfile, out var pixelKept);
                     CompileTime = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+                    FromDisk = vertexKept && pixelKept;
                 }
                 return (s_vertex, s_pixel);
             }
+        }
+
+        /// <summary>The code of one entry point, from the cache when it has it, compiled and kept when not.</summary>
+        internal static byte[] Get(ShaderCache? cache, string compiler, string entry, string profile, out bool kept)
+        {
+            kept = false;
+            if (cache is null) return Compile(entry, profile);
+            return cache.Get(ShaderCache.FileName(Shaders.Source, entry, profile, D3DCompiler.DefaultFlags, compiler), () => Compile(entry, profile), out kept);
         }
 
         private static byte[] Compile(string entry, string profile)

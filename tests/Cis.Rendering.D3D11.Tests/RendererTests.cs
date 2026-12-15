@@ -14,7 +14,8 @@ public class RendererTests
         using var renderer = Gpu.CreateRenderer();
         Assert.Equal(RenderResult.Presented, renderer.Render(scene, new Size(8, 4), 1, null));
         TestContext.Current.TestOutputHelper?.WriteLine(
-            $"The process's first device compiled the shaders in {D3D11Renderer.ShaderCompileTime.TotalMilliseconds:F0} ms.");
+            $"The process's first device got its shaders in {D3D11Renderer.ShaderCompileTime.TotalMilliseconds:F0} ms, " +
+            (D3D11Device.CompiledShaders.FromDisk ? "read back from the disk." : "compiling them."));
         var image = Gpu.Read(renderer);
         Assert.Equal((8, 4), (image.Width, image.Height));
         for (var y = 0; y < 4; y++)
