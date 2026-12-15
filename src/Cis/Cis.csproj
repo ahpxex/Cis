@@ -42,8 +42,10 @@
 
   <ItemGroup>
     <!-- The build an app gets from the package (build/Cis.targets): hot reload and the DevTools to open in a build that
-         isn't published, and its app bundle for macOS. -->
+         isn't published, its app bundle for macOS and its icon and manifest on Windows. -->
     <None Include="build/Cis.targets" Pack="true" PackagePath="build/;buildTransitive/" />
+    <!-- The application manifest Cis.targets gives an app's Windows executable. -->
+    <None Include="build/Cis.app.manifest" Pack="true" PackagePath="build/;buildTransitive/" />
   </ItemGroup>
 
   <ItemGroup>

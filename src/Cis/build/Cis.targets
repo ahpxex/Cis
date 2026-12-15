@@ -62,7 +62,24 @@
     reads (NS…UsageDescription) is written as given. Each is given once, with a text, which is escaped. A sandboxed app
     also needs the entitlement for the device (com.apple.security.device.camera, com.apple.security.device.audio-input),
     or the system denies it without asking the user: a usage description without it is an error.
+
+    Built for Windows (a win-* runtime identifier, or none on a Windows machine), the executable carries the app's
+    icon and the framework's application manifest (Cis.app.manifest beside this file) as Win32 resources:
+
+      <CisWindowsIcon>Assets/AppIcon.ico</CisWindowsIcon>  optional: the icon Explorer, the taskbar and Alt-Tab show
+
+    The manifest makes the app aware of each monitor's DPI (PerMonitorV2: the framework scales itself), aware of long
+    paths, UTF-8 in the system's ANSI functions, and gives it version 6 of the common controls (the system's task
+    dialogs). An app with a manifest of its own (ApplicationManifest) keeps it; one with ApplicationIcon set keeps that.
   -->
+
+  <PropertyGroup>
+    <_CisForWindows Condition="$(RuntimeIdentifier.StartsWith('win')) or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows')))">true</_CisForWindows>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(_CisForWindows)' == 'true' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe')">
+    <ApplicationIcon Condition="'$(ApplicationIcon)' == '' and '$(CisWindowsIcon)' != ''">$(CisWindowsIcon)</ApplicationIcon>
+    <ApplicationManifest Condition="'$(ApplicationManifest)' == '' and '$(NoWin32Manifest)' != 'true'">$(MSBuildThisFileDirectory)Cis.app.manifest</ApplicationManifest>
+  </PropertyGroup>
 
   <!--
     Hot reload under dotnet watch, in a Debug build that isn't being published. PublishAot implies PublishTrimmed, and

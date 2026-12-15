@@ -20,6 +20,8 @@
     <CisAppName>Cis Form</CisAppName>
     <CisBundleIdentifier>io.github.ahpxex.cis.form</CisBundleIdentifier>
     <CisAppIcon>Assets/AppIcon.icns</CisAppIcon>
+    <!-- Built for Windows, the executable's icon (Cis.targets). -->
+    <CisWindowsIcon>Assets/AppIcon.ico</CisWindowsIcon>
   </PropertyGroup>
   <!-- A build that isn't published opens the repository's DevTools with the developer tools' shortcut (Option-Command-I
        on the Mac), built with the sample (Cis.targets). -->
