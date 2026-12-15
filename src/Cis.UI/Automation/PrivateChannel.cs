@@ -283,8 +283,12 @@ internal static class PrivateChannel
             }
             catch (IOException)
             {
-                // The client was gone before the connection was made: the instance waits for another in its place.
-                if (Forget(instance)) Listen(Create(first: false));
+                // The client was gone before the connection was made: a new instance waits for another in its place.
+                if (Forget(instance))
+                {
+                    instance.Dispose();
+                    Listen(Create(first: false));
+                }
                 return;
             }
             if (!Forget(instance) || !_connected.Writer.TryWrite(instance)) instance.Dispose();
