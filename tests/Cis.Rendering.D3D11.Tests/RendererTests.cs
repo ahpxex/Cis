@@ -4,12 +4,13 @@ using static Cis.Testing.TestScenes;
 namespace Cis.Rendering.D3D11.Tests;
 
 /// <summary>The first things a renderer must get right, each telling apart a different way of getting it wrong.</summary>
+/// <remarks>The colors are pure primaries rather than <see cref="Colors"/>' system tints, so each channel is all or nothing.</remarks>
 public class RendererTests
 {
     [Fact]
     public void A_rectangle_fills_exactly_the_pixels_it_covers_over_the_background()
     {
-        var scene = Record(ctx => ctx.FillRectangle(new Rect(2, 1, 3, 2), Colors.Red), Colors.White);
+        var scene = Record(ctx => ctx.FillRectangle(new Rect(2, 1, 3, 2), Color.FromRgba(255, 0, 0, 255)), Colors.White);
         using var renderer = Gpu.CreateRenderer();
         Assert.Equal(RenderResult.Presented, renderer.Render(scene, new Size(8, 4), 1, null));
         TestContext.Current.TestOutputHelper?.WriteLine(
@@ -31,7 +32,7 @@ public class RendererTests
     {
         var scene = Record(ctx =>
         {
-            ctx.FillRectangle(new Rect(0, 0, 4, 4), Colors.Blue);
+            ctx.FillRectangle(new Rect(0, 0, 4, 4), Color.FromRgba(0, 0, 255, 255));
             ctx.FillRectangle(new Rect(0, 0, 4, 4), Color.FromRgba(255, 0, 0, 128));
         }, Colors.White);
         using var renderer = Gpu.CreateRenderer();
