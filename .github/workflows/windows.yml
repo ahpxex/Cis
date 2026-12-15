@@ -10,6 +10,40 @@ permissions:
   contents: read
 
 jobs:
+  # A job of its own, so a binding or shader that is wrong is told within minutes, with what the tests print (the
+  # adapter's memory, the debug layer, compile times, each scene's measured differences): a job's log can be read
+  # only once the job is done.
+  direct3d:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      # WARP is on every Windows: the Direct3D tests must run, never skip.
+      CIS_REQUIRE_D3D11: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Test Direct3D 11
+        shell: bash
+        run: |
+          failed=0
+          dotnet test tests/Cis.Interop.Windows.Tests -c Release -- --output detailed || failed=1
+          dotnet test tests/Cis.Rendering.D3D11.Tests -c Release -- --output detailed || failed=1
+          exit $failed
+
+      - name: Keep the snapshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: direct3d-snapshots
+          path: |
+            tests/**/*.actual.png
+            tests/**/*.diff.png
+          if-no-files-found: ignore
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
@@ -27,22 +61,10 @@ jobs:
       - name: Build
         run: dotnet build Cis.slnx -c Release
 
-      # First, so a binding or shader that is wrong is told within minutes, with what the tests print (the adapter's
-      # memory, the debug layer, compile times); the full test step runs whatever its result.
-      - name: Test Direct3D 11
-        shell: bash
-        run: |
-          failed=0
-          dotnet test tests/Cis.Interop.Windows.Tests -c Release --no-build -- --output detailed || failed=1
-          dotnet test tests/Cis.Rendering.D3D11.Tests -c Release --no-build -- --output detailed || failed=1
-          exit $failed
-
       - name: Check code style
-        if: ${{ !cancelled() }}
         run: dotnet format Cis.slnx --verify-no-changes --severity warn --no-restore
 
       - name: Test
-        if: ${{ !cancelled() }}
         run: dotnet test Cis.slnx -c Release --no-build -- --filter-not-trait "Category=Timed"
 
       - name: Keep the test results
