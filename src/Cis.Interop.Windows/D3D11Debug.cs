@@ -88,7 +88,9 @@ internal unsafe struct ID3D11InfoQueue
             }
         }
         if (count != 0) ClearStoredMessages();
-        return messages is null ? [] : messages;
+        // Not a conditional: there [] would take the other branch's type and be a new list each time.
+        if (messages is null) return [];
+        return messages;
     }
 }
 
