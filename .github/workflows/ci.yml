@@ -41,7 +41,17 @@ jobs:
       # few cores, another test assembly running beside them made them time the wait for a core rather than the work.
       # Assemblies without timed tests run none, which isn't a failure (exit code 8).
       - name: Timed tests
-        run: dotnet test Cis.slnx -c Release --no-build --max-parallel-test-modules 1 -- --filter-trait "Category=Timed" --ignore-exit-code 8
+        run: dotnet test Cis.slnx -c Release --no-build --max-parallel-test-modules 1 --results-directory TestResults/timed --report-xunit-trx -- --filter-trait "Category=Timed" --ignore-exit-code 8
+
+      # What each timed test measured, passing or not (the terminal shows only failed tests' output): the record that
+      # tells a budget's margin, and the same machine's numbers on Windows apart from a slower path.
+      - name: Show what the timed tests measured
+        if: ${{ !cancelled() }}
+        run: |
+          for report in $(find TestResults/timed -name '*.trx'); do
+            { grep -o '<UnitTestResult testName="[^"]*"\|<Message>[^<]*</Message>' "$report" || true; } \
+              | sed -e 's/^<UnitTestResult testName="\(.*\)"$/\1/' -e 's/^<Message>\(.*\)<\/Message>$/    \1/'
+          done
 
       # The packages as an app gets them, and an app's end-to-end tests written against them alone (no project
       # references, no internals): what Cis and Cis.UI.Testing.Xunit carry must be enough to test an app.

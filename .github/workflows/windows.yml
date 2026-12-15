@@ -114,8 +114,9 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: |
+          # An assembly without timed tests leaves a report with nothing to show: grep finds nothing, which is fine.
           for report in $(find TestResults/timed -name '*.trx'); do
-            grep -o '<UnitTestResult testName="[^"]*"\|<Message>[^<]*</Message>' "$report" \
+            { grep -o '<UnitTestResult testName="[^"]*"\|<Message>[^<]*</Message>' "$report" || true; } \
               | sed -e 's/^<UnitTestResult testName="\(.*\)"$/\1/' -e 's/^<Message>\(.*\)<\/Message>$/    \1/'
           done
 
