@@ -205,7 +205,10 @@ public sealed class DevelopmentApplicationTests : IDisposable
         platform.Launch(app);
         var deep = Path.Combine(_folder.Path, new string('d', 90));
         Directory.CreateDirectory(deep);
-        Assert.Null(DevelopmentServer.Start(app, "app", 7, deep, "someone"));
+        // A socket's path has a limit on Unix; on Windows the channel is a pipe whose name doesn't grow with the path.
+        var inDeep = DevelopmentServer.Start(app, "app", 7, deep, "someone");
+        Assert.Equal(OperatingSystem.IsWindows(), inDeep is not null);
+        inDeep?.Dispose();
 
         // A link where the folder goes, as another user could leave in a shared temporary folder: not used, wherever it leads.
         var elsewhere = Directory.CreateDirectory(Path.Combine(_folder.Path, "elsewhere")).FullName;
