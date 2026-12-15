@@ -34,12 +34,14 @@ public sealed class D3D11Renderer : IRenderer
     /// <summary>
     /// Creates a renderer whose glyph and path masks live in <paramref name="atlas"/>, and its color glyphs in
     /// <paramref name="colorAtlas"/> (an RGBA atlas of two 1024-pixel pages by default). Tests ask it to
-    /// <paramref name="validate"/> that the core keeps the backend's contract (<see cref="ValidatingGpuBackend"/>).
+    /// <paramref name="validate"/> that the core keeps the backend's contract (<see cref="ValidatingGpuBackend"/>), and
+    /// that the backend keeps Direct3D's: the device is then on the debug layer where it is installed, and the renderer
+    /// throws on anything the layer tells of, or on objects left alive when it is disposed.
     /// </summary>
     internal static D3D11Renderer? TryCreate(MaskAtlas atlas, MaskAtlas? colorAtlas = null, bool validate = false)
     {
         ArgumentNullException.ThrowIfNull(atlas);
-        var device = D3D11Device.TryCreate();
+        var device = D3D11Device.TryCreate(debugLayer: validate);
         if (device is null) return null;
         D3D11Backend backend;
         try

@@ -284,6 +284,7 @@ internal sealed unsafe class D3D11Backend : IGpuBackend
         var context = _device.Context;
         _slot!.End(context);
         context->Flush();
+        _device.ThrowIfDebugLayerComplained("a frame was submitted");
     }
 
     public GpuTime GpuTimeSpent => _gpuTime;
@@ -334,6 +335,7 @@ internal sealed unsafe class D3D11Backend : IGpuBackend
         {
             context->Unmap((ID3D11Resource*)_readback, 0);
         }
+        _device.ThrowIfDebugLayerComplained("a frame was read back");
         return _device.RemovedReason == 0;
     }
 

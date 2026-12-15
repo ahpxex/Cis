@@ -30,6 +30,8 @@ internal sealed unsafe class D3D11Device : IDisposable
     private ID3D11BlendState* _blend;
     private ID3D11RasterizerState* _rasterizer;
     private ID3D11Buffer* _constants;
+    private ID3D11InfoQueue* _messages;
+    private ID3D11Debug* _debug;
 
     private D3D11Device(ID3D11Device* device, ID3D11DeviceContext* context)
     {
@@ -54,12 +56,18 @@ internal sealed unsafe class D3D11Device : IDisposable
     /// <summary>The constant buffer <c>Frame</c> (<see cref="Shaders.Constants"/>), written before each draw.</summary>
     public ID3D11Buffer* Constants => _constants;
 
+    /// <summary>
+    /// Whether the device is on the debug layer, which checks every call and tells what is wrong in its messages
+    /// (<see cref="ThrowIfDebugLayerComplained"/>), and what is left alive when the device goes.
+    /// </summary>
+    public bool OnDebugLayer => _messages is not null;
+
     /// <summary>Whether the system can make a device for the renderer.</summary>
     public static bool IsSupported
     {
         get
         {
-            var device = TryCreateDevice(out var context);
+            var device = TryCreateDevice(debugLayer: false, out var context);
             if (device is null) return false;
             Com.Release(ref context);
             Com.Release(ref device);
@@ -69,15 +77,19 @@ internal sealed unsafe class D3D11Device : IDisposable
 
     /// <summary>
     /// Makes a device with the renderer's objects on it, or returns null when the system has none at feature level
-    /// 11_0. Throws if the shaders don't compile, which is a bug in <see cref="Shaders.Source"/>.
+    /// 11_0. Throws if the shaders don't compile, which is a bug in <see cref="Shaders.Source"/>. Tests ask for the
+    /// <paramref name="debugLayer"/>, which a machine has only with the Graphics Tools installed (CI's have them);
+    /// without them the device is made as usual.
     /// </summary>
-    public static D3D11Device? TryCreate()
+    public static D3D11Device? TryCreate(bool debugLayer = false)
     {
-        var device = TryCreateDevice(out var context);
+        var device = TryCreateDevice(debugLayer, out var context);
+        if (device is null && debugLayer) device = TryCreateDevice(debugLayer: false, out context);
         if (device is null) return null;
         var made = new D3D11Device(device, context);
         try
         {
+            made.FindDebugLayer();
             made.CreateObjects();
             return made;
         }
@@ -91,15 +103,16 @@ internal sealed unsafe class D3D11Device : IDisposable
     /// <summary>Why the device was removed, or 0 (S_OK) while it works.</summary>
     public int RemovedReason => _device->GetDeviceRemovedReason();
 
-    private static ID3D11Device* TryCreateDevice(out ID3D11DeviceContext* context)
+    private static ID3D11Device* TryCreateDevice(bool debugLayer, out ID3D11DeviceContext* context)
     {
         var wanted = D3DFeatureLevel.Level11_0;
         ID3D11Device* device;
         ID3D11DeviceContext* immediate;
         D3DFeatureLevel level;
         // Single-threaded: the renderer's thread is the only one that uses the device, so the runtime needn't lock.
-        var hr = Direct3D.D3D11CreateDevice(null, D3DDriverType.Hardware, 0, D3D11CreateDeviceFlags.BgraSupport | D3D11CreateDeviceFlags.SingleThreaded,
-            &wanted, 1, Direct3D.SdkVersion, &device, &level, &immediate);
+        var flags = D3D11CreateDeviceFlags.BgraSupport | D3D11CreateDeviceFlags.SingleThreaded;
+        if (debugLayer) flags |= D3D11CreateDeviceFlags.Debug;
+        var hr = Direct3D.D3D11CreateDevice(null, D3DDriverType.Hardware, 0, flags, &wanted, 1, Direct3D.SdkVersion, &device, &level, &immediate);
         if (hr < 0)
         {
             context = null;
@@ -107,6 +120,36 @@ internal sealed unsafe class D3D11Device : IDisposable
         }
         context = immediate;
         return device;
+    }
+
+    /// <summary>The debug layer's interfaces, which a device made with it answers to and one made without doesn't.</summary>
+    private void FindDebugLayer()
+    {
+        var iid = ID3D11InfoQueue.Iid;
+        ID3D11InfoQueue* messages;
+        if (((IUnknown*)_device)->QueryInterface(&iid, (void**)&messages) < 0) return;
+        iid = ID3D11Debug.Iid;
+        ID3D11Debug* debug;
+        if (((IUnknown*)_device)->QueryInterface(&iid, (void**)&debug) < 0)
+        {
+            Com.Release(ref messages);
+            return;
+        }
+        _messages = messages;
+        _debug = debug;
+        _messages->ClearStoredMessages();
+    }
+
+    /// <summary>
+    /// On the debug layer, throws if it has told of a warning, an error or corruption since it was last asked, naming
+    /// what the renderer had just done (<paramref name="after"/>); off it, does nothing.
+    /// </summary>
+    public void ThrowIfDebugLayerComplained(string after)
+    {
+        if (_messages is null) return;
+        var messages = _messages->Take(D3D11MessageSeverity.Warning);
+        if (messages.Count == 0) return;
+        throw new InvalidOperationException($"The Direct3D 11 debug layer complained after {after}:\n  {string.Join("\n  ", messages)}");
     }
 
     private void CreateObjects()
@@ -159,17 +202,46 @@ internal sealed unsafe class D3D11Device : IDisposable
 
     }
 
+    /// <summary>
+    /// Releases the device and its objects. On the debug layer, throws if the layer told of anything wrong, or if an
+    /// object of the device other than the device itself is still alive: something the renderer made and never
+    /// released.
+    /// </summary>
     public void Dispose()
     {
-        if (_context is not null) _context->ClearState();
+        if (_context is not null)
+        {
+            _context->ClearState();
+            _context->Flush();
+        }
         Com.Release(ref _constants);
         Com.Release(ref _rasterizer);
         Com.Release(ref _blend);
         Com.Release(ref _pixelShader);
         Com.Release(ref _vertexShader);
         Com.Release(ref _context);
+        List<DebugLayerMessage>? complaints = null, alive = null;
+        if (_messages is not null && _debug is not null)
+        {
+            complaints = _messages->Take(D3D11MessageSeverity.Warning);
+            if (_debug->ReportLiveDeviceObjects(D3D11ReportLiveObjects.Detail | D3D11ReportLiveObjects.IgnoreInternal) >= 0)
+                alive = _messages->Take(D3D11MessageSeverity.Message).FindAll(m => !IsTheDeviceItself(m));
+        }
+        Com.Release(ref _debug);
+        Com.Release(ref _messages);
         Com.Release(ref _device);
+        if (complaints is { Count: > 0 })
+            throw new InvalidOperationException($"The Direct3D 11 debug layer complained before the device was released:\n  {string.Join("\n  ", complaints)}");
+        if (alive is { Count: > 0 })
+            throw new InvalidOperationException($"The renderer left objects of its device alive:\n  {string.Join("\n  ", alive)}");
     }
+
+    /// <summary>
+    /// Whether a live object the debug layer tells of is the device or its immediate context, which the report is
+    /// asked of and which belongs to it.
+    /// </summary>
+    private static bool IsTheDeviceItself(DebugLayerMessage message) =>
+        message.Text.Contains("ID3D11Device", StringComparison.Ordinal) || message.Text.Contains("ID3D11Context", StringComparison.Ordinal);
 
     /// <summary>
     /// The shaders compiled once per process, the first time a device is made: compiling the pixel shader takes tens
