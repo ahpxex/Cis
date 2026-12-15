@@ -54,4 +54,25 @@ public static partial class Markup
         window.WhenOpened(_ => feed.Attach(window.Platform ?? throw new InvalidOperationException("An open window has a platform.")));
         return feed;
     }
+
+    /// <summary>
+    /// A recorder of the microphone for the block (<see cref="AudioRecorder"/>): <c>var recorder = UseAudioRecorder();
+    /// Button(text: () =&gt; recorder.IsRecording ? "Stop" : "Record", onClick: () =&gt; { if (recorder.IsRecording)
+    /// recorder.Stop(); else recorder.Start(path); }); ProgressBar(value: () =&gt; (recorder.Level.Value.Average + 60) / 60)</c>.
+    /// </summary>
+    /// <remarks>
+    /// It belongs to the block: when what the block built goes, a recording going on is finished and the recorder
+    /// disposed. It comes to life when the window opens. Recording needs the user's permission
+    /// (<see cref="PermissionKind.Microphone"/>) asked for before: the recorder asks nothing.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">Called outside a content block, or in one not built for a window.</exception>
+    [RequiresContentBlock]
+    public static AudioRecorder UseAudioRecorder()
+    {
+        var window = UseWindow();
+        var recorder = new AudioRecorder();
+        OnCleanup(recorder.Dispose);
+        window.WhenOpened(_ => recorder.Attach(window.Platform ?? throw new InvalidOperationException("An open window has a platform.")));
+        return recorder;
+    }
 }

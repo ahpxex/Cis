@@ -283,7 +283,7 @@ public class ContentBlockAnalyzerTests
         var methods = markup.GetMembers().OfType<IMethodSymbol>()
             .Where(m => m.DeclaredAccessibility == Accessibility.Public && m.MethodKind == MethodKind.Ordinary)
             .ToArray();
-        string[] flow = ["Show", "Switch", "For", "UseTheme", "UseWindow", "Provide", "Use", "OnCleanup", "Themed", "Animate", "Load", "LoadPages", "Popover", "Dialog", "Confirm", "UseMediaPlayer", "UseCamera"];
+        string[] flow = ["Show", "Switch", "For", "UseTheme", "UseWindow", "Provide", "Use", "OnCleanup", "Themed", "Animate", "Load", "LoadPages", "Popover", "Dialog", "Confirm", "UseMediaPlayer", "UseCamera", "UseAudioRecorder"];
         foreach (var method in methods)
         {
             var needs = IsElement(method.ReturnType) || flow.Contains(method.Name);
