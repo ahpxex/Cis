@@ -1025,11 +1025,12 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 测试在 Windows CI 上读回 DACL：只有一项，就是当前用户的 SID。只检查“有 DACL”不够，那样放所有人进来也会通过。
    - 已做（2026-12-16）：`Cis.UI.Automation.PrivateChannel`（Unix 上是 socket，Windows 上是 `CurrentUserOnly` 的命名管道。管道的名字空间所有用户共用，名字由路径算出的话别的用户能抢先建同名管道，让应用无法服务，所以名字是随机的，写在路径处只有本用户能读的文件里，客户端从那里读；这个文件只在路径处没有文件时才放上去，两个进程同时在一个路径服务时只有一个成功）和 `PrivateFolder`（Windows 上建时设受保护的 DACL，检查时属主必须是本用户，允许项只能是本用户、令牌的属主、SYSTEM 和 Administrators）。自动操作的服务端和客户端、单实例、`DevelopmentServer`、`cis-automate` 和各测试的假服务端都改走它。`cis-automate launch` 在 Windows 上仍拒绝，等 2.2。
 3. **互操作项目 `Cis.Interop.Windows`**：internal，规则同 `Cis.Interop.ObjC`，只对 Windows 后端、渲染器和它们的测试开放。
-   - Win32 函数用 `LibraryImport`，只用 blittable 的参数。
-   - COM 用 .NET 的 COM 源生成器（`GeneratedComInterface`、`GeneratedComClass`、`StrategyBasedComWrappers`）。调用系统的对象和把自己的对象交给系统都能做：后者是 UI Automation 的提供者、TSF 的文本存储、拖放目标。它在编译时生成，能 AOT、能裁剪，不用反射。
-   - 每帧都调的 D3D 方法要是因封送分配或变慢（零分配测试会说），就按 vtable 用函数指针直接调。
+   - Win32 函数用 `LibraryImport`，只用 blittable 的参数（`DisableRuntimeMarshalling`，同 ObjC 的）。
+   - 调用系统的 COM 对象（DXGI、D3D11、着色器编译器，以后 2.2 用到的系统接口）：每个接口是一个空的 struct，只经指针用（`ID3D11Device*`），方法按 vtable 的槽号用函数指针调（`Stdcall, MemberFunction`：COM 方法是 C++ 成员函数，返回 struct 时经 `this` 之后的隐藏指针），不分配、不封送，每帧的调用也一样。引用由拿到它的一方显式 `Release`，同 ObjC 的对象，不交给 GC 的终结器：GPU 资源在主人说放开时放开。槽号照 SDK 头文件的声明顺序，测试在 Windows CI 上真的调用每一个（建设备、编译、画、读回），错一个槽测试就失败。
+   - 把自己的对象交给系统（UI Automation 的提供者、TSF 的文本存储、拖放目标）用 .NET 的 COM 源生成器（`GeneratedComClass`、`StrategyBasedComWrappers`），在编译时生成，能 AOT、能裁剪，不用反射；2.2 用到时再加。
    - WinRT 只有通知和截屏用到几个接口，经 `RoGetActivationFactory` 手写，不引入 CsWinRT。
    - 在 Mac 上编译（`SupportedOSPlatform("windows")`，CA1416 守边界），在 Windows CI 上测。
+   - 已做（2026-12-16）：项目和第一批绑定：DXGI 列出适配器（认 WARP 按厂商和设备号）、D3D11 建设备、缓冲、2D 纹理、着色器资源视图和渲染目标视图、着色器、光栅化状态，上下文的绑定、实例化绘制、复制、映射和清除，系统的 HLSL 编译器（失败时带编译器自己的消息）。`Cis.Interop.Windows.Tests` 只在 Windows 上跑（`CisTestsRunOn`），取代了临时的探针：struct 的布局与头文件一致，列出的适配器里有 WARP，建出 11_0 的设备，编译 Shader Model 5，画实例化的四边形读回像素，并确认 `SV_InstanceID` 不含绘制的起始实例号（第 4 项的约定由此而来）。
 4. **平台无关的 GPU 渲染核心 `Cis.Rendering.Gpu`**：把 `MetalRenderer.Scene.cs` 里与 API 无关的部分提出来：图层打包、遮罩和彩色图集、实例构建、裁剪树、damage、上传暂存、缓存的淘汰。
    - 后端只实现一个小的设备接口：缓冲、纹理、一条 pipeline、编码一个 pass、提交、呈现。
    - 接口要写明资源的寿命：核心交给后端的缓冲和纹理，在用到它们的那一帧的 GPU 工作完成前不改写、不释放。Metal 靠帧的完成回调做到；D3D11 释放资源时驱动自己等 GPU 用完，但改写还在用的缓冲要靠 `MAP_WRITE_DISCARD` 或按帧轮换，同样由核心按帧数管理，不靠各后端各自小心。
