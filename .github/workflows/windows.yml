@@ -25,9 +25,15 @@ jobs:
       - name: Build
         run: dotnet build Cis.slnx -c Release
 
-      # First, so a shader that doesn't compile is told within minutes; the full test step runs whatever its result.
-      - name: Test the Direct3D 11 renderer
-        run: dotnet test tests/Cis.Rendering.D3D11.Tests -c Release --no-build
+      # First, so a binding or shader that is wrong is told within minutes, with what the tests print (the adapter's
+      # memory, the debug layer, compile times); the full test step runs whatever its result.
+      - name: Test Direct3D 11
+        shell: bash
+        run: |
+          failed=0
+          dotnet test tests/Cis.Interop.Windows.Tests -c Release --no-build -- --show-live-output on || failed=1
+          dotnet test tests/Cis.Rendering.D3D11.Tests -c Release --no-build -- --show-live-output on || failed=1
+          exit $failed
 
       - name: Check code style
         if: ${{ !cancelled() }}
