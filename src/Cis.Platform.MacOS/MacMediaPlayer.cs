@@ -61,6 +61,9 @@ internal sealed unsafe class MacMediaPlayer : IMediaPlayer
     private bool _looping;
     private int _pictureRetries;
     private bool _disposed;
+    // Where the player stopped as it was paused, until it plays or seeks again: AVFoundation's clock can go on a few
+    // microseconds past the pause (seen on a machine without audio hardware), and paused, it stays where it was.
+    private TimeSpan? _pausedAt;
 
     public MacMediaPlayer(MacPlatform platform)
     {
@@ -97,8 +100,7 @@ internal sealed unsafe class MacMediaPlayer : IMediaPlayer
         get
         {
             if (_disposed || _item == 0) return TimeSpan.Zero;
-            var position = Msg.SendTime(_player, s_currentTime).ToTimeSpan() ?? TimeSpan.Zero;
-            return position < TimeSpan.Zero ? TimeSpan.Zero : Duration is { } duration && position > duration ? duration : position;
+            return _pausedAt ?? CurrentTime();
         }
     }
 
@@ -216,6 +218,7 @@ internal sealed unsafe class MacMediaPlayer : IMediaPlayer
             default:
                 return;
         }
+        _pausedAt = null;
         Msg.SendVoid(_player, Sel.Get("setRate:"), _rate);
         _state = MediaState.Playing;
         Raise();
@@ -228,6 +231,7 @@ internal sealed unsafe class MacMediaPlayer : IMediaPlayer
         if (_state == MediaState.Loading) _playWhenReady = false;
         if (_state != MediaState.Playing) return;
         Msg.SendVoid(_player, Sel.Get("pause"));
+        _pausedAt = CurrentTime();
         _state = MediaState.Paused;
         // The picture where it stopped may be one the view hadn't pulled yet.
         AwaitPicture();
@@ -242,6 +246,7 @@ internal sealed unsafe class MacMediaPlayer : IMediaPlayer
         if (position < TimeSpan.Zero) position = TimeSpan.Zero;
         if (Duration is { } duration && position > duration) position = duration;
         if (_state == MediaState.Ended) _state = MediaState.Paused;
+        _pausedAt = null;
         var seek = new SeekRequest(this, _generation);
         var block = EscapingBlock.Create((nint)(delegate* unmanaged<nint, byte, void>)&SeekFinished, seek);
         try
@@ -297,6 +302,13 @@ internal sealed unsafe class MacMediaPlayer : IMediaPlayer
         _ => state,
     };
 
+    // Where AVFoundation's clock has the player now, kept within the media.
+    private TimeSpan CurrentTime()
+    {
+        var position = Msg.SendTime(_player, s_currentTime).ToTimeSpan() ?? TimeSpan.Zero;
+        return position < TimeSpan.Zero ? TimeSpan.Zero : Duration is { } duration && position > duration ? duration : position;
+    }
+
     private static nint MainQueue => NativeLibrary.GetExport(NativeLibrary.Load("/usr/lib/libSystem.B.dylib"), "_dispatch_main_q");
 
     // Observes the notification named by the AVFoundation constant for the item, on the main queue.
@@ -347,6 +359,7 @@ internal sealed unsafe class MacMediaPlayer : IMediaPlayer
         VideoSize = null;
         _state = MediaState.Idle;
         _playWhenReady = false;
+        _pausedAt = null;
         Video.Clear();
     }
 
