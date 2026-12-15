@@ -1019,7 +1019,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 退出：Windows job 绿；它跑的测试数比 macOS 少多少，逐项说明为什么。
    - 已对照（2026-12-16，a6d6ed4 前后的两次运行）：Windows 跑 6007 项、跳过 92 项；macOS CI 跑 6400 项、跳过 9 项，另在单独一步跑 80 项计时测试。
      - 少的约 400 项是只在 macOS 上跑的三个测试项目：`Cis.Interop.ObjC.Tests`（24）、`Cis.Platform.MacOS.Tests`（约 270，含开真实窗口的 WindowTests）、`Cis.Rendering.Metal.Tests`（约 105）；Windows 多出 `Cis.Interop.Windows.Tests` 的 6 项。它们的 Windows 对应物是 2.1 的 D3D11 渲染器测试和 2.2 的 Windows 后端测试。
-     - 只在 Windows 上跳过的 84 项：PDF 的输出由 CoreGraphics 和 PDFKit 读回检查（69，macOS 的 PDF 阅读器当独立的参照；Windows 上要另找参照，如 `Windows.Data.Pdf` 渲染，放到 2.2 做打印时）；`iconutil` 读 `.icns`（6，只有 macOS 有，Windows 的图标是 `.ico`，2.3 的打包另测）；UI 测试里用 Metal 检查 damage 的随机树（4，2.1 有了 D3D11 再加对应的）；`cis-automate launch`（3，2.2）；文件夹的 Unix 权限（1，Windows 上由 DACL 的测试代替）；Apple Color Emoji 没装（1）。
+     - 只在 Windows 上跳过的 84 项：PDF 的输出由 CoreGraphics 和 PDFKit 读回检查（69，macOS 的 PDF 阅读器当独立的参照；Windows 上要另找参照，如 `Windows.Data.Pdf` 渲染，放到 2.2 做打印时）；`iconutil` 读 `.icns`（6，只有 macOS 有，Windows 的图标是 `.ico`，由本节第 6 项的打包另测）；UI 测试里用 Metal 检查 damage 的随机树（4，2.1 有了 D3D11 再加对应的）；`cis-automate launch`（3，2.2）；文件夹的 Unix 权限（1，Windows 上由 DACL 的测试代替）；Apple Color Emoji 没装（1）。
      - 两边都跳过的 8 项：本机的书库和整形参照（`CIS_BOOKS_CORPUS` 4 项、`CIS_BOOKS_LIVE_EPUB`、`CIS_SHAPING_REFERENCE`），CI 没装 qpdf 和 pdftotext（各 1）。macOS 的第 9 项是从终端启动时没法激活应用的那一项窗口检查。
      - 计时测试还没在 Windows 上跑：合进 `ci.yml` 时照 macOS 那样单独一步跑，先记下 Windows 机器的基线。
 2. **私有的文件夹和通道**：`PrivateFolder`、单实例、自动操作和 `DevelopmentServer` 的 socket、`cis-automate` 都靠“目录只有本用户能进，socket 是 0600”。Windows 上不能跳过这一条。
