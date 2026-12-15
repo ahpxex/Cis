@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsCisLibrary>true</IsCisLibrary>
+    <Description>The core of the Cis GPU renderers: records scenes into instances of one uber-shader, batches them into passes and keeps the masks, glyphs, bitmaps and layers they draw from; each graphics API's backend makes the objects and encodes the commands.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Cis.Graphics/Cis.Graphics.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cis.Rendering.Metal" />
+    <InternalsVisibleTo Include="Cis.Rendering.Metal.Tests" />
+  </ItemGroup>
+
+</Project>

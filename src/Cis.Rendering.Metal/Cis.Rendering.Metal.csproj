@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../Cis.Graphics/Cis.Graphics.csproj" />
+    <ProjectReference Include="../Cis.Rendering.Gpu/Cis.Rendering.Gpu.csproj" />
     <ProjectReference Include="../Cis.Interop.ObjC/Cis.Interop.ObjC.csproj" />
   </ItemGroup>
 

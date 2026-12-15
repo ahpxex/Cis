@@ -18,6 +18,7 @@
     <Project Path="src/Cis.Platform.Headless/Cis.Platform.Headless.csproj" />
     <Project Path="src/Cis.Platform.MacOS/Cis.Platform.MacOS.csproj" />
     <Project Path="src/Cis.Platform/Cis.Platform.csproj" />
+    <Project Path="src/Cis.Rendering.Gpu/Cis.Rendering.Gpu.csproj" />
     <Project Path="src/Cis.Rendering.Metal/Cis.Rendering.Metal.csproj" />
     <Project Path="src/Cis.Rendering.Software/Cis.Rendering.Software.csproj" />
     <Project Path="src/Cis.Text/Cis.Text.csproj" />
