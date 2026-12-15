@@ -12,6 +12,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Cis.Rendering.Metal" />
     <InternalsVisibleTo Include="Cis.Rendering.Metal.Tests" />
+    <InternalsVisibleTo Include="Cis.Rendering.D3D11" />
+    <InternalsVisibleTo Include="Cis.Rendering.D3D11.Tests" />
   </ItemGroup>
 
 </Project>

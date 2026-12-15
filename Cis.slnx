@@ -18,6 +18,7 @@
     <Project Path="src/Cis.Platform.Headless/Cis.Platform.Headless.csproj" />
     <Project Path="src/Cis.Platform.MacOS/Cis.Platform.MacOS.csproj" />
     <Project Path="src/Cis.Platform/Cis.Platform.csproj" />
+    <Project Path="src/Cis.Rendering.D3D11/Cis.Rendering.D3D11.csproj" />
     <Project Path="src/Cis.Rendering.Gpu/Cis.Rendering.Gpu.csproj" />
     <Project Path="src/Cis.Rendering.Metal/Cis.Rendering.Metal.csproj" />
     <Project Path="src/Cis.Rendering.Software/Cis.Rendering.Software.csproj" />
@@ -52,6 +53,7 @@
     <Project Path="tests/Cis.Platform.Headless.Tests/Cis.Platform.Headless.Tests.csproj" />
     <Project Path="tests/Cis.Platform.MacOS.Tests/Cis.Platform.MacOS.Tests.csproj" />
     <Project Path="tests/Cis.Platform.MacOS.WindowTests/Cis.Platform.MacOS.WindowTests.csproj" />
+    <Project Path="tests/Cis.Rendering.D3D11.Tests/Cis.Rendering.D3D11.Tests.csproj" />
     <Project Path="tests/Cis.Rendering.Metal.Tests/Cis.Rendering.Metal.Tests.csproj" />
     <Project Path="tests/Cis.Rendering.Software.Tests/Cis.Rendering.Software.Tests.csproj" />
     <Project Path="tests/Cis.SnapshotReview.Tests/Cis.SnapshotReview.Tests.csproj" />
