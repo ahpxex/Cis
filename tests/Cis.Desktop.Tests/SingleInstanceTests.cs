@@ -1,8 +1,8 @@
-using System.Net.Sockets;
 using Cis.Platform;
 using Cis.Platform.Headless;
 using Cis.Testing;
 using Cis.UI;
+using Cis.UI.Automation;
 
 namespace Cis.Desktop.Tests;
 
@@ -20,7 +20,7 @@ public sealed class SingleInstanceTests : IDisposable
     public void Dispose() => _folder.Dispose();
 
     private SingleInstance? Claim(string id, out int other, params string[] arguments) =>
-        SingleInstance.Claim(id, _folder.Path, arguments, "/Users/someone/Books", s_wait, out other);
+        SingleInstance.Claim(id, _folder.Path, arguments, TestPaths.Rooted("/Users/someone/Books"), s_wait, out other);
 
     [Fact]
     public void The_first_run_holds_the_id_and_a_later_one_hands_its_arguments_over_and_learns_its_process()
@@ -46,9 +46,9 @@ public sealed class SingleInstanceTests : IDisposable
         lock (heard)
         {
             Assert.Equal(["--open", "Walden.epub", "Émile.epub"], heard[0].Arguments);
-            Assert.Equal("/Users/someone/Books", heard[0].WorkingDirectory);
-            Assert.Equal("/Users/someone/Books/Walden.epub", heard[1].ResolvePath(heard[1].Arguments[0]));
-            Assert.Equal("/Library/Walden.epub", heard[1].ResolvePath("/Library/Walden.epub"));
+            Assert.Equal(TestPaths.Rooted("/Users/someone/Books"), heard[0].WorkingDirectory);
+            Assert.Equal(TestPaths.Rooted("/Users/someone/Books/Walden.epub"), heard[1].ResolvePath(heard[1].Arguments[0]));
+            Assert.Equal(TestPaths.Rooted("/Library/Walden.epub"), heard[1].ResolvePath(TestPaths.Rooted("/Library/Walden.epub")));
         }
 
         // Another id (the same app on other data) runs beside it.
@@ -103,7 +103,7 @@ public sealed class SingleInstanceTests : IDisposable
         using (new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
         {
             var error = Assert.Throws<InvalidOperationException>(() =>
-                SingleInstance.Claim("stuck", _folder.Path, [], "/", TimeSpan.FromMilliseconds(300), out _));
+                SingleInstance.Claim("stuck", _folder.Path, [], TestPaths.Rooted("/"), TimeSpan.FromMilliseconds(300), out _));
             Assert.StartsWith("Another run of the app holds", error.Message, StringComparison.Ordinal);
         }
         // Let go (the stuck run ended): the next run is the first.
@@ -115,14 +115,17 @@ public sealed class SingleInstanceTests : IDisposable
     public void A_socket_fits_in_a_sandboxed_apps_temporary_folder_and_where_none_does_no_run_is_claimed()
     {
         // A sandboxed app's temporary folder is in its container: the socket's path fits a usual id beside the user's.
-        var container = "/Users/someone/Library/Containers/org.example.reminders-app/Data/tmp/cis-someone";
-        Assert.True(SingleInstance.Fits("org.example.reminders-app:/Users/someone/Library/Containers/org.example.reminders-app/Data/todos.json", container, out var socket));
-        Assert.Equal(container + "/" + SingleInstance.NameOf("org.example.reminders-app:/Users/someone/Library/Containers/org.example.reminders-app/Data/todos.json") + ".sock", socket);
+        var container = TestPaths.Rooted("/Users/someone/Library/Containers/org.example.reminders-app/Data/tmp/cis-someone");
+        const string Id = "org.example.reminders-app:/Users/someone/Library/Containers/org.example.reminders-app/Data/todos.json";
+        Assert.True(SingleInstance.Fits(Id, container, out var socket));
+        Assert.Equal(Path.Combine(container, SingleInstance.NameOf(Id) + ".sock"), socket);
         Assert.Equal(16, SingleInstance.NameOf("x").Length);
 
+        // A socket's path has a limit on Unix; a pipe's name, a hash of the path, has none on Windows.
         var deep = Path.Combine(_folder.Path, new string('d', 90));
-        Assert.False(SingleInstance.Fits("app", deep, out _));
-        Assert.Throws<ArgumentException>(() => SingleInstance.Claim("app", deep, [], "/", s_wait, out _));
+        Assert.Equal(OperatingSystem.IsWindows(), SingleInstance.Fits("app", deep, out _));
+        if (OperatingSystem.IsWindows()) return;
+        Assert.Throws<ArgumentException>(() => SingleInstance.Claim("app", deep, [], TestPaths.Rooted("/"), s_wait, out _));
         Assert.False(Directory.Exists(deep));
     }
 
@@ -135,13 +138,15 @@ public sealed class SingleInstanceTests : IDisposable
         {
             lock (heard) heard.Add(instance);
         });
-        foreach (var junk in new byte[][] { "hello"u8.ToArray(), [.. "CIS1"u8, 0xff, 0xff, 0xff, 0x7f], [] })
+        // A header that isn't one, and a length past the limit, are dropped as they come: the channel closes without
+        // an answer. A run that says nothing at all is dropped as it goes.
+        foreach (var junk in new byte[][] { "hello, world"u8.ToArray(), [.. "CIS1"u8, 0xff, 0xff, 0xff, 0x7f], [] })
         {
-            using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-            socket.Connect(new UnixDomainSocketEndPoint(first.SocketPath));
-            socket.Send(junk);
-            socket.Shutdown(SocketShutdown.Send);
-            Assert.Equal(0, socket.Receive(new byte[4]));
+            using var channel = PrivateChannel.TryConnect(first.SocketPath)!;
+            if (junk.Length == 0) continue;
+            channel.Write(junk);
+            channel.Flush();
+            Assert.Equal(0, channel.Read(new byte[4]));
         }
         Assert.Null(Claim("app", out _, "real"));
         SpinWait.SpinUntil(() =>
@@ -154,22 +159,23 @@ public sealed class SingleInstanceTests : IDisposable
     [Fact]
     public void A_message_is_read_within_its_limits()
     {
-        var message = SingleInstance.Encode(["a", "ü"], "/folder");
+        var folder = TestPaths.Rooted("/folder");
+        var message = SingleInstance.Encode(["a", "ü"], folder);
         var decoded = SingleInstance.Decode(message.AsSpan(8))!;
         Assert.Equal(["a", "ü"], decoded.Arguments);
-        Assert.Equal("/folder", decoded.WorkingDirectory);
+        Assert.Equal(folder, decoded.WorkingDirectory);
 
-        Assert.Throws<ArgumentException>(() => SingleInstance.Encode(new string[SecondInstance.MaxArguments + 1], "/"));
-        Assert.Throws<ArgumentException>(() => SingleInstance.Encode([new string('a', SecondInstance.MaxBytes)], "/"));
+        Assert.Throws<ArgumentException>(() => SingleInstance.Encode(new string[SecondInstance.MaxArguments + 1], folder));
+        Assert.Throws<ArgumentException>(() => SingleInstance.Encode([new string('a', SecondInstance.MaxBytes)], folder));
 
         // A relative folder, bytes after the end, a length past it, invalid UTF-8, a NUL: none is a run.
         Assert.Null(SingleInstance.Decode(SingleInstance.Encode(["a"], "folder").AsSpan(8)));
         Assert.Null(SingleInstance.Decode([.. message.AsSpan(8), 0]));
         Assert.Null(SingleInstance.Decode(message.AsSpan(8, message.Length - 9)));
-        var invalid = SingleInstance.Encode(["a"], "/folder");
+        var invalid = SingleInstance.Encode(["a"], folder);
         invalid[16] = 0xff;
         Assert.Null(SingleInstance.Decode(invalid.AsSpan(8)));
-        Assert.Null(SingleInstance.Decode(SingleInstance.Encode(["a\0b"], "/folder").AsSpan(8)));
+        Assert.Null(SingleInstance.Decode(SingleInstance.Encode(["a\0b"], folder).AsSpan(8)));
         Assert.Null(SingleInstance.Decode([0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0]));
     }
 

@@ -22,7 +22,6 @@ namespace Cis.Automate;
 internal sealed class Launcher(string root, TextWriter output, TextWriter error)
 {
     // A socket's path is limited by sockaddr_un (104 bytes on macOS, 108 on Linux), less the terminating zero.
-    private const int MaxSocketPathBytes = 103;
     private const int LogLines = 40;
 
     /// <summary>The folder launched apps are kept in: <c>cis-&lt;user&gt;/launched</c> in the user's temporary folder.</summary>
@@ -83,23 +82,15 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
     }
 
     /// <summary>
-    /// Checks that <paramref name="folder"/> is a folder, not a link, that only its owner may enter or list (no group
-    /// or other permission bits), as the folders an app's socket is served from must be. A socket in a folder someone
-    /// else made (in a shared temporary folder such as Linux's /tmp) would be theirs, and a client connecting to it
-    /// would send them the text it types. A folder another user owns has those bits set if this one can enter it at
-    /// all, so the mode alone tells it apart from the user's own (or the system's).
+    /// Checks that <paramref name="folder"/> is a folder, not a link, that only the user may enter or list
+    /// (<see cref="PrivateFolder"/>), as the folders an app's channel is served from must be. A channel in a folder
+    /// someone else made (in a shared temporary folder such as Linux's /tmp) would be theirs, and a client connecting to
+    /// it would send them the text it types.
     /// </summary>
     /// <exception cref="IOException">It isn't.</exception>
     public static void CheckPrivate(string folder)
     {
-        // Windows' temporary folder is the user's own, with its own access control.
-        if (OperatingSystem.IsWindows()) return;
-        var info = new DirectoryInfo(folder);
-        if (info.LinkTarget is not null) throw new IOException($"{folder} is a link, not a folder of the user's own: not using it.");
-        const UnixFileMode Others = UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute |
-            UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
-        if ((info.UnixFileMode & Others) != 0)
-            throw new IOException($"{folder} can be entered by other users (mode {Convert.ToString((int)info.UnixFileMode, 8)}): not using a socket in it.");
+        if (PrivateFolder.Problem(folder) is { } problem) throw new IOException($"{problem}: not using a channel in it.");
     }
 
     /// <summary><paramref name="folder"/> and the folders above it up to the user's folder (or only it, outside that).</summary>
@@ -145,7 +136,7 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
         }
         var socket = Path.Combine(folder, "s");
         var log = Path.Combine(folder, "log");
-        if (Encoding.UTF8.GetByteCount(socket) > MaxSocketPathBytes)
+        if (!PrivateChannel.Fits(socket))
         {
             error.WriteLine($"cis-automate: the socket's path is too long for a socket ({socket}): give a shorter name with --app.");
             return 2;
@@ -310,19 +301,7 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
         }
     }
 
-    private static bool Serves(string path)
-    {
-        using var socket = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
-        try
-        {
-            socket.Connect(new System.Net.Sockets.UnixDomainSocketEndPoint(path));
-            return true;
-        }
-        catch (System.Net.Sockets.SocketException)
-        {
-            return false;
-        }
-    }
+    private static bool Serves(string path) => PrivateChannel.IsServed(path);
 
     private string Known()
     {

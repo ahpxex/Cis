@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using System.Net.Sockets;
+using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
 using Cis.Platform;
@@ -330,14 +330,14 @@ public sealed class AutomationServerTests : IDisposable
         var plain = Path.Combine(_folder, "plain.png");
         var bare = Path.Combine(_folder, "bare.png");
         var drawn = Path.Combine(_folder, "drawn.png");
-        Assert.True(Pump(client.SendAsync($$"""{"command": "screenshot", "path": "{{plain}}"}""", Cancel)).Ok);
+        Assert.True(Pump(client.SendAsync($$"""{"command": "screenshot", "path": "{{Escaped(plain)}}"}""", Cancel)).Ok);
 
         var highlighted = Pump(client.SendAsync("""{"command": "highlight", "label": "Name"}""", Cancel));
         Assert.True(highlighted.Ok, highlighted.Error);
         Assert.StartsWith("Highlighted TextBox \"Name\"", highlighted.Text, StringComparison.Ordinal);
         Assert.Same(_name, _window.Overlay?.Highlighted);
-        Assert.True(Pump(client.SendAsync($$"""{"command": "screenshot", "path": "{{bare}}"}""", Cancel)).Ok);
-        Assert.True(Pump(client.SendAsync($$"""{"command": "screenshot", "path": "{{drawn}}", "overlay": true}""", Cancel)).Ok);
+        Assert.True(Pump(client.SendAsync($$"""{"command": "screenshot", "path": "{{Escaped(bare)}}"}""", Cancel)).Ok);
+        Assert.True(Pump(client.SendAsync($$"""{"command": "screenshot", "path": "{{Escaped(drawn)}}", "overlay": true}""", Cancel)).Ok);
         Assert.Equal(File.ReadAllBytes(plain), File.ReadAllBytes(bare));
         Assert.NotEqual(File.ReadAllBytes(plain), File.ReadAllBytes(drawn));
         Assert.Equal("Say whether to flash what each frame redraws: \"on\", true or false.",
@@ -792,7 +792,7 @@ public sealed class AutomationServerTests : IDisposable
         Assert.Contains("StackPanel", Text(layout), StringComparison.Ordinal);
 
         var image = Path.Combine(_folder, "window.png");
-        var shot = Send(client, $$"""{"command": "screenshot", "path": "{{image}}"}""");
+        var shot = Send(client, $$"""{"command": "screenshot", "path": "{{Escaped(image)}}"}""");
         Assert.Equal((300, 240), (shot.GetProperty("width").GetInt32(), shot.GetProperty("height").GetInt32()));
         var (width, height, _) = Cis.Testing.Png.Decode(File.ReadAllBytes(image));
         Assert.Equal((300, 240), (width, height));
@@ -872,15 +872,14 @@ public sealed class AutomationServerTests : IDisposable
     }
 
     [Fact]
-    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
-    public void The_socket_is_the_users_alone_and_goes_away_with_the_server()
+    public void The_channel_is_the_users_alone_and_goes_away_with_the_server()
     {
         var open = Directory.CreateTempSubdirectory("cis-automation-open-").FullName;
         try
         {
-            File.SetUnixFileMode(open, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute);
+            OpenToOthers(open);
             var refused = Assert.Throws<InvalidOperationException>(() => AutomationServer.Start(_app, Path.Combine(open, "s")));
-            Assert.Contains("is open to other users", refused.Message, StringComparison.Ordinal);
+            Assert.Contains("is open to", refused.Message, StringComparison.Ordinal);
         }
         finally
         {
@@ -889,14 +888,56 @@ public sealed class AutomationServerTests : IDisposable
         Assert.Throws<ArgumentException>(() => AutomationServer.Start(_app, "relative/s"));
 
         var server = AutomationServer.Start(_app, SocketPath);
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(SocketPath));
+        if (OperatingSystem.IsWindows()) AssertPipeIsTheUsersAlone(SocketPath);
+        else Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(SocketPath));
+        Assert.True(File.Exists(SocketPath));
         Assert.Throws<InvalidOperationException>(() => AutomationServer.Start(_app, SocketPath));
         server.Dispose();
         Assert.False(File.Exists(SocketPath));
+        Assert.False(PrivateChannel.IsServed(SocketPath));
 
         // What an earlier run left behind, that nothing serves on, is taken over.
         File.WriteAllText(SocketPath, "");
         AutomationServer.Start(_app, SocketPath).Dispose();
+    }
+
+    /// <summary>Lets other users into <paramref name="folder"/>: group read and enter on Unix, everyone on Windows.</summary>
+    internal static void OpenToOthers(string folder)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var info = new DirectoryInfo(folder);
+            var security = info.GetAccessControl();
+            security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.WorldSid, null),
+                System.Security.AccessControl.FileSystemRights.ReadAndExecute, System.Security.AccessControl.AccessControlType.Allow));
+            info.SetAccessControl(security);
+        }
+        else
+        {
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute);
+        }
+    }
+
+    /// <summary>
+    /// The pipe served for <paramref name="path"/> lets in the user alone: its access list holds only the user (or, run
+    /// as an administrator, the token's default owner, the Administrators group, which Windows makes the owner).
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void AssertPipeIsTheUsersAlone(string path)
+    {
+        using var pipe = new NamedPipeClientStream(".", PrivateChannel.PipeName(path), PipeDirection.InOut,
+            PipeOptions.CurrentUserOnly);
+        pipe.Connect(1000);
+        var security = pipe.GetAccessControl();
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        var rules = security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(System.Security.Principal.SecurityIdentifier))
+            .Cast<PipeAccessRule>()
+            .Where(rule => rule.AccessControlType == System.Security.AccessControl.AccessControlType.Allow)
+            .ToList();
+        Assert.NotEmpty(rules);
+        Assert.All(rules, rule => Assert.True(rule.IdentityReference == identity.User || rule.IdentityReference == identity.Owner,
+            $"The pipe lets in {rule.IdentityReference} (the user is {identity.User}, the token's owner {identity.Owner})."));
     }
 
     [Fact]
@@ -997,7 +1038,7 @@ public sealed class AutomationServerTests : IDisposable
         var box = _name.BoundsInWindow;
 
         var path = Path.Combine(_folder, "made", "for", "it", "name.png");
-        var shot = Send(client, $$"""{"command": "screenshot", "path": "{{path}}", "label": "Name", "pad": 4, "zoom": 2}""");
+        var shot = Send(client, $$"""{"command": "screenshot", "path": "{{Escaped(path)}}", "label": "Name", "pad": 4, "zoom": 2}""");
         Assert.Contains("of TextBox", Text(shot), StringComparison.Ordinal);
         var (width, height, _) = Cis.Testing.Png.Decode(File.ReadAllBytes(path));
         // The headless window draws at scale 1: the box and 4 points around it, every pixel drawn as 2 by 2.
@@ -1005,34 +1046,26 @@ public sealed class AutomationServerTests : IDisposable
         var pixels = ((int)MathF.Ceiling(area.Right) - (int)MathF.Floor(area.X), (int)MathF.Ceiling(area.Bottom) - (int)MathF.Floor(area.Y));
         Assert.Equal((pixels.Item1 * 2, pixels.Item2 * 2), (width, height));
 
-        var noElement = Send(client, $$"""{"command": "screenshot", "path": "{{path}}", "zoom": 2}""");
+        var noElement = Send(client, $$"""{"command": "screenshot", "path": "{{Escaped(path)}}", "zoom": 2}""");
         Assert.False(noElement.GetProperty("ok").GetBoolean());
-        var tooFar = Send(client, $$"""{"command": "screenshot", "path": "{{path}}", "label": "Name", "zoom": 20}""");
+        var tooFar = Send(client, $$"""{"command": "screenshot", "path": "{{Escaped(path)}}", "label": "Name", "zoom": 20}""");
         Assert.False(tooFar.GetProperty("ok").GetBoolean());
     }
 
-    private Socket Connect()
-    {
-        var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-        socket.Connect(new UnixDomainSocketEndPoint(SocketPath));
-        return socket;
-    }
+    /// <summary>A connection to the server, as any client's: a socket, a named pipe on Windows.</summary>
+    private Stream Connect() => PrivateChannel.TryConnect(SocketPath) ?? throw new InvalidOperationException($"Nothing serves at {SocketPath}.");
 
-    /// <summary>
-    /// Sends a request and pumps the app's UI thread until the reply comes: the client posts it to the UI thread, as
-    /// the headless platform waits for work other threads post.
-    /// </summary>
     /// <summary>Sends <paramref name="request"/> and waits for the reply, the clock standing still, or following real time if <paramref name="realTime"/>.</summary>
-    private JsonElement Send(Socket client, string request, bool realTime = false)
+    private JsonElement Send(Stream client, string request, bool realTime = false)
     {
         string? reply = null;
         _ = Task.Run(() =>
         {
-            var stream = new NetworkStream(client, ownsSocket: false);
-            stream.Write(Encoding.UTF8.GetBytes(request + "\n"));
+            client.Write(Encoding.UTF8.GetBytes(request + "\n"));
+            client.Flush();
             var bytes = new List<byte>();
             var one = new byte[1];
-            while (stream.Read(one, 0, 1) == 1 && one[0] != (byte)'\n') bytes.Add(one[0]);
+            while (client.Read(one, 0, 1) == 1 && one[0] != (byte)'\n') bytes.Add(one[0]);
             var text = Encoding.UTF8.GetString(bytes.ToArray());
             _platform.Dispatcher.Post(() => reply = text);
         }, TestContext.Current.CancellationToken);
@@ -1040,6 +1073,9 @@ public sealed class AutomationServerTests : IDisposable
         else _platform.RunUntil(() => reply is not null, TimeSpan.FromSeconds(20));
         return JsonDocument.Parse(reply!).RootElement.Clone();
     }
+
+    /// <summary><paramref name="value"/> escaped to stand inside a JSON string (a Windows path's backslashes).</summary>
+    private static string Escaped(string value) => JsonEncodedText.Encode(value).ToString();
 
     private static string Text(JsonElement reply)
     {

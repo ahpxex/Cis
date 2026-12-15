@@ -1,28 +1,28 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using Cis.Platform;
+using Cis.UI.Automation;
 
 namespace Cis.Desktop;
 
 /// <summary>
 /// One run of an app per id at a time (<see cref="DesktopOptions.SingleInstance"/>): the first run holds a lock file
-/// and serves a socket beside it, in the user's private folder (<see cref="PrivateFolder"/>); a later run, finding the
-/// lock held, hands its arguments and folder over the socket (<see cref="SecondInstance"/>), learns the first one's
-/// process, and doesn't run.
+/// and serves a private channel beside it (<see cref="PrivateChannel"/>: a socket, a named pipe on Windows), in the
+/// user's private folder (<see cref="PrivateFolder"/>); a later run, finding the lock held, hands its arguments and
+/// folder over the channel (<see cref="SecondInstance"/>), learns the first one's process, and doesn't run.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The lock is an exclusive lock on the file (<c>flock</c> on Unix), which the system lets go of when the process ends,
-/// however it ends; the socket's presence decides nothing. A run that was killed leaves its socket file behind, which
-/// the next first run removes; two runs starting together can't both hold the lock. A run that quits closes its socket
-/// before it lets go of the lock, so a run started meanwhile waits for one or the other (<see cref="Claim"/>) rather
-/// than hand itself to a run that is going.
+/// The lock is an exclusive lock on the file (<c>flock</c> on Unix, the file opened unshared on Windows), which the
+/// system lets go of when the process ends, however it ends; the channel's presence decides nothing. A run that was
+/// killed leaves its channel's file behind, which the next first run removes; two runs starting together can't both
+/// hold the lock. A run that quits closes its channel before it lets go of the lock, so a run started meanwhile waits
+/// for one or the other (<see cref="Claim"/>) rather than hand itself to a run that is going.
 /// </para>
 /// <para>
-/// Only the user's processes can reach the socket (the folder is theirs alone, the socket mode 600), but any of those
+/// Only the user's processes can reach the channel (the folder and the channel are theirs alone), but any of those
 /// can: a message is read within limits (<see cref="SecondInstance.MaxArguments"/>, <see cref="SecondInstance.MaxBytes"/>)
 /// and a time, as UTF-8 that must be valid, and one that isn't is dropped without stopping the server.
 /// </para>
@@ -32,26 +32,24 @@ internal sealed class SingleInstance : IDisposable
     /// <summary>How long a client may take to send its message, or wait for the answer.</summary>
     internal static readonly TimeSpan MessageTime = TimeSpan.FromSeconds(5);
 
-    // A socket's path is limited by sockaddr_un (104 bytes on macOS, 108 on Linux), less the terminating zero.
-    private const int MaxPathBytes = 103;
     private static ReadOnlySpan<byte> Magic => "CIS1"u8;
     private static readonly UTF8Encoding s_strictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private readonly FileStream _lock;
-    private readonly Socket _listener;
+    private readonly PrivateListener _listener;
     private readonly Task _accepting;
     private readonly Lock _gate = new();
     private readonly List<SecondInstance> _waiting = new();
     private Action<SecondInstance>? _deliver;
-    // Cancels the wait for the next run: closing the socket doesn't wake a thread blocked in accept on macOS.
+    // Cancels the wait for the next run: closing a socket doesn't wake a thread blocked in accept on macOS.
     private readonly CancellationTokenSource _stop = new();
     private bool _disposed;
 
-    private SingleInstance(FileStream held, Socket listener, string socketPath)
+    private SingleInstance(FileStream held, PrivateListener listener)
     {
         _lock = held;
         _listener = listener;
-        SocketPath = socketPath;
+        SocketPath = listener.Path;
         _accepting = Task.Run(AcceptAsync);
     }
 
@@ -66,26 +64,26 @@ internal sealed class SingleInstance : IDisposable
     internal static string NameOf(string id) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..16];
 
     /// <summary>
-    /// Whether the socket for <paramref name="id"/> in <paramref name="folder"/> has a path a socket can have
-    /// (<c>sockaddr_un</c>); <paramref name="socketPath"/> is that path either way.
+    /// Whether the channel for <paramref name="id"/> in <paramref name="folder"/> has a path a channel can have
+    /// (<see cref="PrivateChannel.Fits"/>: a socket's on Unix); <paramref name="socketPath"/> is that path either way.
     /// </summary>
     internal static bool Fits(string id, string folder, out string socketPath)
     {
         socketPath = Path.Combine(folder, NameOf(id) + ".sock");
-        return Encoding.UTF8.GetByteCount(socketPath) <= MaxPathBytes;
+        return PrivateChannel.Fits(socketPath);
     }
 
     /// <summary>
     /// Makes this run the one for <paramref name="id"/>, or hands <paramref name="arguments"/> and
     /// <paramref name="workingDirectory"/> over to the run that is: tries for the lock, and while another run holds it,
-    /// for that run's socket, until <paramref name="wait"/> is up.
+    /// for that run's channel, until <paramref name="wait"/> is up.
     /// </summary>
-    /// <param name="folder">The user's private folder (<see cref="PrivateFolder.TryCreate"/>), where the lock and socket go.</param>
+    /// <param name="folder">The user's private folder (<see cref="PrivateFolder.TryCreate"/>), where the lock and channel go.</param>
     /// <param name="otherProcess">The run handed over to: its process id, or 0 if it didn't say.</param>
     /// <returns>This run's hold, serving later runs; null once handed over.</returns>
     /// <exception cref="ArgumentException">
     /// More arguments, or longer ones, than a run hands over (<see cref="SecondInstance.MaxBytes"/>), or the folder's
-    /// path leaves no room for a socket's (<see cref="Fits"/>).
+    /// path leaves no room for a channel's (<see cref="Fits"/>).
     /// </exception>
     /// <exception cref="InvalidOperationException">Another run holds the lock but didn't answer within <paramref name="wait"/>.</exception>
     public static SingleInstance? Claim(string id, string folder, IReadOnlyList<string> arguments, string workingDirectory, TimeSpan wait, out int otherProcess)
@@ -127,7 +125,7 @@ internal sealed class SingleInstance : IDisposable
         foreach (var instance in waiting) deliver(instance);
     }
 
-    /// <summary>Stops serving and removes the socket, then lets go of the lock, for the next run to be the first.</summary>
+    /// <summary>Stops serving and removes the channel, then lets go of the lock, for the next run to be the first.</summary>
     public void Dispose()
     {
         lock (_gate)
@@ -137,17 +135,10 @@ internal sealed class SingleInstance : IDisposable
             _deliver = null;
         }
         _stop.Cancel();
+        // Closes the channel and removes its file (or leaves it for the next first run to remove).
         _listener.Dispose();
         _accepting.Wait();
         _stop.Dispose();
-        try
-        {
-            File.Delete(SocketPath);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // The next first run removes it.
-        }
         _lock.Dispose();
     }
 
@@ -173,20 +164,13 @@ internal sealed class SingleInstance : IDisposable
 
     private static SingleInstance Serve(FileStream held, string socketPath)
     {
-        Socket? listener = null;
         try
         {
-            // Holding the lock, no run serves here: what is left is a killed run's.
-            if (File.Exists(socketPath)) File.Delete(socketPath);
-            listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-            listener.Bind(new UnixDomainSocketEndPoint(socketPath));
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(socketPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            listener.Listen(16);
-            return new SingleInstance(held, listener, socketPath);
+            // Holding the lock, no run serves here: a channel left there is a killed run's, which Listen takes over.
+            return new SingleInstance(held, PrivateChannel.Listen(socketPath, backlog: 16));
         }
         catch
         {
-            listener?.Dispose();
             held.Dispose();
             throw;
         }
@@ -195,27 +179,31 @@ internal sealed class SingleInstance : IDisposable
     private static bool TryHandOver(string socketPath, byte[] message, out int otherProcess)
     {
         otherProcess = 0;
-        using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        Stream? channel;
         try
         {
-            socket.Connect(new UnixDomainSocketEndPoint(socketPath));
+            channel = PrivateChannel.TryConnect(socketPath);
         }
-        catch (SocketException)
+        catch (UnauthorizedAccessException)
         {
-            // Nobody serves there yet (the run holding the lock is starting, or going): try again.
+            // Another user's: not a run of this user's app to hand over to.
             return false;
         }
-        socket.SendTimeout = (int)MessageTime.TotalMilliseconds;
-        socket.ReceiveTimeout = (int)MessageTime.TotalMilliseconds;
-        try
+        // Nobody serves there yet (the run holding the lock is starting, or going): try again.
+        if (channel is null) return false;
+        using (channel)
+        using (var timeout = new CancellationTokenSource(MessageTime))
         {
-            socket.Send(message);
-            Span<byte> answer = stackalloc byte[4];
-            if (ReadExactly(socket, answer)) otherProcess = BinaryPrimitives.ReadInt32LittleEndian(answer);
-        }
-        catch (SocketException)
-        {
-            // Sent, or partly: the run that took the connection has it, or is gone; don't hand over twice.
+            try
+            {
+                channel.WriteAsync(message, timeout.Token).AsTask().GetAwaiter().GetResult();
+                var answer = new byte[4];
+                if (ReadExactlyAsync(channel, answer, timeout.Token).GetAwaiter().GetResult()) otherProcess = BinaryPrimitives.ReadInt32LittleEndian(answer);
+            }
+            catch (Exception e) when (e is IOException or OperationCanceledException)
+            {
+                // Sent, or partly: the run that took the connection has it, or is gone; don't hand over twice.
+            }
         }
         return true;
     }
@@ -230,18 +218,19 @@ internal sealed class SingleInstance : IDisposable
         BinaryPrimitives.WriteInt32LittleEndian(answer, Environment.ProcessId);
         while (!_stop.IsCancellationRequested)
         {
-            Socket client;
+            Stream client;
             try
             {
                 client = await _listener.AcceptAsync(_stop.Token).ConfigureAwait(false);
             }
-            catch (Exception e) when (e is SocketException or ObjectDisposedException or OperationCanceledException)
+            catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException)
             {
                 return;
             }
-            using (client)
+            await using (client.ConfigureAwait(false))
             {
-                if (Read(client) is not { } instance) continue;
+                using var timeout = new CancellationTokenSource(MessageTime);
+                if (await ReadAsync(client, timeout.Token).ConfigureAwait(false) is not { } instance) continue;
                 Action<SecondInstance>? deliver;
                 lock (_gate)
                 {
@@ -251,9 +240,9 @@ internal sealed class SingleInstance : IDisposable
                 deliver?.Invoke(instance);
                 try
                 {
-                    client.Send(answer);
+                    await client.WriteAsync(answer, timeout.Token).ConfigureAwait(false);
                 }
-                catch (SocketException)
+                catch (Exception e) when (e is IOException or OperationCanceledException)
                 {
                     // The other run stopped waiting: it was handed over all the same.
                 }
@@ -262,20 +251,18 @@ internal sealed class SingleInstance : IDisposable
     }
 
     /// <summary>A client's message, or null when it isn't one, too big, or too slow.</summary>
-    private static SecondInstance? Read(Socket client)
+    private static async Task<SecondInstance?> ReadAsync(Stream client, CancellationToken timeout)
     {
-        client.ReceiveTimeout = (int)MessageTime.TotalMilliseconds;
-        client.SendTimeout = (int)MessageTime.TotalMilliseconds;
         try
         {
-            Span<byte> header = stackalloc byte[8];
-            if (!ReadExactly(client, header) || !header[..4].SequenceEqual(Magic)) return null;
-            var length = BinaryPrimitives.ReadInt32LittleEndian(header[4..]);
+            var header = new byte[8];
+            if (!await ReadExactlyAsync(client, header, timeout).ConfigureAwait(false) || !header.AsSpan(0, 4).SequenceEqual(Magic)) return null;
+            var length = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(4));
             if (length < 0 || length > MaxPayload) return null;
             var payload = new byte[length];
-            return ReadExactly(client, payload) ? Decode(payload) : null;
+            return await ReadExactlyAsync(client, payload, timeout).ConfigureAwait(false) ? Decode(payload) : null;
         }
-        catch (SocketException)
+        catch (Exception e) when (e is IOException or OperationCanceledException)
         {
             return null;
         }
@@ -349,11 +336,12 @@ internal sealed class SingleInstance : IDisposable
         }
     }
 
-    private static bool ReadExactly(Socket socket, Span<byte> into)
+    /// <summary>Fills <paramref name="into"/>; false when the stream ends first.</summary>
+    private static async Task<bool> ReadExactlyAsync(Stream stream, Memory<byte> into, CancellationToken cancellation)
     {
         while (into.Length > 0)
         {
-            var read = socket.Receive(into);
+            var read = await stream.ReadAsync(into, cancellation).ConfigureAwait(false);
             if (read == 0) return false;
             into = into[read..];
         }

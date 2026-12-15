@@ -1,0 +1,381 @@
+using System.IO.Pipes;
+using System.Net.Sockets;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using System.Text;
+
+namespace Cis.UI.Automation;
+
+/// <summary>
+/// Connections on this machine that only the user who serves them can make: automation (<see cref="AutomationServer"/>)
+/// and a single instance's hand-over (in <c>Cis.Desktop</c>). A channel is named by a path in a folder of the user's
+/// alone (<see cref="PrivateFolder"/>).
+/// </summary>
+/// <remarks>
+/// <para>
+/// On Unix the path is a Unix domain socket's, and the socket file is the user's to read and write alone (mode 600),
+/// in a folder only they can enter (mode 700).
+/// </para>
+/// <para>
+/// On Windows it is a named pipe's, named after the path (<see cref="PipeName"/>), that only the current user may open
+/// (<see cref="PipeOptions.CurrentUserOnly"/>: the pipe's access list holds the user alone, and a client checks that the
+/// pipe is the user's before it sends anything). Pipe access control is documented; whether connecting to a Windows
+/// AF_UNIX socket checks the socket file's access list isn't, so the sockets aren't used there. An empty file at the path,
+/// the user's alone, marks the channel, so that a folder lists its channels on Windows as on Unix and a client finds one
+/// by its path either way. The pipe, not the file, decides whether something serves: a file a run that was killed left
+/// behind is removed by the next to serve there.
+/// </para>
+/// </remarks>
+internal static class PrivateChannel
+{
+    // A Unix domain socket's path is limited by sockaddr_un (104 bytes on macOS, 108 on Linux), less the terminating zero.
+    private const int MaxSocketPathBytes = 103;
+
+    /// <summary>
+    /// The longest path, in UTF-8 bytes, a channel can have here: a socket's on Unix; on Windows, where the path only
+    /// marks the pipe, any.
+    /// </summary>
+    public static int MaxPathBytes => OperatingSystem.IsWindows() ? int.MaxValue : MaxSocketPathBytes;
+
+    /// <summary>Whether <paramref name="path"/> fits a channel's (<see cref="MaxPathBytes"/>).</summary>
+    public static bool Fits(string path) => Encoding.UTF8.GetByteCount(path) <= MaxPathBytes;
+
+    /// <summary>The named pipe for the channel at <paramref name="path"/> on Windows: a hash of its full path, which Windows compares without case.</summary>
+    internal static string PipeName(string path) =>
+        "cis-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant())))[..32];
+
+    /// <summary>
+    /// Serves the channel at <paramref name="path"/>, whose folder must be the user's alone. A channel left behind by a
+    /// run that ended without removing it is taken over.
+    /// </summary>
+    /// <exception cref="ArgumentException">The path is relative or too long (<see cref="MaxPathBytes"/>).</exception>
+    /// <exception cref="InvalidOperationException">The folder is missing or isn't the user's alone, or something serves at the path.</exception>
+    public static PrivateListener Listen(string path, int backlog)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (!Path.IsPathFullyQualified(path)) throw new ArgumentException($"A private channel's path must be absolute: '{path}'.", nameof(path));
+        if (!Fits(path)) throw new ArgumentException($"The path is longer than a socket's path may be ({MaxPathBytes} bytes): '{path}'.", nameof(path));
+        var folder = Path.GetDirectoryName(path)!;
+        if (!Directory.Exists(folder)) throw new InvalidOperationException($"The folder doesn't exist: '{folder}'.");
+        if (PrivateFolder.Problem(folder) is { } problem) throw new InvalidOperationException($"Not serving in {folder}: {problem}.");
+        if (File.Exists(path))
+        {
+            if (IsServed(path)) throw new InvalidOperationException($"Something serves at '{path}' already.");
+            // Left behind by a run that ended without removing it.
+            File.Delete(path);
+        }
+        return OperatingSystem.IsWindows() ? new PipeListener(path) : new SocketListener(path, backlog);
+    }
+
+    /// <summary>Connects to the channel at <paramref name="path"/>, or null when nothing serves there now.</summary>
+    /// <exception cref="UnauthorizedAccessException">On Windows: the pipe there isn't the user's.</exception>
+    public static async Task<Stream?> TryConnectAsync(string path, CancellationToken cancellation = default)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (OperatingSystem.IsWindows())
+        {
+            var pipe = new NamedPipeClientStream(".", PipeName(path), PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            try
+            {
+                // A server always keeps an instance waiting, so a pipe that exists takes the connection at once.
+                await pipe.ConnectAsync(s_connectTime, cancellation).ConfigureAwait(false);
+                return pipe;
+            }
+            catch (TimeoutException)
+            {
+                await pipe.DisposeAsync().ConfigureAwait(false);
+                return null;
+            }
+            catch
+            {
+                await pipe.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
+        }
+        var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        try
+        {
+            await socket.ConnectAsync(new UnixDomainSocketEndPoint(path), cancellation).ConfigureAwait(false);
+            return new NetworkStream(socket, ownsSocket: true);
+        }
+        catch (SocketException)
+        {
+            socket.Dispose();
+            return null;
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Connects as <see cref="TryConnectAsync"/> does, from a thread that may block (no synchronization context waits on it).</summary>
+    public static Stream? TryConnect(string path) => TryConnectAsync(path).GetAwaiter().GetResult();
+
+    /// <summary>Whether something serves the channel at <paramref name="path"/> now.</summary>
+    public static bool IsServed(string path)
+    {
+        try
+        {
+            using var stream = TryConnect(path);
+            return stream is not null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Someone else's pipe: it serves, but not for this user.
+            return true;
+        }
+    }
+
+    /// <summary>How long a client waits for a Windows pipe to take its connection.</summary>
+    private static readonly TimeSpan s_connectTime = TimeSpan.FromMilliseconds(250);
+
+    [UnsupportedOSPlatform("windows")]
+    private sealed class SocketListener : PrivateListener
+    {
+        private readonly Socket _socket;
+
+        public SocketListener(string path, int backlog)
+            : base(path)
+        {
+            _socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            try
+            {
+                _socket.Bind(new UnixDomainSocketEndPoint(path));
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                _socket.Listen(backlog);
+            }
+            catch
+            {
+                _socket.Dispose();
+                throw;
+            }
+        }
+
+        public override async Task<Stream> AcceptAsync(CancellationToken cancellation)
+        {
+            var client = await _socket.AcceptAsync(cancellation).ConfigureAwait(false);
+            return new NetworkStream(client, ownsSocket: true);
+        }
+
+        protected override void Close() => _socket.Dispose();
+    }
+
+    [SupportedOSPlatform("windows")]
+    private sealed class PipeListener : PrivateListener
+    {
+        private readonly string _name;
+        private readonly Lock _gate = new();
+        // The instance waiting for the next client; there always is one, so a client connects at once.
+        private NamedPipeServerStream? _waiting;
+
+        public PipeListener(string path)
+            : base(path)
+        {
+            _name = PipeName(path);
+            try
+            {
+                // The first instance must be this one's: if a pipe of the name exists, someone else serves it.
+                _waiting = Create(first: true);
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                throw new InvalidOperationException($"Something serves at '{path}' already (its pipe {_name} exists).", e);
+            }
+            catch (IOException e)
+            {
+                throw new InvalidOperationException($"Something serves at '{path}' already (its pipe {_name} exists).", e);
+            }
+            try
+            {
+                PrivateFolder.CreateMarker(path);
+            }
+            catch
+            {
+                _waiting.Dispose();
+                throw;
+            }
+        }
+
+        private NamedPipeServerStream Create(bool first) => new(
+            _name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | (first ? PipeOptions.FirstPipeInstance : PipeOptions.None));
+
+        public override async Task<Stream> AcceptAsync(CancellationToken cancellation)
+        {
+            NamedPipeServerStream waiting;
+            lock (_gate)
+            {
+                ObjectDisposedException.ThrowIf(_waiting is null, this);
+                waiting = _waiting;
+            }
+            await waiting.WaitForConnectionAsync(cancellation).ConfigureAwait(false);
+            lock (_gate)
+            {
+                ObjectDisposedException.ThrowIf(_waiting is null, this);
+                _waiting = Create(first: false);
+            }
+            return waiting;
+        }
+
+        protected override void Close()
+        {
+            lock (_gate)
+            {
+                _waiting?.Dispose();
+                _waiting = null;
+            }
+        }
+    }
+}
+
+/// <summary>A channel served (<see cref="PrivateChannel.Listen"/>): takes connections until disposed, then removes its file.</summary>
+internal abstract class PrivateListener(string path) : IDisposable
+{
+    private int _disposed;
+
+    /// <summary>The channel's path.</summary>
+    public string Path { get; } = path;
+
+    /// <summary>Waits for the next connection.</summary>
+    /// <exception cref="OperationCanceledException">Cancelled.</exception>
+    /// <exception cref="ObjectDisposedException">Disposed while waiting, or before.</exception>
+    public abstract Task<Stream> AcceptAsync(CancellationToken cancellation);
+
+    /// <summary>Stops taking connections; those taken go on.</summary>
+    protected abstract void Close();
+
+    /// <summary>Stops serving and removes the channel's file.</summary>
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        Close();
+        try
+        {
+            File.Delete(Path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The next to serve there removes it.
+        }
+    }
+}
+
+/// <summary>
+/// A folder of the user's alone, where private channels go (<see cref="PrivateChannel"/>), in the user's own temporary
+/// folder (never a shared one such as <c>/tmp</c>, where another user could make the folder first). It must be a real
+/// folder, not a link, that only the user may open; one another user made can't be used, so whatever would go there
+/// fails rather than go somewhere the user doesn't own.
+/// </summary>
+/// <remarks>
+/// <para>
+/// On Unix only the owner has permission bits (mode 700). Root can open it all the same, as it can any file.
+/// </para>
+/// <para>
+/// On Windows the user owns it, and its access list lets in only the user and the accounts that can take any file on the
+/// machine anyway, as root can on Unix: the system (LocalSystem) and the Administrators group. One made here
+/// (<see cref="TryCreate"/>) inherits nothing from the folder it is in and holds the user alone; files made in it
+/// inherit that. A process run as an administrator owns what it makes as the Administrators group (the token's default
+/// owner), which is taken as the user too.
+/// </para>
+/// </remarks>
+internal static class PrivateFolder
+{
+    /// <summary>Makes <paramref name="folder"/> the user's alone unless it is there, and checks that it is.</summary>
+    /// <param name="problem">Why it can't be used, to say after what is off.</param>
+    public static bool TryCreate(string folder, out string? problem)
+    {
+        try
+        {
+            if (!Directory.Exists(folder))
+            {
+                if (OperatingSystem.IsWindows()) CreateWindows(folder);
+                else Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+            problem = Problem(folder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            problem = $"no folder of the user's own at {folder} ({e.Message})";
+        }
+        return problem is null;
+    }
+
+    /// <summary>Why <paramref name="folder"/> isn't the user's alone, or null when it is.</summary>
+    public static string? Problem(string folder)
+    {
+        var info = new DirectoryInfo(folder);
+        if (info.LinkTarget is not null) return $"{folder} is a link, not a folder of the user's own";
+        if (OperatingSystem.IsWindows()) return WindowsProblem(info);
+        const UnixFileMode Others = UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute |
+            UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+        var mode = info.UnixFileMode;
+        return (mode & Others) != 0 ? $"{folder} is open to other users (mode {Convert.ToString((int)mode, 8)})" : null;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void CreateWindows(string folder)
+    {
+        var parent = Path.GetDirectoryName(folder);
+        if (parent is not null) Directory.CreateDirectory(parent);
+        new DirectoryInfo(folder).Create(UsersAlone<DirectorySecurity>(InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit));
+    }
+
+    /// <summary>
+    /// Makes the empty file that marks a channel at <paramref name="path"/>, the user's alone; one there already is
+    /// replaced.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    internal static void CreateMarker(string path)
+    {
+        using var _ = new FileInfo(path).Create(FileMode.Create, FileSystemRights.FullControl, FileShare.Read | FileShare.Delete, 4096,
+            FileOptions.None, UsersAlone<FileSecurity>(InheritanceFlags.None));
+    }
+
+    /// <summary>A security descriptor owned by the current user that grants them alone everything and inherits nothing.</summary>
+    [SupportedOSPlatform("windows")]
+    private static T UsersAlone<T>(InheritanceFlags inheritance)
+        where T : FileSystemSecurity, new()
+    {
+        var user = CurrentUser;
+        var security = new T();
+        security.SetOwner(user);
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.FullControl, inheritance, PropagationFlags.None, AccessControlType.Allow));
+        return security;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static SecurityIdentifier CurrentUser
+    {
+        get
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            return identity.User ?? throw new InvalidOperationException("The process has no user to own a private folder.");
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static string? WindowsProblem(DirectoryInfo folder)
+    {
+        var security = folder.GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
+        using var identity = WindowsIdentity.GetCurrent();
+        var owner = security.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+        if (owner is null || (owner != identity.User && owner != identity.Owner))
+            return $"{folder.FullName} isn't the user's (its owner is {owner?.Value ?? "nobody"})";
+        foreach (FileSystemAccessRule rule in security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)))
+        {
+            if (rule.AccessControlType != AccessControlType.Allow) continue;
+            var who = (SecurityIdentifier)rule.IdentityReference;
+            var machineWide = who.IsWellKnown(WellKnownSidType.LocalSystemSid) || who.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid);
+            if (who == identity.User || who == identity.Owner || machineWide) continue;
+            // Applies only to what is made inside, as its maker: the user, in a folder only the user can make things in.
+            if (who.IsWellKnown(WellKnownSidType.CreatorOwnerSid) && rule.PropagationFlags.HasFlag(PropagationFlags.InheritOnly)) continue;
+            return $"{folder.FullName} is open to {who.Value} as well";
+        }
+        return null;
+    }
+}

@@ -1,4 +1,3 @@
-using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using Cis.Platform.Headless;
@@ -63,13 +62,13 @@ public sealed class AutomationPopupWindowTests : IDisposable
 
         // The window and the list as the user sees them: the image reaches as far as the list does.
         var whole = Path.Combine(_folder, "whole.png");
-        Text(Send(client, $$"""{"command": "screenshot", "path": "{{whole}}"}"""));
+        Text(Send(client, $$"""{"command": "screenshot", "path": "{{Escaped(whole)}}"}"""));
         var (_, wholeHeight, _) = Png.Decode(File.ReadAllBytes(whole));
         Assert.True(wholeHeight >= (int)MathF.Ceiling(popup.Surface!.Area.Bottom));
         Assert.True(wholeHeight > (int)height);
         // An item outside the window is no longer "outside the window".
         var item = Path.Combine(_folder, "item.png");
-        var shot = Text(Send(client, $$"""{"command": "screenshot", "path": "{{item}}", "label": "Dragon fruit", "role": "MenuItem", "pad": 0}"""));
+        var shot = Text(Send(client, $$"""{"command": "screenshot", "path": "{{Escaped(item)}}", "label": "Dragon fruit", "role": "MenuItem", "pad": 0}"""));
         Assert.Contains("of MenuItem", shot, StringComparison.Ordinal);
         var row = Assert.IsType<MenuItem>(((Menu)popup.Content).OfType<MenuItem>().Single(each => each.Text == "Dragon fruit"));
         var (itemWidth, itemHeight, rgba) = Png.Decode(File.ReadAllBytes(item));
@@ -85,30 +84,29 @@ public sealed class AutomationPopupWindowTests : IDisposable
         Assert.Empty(_window.Popups);
     }
 
-    private Socket Connect()
-    {
-        var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-        socket.Connect(new UnixDomainSocketEndPoint(SocketPath));
-        return socket;
-    }
+    /// <summary>A connection to the server, as any client's: a socket, a named pipe on Windows.</summary>
+    private Stream Connect() => PrivateChannel.TryConnect(SocketPath) ?? throw new InvalidOperationException($"Nothing serves at {SocketPath}.");
 
     /// <summary>Sends <paramref name="request"/> and waits for the reply, pumping the app's UI thread meanwhile, the clock standing still.</summary>
-    private JsonElement Send(Socket client, string request)
+    private JsonElement Send(Stream client, string request)
     {
         string? reply = null;
         _ = Task.Run(() =>
         {
-            var stream = new NetworkStream(client, ownsSocket: false);
-            stream.Write(Encoding.UTF8.GetBytes(request + "\n"));
+            client.Write(Encoding.UTF8.GetBytes(request + "\n"));
+            client.Flush();
             var bytes = new List<byte>();
             var one = new byte[1];
-            while (stream.Read(one, 0, 1) == 1 && one[0] != (byte)'\n') bytes.Add(one[0]);
+            while (client.Read(one, 0, 1) == 1 && one[0] != (byte)'\n') bytes.Add(one[0]);
             var text = Encoding.UTF8.GetString(bytes.ToArray());
             _platform.Dispatcher.Post(() => reply = text);
         }, TestContext.Current.CancellationToken);
         _platform.RunUntil(() => reply is not null, TimeSpan.FromSeconds(20));
         return JsonDocument.Parse(reply!).RootElement.Clone();
     }
+
+    /// <summary><paramref name="value"/> escaped to stand inside a JSON string (a Windows path's backslashes).</summary>
+    private static string Escaped(string value) => JsonEncodedText.Encode(value).ToString();
 
     private static string Text(JsonElement reply)
     {

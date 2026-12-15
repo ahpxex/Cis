@@ -19,6 +19,13 @@
     <InternalsVisibleTo Include="Cis.Gallery.Tests" />
     <!-- Hot reload of the app DevTools inspects, started as the runtime starts it. -->
     <InternalsVisibleTo Include="Cis.DevTools.Tests" />
+    <!-- The private channels and folders (Automation/PrivateChannel.cs) that development serving, a single instance,
+         the test walks and cis-automate share. -->
+    <InternalsVisibleTo Include="Cis.Desktop" />
+    <InternalsVisibleTo Include="Cis.Desktop.Tests" />
+    <InternalsVisibleTo Include="Cis.UI.Testing" />
+    <InternalsVisibleTo Include="cis-automate" />
+    <InternalsVisibleTo Include="Cis.Automate.Tests" />
   </ItemGroup>
 
 </Project>
