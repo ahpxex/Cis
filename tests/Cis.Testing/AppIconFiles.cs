@@ -119,6 +119,34 @@ public static class AppIconFiles
     }
 
     /// <summary>
+    /// The executable at <paramref name="executable"/>, built for Windows, carries the icon in <paramref name="ico"/>:
+    /// the shell, extracting its first icon at each of the sizes it shows one at, gets that size's image of the file.
+    /// </summary>
+    public static void CheckExecutableIcon(string executable, string ico)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("The shell, which reads an executable's icon, is on Windows only.");
+            return;
+        }
+        Assert.True(WindowsIcons.CountInExecutable(executable) >= 1, $"{executable} has an icon");
+        foreach (var (pixels, _, rgba) in IcoEntries(File.ReadAllBytes(ico)))
+        {
+            var (width, height, read) = WindowsIcons.ExtractFromExecutable(executable, pixels);
+            Assert.True(width == pixels && height == pixels, $"asked for {pixels} pixels, the shell gave {width}×{height}");
+            AssertSamePixels(rgba, read, $"the executable's {pixels}-pixel icon");
+        }
+    }
+
+    /// <summary>The application manifest the executable at <paramref name="executable"/> carries, as the loader finds it; null when none.</summary>
+    public static string? ExecutableManifest(string executable)
+    {
+        if (OperatingSystem.IsWindows()) return WindowsExecutables.Manifest(executable);
+        Assert.Skip("The loader, which reads an executable's manifest, is on Windows only.");
+        return null;
+    }
+
+    /// <summary>
     /// <paramref name="read"/> has the opacity of <paramref name="written"/> everywhere and its color wherever it shows:
     /// exactly where opaque, to one level where partly see-through (where a reader may go through premultiplied color).
     /// </summary>

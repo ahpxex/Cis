@@ -63,6 +63,32 @@ jobs:
             tests/**/*.diff.png
           if-no-files-found: ignore
 
+  # The counter published with NativeAOT for both Windows architectures (roadmap 2.0, item 6): it must publish with no
+  # trimming or AOT warning (warnings are errors), and each executable must carry the app's icon and the framework's
+  # manifest. The Arm64 one is cross-compiled; its resources are read as data, never run.
+  publish:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Publish native
+        shell: bash
+        run: |
+          dotnet publish samples/Cis.Counter -c Release -r win-x64
+          dotnet publish samples/Cis.Counter -c Release -r win-arm64
+          ls -l artifacts/publish/Cis.Counter/release_win-x64 artifacts/publish/Cis.Counter/release_win-arm64
+
+      - name: Check the executables
+        shell: bash
+        env:
+          CIS_WINDOWS_EXECUTABLES: ${{ github.workspace }}\artifacts\publish\Cis.Counter\release_win-x64\Cis.Counter.exe;${{ github.workspace }}\artifacts\publish\Cis.Counter\release_win-arm64\Cis.Counter.exe
+        run: dotnet test tests/Cis.Counter.Tests -c Release -- --filter-method '*Windows_executables*' --minimum-expected-tests 1
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 60

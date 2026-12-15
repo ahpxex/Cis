@@ -34,6 +34,7 @@
     <None Include="../../samples/Cis.Counter/Assets/AppIcon.png" Link="AppIcon.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/Cis.Counter/Assets/AppIcon.icns" Link="AppIcon.icns" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/Cis.Counter/Assets/AppIcon.ico" Link="AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Cis/build/Cis.app.manifest" Link="Cis.app.manifest" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

@@ -88,6 +88,26 @@ public sealed class CounterTests
     [Fact]
     public void Its_icon_file_for_Windows_reads_as_Windows_reads_it() => AppIconFiles.CheckIco(Path.Combine(AppContext.BaseDirectory, "AppIcon.ico"));
 
+    /// <summary>
+    /// The app published for Windows with NativeAOT (each executable CIS_WINDOWS_EXECUTABLES names, separated by ';',
+    /// which CI sets after publishing it for x64 and Arm64) carries its icon, as the shell extracts it, and the
+    /// framework's application manifest as it is written (Cis.targets): neither is lost on the way from the managed
+    /// assembly to the native executable.
+    /// </summary>
+    [Fact]
+    public void Its_Windows_executables_carry_its_icon_and_the_frameworks_manifest()
+    {
+        var executables = Environment.GetEnvironmentVariable("CIS_WINDOWS_EXECUTABLES");
+        if (string.IsNullOrEmpty(executables)) Assert.Skip("CIS_WINDOWS_EXECUTABLES names no executable published for Windows.");
+        var manifest = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Cis.app.manifest"));
+        foreach (var executable in executables.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            Assert.True(File.Exists(executable), $"{executable} was published");
+            AppIconFiles.CheckExecutableIcon(executable, Path.Combine(AppContext.BaseDirectory, "AppIcon.ico"));
+            Assert.Equal(manifest.Trim(), AppIconFiles.ExecutableManifest(executable)?.TrimStart('\uFEFF').Trim());
+        }
+    }
+
     [Fact]
     public void The_walk_script_runs_through_the_automation_server()
     {
