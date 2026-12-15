@@ -33,6 +33,46 @@ public class ImageTests
         Assert.NotEqual(0, ImageComparison.Compare(flipped, expected, new SnapshotTolerance(1, 1), withinPixel: false).Mismatched);
     }
 
+    [Fact]
+    public void A_video_frame_comes_out_as_the_bitmap_of_its_pixels_written_once_a_picture()
+    {
+        Pdfs.RequireQuartz();
+        // The noise as a surface holds it: premultiplied B, G, R, A.
+        var bgra = s_noise.Pixels.ToArray();
+        for (var i = 0; i < bgra.Length; i += 4) (bgra[i], bgra[i + 2]) = (bgra[i + 2], bgra[i]);
+        var surface = new VideoSurface();
+        surface.Write(s_noise.Width, s_noise.Height, bgra, s_noise.Stride);
+        var first = surface.Acquire();
+        Assert.NotNull(first);
+
+        var size = new Size(80, 24);
+        var bitmap = Pdfs.RenderQuartz(Pdfs.Write(Record(Draw(1, flip: false), Colors.White), size), size, 1);
+        var video = Pdfs.RenderQuartz(Pdfs.Write(Record(ctx =>
+        {
+            ctx.DrawVideoFrame(first, new Rect(4, 4, 24, 16), new Rect(0, 0, 24, 16), 1);
+            ctx.DrawVideoFrame(first, new Rect(32, 4, 10, 8), new Rect(5, 3, 10, 8), 1);
+            ctx.DrawVideoFrame(first, new Rect(48, 4, 24, 16), new Rect(0, 0, 24, 16), 0.5f);
+        }, Colors.White), size), size, 1);
+        Assert.Equal(0, ImageComparison.Compare(video, bitmap, new SnapshotTolerance(0, 0), withinPixel: false).Mismatched);
+
+        // One picture drawn twice is one image; a later picture of the surface is another.
+        static int Images(byte[] pdf) => PdfStructure.Read(pdf).With("/Subtype /Image").Count();
+        var once = Images(Pdfs.Write(Record(ctx => ctx.DrawVideoFrame(first, new Rect(0, 0, 24, 16)), Colors.White), size));
+        Assert.Equal(once, Images(Pdfs.Write(Record(ctx =>
+        {
+            ctx.DrawVideoFrame(first, new Rect(0, 0, 24, 16));
+            ctx.DrawVideoFrame(first, new Rect(30, 0, 24, 16));
+        }, Colors.White), size)));
+        surface.Write(s_noise.Width, s_noise.Height, bgra, s_noise.Stride);
+        var second = surface.Acquire();
+        Assert.NotNull(second);
+        Assert.Equal(2 * once, Images(Pdfs.Write(Record(ctx =>
+        {
+            ctx.DrawVideoFrame(first, new Rect(0, 0, 24, 16));
+            ctx.DrawVideoFrame(second, new Rect(30, 0, 24, 16));
+        }, Colors.White), size)));
+    }
+
     /// <summary>The whole image, a part of it, and the image at half opacity, each a device pixel per pixel.</summary>
     private static Action<DrawingContext> Draw(float scale, bool flip) => ctx =>
     {

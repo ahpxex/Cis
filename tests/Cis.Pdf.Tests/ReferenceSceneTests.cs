@@ -56,6 +56,8 @@ public class ReferenceSceneTests
         ["box_shadows_outside"] = (new(9, 24), false),
         ["paths"] = (new(2, 125), false),
         ["bitmaps"] = (new(22, 82), false),
+        // The bitmaps scene drawn from a video frame of the same pixels.
+        ["video_frames"] = (new(22, 82), false),
         ["clips"] = (new(4, 24), false),
         ["opacity_groups"] = (new(3, 14), false),
         ["text"] = (new(2, 60), true),

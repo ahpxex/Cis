@@ -10,8 +10,11 @@ internal static class Images
     public static string Write(PdfResources resources, ReadOnlySpan<byte> premultipliedRgba, int width, int height) =>
         Write(resources, premultipliedRgba, width, height, width * 4);
 
-    /// <summary>As <see cref="Write(PdfResources, ReadOnlySpan{byte}, int, int)"/>, for rows <paramref name="stride"/> bytes apart.</summary>
-    public static string Write(PdfResources resources, ReadOnlySpan<byte> premultipliedRgba, int width, int height, int stride)
+    /// <summary>
+    /// As <see cref="Write(PdfResources, ReadOnlySpan{byte}, int, int)"/>, for rows <paramref name="stride"/> bytes apart;
+    /// <paramref name="bgra"/> when the bytes are B, G, R, A (a video frame's) rather than R, G, B, A.
+    /// </summary>
+    public static string Write(PdfResources resources, ReadOnlySpan<byte> premultipliedRgba, int width, int height, int stride, bool bgra = false)
     {
         var rgb = new byte[width * height * 3];
         var alpha = new byte[width * height];
@@ -27,7 +30,7 @@ internal static class Images
                 opaque &= a == 255;
                 for (var c = 0; c < 3; c++)
                 {
-                    int v = premultipliedRgba[s + c];
+                    int v = premultipliedRgba[s + (bgra ? 2 - c : c)];
                     rgb[(d * 3) + c] = a switch
                     {
                         0 => 0,

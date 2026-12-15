@@ -13,6 +13,7 @@ internal sealed partial class SceneWriter
     private const int MaxShadowSide = 2048;
 
     private readonly Dictionary<(Bitmap Bitmap, int X, int Y, int Width, int Height), string> _bitmaps = [];
+    private readonly Dictionary<(int Surface, long Sequence, int X, int Y, int Width, int Height), string> _videoFrames = [];
     private readonly Dictionary<ShadowKey, string> _shadows = [];
     private readonly CoverageRasterizer _rasterizer = new();
     private readonly RasterizerSink _sink = new();
@@ -27,20 +28,52 @@ internal sealed partial class SceneWriter
     private void DrawBitmap(in SceneOp op)
     {
         var bitmap = (Bitmap)op.Payload!;
-        Rect destination = op.Rect, source = op.SourceRect;
-        if (destination.IsEmpty || source.IsEmpty) return;
-        var alpha = op.Value * _alpha;
-        if (alpha <= 0) return;
-        int left = Math.Max(0, (int)MathF.Floor(source.Left)), top = Math.Max(0, (int)MathF.Floor(source.Top));
-        int right = Math.Min(bitmap.Width, (int)MathF.Ceiling(source.Right)), bottom = Math.Min(bitmap.Height, (int)MathF.Ceiling(source.Bottom));
-        if (right <= left || bottom <= top) return;
+        if (Crop(op, bitmap.Width, bitmap.Height) is not var (left, top, right, bottom)) return;
         var crop = (bitmap, left, top, right - left, bottom - top);
         if (!_bitmaps.TryGetValue(crop, out var name))
         {
             name = Images.Write(_resources, bitmap.Pixels[((top * bitmap.Stride) + (left * 4))..], right - left, bottom - top, bitmap.Stride);
             _bitmaps.Add(crop, name);
         }
+        DrawImage(op, name, left, top, right, bottom);
+    }
 
+    /// <summary>
+    /// Draws (part of) a video frame as a bitmap is drawn: the picture the scene holds, as it is now. One picture drawn
+    /// several times is written once, keyed by its surface and sequence as renderers key it (the frame object is reused
+    /// for later pictures).
+    /// </summary>
+    private void DrawVideoFrame(in SceneOp op)
+    {
+        var frame = (VideoFrame)op.Payload!;
+        if (Crop(op, frame.Width, frame.Height) is not var (left, top, right, bottom)) return;
+        var crop = (frame.Surface.Id, frame.Sequence, left, top, right - left, bottom - top);
+        if (!_videoFrames.TryGetValue(crop, out var name))
+        {
+            name = Images.Write(_resources, frame.Pixels[((top * frame.Stride) + (left * 4))..], right - left, bottom - top, frame.Stride, bgra: true);
+            _videoFrames.Add(crop, name);
+        }
+        DrawImage(op, name, left, top, right, bottom);
+    }
+
+    /// <summary>
+    /// The whole pixels of a <paramref name="width"/> x <paramref name="height"/> image the op's source rectangle
+    /// touches, or null when it draws nothing.
+    /// </summary>
+    private (int Left, int Top, int Right, int Bottom)? Crop(in SceneOp op, int width, int height)
+    {
+        Rect destination = op.Rect, source = op.SourceRect;
+        if (destination.IsEmpty || source.IsEmpty || op.Value * _alpha <= 0) return null;
+        int left = Math.Max(0, (int)MathF.Floor(source.Left)), top = Math.Max(0, (int)MathF.Floor(source.Top));
+        int right = Math.Min(width, (int)MathF.Ceiling(source.Right)), bottom = Math.Min(height, (int)MathF.Ceiling(source.Bottom));
+        return right <= left || bottom <= top ? null : (left, top, right, bottom);
+    }
+
+    /// <summary>Draws the image <paramref name="name"/>, the crop of its source the edges give, into the op's destination.</summary>
+    private void DrawImage(in SceneOp op, string name, int left, int top, int right, int bottom)
+    {
+        Rect destination = op.Rect, source = op.SourceRect;
+        var alpha = op.Value * _alpha;
         var transform = Transform;
         _content.Op("q");
         if (!transform.IsIdentity) _content.Matrix(transform).Op("cm");

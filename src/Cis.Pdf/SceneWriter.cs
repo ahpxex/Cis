@@ -148,6 +148,7 @@ internal sealed partial class SceneWriter
                 case SceneOpKind.BoxShadow: DrawBoxShadow(op); break;
                 case SceneOpKind.GlyphRun: DrawGlyphRun(op); break;
                 case SceneOpKind.Bitmap: DrawBitmap(op); break;
+                case SceneOpKind.VideoFrame: DrawVideoFrame(op); break;
                 case SceneOpKind.DrawDisplayList:
                     {
                         var list = (DisplayList)op.Payload!;
