@@ -1,16 +1,15 @@
 using System.Numerics;
 using Cis.Graphics;
 using Cis.Graphics.Rasterization;
-using Cis.Interop.ObjC;
 using Path = Cis.Graphics.Path;
 
-namespace Cis.Rendering.Metal;
+namespace Cis.Rendering;
 
 /// <summary>
 /// Recording: walks the scene exactly as the CPU reference does (same transforms, clip windows, layer bounds and
 /// mask routes) and turns each primitive into a <see cref="GpuInstance"/> covering the device pixels it may write.
 /// </summary>
-public sealed partial class MetalRenderer
+internal sealed partial class GpuRenderer
 {
     /// <summary>Maximum distance, in device pixels, between a curve and the segments that approximate it.</summary>
     private const float Tolerance = 0.1f;
@@ -50,8 +49,11 @@ public sealed partial class MetalRenderer
     private byte[] _coverage = new byte[64 * 64];
     private byte[] _colorScratch = [];
 
-    // Recorded since the last flush.
-    private readonly List<Upload> _uploads = [];
+    // Recorded since the last flush, with the upload buffers of their own they copy from.
+    private readonly List<GpuUpload> _uploads = [];
+    private readonly List<nint> _uploadBuffers = [];
+    // Upload buffers dropped with their video texture, given up with the textures retired.
+    private readonly List<nint> _retiredBuffers = [];
     private byte[] _staging = new byte[MinStaging];
     private int _stagingLength;
     // The most staged at once since the staging array was last trimmed, and the frames since.
@@ -66,7 +68,6 @@ public sealed partial class MetalRenderer
     private int _currentPass = -1;
 
     // Per-frame state. The stacks are arrays that only grow, so frames reuse them.
-    private FrameSlot? _currentSlot;
     private GpuClip[] _clips = new GpuClip[16];
     private int _clipCount;
     private PixelRect _damage;
@@ -83,14 +84,13 @@ public sealed partial class MetalRenderer
     // What the frame asked of the GPU so far.
     private FrameWork _work;
 
-    private TransientMasks Transient => _transientMasks ??= new TransientMasks(_context, MTL.PixelFormatR8Unorm);
+    private TransientMasks Transient => _transientMasks ??= new TransientMasks(_backend, GpuFormat.R8);
 
     /// <summary>Space for color glyph images rendered for one draw.</summary>
-    private TransientMasks TransientImages => _transientImages ??= new TransientMasks(_context, MTL.PixelFormatRGBA8Unorm);
+    private TransientMasks TransientImages => _transientImages ??= new TransientMasks(_backend, GpuFormat.Rgba8);
 
-    private void BeginFrame(FrameSlot slot, PixelRect bounds, PixelRect damage, float scale)
+    private void BeginFrame(PixelRect bounds, PixelRect damage, float scale)
     {
-        _currentSlot = slot;
         _damage = damage;
         _clipCount = 0;
         _transformDepth = 0;
@@ -424,12 +424,6 @@ public sealed partial class MetalRenderer
     internal FrameWork LastFrameWork => _work;
 
     /// <summary>
-    /// What a frame asked of the GPU: render passes, draw calls, instances, pixels shaded (the area of the quads drawn,
-    /// which the shader runs on whether or not they change) and bytes uploaded.
-    /// </summary>
-    internal readonly record struct FrameWork(int Passes, int DrawCalls, long Instances, long PixelsShaded, long UploadedBytes);
-
-    /// <summary>
     /// Device pixels that <paramref name="box"/> with corners <paramref name="radius"/> covers whole under an
     /// axis-aligned <paramref name="transform"/>, as two bands: across, the box's whole width between its corners' rows,
     /// and down, its whole height between their columns. Every radius is taken as the largest, so the bands hold for a
@@ -484,8 +478,8 @@ public sealed partial class MetalRenderer
     }
 
     /// <summary>
-    /// A video frame, sampled as a bitmap is from the texture kept for its surface (BGRA, which Metal reads back as
-    /// RGBA, so the bitmap's shader path serves it).
+    /// A video frame, sampled as a bitmap is from the texture kept for its surface (a BGRA texture, which the GPU samples
+    /// as RGBA, so the bitmap's shader path serves it).
     /// </summary>
     private void DrawVideoFrame(in SceneOp op)
     {
@@ -561,7 +555,7 @@ public sealed partial class MetalRenderer
                 AddTransientMask(ref instance, image.Pixels, image.Width, new PixelRect(x + image.OffsetX, y + image.OffsetY, image.Width, image.Height));
                 return;
             }
-            var texture = _context.NewTexture(MTL.PixelFormatR8Unorm, image.Width, image.Height, MTL.TextureUsageShaderRead);
+            var texture = _backend.CreateTexture(GpuFormat.R8, image.Width, image.Height, renderTarget: false);
             Stage(texture, new PixelRect(0, 0, image.Width, image.Height), image.Pixels, image.Width);
             large = new MaskTexture(texture, image.Width, image.Height, image.OffsetX, image.OffsetY);
             if (!_largeMasks.Add(key, large, (long)image.Width * image.Height)) _retired.Add(texture);
@@ -878,8 +872,8 @@ public sealed partial class MetalRenderer
 
     /// <summary>
     /// After a frame is committed, gives up the layer pages that have gone unused for <see cref="LayerPageIdleFrames"/>
-    /// frames. Their textures are released with the retired ones; the command buffers of earlier frames that drew into
-    /// them retain them until they complete.
+    /// frames. Their textures are released with the retired ones; the backend keeps them for earlier frames that drew
+    /// into them until those complete.
     /// </summary>
     private void RetireIdleLayerPages()
     {
@@ -923,7 +917,7 @@ public sealed partial class MetalRenderer
                 return page;
             }
         }
-        var created = new LayerPage(_context, Math.Max(LayerPage.StandardSize, width), Math.Max(LayerPage.StandardSize, height)) { Level = level };
+        var created = new LayerPage(_backend, Math.Max(LayerPage.StandardSize, width), Math.Max(LayerPage.StandardSize, height)) { Level = level };
         _layerPages.Add(created);
         LayerPagesCreated++;
         created.TryAllocate(width, height, out x, out y);
@@ -936,8 +930,8 @@ public sealed partial class MetalRenderer
     /// Copies <paramref name="pixels"/> (rows <paramref name="stride"/> apart) for upload into <paramref name="region"/>
     /// of <paramref name="texture"/> at the next flush. Small uploads share the staging array, copied into the frame's
     /// upload buffer; one of <see cref="OwnBufferBytes"/> or more (a large image, a whole atlas page) is copied straight
-    /// into a GPU buffer of its own, given up once the flush has encoded its copy (the command buffer keeps it until the
-    /// GPU is done), so a large upload leaves no buffer grown to its size behind.
+    /// into an upload buffer of its own, given up once the flush has encoded its copy (the backend keeps it until the GPU
+    /// is done), so a large upload leaves no buffer grown to its size behind.
     /// </summary>
     private void Stage(nint texture, PixelRect region, ReadOnlySpan<byte> pixels, int stride, int bytesPerPixel = 1)
     {
@@ -945,15 +939,12 @@ public sealed partial class MetalRenderer
         var size = (long)rowBytes * region.Height;
         if (size >= OwnBufferBytes)
         {
-            var buffer = Msg.Send(_context.Device, Sel.Get("newBufferWithLength:options:"), (nint)size, MTL.ResourceCpuCacheModeWriteCombined);
-            if (buffer == 0) throw new InvalidOperationException($"Metal could not allocate a buffer for a {region.Width}x{region.Height} upload.");
-            unsafe
-            {
-                var contents = (byte*)Msg.Send(buffer, Sel.Get("contents"));
-                for (var y = 0; y < region.Height; y++)
-                    pixels.Slice(y * stride, rowBytes).CopyTo(new Span<byte>(contents + ((long)y * rowBytes), rowBytes));
-            }
-            _uploads.Add(new Upload(texture, region, 0, rowBytes, buffer));
+            var buffer = _backend.CreateUploadBuffer(size);
+            _uploadBuffers.Add(buffer);
+            var contents = _backend.UploadBufferContents(buffer);
+            for (var y = 0; y < region.Height; y++)
+                pixels.Slice(y * stride, rowBytes).CopyTo(contents.Slice(y * rowBytes, rowBytes));
+            _uploads.Add(new GpuUpload(texture, region, 0, rowBytes, buffer));
             return;
         }
         var offset = (_stagingLength + 15) & ~15;
@@ -962,7 +953,7 @@ public sealed partial class MetalRenderer
         for (var y = 0; y < region.Height; y++)
             pixels.Slice(y * stride, rowBytes).CopyTo(_staging.AsSpan(offset + (y * rowBytes), rowBytes));
         _stagingLength = end;
-        _uploads.Add(new Upload(texture, region, offset, rowBytes, 0));
+        _uploads.Add(new GpuUpload(texture, region, offset, rowBytes, 0));
     }
 
     /// <summary>
@@ -997,7 +988,7 @@ public sealed partial class MetalRenderer
         while (_colorAtlasTextures.Count <= page)
         {
             var size = _colors.Atlas.PageSize;
-            _colorAtlasTextures.Add(_context.NewTexture(MTL.PixelFormatRGBA8Unorm, size, size, MTL.TextureUsageShaderRead));
+            _colorAtlasTextures.Add(_backend.CreateTexture(GpuFormat.Rgba8, size, size, renderTarget: false));
         }
         return _colorAtlasTextures[page];
     }
@@ -1007,7 +998,7 @@ public sealed partial class MetalRenderer
         while (_atlasTextures.Count <= page)
         {
             var size = _masks.Atlas.PageSize;
-            _atlasTextures.Add(_context.NewTexture(MTL.PixelFormatR8Unorm, size, size, MTL.TextureUsageShaderRead));
+            _atlasTextures.Add(_backend.CreateTexture(GpuFormat.R8, size, size, renderTarget: false));
         }
         return _atlasTextures[page];
     }
@@ -1019,13 +1010,13 @@ public sealed partial class MetalRenderer
         {
             if (cached.Id == bitmap.Id) return cached.Texture;
             // Another frame of the same pool buffer (of the same size): its pixels go into the texture the earlier
-            // frame had. The upload runs in this frame's command buffer, after the frames that sampled the earlier one.
+            // frame had. The upload runs with this frame's work, after the frames that sampled the earlier one.
             Stage(cached.Texture, region, bitmap.Pixels, bitmap.Stride, bytesPerPixel: 4);
             cached.Id = bitmap.Id;
             BitmapRewrites++;
             return cached.Texture;
         }
-        var texture = _context.NewTexture(MTL.PixelFormatRGBA8Unorm, bitmap.Width, bitmap.Height, MTL.TextureUsageShaderRead);
+        var texture = _backend.CreateTexture(GpuFormat.Rgba8, bitmap.Width, bitmap.Height, renderTarget: false);
         BitmapTexturesMade++;
         Stage(texture, region, bitmap.Pixels, bitmap.Stride, bytesPerPixel: 4);
         // Over budget on its own: use it for this frame only.
@@ -1052,9 +1043,9 @@ public sealed partial class MetalRenderer
     /// <summary>
     /// The texture kept for <paramref name="frame"/>'s surface, holding that frame: when it holds an older one, the
     /// frame is copied into the surface's upload buffer of this frame's slot (whose last copy the GPU finished before the
-    /// slot was used again) and copied from there into the texture by the frame's blit, which the GPU orders after the
+    /// slot was used again) and copied from there into the texture by the frame's uploads, which the GPU orders after the
     /// passes of earlier frames that still sample the texture. A frame older than the one the texture holds (two windows'
-    /// frames of the surface in one scene) is drawn as the newer one: a texture holds one picture per command buffer.
+    /// frames of the surface in one scene) is drawn as the newer one: a texture holds one picture per frame.
     /// </summary>
     private nint VideoTextureFor(VideoFrame frame)
     {
@@ -1063,10 +1054,10 @@ public sealed partial class MetalRenderer
         if (!_videoTextures.TryGet(id, out var video) || video.Width != frame.Width || video.Height != frame.Height)
         {
             video = new VideoTexture(
-                _context.NewTexture(MTL.PixelFormatBGRA8Unorm, frame.Width, frame.Height, MTL.TextureUsageShaderRead), frame.Width, frame.Height);
+                _backend.CreateTexture(GpuFormat.Bgra8, frame.Width, frame.Height, renderTarget: false), frame.Width, frame.Height, _backend.FramesInFlight);
             // Over budget on its own: used for this frame only, and given up, with the upload buffer made for it, once
             // its upload is recorded.
-            kept = _videoTextures.Add(id, video, (long)frame.Stride * frame.Height * (FramesInFlight + 1));
+            kept = _videoTextures.Add(id, video, (long)frame.Stride * frame.Height * (_backend.FramesInFlight + 1));
         }
         video.LastFrame = _frameIndex;
         if (frame.Sequence > video.Sequence) UploadVideo(video, frame);
@@ -1075,19 +1066,14 @@ public sealed partial class MetalRenderer
     }
 
     /// <summary>Copies <paramref name="frame"/> into the upload buffer of this frame's slot and records its upload.</summary>
-    private unsafe void UploadVideo(VideoTexture video, VideoFrame frame)
+    private void UploadVideo(VideoTexture video, VideoFrame frame)
     {
         video.Sequence = frame.Sequence;
-        var size = (long)frame.Stride * frame.Height;
         ref var staging = ref video.Staging[_slotIndex];
-        if (staging == 0)
-        {
-            staging = Msg.Send(_context.Device, Sel.Get("newBufferWithLength:options:"), (nint)size, MTL.ResourceCpuCacheModeWriteCombined);
-            if (staging == 0) throw new InvalidOperationException($"Metal could not allocate a buffer for {frame.Width}x{frame.Height} video frames.");
-        }
-        frame.Pixels.CopyTo(new Span<byte>((void*)Msg.Send(staging, Sel.Get("contents")), (int)size));
-        // The upload holds a reference of its own, given up once encoded (the command buffer keeps the buffer until the GPU is done).
-        _uploads.Add(new Upload(video.Texture, new PixelRect(0, 0, frame.Width, frame.Height), 0, frame.Stride, ObjCRuntime.objc_retain(staging)));
+        if (staging == 0) staging = _backend.CreateUploadBuffer((long)frame.Stride * frame.Height);
+        frame.Pixels.CopyTo(_backend.UploadBufferContents(staging));
+        // The buffer stays the video's: given up with it, after the upload is encoded (see RetireVideo).
+        _uploads.Add(new GpuUpload(video.Texture, new PixelRect(0, 0, frame.Width, frame.Height), 0, frame.Stride, staging));
     }
 
     /// <summary>
@@ -1107,13 +1093,16 @@ public sealed partial class MetalRenderer
     /// <summary>How many video surfaces have a texture kept, for tests.</summary>
     internal int VideoTextureCount => _videoTextures.Count;
 
-    /// <summary>Gives up a video texture dropped from the cache once no unencoded instance can refer to it, and its upload buffers.</summary>
+    /// <summary>
+    /// Gives up a video texture dropped from the cache, and its upload buffers, once no unencoded instance or upload can
+    /// refer to them.
+    /// </summary>
     private void RetireVideo(VideoTexture video)
     {
         _retired.Add(video.Texture);
         foreach (var buffer in video.Staging)
         {
-            if (buffer != 0) ObjCRuntime.objc_release(buffer);
+            if (buffer != 0) _retiredBuffers.Add(buffer);
         }
         Array.Clear(video.Staging);
     }
@@ -1122,7 +1111,7 @@ public sealed partial class MetalRenderer
     /// The texture kept for a video surface, the sequence of the frame it holds (or is given by an upload already
     /// recorded), and an upload buffer per frame in flight, made the first time each is needed.
     /// </summary>
-    private sealed class VideoTexture(nint texture, int width, int height)
+    private sealed class VideoTexture(nint texture, int width, int height, int framesInFlight)
     {
         public nint Texture { get; } = texture;
         public int Width { get; } = width;
@@ -1130,11 +1119,8 @@ public sealed partial class MetalRenderer
         public long Sequence { get; set; }
         // The renderer's frame that last drew it.
         public int LastFrame { get; set; }
-        public nint[] Staging { get; } = new nint[FramesInFlight];
+        public nint[] Staging { get; } = new nint[framesInFlight];
     }
-
-    /// <summary>An upload at the next flush: from <see cref="Buffer"/>, a buffer of its own, or (0) the frame's upload buffer at <see cref="Offset"/>.</summary>
-    private readonly record struct Upload(nint Texture, PixelRect Region, int Offset, int BytesPerRow, nint Buffer);
 
     /// <summary>The smallest upload given a buffer of its own.</summary>
     internal const int OwnBufferBytes = 1 << 20;
@@ -1175,7 +1161,7 @@ public sealed partial class MetalRenderer
     /// across frames and are reassigned each frame; a page is cleared by its first pass in a frame. One left unused for
     /// <see cref="LayerPageIdleFrames"/> frames is given up (see <see cref="RetireIdleLayerPages"/>).
     /// </summary>
-    private sealed class LayerPage(MetalContext context, int width, int height) : IDisposable
+    private sealed class LayerPage(IGpuBackend backend, int width, int height) : IDisposable
     {
         public const int StandardSize = 2048;
 
@@ -1183,7 +1169,7 @@ public sealed partial class MetalRenderer
         private int _y;
         private int _shelf;
 
-        public nint Texture { get; private set; } = context.NewTexture(MTL.PixelFormatBGRA8Unorm, width, height, MTL.TextureUsageRenderTarget | MTL.TextureUsageShaderRead);
+        public nint Texture { get; private set; } = backend.CreateTexture(GpuFormat.Bgra8, width, height, renderTarget: true);
         public int Width { get; } = width;
         public int Height { get; } = height;
 
@@ -1232,7 +1218,7 @@ public sealed partial class MetalRenderer
 
         public void Dispose()
         {
-            if (Texture != 0) ObjCRuntime.objc_release(Texture);
+            if (Texture != 0) backend.ReleaseTexture(Texture);
             Texture = 0;
         }
     }
@@ -1242,7 +1228,7 @@ public sealed partial class MetalRenderer
     /// that cannot be cached), in one pixel format: pages filled by a shelf allocator and emptied after every flush,
     /// plus dedicated textures for images larger than a page.
     /// </summary>
-    private sealed class TransientMasks(MetalContext context, nint pixelFormat) : IDisposable
+    private sealed class TransientMasks(IGpuBackend backend, GpuFormat format) : IDisposable
     {
         private const int PageSize = 1024;
         private readonly List<nint> _pages = [];
@@ -1263,10 +1249,10 @@ public sealed partial class MetalRenderer
                 if (texture == 0 || w < width || h < height)
                 {
                     // Draws using the old texture were encoded in an earlier flush, which keeps it alive.
-                    if (texture != 0) ObjCRuntime.objc_release(texture);
+                    if (texture != 0) backend.ReleaseTexture(texture);
                     w = Math.Max(w, width);
                     h = Math.Max(h, height);
-                    texture = context.NewTexture(pixelFormat, w, h, MTL.TextureUsageShaderRead);
+                    texture = backend.CreateTexture(format, w, h, renderTarget: false);
                     _oversize[_oversizeUsed] = (texture, w, h);
                 }
                 _oversizeUsed++;
@@ -1283,7 +1269,7 @@ public sealed partial class MetalRenderer
                 _page++;
                 _x = _y = _shelf = 0;
             }
-            while (_pages.Count <= _page) _pages.Add(context.NewTexture(pixelFormat, PageSize, PageSize, MTL.TextureUsageShaderRead));
+            while (_pages.Count <= _page) _pages.Add(backend.CreateTexture(format, PageSize, PageSize, renderTarget: false));
             x = _x;
             y = _y;
             _x += width;
@@ -1300,8 +1286,8 @@ public sealed partial class MetalRenderer
 
         public void Dispose()
         {
-            foreach (var page in _pages) ObjCRuntime.objc_release(page);
-            foreach (var (texture, _, _) in _oversize) ObjCRuntime.objc_release(texture);
+            foreach (var page in _pages) backend.ReleaseTexture(page);
+            foreach (var (texture, _, _) in _oversize) backend.ReleaseTexture(texture);
             _pages.Clear();
             _oversize.Clear();
         }
