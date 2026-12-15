@@ -7,8 +7,8 @@ using static Cis.UI.Markup;
 namespace Cis.Gallery;
 
 /// <summary>
-/// Video: the gallery's clip played in the window with its controls, the same player shown at each stretch, and what
-/// a player says when it can't play.
+/// Video: the gallery's clip played in the window with its controls, the same player shown at each stretch, what a
+/// player says when it can't play, the camera's preview, and the microphone recorded and played back.
 /// </summary>
 public static class MediaPage
 {
@@ -23,6 +23,9 @@ public static class MediaPage
 
     /// <summary>The name of the camera's preview.</summary>
     public const string CameraName = "Camera preview";
+
+    /// <summary>The name of the microphone's level meter.</summary>
+    public const string LevelName = "Microphone level";
 
     /// <summary>
     /// The clip: three seconds of 320 × 180 H.264 without sound, drawn with Cis (Cis.Generators sample-video), copied
@@ -54,7 +57,7 @@ public static class MediaPage
                         Slider(new Binding<double>(() => player.Position.Value.TotalSeconds, seconds => player.Seek(TimeSpan.FromSeconds(seconds))),
                             maximum: Bind(() => player.Duration.Value?.TotalSeconds ?? 1), valueText: seconds => Time(TimeSpan.FromSeconds(seconds)),
                             enabled: Bind(() => player.Duration.Value is not null), grow: 1, accessibilityLabel: PositionName);
-                        Label(() => Time(player.Position.Value), style: LabelStyle.Secondary);
+                        Label((TextBuilder text) => Time(text, player.Position.Value), style: LabelStyle.Secondary);
                     });
                     Note(() => player.State.Value switch
                     {
@@ -97,12 +100,13 @@ public static class MediaPage
                 });
             });
             Example("Camera", Camera);
+            Example("Recording", Recording);
             Keyboard(
                 ("Tab", "Passes the video by, to its play button and position."),
                 ("Space, Enter", "Play or pause, on the button."),
                 ("Arrow keys", "Move the position, on the slider."));
             ScreenReader("A video reads as an image of its name, a camera's preview too; the button beside the clip reads as " +
-                "Play or Pause, and the slider as the position, its value the time.");
+                "Play or Pause, and the slider as the position, its value the time; the microphone's meter reads as a progress bar.");
         });
 
     /// <summary>
@@ -132,35 +136,111 @@ public static class MediaPage
                     Button(Bind(() => permissions.Status(PermissionKind.Camera) == PermissionStatus.Denied ? "Open System Settings…" : "Allow the Camera…"),
                         horizontalAlignment: Alignment.Start,
                         visible: Bind(() => permissions.Status(PermissionKind.Camera) is PermissionStatus.NotDetermined or PermissionStatus.Denied),
-                        onClick: () => window.Dispatcher.Observe(AllowAsync(permissions, camera, problem)));
+                        onClick: () => window.Dispatcher.Observe(AllowAsync(permissions, PermissionKind.Camera, "the camera", () => camera.Start(), problem)));
                 });
             });
         });
     }
 
     /// <summary>
-    /// Asks for the camera and starts it once allowed; refused before, opens System Settings. The system asks only an app
-    /// run as its bundle, which says why it uses the camera: run otherwise, the page says so.
+    /// The microphone recorded into a file only while the user asks (the scripted runs never record), its level on a
+    /// meter, then played back: a recording is sound alone, which the same player plays without a picture. A
+    /// microphone the user hasn't allowed doesn't record, and a button asks them, as the camera's does.
     /// </summary>
-    private static async Task AllowAsync(PermissionCenter permissions, CameraFeed camera, Signal<string?> problem)
+    private static void Recording()
     {
-        if (permissions.Status(PermissionKind.Camera) == PermissionStatus.Denied)
+        var window = UseWindow();
+        var recorder = UseAudioRecorder();
+        var playback = UseMediaPlayer();
+        // This run's recording, in the temporary folder, removed with the page.
+        var file = Path.Combine(Path.GetTempPath(), $"cis-gallery-recording-{Environment.ProcessId}.m4a");
+        OnCleanup(() => File.Delete(file));
+        var problem = new Signal<string?>(null);
+        StackPanel(spacing: 10, maxWidth: 320, horizontalAlignment: Alignment.Start, content: () =>
         {
-            permissions.OpenSettings(PermissionKind.Camera);
+            Note("An AudioRecorder records the microphone into an .m4a file, its level and length as signals; a MediaPlayer plays it back, sound alone.");
+            Flex(spacing: 8, alignItems: Alignment.Center, wrap: true, content: () =>
+            {
+                Button(() => recorder.State.Value == RecorderState.Stopped ? "Record" : "Stop", onClick: () =>
+                {
+                    if (recorder.State.Peek() != RecorderState.Stopped)
+                    {
+                        recorder.Stop();
+                        return;
+                    }
+                    problem.Value = null;
+                    playback.Close();
+                    recorder.Start(file);
+                });
+                Button(() => recorder.State.Value == RecorderState.Paused ? "Resume" : "Pause", onClick: () =>
+                {
+                    if (recorder.State.Peek() == RecorderState.Paused) recorder.Resume();
+                    else recorder.Pause();
+                }, enabled: Bind(() => recorder.State.Value != RecorderState.Stopped));
+                Button(() => playback.IsPlaying ? "Stop Playing" : "Play the Recording", onClick: () =>
+                {
+                    if (playback.IsPlaying)
+                    {
+                        playback.Pause();
+                        playback.Seek(TimeSpan.Zero);
+                        return;
+                    }
+                    if (playback.Source.Peek() is null) playback.Open(new Uri(file));
+                    playback.Play();
+                }, enabled: Bind(() => recorder.State.Value == RecorderState.Stopped && recorder.Path.Value is not null && recorder.Error.Value is null));
+            });
+            Flex(spacing: 12, alignItems: Alignment.Center, content: () =>
+            {
+                // The average level from -60 dB (silence, as a meter shows it) to 0 (the loudest).
+                ProgressBar(Bind(() => Math.Clamp((recorder.Level.Value.Average + 60) / 60.0, 0, 1)), grow: 1, accessibilityLabel: LevelName);
+                Label((TextBuilder text) => Time(text, recorder.Duration.Value), style: LabelStyle.Secondary);
+            });
+            Note(() => problem.Value ?? recorder.Error.Value ?? recorder.State.Value switch
+            {
+                RecorderState.Recording => "Recording…",
+                RecorderState.Paused => "Paused.",
+                _ when playback.State.Value == MediaState.Failed => $"It can't play: {playback.Error.Value}",
+                _ when recorder.Path.Value is not null => $"Recorded {Time(recorder.Duration.Value)}.",
+                _ => "Nothing recorded yet.",
+            });
+            Show(() => recorder.Error.Value is not null && window.Application is not null, () =>
+            {
+                var permissions = window.Application!.Permissions;
+                Button(Bind(() => permissions.Status(PermissionKind.Microphone) == PermissionStatus.Denied ? "Open System Settings…" : "Allow the Microphone…"),
+                    horizontalAlignment: Alignment.Start,
+                    visible: Bind(() => permissions.Status(PermissionKind.Microphone) is PermissionStatus.NotDetermined or PermissionStatus.Denied),
+                    onClick: () => window.Dispatcher.Observe(AllowAsync(permissions, PermissionKind.Microphone, "the microphone", () => recorder.Start(file), problem)));
+            });
+        });
+    }
+
+    /// <summary>
+    /// Asks for <paramref name="kind"/> and goes on (<paramref name="allowed"/>) once allowed; refused before, opens
+    /// System Settings. The system asks only an app run as its bundle, which says why it uses the camera and the
+    /// microphone: run otherwise, the page says so.
+    /// </summary>
+    private static async Task AllowAsync(PermissionCenter permissions, PermissionKind kind, string what, Action allowed, Signal<string?> problem)
+    {
+        if (permissions.Status(kind) == PermissionStatus.Denied)
+        {
+            permissions.OpenSettings(kind);
             return;
         }
         try
         {
-            if (await permissions.RequestAsync(PermissionKind.Camera) == PermissionStatus.Granted) camera.Start();
+            if (await permissions.RequestAsync(kind) == PermissionStatus.Granted) allowed();
         }
         catch (InvalidOperationException e)
         {
-            problem.Value = $"Couldn't ask for the camera. {e.Message}";
+            problem.Value = $"Couldn't ask for {what}. {e.Message}";
         }
     }
 
     /// <summary>A time as minutes and seconds: 0:03.</summary>
     private static string Time(TimeSpan time) => $"{(int)time.TotalMinutes}:{time.Seconds:00}";
+
+    /// <summary>A time as minutes and seconds written into a label's text, which a position or length changing many times a second does without allocating.</summary>
+    private static void Time(TextBuilder text, TimeSpan time) => text.Append($"{(int)time.TotalMinutes}:{time.Seconds:00}");
 
     private static string Describe(MediaState state) => state switch
     {

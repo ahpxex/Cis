@@ -26,6 +26,7 @@
        only an app that says, and only when the user shows the camera's preview. -->
   <ItemGroup>
     <CisUsageDescription Include="Camera" Text="Cis Gallery shows the camera's preview on its Video page, only while you ask it to." />
+    <CisUsageDescription Include="Microphone" Text="Cis Gallery records the microphone on its Video page, only while you ask it to, and plays it back to you." />
   </ItemGroup>
   <!-- A build that isn't published opens the repository's DevTools with the developer tools' shortcut (Option-Command-I
        on the Mac), built with the sample (Cis.targets). -->

@@ -565,6 +565,63 @@ public class GalleryTests
     }
 
     [Fact]
+    public void The_video_page_records_the_microphone_only_when_asked_after_the_user_allows_it_and_plays_it_back()
+    {
+        var app = new GalleryApp(null);
+        app.State.Page.Value = GalleryPage.Media;
+        var file = Path.Combine(Path.GetTempPath(), $"cis-gallery-recording-{Environment.ProcessId}.m4a");
+        using var ui = AppSession.Launch(app, new AppSessionOptions
+        {
+            Platform = TestSystemFonts.With(new HeadlessOptions
+            {
+                UsageDescriptions = [PermissionKind.Microphone],
+                // A recording is sound alone.
+                MediaSources = new Dictionary<Uri, HeadlessMediaSource> { [new Uri(file)] = new(TimeSpan.FromSeconds(2), HasVideo: false) },
+            }),
+        });
+        var media = ui.Platform.Media!;
+        // What the section shows, brought into view first: the page is taller than the window.
+        void Shown(Locator locator)
+        {
+            locator.ScrollIntoView();
+            Expect(locator).ToBeVisible();
+        }
+        // Nothing records until the user asks.
+        var record = ui.GetByRole(AccessibilityRole.Button, "Record");
+        Shown(ui.GetByText("Nothing recorded yet."));
+        Assert.All(media.Recorders, r => Assert.Equal(RecorderState.Stopped, r.State));
+
+        // Not allowed, it says why and asks nothing until the user presses the button that asks.
+        record.Click();
+        Shown(ui.GetByText("hasn't allowed the app the microphone", LabelMatch.Contains));
+        Assert.Empty(ui.Platform.Permissions!.Asking);
+        ui.GetByRole(AccessibilityRole.Button, "Allow the Microphone…").Click();
+        Assert.Equal([PermissionKind.Microphone], ui.Platform.Permissions.Asking);
+        ui.Step("the user allows the microphone", () => ui.Platform.Permissions.Answer(PermissionKind.Microphone, allow: true));
+        Shown(ui.GetByText("Recording…"));
+        Expect(ui.GetByRole(AccessibilityRole.Button, "Allow the Microphone…")).Not.ToBeVisible();
+        Shown(ui.GetByRole(AccessibilityRole.ProgressIndicator, MediaPage.LevelName));
+
+        ui.Step("two seconds pass", () => ui.Platform.AdvanceTime(TimeSpan.FromSeconds(2)));
+        ui.GetByRole(AccessibilityRole.Button, "Stop").Click();
+        Shown(ui.GetByText("Recorded 0:02."));
+        Assert.True(File.Exists(file));
+
+        // Played back: sound alone, to its end.
+        ui.GetByRole(AccessibilityRole.Button, "Play the Recording").Click();
+        Shown(ui.GetByRole(AccessibilityRole.Button, "Stop Playing"));
+        var player = Assert.Single(media.Players, p => p.Source == new Uri(file));
+        Assert.Null(player.VideoSize);
+        ui.Step("the recording plays to its end", () => ui.Platform.AdvanceTime(TimeSpan.FromSeconds(3)));
+        Shown(ui.GetByRole(AccessibilityRole.Button, "Play the Recording"));
+
+        // The page's recording goes with the page.
+        app.State.Page.Value = GalleryPage.Button;
+        ui.Frames();
+        Assert.False(File.Exists(file));
+    }
+
+    [Fact]
     public void It_shows_its_icon_while_it_runs_and_its_icon_files_read_as_macOS_reads_them()
     {
         var platform = Platform(checkFrames: false, scale: 1);
