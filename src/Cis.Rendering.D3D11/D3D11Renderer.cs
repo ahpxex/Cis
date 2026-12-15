@@ -1,0 +1,110 @@
+using Cis.Graphics;
+using Cis.Graphics.Rasterization;
+
+namespace Cis.Rendering.D3D11;
+
+/// <summary>
+/// Renders scenes with Direct3D 11 into an offscreen image (<see cref="TryCreate()"/>, read back with
+/// <see cref="TryReadPixels"/>). Presenting to a window is the Windows backend's (roadmap 2.2).
+/// </summary>
+/// <remarks>
+/// The scene is recorded, batched and cached by the renderer core shared with the other GPU backends
+/// (<see cref="GpuRenderer"/>); this class gives it a <see cref="D3D11Backend"/> on a device of its own
+/// (<see cref="D3D11Device"/>). The image matches the CPU reference renderer within anti-aliasing differences along
+/// edges, as the Metal renderer's does; a partial redraw is identical to a full one.
+/// </remarks>
+public sealed class D3D11Renderer : IRenderer
+{
+    private readonly GpuRenderer _core;
+    private readonly D3D11Backend _backend;
+    private bool _disposed;
+
+    private D3D11Renderer(D3D11Backend backend, MaskAtlas atlas, MaskAtlas? colorAtlas)
+    {
+        _backend = backend;
+        _core = new GpuRenderer(backend, atlas, colorAtlas);
+    }
+
+    /// <summary>Whether this machine can make a Direct3D 11 device at feature level 11_0.</summary>
+    public static bool IsSupported => D3D11Device.IsSupported;
+
+    /// <summary>Creates a renderer that draws offscreen, or returns null when there is no device at feature level 11_0.</summary>
+    public static D3D11Renderer? TryCreate() => TryCreate(new MaskAtlas());
+
+    /// <summary>
+    /// Creates a renderer whose glyph and path masks live in <paramref name="atlas"/>, and its color glyphs in
+    /// <paramref name="colorAtlas"/> (an RGBA atlas of two 1024-pixel pages by default).
+    /// </summary>
+    internal static D3D11Renderer? TryCreate(MaskAtlas atlas, MaskAtlas? colorAtlas = null)
+    {
+        ArgumentNullException.ThrowIfNull(atlas);
+        var device = D3D11Device.TryCreate();
+        if (device is null) return null;
+        D3D11Backend backend;
+        try
+        {
+            backend = new D3D11Backend(device);
+        }
+        catch
+        {
+            device.Dispose();
+            throw;
+        }
+        return new D3D11Renderer(backend, atlas, colorAtlas);
+    }
+
+    /// <summary>Width of the rendered image in device pixels.</summary>
+    public int PixelWidth => _core.PixelWidth;
+
+    /// <summary>Height of the rendered image in device pixels.</summary>
+    public int PixelHeight => _core.PixelHeight;
+
+    /// <summary>
+    /// The memory the process uses on the adapter, by every renderer in it: for statistics that show memory stays
+    /// bounded over long runs (see <see cref="D3D11Backend.AllocatedBytes"/>).
+    /// </summary>
+    internal long DeviceAllocatedSize => _backend.AllocatedBytes;
+
+    /// <summary>The number of device pixels that <paramref name="logical"/> units span at <paramref name="scale"/>.</summary>
+    public static int ToPixels(float logical, float scale) => GpuRenderer.ToPixels(logical, scale);
+
+    public RenderResult Render(Scene scene, Size size, float scale, Rect? damage)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _core.Render(scene, size, scale, damage);
+    }
+
+    /// <summary>
+    /// Copies the last rendered frame into <paramref name="destination"/> as premultiplied BGRA8, rows of
+    /// <see cref="PixelWidth"/> * 4 bytes, waiting for the GPU to finish it.
+    /// </summary>
+    /// <returns>False when there is no frame or the device was lost.</returns>
+    public bool TryReadPixels(Span<byte> destination)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _core.TryReadPixels(destination);
+    }
+
+    /// <summary>Makes the renderer behave as if the GPU reported a lost device, for tests of the recovery path.</summary>
+    internal void SimulateDeviceLoss() => _core.SimulateDeviceLoss();
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _core.Dispose();
+    }
+
+    // ---- for tests and statistics ------------------------------------------------------------------------
+
+    /// <summary>How long the process took to compile the shaders, the first time a device was made.</summary>
+    internal static TimeSpan ShaderCompileTime => D3D11Device.CompiledShaders.CompileTime;
+
+    /// <inheritdoc cref="GpuRenderer.GpuTimeSpent"/>
+    internal GpuTime GpuTimeSpent => _core.GpuTimeSpent;
+
+    /// <inheritdoc cref="GpuRenderer.FinishFrames"/>
+    internal bool FinishFrames() => _core.FinishFrames();
+
+    /// <inheritdoc cref="GpuRenderer.LastFrameWork"/>
+    internal FrameWork LastFrameWork => _core.LastFrameWork;
+}
