@@ -4,9 +4,9 @@ using Cis.UI;
 namespace Cis.Desktop.Tests;
 
 /// <summary>
-/// Opening DevTools with the shortcut, with a stand-in for DevTools (tests/Cis.Desktop.DevToolsStandIn), copied into
-/// the test's folder: it writes down beside itself how it was started (its arguments, the variables it was given) and
-/// waits to be stopped. It is an assembly, so the launcher runs it on the dotnet host, as it runs DevTools in a
+/// Opening DevTools with the shortcut, with a stand-in for DevTools (tests/Cis.Desktop.DevToolsStandIn), run from where
+/// it was built: it writes down in the test's folder (the file its STAND_IN_RUNS variable names) how it was started (its
+/// arguments, the variables it was given) and waits to be stopped. It is an assembly, so the launcher runs it on the dotnet host, as it runs DevTools in a
 /// development build. The tests in this class set the process's own environment, so they run one at a time.
 /// </summary>
 [Collection(nameof(DevToolsLauncherTests))]
@@ -26,9 +26,8 @@ public sealed class DevToolsLauncherTests : IDisposable
         // the launcher withholds and the test's own, not every CIS_ one: the test run's own (CIS_REQUIRE_METAL,
         // CIS_WAIT_SCALE) pass to DevTools as they should.
         var built = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", StandIn, new DirectoryInfo(AppContext.BaseDirectory).Name));
-        foreach (var file in new[] { StandIn + ".dll", StandIn + ".runtimeconfig.json", StandIn + ".deps.json" })
-            File.Copy(Path.Combine(built, file), Path.Combine(_folder.Path, file));
-        StandInAssembly = Path.Combine(_folder.Path, StandIn + ".dll");
+        StandInAssembly = Path.Combine(built, StandIn + ".dll");
+        System.Environment.SetEnvironmentVariable("STAND_IN_RUNS", Runs);
     }
 
     private string StandInAssembly { get; }
@@ -39,10 +38,16 @@ public sealed class DevToolsLauncherTests : IDisposable
     {
         foreach (var launcher in _launchers)
         {
-            launcher.Running?.Kill();
-            launcher.Running?.WaitForExit();
+            // The process killed is the one waited for: Running is null once it has exited, which may be before the
+            // wait, and its files can't be deleted on Windows until it has.
+            if (launcher.Running is { } running)
+            {
+                running.Kill();
+                running.WaitForExit();
+            }
             launcher.Dispose();
         }
+        System.Environment.SetEnvironmentVariable("STAND_IN_RUNS", null);
         _folder.Dispose();
     }
 
