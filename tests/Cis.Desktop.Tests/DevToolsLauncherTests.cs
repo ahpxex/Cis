@@ -5,8 +5,8 @@ namespace Cis.Desktop.Tests;
 
 /// <summary>
 /// Opening DevTools with the shortcut, with a stand-in for DevTools (tests/Cis.Desktop.DevToolsStandIn), run from where
-/// it was built: it writes down in the test's folder (the file its STAND_IN_RUNS variable names) how it was started (its
-/// arguments, the variables it was given) and waits to be stopped. It is an assembly, so the launcher runs it on the dotnet host, as it runs DevTools in a
+/// it was built: it writes down in the test's folder (a file of its own in the folder its STAND_IN_RUNS variable names)
+/// how it was started (its arguments, the variables it was given) and waits to be stopped. It is an assembly, so the launcher runs it on the dotnet host, as it runs DevTools in a
 /// development build. The tests in this class set the process's own environment, so they run one at a time.
 /// </summary>
 [Collection(nameof(DevToolsLauncherTests))]
@@ -27,12 +27,13 @@ public sealed class DevToolsLauncherTests : IDisposable
         // CIS_WAIT_SCALE) pass to DevTools as they should.
         var built = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", StandIn, new DirectoryInfo(AppContext.BaseDirectory).Name));
         StandInAssembly = Path.Combine(built, StandIn + ".dll");
+        Directory.CreateDirectory(Runs);
         System.Environment.SetEnvironmentVariable("STAND_IN_RUNS", Runs);
     }
 
     private string StandInAssembly { get; }
 
-    private string Runs => Path.Combine(_folder.Path, "runs.txt");
+    private string Runs => Path.Combine(_folder.Path, "runs");
 
     public void Dispose()
     {
@@ -62,25 +63,22 @@ public sealed class DevToolsLauncherTests : IDisposable
         return launcher;
     }
 
-    /// <summary>The runs the stand-in wrote down, each a list of its lines, once <paramref name="count"/> have finished writing.</summary>
+    /// <summary>
+    /// The runs the stand-in wrote down, in the order they started, each a list of its lines without the closing "end",
+    /// once <paramref name="count"/> have.
+    /// </summary>
     private List<List<string>> WaitForRuns(int count)
     {
         var limit = DateTime.UtcNow + HeadlessPlatform.DefaultWait;
         while (true)
         {
-            var lines = File.Exists(Runs) ? File.ReadAllLines(Runs) : [];
-            if (lines.Count(l => l == "end") >= count)
+            var runs = Directory.GetFiles(Runs, "*.run").Order(StringComparer.Ordinal).Select(File.ReadAllLines).ToList();
+            if (runs.Count >= count)
             {
-                var runs = new List<List<string>> { new() };
-                foreach (var line in lines)
-                {
-                    if (line == "end") runs.Add(new());
-                    else runs[^1].Add(line);
-                }
-                runs.RemoveAt(runs.Count - 1);
-                return runs;
+                foreach (var run in runs) Assert.Equal("end", run[^1]);
+                return runs.Select(run => run[..^1].ToList()).ToList();
             }
-            Assert.True(DateTime.UtcNow < limit, $"DevTools didn't start {count} times; it wrote: {string.Join(" | ", lines)}");
+            Assert.True(DateTime.UtcNow < limit, $"DevTools didn't start {count} times; it wrote: {string.Join(" | ", runs.Select(run => string.Join(" ", run)))}");
             Thread.Sleep(20);
         }
     }
