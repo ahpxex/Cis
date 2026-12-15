@@ -8,7 +8,13 @@ public sealed class SnapshotReviewTests : IDisposable
 {
     private readonly string _repository = Directory.CreateTempSubdirectory("cis-snapshot-review-").FullName;
 
-    public void Dispose() => Directory.Delete(_repository, recursive: true);
+    public void Dispose()
+    {
+        // Git writes its objects read-only, which Windows won't delete until they are writable again.
+        foreach (var file in Directory.EnumerateFiles(_repository, "*", SearchOption.AllDirectories))
+            File.SetAttributes(file, File.GetAttributes(file) & ~FileAttributes.ReadOnly);
+        Directory.Delete(_repository, recursive: true);
+    }
 
     [Fact]
     public void A_difference_counts_the_pixels_beyond_the_tolerance_and_bounds_them()

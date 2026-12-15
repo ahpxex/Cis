@@ -133,8 +133,11 @@ public sealed class LibraryViewTests : IDisposable
         var inner = Directory.CreateDirectory(Path.Combine(picked.FullName, "Austen"));
         File.Move(MakeBook("Emma", "Jane Austen"), Path.Combine(inner.FullName, "Emma.EPUB"));
         File.Move(MakeBook("Walden", "Henry David Thoreau"), Path.Combine(picked.FullName, "Walden.epub"));
-        // Neither a hidden file nor one of another kind is a book to add.
-        File.Move(MakeBook("Hidden", "Nobody"), Path.Combine(picked.FullName, ".Hidden.epub"));
+        // Neither a hidden file nor one of another kind is a book to add. A name starting with a dot hides a file on
+        // macOS and Linux; on Windows the file's Hidden attribute does.
+        var hidden = Path.Combine(picked.FullName, ".Hidden.epub");
+        File.Move(MakeBook("Hidden", "Nobody"), hidden);
+        File.SetAttributes(hidden, File.GetAttributes(hidden) | FileAttributes.Hidden);
         File.WriteAllText(Path.Combine(picked.FullName, "notes.txt"), "not a book");
         var empty = Directory.CreateDirectory(Path.Combine(_folder.FullName, "Empty"));
 

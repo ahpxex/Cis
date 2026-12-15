@@ -85,7 +85,16 @@ public sealed class BookLibraryTests : IDisposable
         bool OnDisk(string text)
         {
             var bytes = System.Text.Encoding.UTF8.GetBytes(text);
-            return Directory.EnumerateFiles(LibraryFolder, "Library.sqlite*").Any(file => File.ReadAllBytes(file).AsSpan().IndexOf(bytes) >= 0);
+            return Directory.EnumerateFiles(LibraryFolder, "Library.sqlite*").Any(file => ReadShared(file).AsSpan().IndexOf(bytes) >= 0);
+        }
+
+        // Read beside SQLite, which has the files open for writing: on Windows an open must share writing to be let in.
+        static byte[] ReadShared(string file)
+        {
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var bytes = new byte[stream.Length];
+            stream.ReadExactly(bytes);
+            return bytes;
         }
     }
 
