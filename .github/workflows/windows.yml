@@ -1,0 +1,42 @@
+name: Windows (scratch)
+
+# Temporary, while the platform-independent tests are brought up on Windows (roadmap 2.0, item 1); folded into ci.yml
+# once green.
+on:
+  push:
+    branches: [windows-foundations]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      CIS_WAIT_SCALE: "3"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build Cis.slnx -c Release
+
+      - name: Check code style
+        run: dotnet format Cis.slnx --verify-no-changes --severity warn --no-restore
+
+      - name: Test
+        run: dotnet test Cis.slnx -c Release --no-build -- --filter-not-trait "Category=Timed"
+
+      - name: Keep the test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: |
+            artifacts/bin/**/TestResults/**
+            tests/**/*.actual.png
+            tests/**/*.diff.png
+          if-no-files-found: ignore

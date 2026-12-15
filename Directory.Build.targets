@@ -12,4 +12,16 @@
   <ItemGroup Condition="'$(IsPackable)' == 'true'">
     <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="/" Visible="false" />
   </ItemGroup>
+  <!-- Tests of one operating system's backend name it (CisTestsRunOn, an MSBuild platform name such as macOS). They
+       build everywhere, so a change that breaks them is caught on any machine, but elsewhere they are not test
+       projects: dotnet test leaves them out, and the build says which and why rather than letting them vanish. -->
+  <PropertyGroup Condition="'$(CisTestsRunOn)' != '' and !$([MSBuild]::IsOSPlatform('$(CisTestsRunOn)'))">
+    <IsTestProject>false</IsTestProject>
+    <TestingPlatformDotnetTestSupport>false</TestingPlatformDotnetTestSupport>
+    <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
+  </PropertyGroup>
+  <Target Name="CisSayTestsNotRun" AfterTargets="Build"
+          Condition="'$(CisTestsRunOn)' != '' and !$([MSBuild]::IsOSPlatform('$(CisTestsRunOn)'))">
+    <Message Importance="high" Text="$(MSBuildProjectName): not run here; its tests need $(CisTestsRunOn)." />
+  </Target>
 </Project>
