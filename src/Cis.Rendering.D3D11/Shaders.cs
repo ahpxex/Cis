@@ -18,7 +18,9 @@ namespace Cis.Rendering.D3D11;
 /// are packed without the 16-byte alignment of constant buffers, so <c>Instance</c> names the padding Metal adds
 /// before <c>offset</c>; <c>SV_InstanceID</c> counts from 0 whatever instance a draw starts at, so the batch's first
 /// instance comes in the constant buffer (<see cref="Constants"/>); textures are read with <c>Load</c>, by texel,
-/// as Metal's <c>read</c> is; identifiers that are HLSL keywords (<c>in</c>, <c>out</c>, <c>step</c>) are renamed.
+/// as Metal's <c>read</c> is; identifiers that are HLSL keywords (<c>in</c>, <c>out</c>, <c>step</c>) are renamed;
+/// and each function returns in one place, the same arithmetic in branches where the Metal returns early, as the
+/// compiler warns of early returns (X4000) and the source is compiled with warnings as errors.
 /// </para>
 /// <para>
 /// <see cref="GpuInstance"/>, <see cref="GpuClip"/> and <see cref="Constants"/> mirror the structs here byte for
@@ -124,15 +126,18 @@ internal static class Shaders
 
         // Area of the pixel square (centered on the origin) where dot(n, x) <= u, for a unit normal with
         // a = max(|n.x|, |n.y|) and b = min(|n.x|, |n.y|).
+        // Here and below each function returns in one place: fxc takes an early return inside a branch that is
+        // inlined under flow control for a value that may be left unset (X4000), and warnings are errors.
         float half_plane(float u, float a, float b) {
             float h = 0.5f * (a + b);
-            if (u <= -h) return 0;
-            if (u >= h) return 1;
             float k = 0.5f * (a - b);
-            if (u < -k) { float t = u + h; return t * t / (2 * a * b); }
-            if (u <= k) return 0.5f + u / a;
-            float t = h - u;
-            return 1 - t * t / (2 * a * b);
+            float area;
+            if (u <= -h) area = 0;
+            else if (u >= h) area = 1;
+            else if (u < -k) { float t = u + h; area = t * t / (2 * a * b); }
+            else if (u <= k) area = 0.5f + u / a;
+            else { float t = h - u; area = 1 - t * t / (2 * a * b); }
+            return area;
         }
 
         float half_plane(float u, float2 g) {
@@ -143,37 +148,42 @@ internal static class Shaders
         // Area of the pixel where lo <= q <= hi, for a coordinate q with device-space gradient g at the pixel center.
         float slab(float q, float lo, float hi, float2 g) {
             float len = length(g);
-            if (!(len > 0)) return 0;
-            return clamp(half_plane((hi - q) / len, g) - half_plane((lo - q) / len, g), 0.0f, 1.0f);
+            float area = 0;
+            if (len > 0) area = clamp(half_plane((hi - q) / len, g) - half_plane((lo - q) / len, g), 0.0f, 1.0f);
+            return area;
         }
 
         float corner(float2 q, float2 gx, float2 gy, float2 c, float r, float2 side, float coverage) {
             float2 d = q - c;
-            if (!(r > 0) || d.x * side.x <= 0 || d.y * side.y <= 0) return coverage;
-            float dist = length(d);
-            float2 n = d / max(dist, 1e-6f);
-            float2 g = n.x * gx + n.y * gy;   // device-space gradient of the distance to the corner's center
-            float len = length(g);
-            if (!(len > 0)) return coverage;
-            return min(coverage, half_plane((r - dist) / len, g));
+            if (r > 0 && d.x * side.x > 0 && d.y * side.y > 0) {
+                float dist = length(d);
+                float2 n = d / max(dist, 1e-6f);
+                float2 g = n.x * gx + n.y * gy;   // device-space gradient of the distance to the corner's center
+                float len = length(g);
+                if (len > 0) coverage = min(coverage, half_plane((r - dist) / len, g));
+            }
+            return coverage;
         }
 
         // Coverage of a rounded rectangle in the space of q, whose coordinates have device gradients gx and gy.
         float rounded_rect(float2 q, float2 gx, float2 gy, float4 r, float4 radii) {
             float c = slab(q.x, r.x, r.z, gx) * slab(q.y, r.y, r.w, gy);
-            if (all(radii == 0) || c == 0) return c;
-            c = corner(q, gx, gy, float2(r.x + radii.x, r.y + radii.x), radii.x, float2(-1, -1), c);
-            c = corner(q, gx, gy, float2(r.z - radii.y, r.y + radii.y), radii.y, float2(1, -1), c);
-            c = corner(q, gx, gy, float2(r.z - radii.z, r.w - radii.z), radii.z, float2(1, 1), c);
-            c = corner(q, gx, gy, float2(r.x + radii.w, r.w - radii.w), radii.w, float2(-1, 1), c);
+            if (any(radii != 0) && c != 0) {
+                c = corner(q, gx, gy, float2(r.x + radii.x, r.y + radii.x), radii.x, float2(-1, -1), c);
+                c = corner(q, gx, gy, float2(r.z - radii.y, r.y + radii.y), radii.y, float2(1, -1), c);
+                c = corner(q, gx, gy, float2(r.z - radii.z, r.w - radii.z), radii.z, float2(1, 1), c);
+                c = corner(q, gx, gy, float2(r.x + radii.w, r.w - radii.w), radii.w, float2(-1, 1), c);
+            }
             return c;
         }
 
         // Area of the pixel where x <= limit, for a coordinate x with device-space gradient g at the pixel center.
         float below(float x, float limit, float2 g) {
             float len = length(g);
-            if (!(len > 0)) return x <= limit ? 1.0f : 0.0f;
-            return half_plane((limit - x) / len, g);
+            float area;
+            if (len > 0) area = half_plane((limit - x) / len, g);
+            else area = x <= limit ? 1.0f : 0.0f;
+            return area;
         }
 
         // Coverage of the cap past one end of an arc, whose middle ends at e: u points across the stroke (out from the
@@ -182,20 +192,22 @@ internal static class Shaders
             float2 de = q - e;
             float along = dot(de, t);
             float2 ga = t.x * gx + t.y * gy;
+            float coverage = 0;
+            float dist = length(de);
             if (cap == 2u) {
                 float2 gr = u.x * gx + u.y * gy;
-                return slab(dot(de, u), -h, h, gr) * slab(along, 0, h, ga);
+                coverage = slab(dot(de, u), -h, h, gr) * slab(along, 0, h, ga);
+            } else if (dist <= h + 2 * max(length(gx), length(gy))) {
+                float2 n = u;
+                if (dist > 1e-6f) n = de / dist;
+                float2 g = n.x * gx + n.y * gy;
+                float len = length(g);
+                float disc;
+                if (len > 0) disc = half_plane((h - dist) / len, g);
+                else disc = dist <= h ? 1.0f : 0.0f;
+                coverage = disc * (1 - below(along, 0, ga));
             }
-            float dist = length(de);
-            if (dist > h + 2 * max(length(gx), length(gy))) return 0;
-            float2 n = u;
-            if (dist > 1e-6f) n = de / dist;
-            float2 g = n.x * gx + n.y * gy;
-            float len = length(g);
-            float disc;
-            if (len > 0) disc = half_plane((h - dist) / len, g);
-            else disc = dist <= h ? 1.0f : 0.0f;
-            return disc * (1 - below(along, 0, ga));
+            return coverage;
         }
 
         // Coverage of a stretch of a circle's edge (see Outlines.AddArc): shape0 = center, radius to the middle of the
@@ -210,31 +222,34 @@ internal static class Shaders
             float2 n = float2(1, 0);
             if (dist > 1e-6f) n = d / dist;
             float band = slab(dist, r - h, r + h, n.x * gx + n.y * gy);
-            if (abs(sweep) >= 2 * PI) return band;
-            if (sweep < 0) { start += sweep; sweep = -sweep; }
-            // Past the nearer end by how much of a turn: the line across the stroke there cuts the band, which holds
-            // only near the end, so well past it or well before it the angle decides.
-            float phi = atan2(d.y, d.x) - (start + sweep * 0.5f);
-            phi -= 2 * PI * floor((phi + PI) / (2 * PI));
-            float past = abs(phi) - sweep * 0.5f;
-            float2 u0 = float2(cos(start), sin(start));
-            float2 u1 = float2(cos(start + sweep), sin(start + sweep));
-            float2 t0 = float2(u0.y, -u0.x), t1 = float2(-u1.y, u1.x);
-            float inside;
-            if (past > PI_2) inside = 0;
-            else if (past < -PI_2) inside = 1;
-            else {
-                float2 u = u0, t = t0;
-                if (phi > 0) { u = u1; t = t1; }
-                float2 ga = t.x * gx + t.y * gy;
-                inside = below(dot(q - (c + r * u), t), 0, ga);
+            float coverage = band;
+            if (abs(sweep) < 2 * PI) {
+                if (sweep < 0) { start += sweep; sweep = -sweep; }
+                // Past the nearer end by how much of a turn: the line across the stroke there cuts the band, which
+                // holds only near the end, so well past it or well before it the angle decides.
+                float phi = atan2(d.y, d.x) - (start + sweep * 0.5f);
+                phi -= 2 * PI * floor((phi + PI) / (2 * PI));
+                float past = abs(phi) - sweep * 0.5f;
+                float2 u0 = float2(cos(start), sin(start));
+                float2 u1 = float2(cos(start + sweep), sin(start + sweep));
+                float2 t0 = float2(u0.y, -u0.x), t1 = float2(-u1.y, u1.x);
+                float inside;
+                if (past > PI_2) inside = 0;
+                else if (past < -PI_2) inside = 1;
+                else {
+                    float2 u = u0, t = t0;
+                    if (phi > 0) { u = u1; t = t1; }
+                    float2 ga = t.x * gx + t.y * gy;
+                    inside = below(dot(q - (c + r * u), t), 0, ga);
+                }
+                coverage = sweep > 0 ? band * inside : 0.0f;
+                if (cap != 0u) {
+                    coverage += arc_cap(q, gx, gy, c + r * u0, u0, t0, h, cap);
+                    coverage += arc_cap(q, gx, gy, c + r * u1, u1, t1, h, cap);
+                }
+                coverage = clamp(coverage, 0.0f, 1.0f);
             }
-            float coverage = sweep > 0 ? band * inside : 0.0f;
-            if (cap != 0u) {
-                coverage += arc_cap(q, gx, gy, c + r * u0, u0, t0, h, cap);
-                coverage += arc_cap(q, gx, gy, c + r * u1, u1, t1, h, cap);
-            }
-            return clamp(coverage, 0.0f, 1.0f);
+            return coverage;
         }
 
         float2 erf2(float2 x) {
@@ -260,24 +275,25 @@ internal static class Shaders
             float2 half_size = (r.zw - r.xy) * 0.5f;
             float2 p = q - center;
             float k = SQRT1_2 / sigma;
+            float value = 0;
             if (all(radii == 0)) {
                 float4 e = 0.5f + 0.5f * float4(erf2((p.x + float2(half_size.x, -half_size.x)) * k),
                                                 erf2((p.y + float2(half_size.y, -half_size.y)) * k));
-                return (e.x - e.y) * (e.z - e.w);
-            }
-            const int samples = 16;
-            float low = p.y - half_size.y, high = p.y + half_size.y;
-            float start = clamp(-3 * sigma, low, high), end = clamp(3 * sigma, low, high);
-            float dy = (end - start) / samples;
-            float y = start + dy * 0.5f;
-            float value = 0;
-            for (int i = 0; i < samples; i++) {
-                float row = p.y - y;
-                float rl = row < 0 ? radii.x : radii.w;
-                float rr = row < 0 ? radii.y : radii.z;
-                float weight = exp(-(y * y) / (2 * sigma * sigma)) / (2.50662827f * sigma);
-                value += shadow_row(p.x, row, sigma, rl, rr, half_size) * weight * dy;
-                y += dy;
+                value = (e.x - e.y) * (e.z - e.w);
+            } else {
+                const int samples = 16;
+                float low = p.y - half_size.y, high = p.y + half_size.y;
+                float start = clamp(-3 * sigma, low, high), end = clamp(3 * sigma, low, high);
+                float dy = (end - start) / samples;
+                float y = start + dy * 0.5f;
+                for (int i = 0; i < samples; i++) {
+                    float row = p.y - y;
+                    float rl = row < 0 ? radii.x : radii.w;
+                    float rr = row < 0 ? radii.y : radii.z;
+                    float weight = exp(-(y * y) / (2 * sigma * sigma)) / (2.50662827f * sigma);
+                    value += shadow_row(p.x, row, sigma, rl, rr, half_size) * weight * dy;
+                    y += dy;
+                }
             }
             return value;
         }
@@ -299,18 +315,21 @@ internal static class Shaders
         }
 
         float4 sample_bitmap(float2 q, float4 dst, float4 src, int4 limits) {
-            if (limits.y < limits.x || limits.w < limits.z) return float4(0, 0, 0, 0);
-            float u = src.x + (q.x - dst.x) * src.z / dst.z;
-            float v = src.y + (q.y - dst.y) * src.w / dst.w;
-            float fx = u - 0.5f, fy = v - 0.5f;
-            float x0f = floor(fx), y0f = floor(fy);
-            float tx = fx - x0f, ty = fy - y0f;
-            int x0 = (int)x0f, y0 = (int)y0f;
-            int xa = clamp(x0, limits.x, limits.y), xb = clamp(x0 + 1, limits.x, limits.y);
-            int ya = clamp(y0, limits.z, limits.w), yb = clamp(y0 + 1, limits.z, limits.w);
-            float4 top = tex.Load(int3(xa, ya, 0)) * (1 - tx) + tex.Load(int3(xb, ya, 0)) * tx;
-            float4 bottom = tex.Load(int3(xa, yb, 0)) * (1 - tx) + tex.Load(int3(xb, yb, 0)) * tx;
-            return top * (1 - ty) + bottom * ty;
+            float4 color = float4(0, 0, 0, 0);
+            if (limits.y >= limits.x && limits.w >= limits.z) {
+                float u = src.x + (q.x - dst.x) * src.z / dst.z;
+                float v = src.y + (q.y - dst.y) * src.w / dst.w;
+                float fx = u - 0.5f, fy = v - 0.5f;
+                float x0f = floor(fx), y0f = floor(fy);
+                float tx = fx - x0f, ty = fy - y0f;
+                int x0 = (int)x0f, y0 = (int)y0f;
+                int xa = clamp(x0, limits.x, limits.y), xb = clamp(x0 + 1, limits.x, limits.y);
+                int ya = clamp(y0, limits.z, limits.w), yb = clamp(y0 + 1, limits.z, limits.w);
+                float4 top = tex.Load(int3(xa, ya, 0)) * (1 - tx) + tex.Load(int3(xb, ya, 0)) * tx;
+                float4 bottom = tex.Load(int3(xa, yb, 0)) * (1 - tx) + tex.Load(int3(xb, yb, 0)) * tx;
+                color = top * (1 - ty) + bottom * ty;
+            }
+            return color;
         }
 
         float4 gradient(float4 c0, float4 c1, float t) {
