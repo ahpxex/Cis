@@ -28,7 +28,7 @@ CIS_UPDATE_SNAPSHOTS=1 dotnet test tests/Cis.Rendering.Software.Tests  # 接受�
 CIS_TRACE=always dotnet test tests/Cis.Counter.Tests        # 端到端测试的 trace：默认失败时写出（off、on-failure、always），在 TestResults/cis-traces/ 下（CIS_TRACE_DIR 可改），浏览器打开其中的 trace.html
 dotnet pack Cis.slnx -c Release && dotnet test tests/Cis.Package.Tests -c Release  # 只靠打出来的 nupkg 写端到端测试（不在解决方案里，CI 打包后跑）
 dotnet artifacts/bin/Cis.SnapshotReview/debug/cis-snapshots.dll [过滤词 ...]  # 把相对 HEAD 改过的基准图和测试留下的 *.actual.png 排成改前、改后、差异三栏的总览图（artifacts/snapshot-review/），逐张看
-dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke  # 开窗渲染 187 帧（依次显示 50 页各 3 帧，再每帧滚动一万项列表 40 帧，中途改两次窗口大小）后退出，0 为通过
+dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke  # 开窗渲染 190 帧（依次显示 51 页各 3 帧，再每帧滚动一万项列表 40 帧，中途改两次窗口大小）后退出，0 为通过
 dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --soak   # 长时间运行：同一个 2400 帧的周期跑 20 遍（120 Hz 下约 7 分钟），检查内存有界，0 为通过；--soak 3 是 CI 的短版
 CIS_FUZZ_SEEDS=3000 dotnet test tests/Cis.UI.Tests -c Release -- --filter-method '*Random_use*'  # 控件树模糊测试跑 3000 个种子（默认 12 个），CIS_FUZZ_SEED 重放一个，CIS_FUZZ_LOG=all 让失败时列出整次运行的日志（默认最后 60 行）
 CIS_WAIT_SCALE=3 dotnet test Cis.slnx                       # 机器忙时把测试等待的真实时间上限（默认 10 秒，测试自己给的上限如 walk 的两分钟也一样）放宽到 3 倍，CI 的整个 job 都这样设（计时测试也要等，计时本身不受影响）
