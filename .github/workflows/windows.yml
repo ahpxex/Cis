@@ -22,7 +22,6 @@ jobs:
         with:
           global-json-file: global.json
 
-      # Scratch: what the runner offers Direct3D 11 and its shader compiler (roadmap 2.1).
       - name: Build
         run: dotnet build Cis.slnx -c Release
 
@@ -31,6 +30,20 @@ jobs:
 
       - name: Test
         run: dotnet test Cis.slnx -c Release --no-build -- --filter-not-trait "Category=Timed"
+
+      # Scratch, to be removed: the UI tests five times more, under the load they run in, to tell whether the
+      # channel test (The_channel_is_the_users_alone_and_goes_away_with_the_server) still fails now and then.
+      - name: Repeat the UI tests
+        if: always()
+        shell: pwsh
+        run: |
+          $failed = 0
+          for ($i = 1; $i -le 5; $i++) {
+            dotnet test tests/Cis.UI.Tests -c Release --no-build -- --filter-not-trait "Category=Timed" | Select-String -Pattern '^\s*(failed|total)' | Write-Host
+            if ($LASTEXITCODE -ne 0) { $failed++; Write-Host "run $i failed" }
+          }
+          Write-Host "$failed of 5 runs failed"
+          if ($failed -gt 0) { exit 1 }
 
       - name: Keep the test results
         if: failure()
