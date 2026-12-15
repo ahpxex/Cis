@@ -129,11 +129,15 @@ public sealed class EpubBook : IDisposable
         Toc = ReadToc(spine, manifest);
     }
 
-    /// <summary>Opens the book at <paramref name="path"/>.</summary>
+    /// <summary>
+    /// Opens the book at <paramref name="path"/>. The file is shared for deleting as well as reading, so a book open
+    /// (being read, its cover or text being read) can still be taken out of the library or replaced, as on Unix; on
+    /// Windows a file opened without it can't be deleted until it is closed.
+    /// </summary>
     public static EpubBook Open(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        var stream = File.OpenRead(path);
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         try
         {
             return Open(stream);
