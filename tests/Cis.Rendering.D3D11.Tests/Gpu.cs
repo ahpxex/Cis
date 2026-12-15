@@ -24,7 +24,8 @@ internal static class Gpu
     public static D3D11Renderer CreateRenderer(MaskAtlas? atlas = null, MaskAtlas? colorAtlas = null)
     {
         Require();
-        return D3D11Renderer.TryCreate(atlas ?? new MaskAtlas(), colorAtlas) ?? throw new InvalidOperationException("The Direct3D 11 device went away.");
+        return D3D11Renderer.TryCreate(atlas ?? new MaskAtlas(), colorAtlas, validate: true)
+            ?? throw new InvalidOperationException("The Direct3D 11 device went away.");
     }
 
     public static RenderedImage Read(D3D11Renderer renderer)

@@ -48,10 +48,10 @@ public sealed class MetalRenderer : IRenderer
     private readonly MetalBackend _backend;
     private bool _disposed;
 
-    private MetalRenderer(MetalBackend backend, MaskAtlas atlas, MaskAtlas? colorAtlas)
+    private MetalRenderer(MetalBackend backend, MaskAtlas atlas, MaskAtlas? colorAtlas, bool validate)
     {
         _backend = backend;
-        _core = new GpuRenderer(backend, atlas, colorAtlas);
+        _core = new GpuRenderer(validate ? new ValidatingGpuBackend(backend) : backend, atlas, colorAtlas);
     }
 
     /// <summary>Whether this machine has a Metal device.</summary>
@@ -62,13 +62,14 @@ public sealed class MetalRenderer : IRenderer
 
     /// <summary>
     /// Creates a renderer whose glyph and path masks live in <paramref name="atlas"/>, and its color glyphs in
-    /// <paramref name="colorAtlas"/> (an RGBA atlas of two 1024-pixel pages by default).
+    /// <paramref name="colorAtlas"/> (an RGBA atlas of two 1024-pixel pages by default). Tests ask it to
+    /// <paramref name="validate"/> that the core keeps the backend's contract (<see cref="ValidatingGpuBackend"/>).
     /// </summary>
-    internal static MetalRenderer? TryCreate(IMetalPresenter? presenter, MaskAtlas atlas, MaskAtlas? colorAtlas = null)
+    internal static MetalRenderer? TryCreate(IMetalPresenter? presenter, MaskAtlas atlas, MaskAtlas? colorAtlas = null, bool validate = false)
     {
         ArgumentNullException.ThrowIfNull(atlas);
         var context = MetalContext.Acquire();
-        return context is null ? null : new MetalRenderer(new MetalBackend(context, presenter), atlas, colorAtlas);
+        return context is null ? null : new MetalRenderer(new MetalBackend(context, presenter), atlas, colorAtlas, validate);
     }
 
     /// <summary>Width of the rendered image in device pixels.</summary>

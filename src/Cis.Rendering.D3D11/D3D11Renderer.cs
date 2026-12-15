@@ -19,10 +19,10 @@ public sealed class D3D11Renderer : IRenderer
     private readonly D3D11Backend _backend;
     private bool _disposed;
 
-    private D3D11Renderer(D3D11Backend backend, MaskAtlas atlas, MaskAtlas? colorAtlas)
+    private D3D11Renderer(D3D11Backend backend, MaskAtlas atlas, MaskAtlas? colorAtlas, bool validate)
     {
         _backend = backend;
-        _core = new GpuRenderer(backend, atlas, colorAtlas);
+        _core = new GpuRenderer(validate ? new ValidatingGpuBackend(backend) : backend, atlas, colorAtlas);
     }
 
     /// <summary>Whether this machine can make a Direct3D 11 device at feature level 11_0.</summary>
@@ -33,9 +33,10 @@ public sealed class D3D11Renderer : IRenderer
 
     /// <summary>
     /// Creates a renderer whose glyph and path masks live in <paramref name="atlas"/>, and its color glyphs in
-    /// <paramref name="colorAtlas"/> (an RGBA atlas of two 1024-pixel pages by default).
+    /// <paramref name="colorAtlas"/> (an RGBA atlas of two 1024-pixel pages by default). Tests ask it to
+    /// <paramref name="validate"/> that the core keeps the backend's contract (<see cref="ValidatingGpuBackend"/>).
     /// </summary>
-    internal static D3D11Renderer? TryCreate(MaskAtlas atlas, MaskAtlas? colorAtlas = null)
+    internal static D3D11Renderer? TryCreate(MaskAtlas atlas, MaskAtlas? colorAtlas = null, bool validate = false)
     {
         ArgumentNullException.ThrowIfNull(atlas);
         var device = D3D11Device.TryCreate();
@@ -50,7 +51,7 @@ public sealed class D3D11Renderer : IRenderer
             device.Dispose();
             throw;
         }
-        return new D3D11Renderer(backend, atlas, colorAtlas);
+        return new D3D11Renderer(backend, atlas, colorAtlas, validate);
     }
 
     /// <summary>Width of the rendered image in device pixels.</summary>

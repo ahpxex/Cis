@@ -26,7 +26,9 @@ internal static class Gpu
     public static MetalRenderer CreateRenderer(MaskAtlas? atlas = null, IMetalPresenter? presenter = null, MaskAtlas? colorAtlas = null)
     {
         Require();
-        return MetalRenderer.TryCreate(presenter, atlas ?? new MaskAtlas(), colorAtlas) ?? throw new InvalidOperationException("The Metal device went away.");
+        // Every test checks that the core keeps the backend's contract, which Metal would forgive where Direct3D wouldn't.
+        return MetalRenderer.TryCreate(presenter, atlas ?? new MaskAtlas(), colorAtlas, validate: true)
+            ?? throw new InvalidOperationException("The Metal device went away.");
     }
 
     public static RenderedImage Read(MetalRenderer renderer)
