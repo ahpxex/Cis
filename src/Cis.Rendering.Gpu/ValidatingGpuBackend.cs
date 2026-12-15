@@ -35,6 +35,10 @@ internal sealed class ValidatingGpuBackend(IGpuBackend inner) : IGpuBackend
 
     public long AllocatedBytes => inner.AllocatedBytes;
 
+    public long UploadBufferCapacity => inner.UploadBufferCapacity;
+
+    public bool CountsUploadBuffers => inner.CountsUploadBuffers;
+
     public nint EmptyTexture
     {
         get

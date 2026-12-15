@@ -307,6 +307,9 @@ internal sealed partial class GpuRenderer : IDisposable
     /// <returns>False if the GPU reported an error for one.</returns>
     internal bool FinishFrames() => _backend.FinishFrames();
 
+    /// <summary>The backend the core drives, for tests that read its memory and buffers.</summary>
+    internal IGpuBackend Backend => _backend;
+
     /// <summary>
     /// Forgets the recorded uploads, giving up the buffers of their own they copy from, in one step so that no released
     /// buffer stays recorded.

@@ -53,7 +53,8 @@ internal sealed unsafe class MetalBackend : IGpuBackend
 
     public bool Presents => _presenter is not null;
 
-    /// <summary>Bytes the frames' upload buffers hold, for tests.</summary>
+    public bool CountsUploadBuffers => true;
+
     public long UploadBufferCapacity
     {
         get

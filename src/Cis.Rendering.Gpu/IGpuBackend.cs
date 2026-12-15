@@ -67,6 +67,19 @@ internal interface IGpuBackend : IDisposable
     /// <summary>Bytes the device has allocated, by every renderer on it: for statistics of memory over long runs.</summary>
     long AllocatedBytes { get; }
 
+    /// <summary>
+    /// Bytes the backend keeps from frame to frame to move uploads to the GPU, for tests that check uploads leave
+    /// nothing grown behind: Metal's buffer per frame in flight, into which each frame's staged uploads are copied;
+    /// none for Direct3D 11, whose updates copy straight from the core's staging.
+    /// </summary>
+    long UploadBufferCapacity { get; }
+
+    /// <summary>
+    /// Whether <see cref="AllocatedBytes"/> counts the buffers of <see cref="CreateUploadBuffer"/>: Metal's are device
+    /// memory shared with the CPU; Direct3D 11's are the process's own memory.
+    /// </summary>
+    bool CountsUploadBuffers { get; }
+
     /// <summary>A 1 x 1 texture to bind when a draw reads none, so the shader's texture is never unbound.</summary>
     nint EmptyTexture { get; }
 

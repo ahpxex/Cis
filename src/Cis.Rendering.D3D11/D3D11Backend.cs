@@ -82,6 +82,11 @@ internal sealed unsafe class D3D11Backend : IGpuBackend
     /// </summary>
     public long AllocatedBytes => _textureBytes + _instances.Bytes + _clips.Bytes + ((long)_readbackWidth * _readbackHeight * 4) + Shaders.Constants.Size;
 
+    /// <summary>None: <c>UpdateSubresource</c> copies from the core's staging.</summary>
+    public long UploadBufferCapacity => 0;
+
+    public bool CountsUploadBuffers => false;
+
     public nint EmptyTexture => _emptyTexture;
 
     public bool Presents => false;

@@ -95,6 +95,10 @@ public class ValidationTests
         public bool IsLost => false;
         public void MarkLost() { }
         public long AllocatedBytes => 0;
+
+        public long UploadBufferCapacity => 0;
+
+        public bool CountsUploadBuffers => false;
         public nint EmptyTexture { get; } = 8;
         public bool Presents => false;
         public GpuTime GpuTimeSpent => default;
