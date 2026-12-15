@@ -324,7 +324,8 @@ public sealed class CrashReporter : IDisposable
         try
         {
             // The type, message and stack, with the inner exceptions' and those an aggregate holds.
-            written = exception.ToString();
+            // Its lines end as the report's do, on every system (.NET ends them with the system's newline).
+            written = exception.ToString().ReplaceLineEndings("\n");
         }
         catch (Exception)
         {
@@ -433,7 +434,7 @@ public sealed class CrashReporter : IDisposable
             FileStream marker;
             try
             {
-                marker = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                marker = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, HeldAlone);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -500,7 +501,7 @@ public sealed class CrashReporter : IDisposable
     {
         var path = System.IO.Path.Combine(Folder,
             $"{MarkerPrefix}{Environment.ProcessId.ToString(CultureInfo.InvariantCulture)}-{now.UtcDateTime.ToString("yyyyMMdd'T'HHmmssfffffff", CultureInfo.InvariantCulture)}");
-        var marker = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+        var marker = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, HeldAlone);
         try
         {
             // Not flushed to the disk, which would cost every launch a sync: a run ended by the power going off is the
@@ -530,6 +531,14 @@ public sealed class CrashReporter : IDisposable
         _marker.Dispose();
         _marker = null;
     }
+
+    /// <summary>
+    /// How a marker is opened: shared with no other open, which is the lock, yet deletable while held, as a marker is
+    /// deleted before it is let go of. On Unix .NET takes <see cref="FileShare.None"/> as an exclusive <c>flock</c>, and
+    /// a file can be deleted however it is open; on Windows a file can be deleted while open only if every open shares
+    /// deleting, and sharing nothing else still keeps out any other open for reading or writing.
+    /// </summary>
+    private static FileShare HeldAlone => OperatingSystem.IsWindows() ? FileShare.Delete : FileShare.None;
 
     private static void TryDelete(string path)
     {
