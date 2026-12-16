@@ -24,6 +24,8 @@
     <CisAppName>Cis DevTools</CisAppName>
     <CisBundleIdentifier>io.github.ahpxex.cis.devtools</CisBundleIdentifier>
     <CisAppIcon>Assets/AppIcon.icns</CisAppIcon>
+    <!-- Built for Windows, the executable's icon (Cis.targets). -->
+    <CisWindowsIcon>Assets/AppIcon.ico</CisWindowsIcon>
   </PropertyGroup>
   <Import Project="../../src/Cis/build/Cis.targets" />
 

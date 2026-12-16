@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsCisLibrary>true</IsCisLibrary>
+    <Description>Direct3D 11 GPU renderer for Cis scenes.</Description>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Windows-only: see Properties/AssemblyInfo.cs ([assembly: SupportedOSPlatform("windows")]). -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Cis.Graphics/Cis.Graphics.csproj" />
+    <ProjectReference Include="../Cis.Rendering.Gpu/Cis.Rendering.Gpu.csproj" />
+    <ProjectReference Include="../Cis.Interop.Windows/Cis.Interop.Windows.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cis.Rendering.D3D11.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -182,7 +182,9 @@ public sealed class DiscoverTests : IDisposable
         var stop = Assert.Single(ui.Nodes(), n => n.Label?.StartsWith("Stop getting Emma", StringComparison.Ordinal) == true);
         // The sidebar says a book is coming from the catalog.
         Assert.True(ui.Has("Project Gutenberg, 1 book coming"));
-        // The ring half full round the square that stops it, and the count beside the catalog.
+        // The ring half full round the square that stops it, and the count beside the catalog; the covers, decoded
+        // off the UI thread, all in by then (on a busy machine Emma's can come after the ring reached half).
+        ui.WaitUntil(() => ui.State.RemoteCovers.Running == 0 && ui.State.RemoteCovers.Waiting == 0);
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "discover-coming-light");
 
         ui.Click(stop.Bounds.Center);

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Cis.Graphics;
 using Cis.Graphics.Rasterization;
 using Cis.Interop.ObjC;
+using Cis.Rendering.Gpu.Testing;
 using Cis.Testing;
 
 namespace Cis.Rendering.Metal.Tests;
@@ -23,10 +24,22 @@ internal static class Gpu
         Assert.Skip("No Metal device on this machine.");
     }
 
-    public static MetalRenderer CreateRenderer(MaskAtlas? atlas = null, IMetalPresenter? presenter = null, MaskAtlas? colorAtlas = null)
+    /// <summary>
+    /// A renderer that checks the core keeps the backend's contract, which Metal would forgive where Direct3D wouldn't;
+    /// timed tests turn it off (<paramref name="validate"/>), to time the renderer as it ships.
+    /// </summary>
+    public static MetalRenderer CreateRenderer(MaskAtlas? atlas = null, IMetalPresenter? presenter = null, MaskAtlas? colorAtlas = null, bool validate = true)
     {
         Require();
-        return MetalRenderer.TryCreate(presenter, atlas ?? new MaskAtlas(), colorAtlas) ?? throw new InvalidOperationException("The Metal device went away.");
+        return MetalRenderer.TryCreate(presenter, atlas ?? new MaskAtlas(), colorAtlas, validate)
+            ?? throw new InvalidOperationException("The Metal device went away.");
+    }
+
+    /// <summary>A new renderer for the GPU tests shared by every backend (<c>Cis.Rendering.Gpu.Testing</c>), validating.</summary>
+    public static GpuTestRenderer ForSharedTests(MaskAtlas? atlas, MaskAtlas? colorAtlas)
+    {
+        var renderer = CreateRenderer(atlas, colorAtlas: colorAtlas);
+        return new GpuTestRenderer(renderer, renderer.Core, renderer.TryReadPixels);
     }
 
     public static RenderedImage Read(MetalRenderer renderer)

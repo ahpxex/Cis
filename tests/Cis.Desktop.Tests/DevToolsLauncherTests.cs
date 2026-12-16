@@ -4,14 +4,16 @@ using Cis.UI;
 namespace Cis.Desktop.Tests;
 
 /// <summary>
-/// Opening DevTools with the shortcut, with a stand-in for DevTools: a script that writes down how it was started (its
-/// arguments, the variables it was given) and waits to be stopped. The tests in this class set the process's own
-/// environment, so they run one at a time.
+/// Opening DevTools with the shortcut, with a stand-in for DevTools (tests/Cis.Desktop.DevToolsStandIn), run from where
+/// it was built: it writes down in the test's folder (a file of its own in the folder its STAND_IN_RUNS variable names)
+/// how it was started (its arguments, the variables it was given) and waits to be stopped. It is an assembly, so the launcher runs it on the dotnet host, as it runs DevTools in a
+/// development build. The tests in this class set the process's own environment, so they run one at a time.
 /// </summary>
 [Collection(nameof(DevToolsLauncherTests))]
 [CollectionDefinition(nameof(DevToolsLauncherTests), DisableParallelization = true)]
 public sealed class DevToolsLauncherTests : IDisposable
 {
+    private const string StandIn = "Cis.Desktop.DevToolsStandIn";
     private readonly ShortFolder _folder = new();
     private readonly HeadlessPlatform _platform = new(new HeadlessOptions());
     private readonly List<int> _activated = new();
@@ -20,40 +22,39 @@ public sealed class DevToolsLauncherTests : IDisposable
 
     public DevToolsLauncherTests()
     {
-        Script = Path.Combine(_folder.Path, "devtools");
-        // It records only the variables the launcher withholds and the test's own, not every CIS_ one: the test run's
-        // own (CIS_REQUIRE_METAL, CIS_WAIT_SCALE) pass to DevTools as they should.
-        File.WriteAllText(Script, """
-            #!/bin/sh
-            out="$(dirname "$0")/runs.txt"
-            {
-              echo "args:$*"
-              env | grep -E '^(CIS_AUTOMATION|CIS_DEVTOOLS|DOTNET_WATCH[A-Z_]*|DOTNET_STARTUP_HOOKS|DOTNET_MODIFIABLE_ASSEMBLIES|DOTNET_HOTRELOAD[A-Z_]*|CISTEST_[A-Z_]*)=' | sort | sed 's/^/env:/'
-              echo "end"
-            } >> "$out"
-            exec sleep 60
-            """);
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(Script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        // It is built next to this assembly: artifacts/bin/<project>/<configuration>/. It records only the variables
+        // the launcher withholds and the test's own, not every CIS_ one: the test run's own (CIS_REQUIRE_METAL,
+        // CIS_WAIT_SCALE) pass to DevTools as they should.
+        var built = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", StandIn, new DirectoryInfo(AppContext.BaseDirectory).Name));
+        StandInAssembly = Path.Combine(built, StandIn + ".dll");
+        Directory.CreateDirectory(Runs);
+        System.Environment.SetEnvironmentVariable("STAND_IN_RUNS", Runs);
     }
 
-    private string Script { get; }
+    private string StandInAssembly { get; }
 
-    private string Runs => Path.Combine(_folder.Path, "runs.txt");
+    private string Runs => Path.Combine(_folder.Path, "runs");
 
     public void Dispose()
     {
         foreach (var launcher in _launchers)
         {
-            launcher.Running?.Kill();
-            launcher.Running?.WaitForExit();
+            // The process killed is the one waited for: Running is null once it has exited, which may be before the
+            // wait, and its files can't be deleted on Windows until it has.
+            if (launcher.Running is { } running)
+            {
+                running.Kill();
+                running.WaitForExit();
+            }
             launcher.Dispose();
         }
+        System.Environment.SetEnvironmentVariable("STAND_IN_RUNS", null);
         _folder.Dispose();
     }
 
     private DevToolsLauncher Launcher(string? path = null)
     {
-        var launcher = new DevToolsLauncher(new DevToolsCommand(path ?? Script), "/tmp/s/app.sock", _platform.Dispatcher, id =>
+        var launcher = new DevToolsLauncher(new DevToolsCommand(path ?? StandInAssembly), "/tmp/s/app.sock", _platform.Dispatcher, id =>
         {
             _activated.Add(id);
             return _finishedLaunching;
@@ -62,25 +63,22 @@ public sealed class DevToolsLauncherTests : IDisposable
         return launcher;
     }
 
-    /// <summary>The runs the stand-in wrote down, each a list of its lines, once <paramref name="count"/> have finished writing.</summary>
+    /// <summary>
+    /// The runs the stand-in wrote down, in the order they started, each a list of its lines without the closing "end",
+    /// once <paramref name="count"/> have.
+    /// </summary>
     private List<List<string>> WaitForRuns(int count)
     {
         var limit = DateTime.UtcNow + HeadlessPlatform.DefaultWait;
         while (true)
         {
-            var lines = File.Exists(Runs) ? File.ReadAllLines(Runs) : [];
-            if (lines.Count(l => l == "end") >= count)
+            var runs = Directory.GetFiles(Runs, "*.run").Order(StringComparer.Ordinal).Select(File.ReadAllLines).ToList();
+            if (runs.Count >= count)
             {
-                var runs = new List<List<string>> { new() };
-                foreach (var line in lines)
-                {
-                    if (line == "end") runs.Add(new());
-                    else runs[^1].Add(line);
-                }
-                runs.RemoveAt(runs.Count - 1);
-                return runs;
+                foreach (var run in runs) Assert.Equal("end", run[^1]);
+                return runs.Select(run => run[..^1].ToList()).ToList();
             }
-            Assert.True(DateTime.UtcNow < limit, $"DevTools didn't start {count} times; it wrote: {string.Join(" | ", lines)}");
+            Assert.True(DateTime.UtcNow < limit, $"DevTools didn't start {count} times; it wrote: {string.Join(" | ", runs.Select(run => string.Join(" ", run)))}");
             Thread.Sleep(20);
         }
     }

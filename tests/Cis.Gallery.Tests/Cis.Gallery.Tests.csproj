@@ -35,6 +35,7 @@
     <!-- The app's icon files, checked as macOS reads them. -->
     <None Include="../../samples/Cis.Gallery/Assets/AppIcon.png" Link="AppIcon.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/Cis.Gallery/Assets/AppIcon.icns" Link="AppIcon.icns" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/Cis.Gallery/Assets/AppIcon.ico" Link="AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

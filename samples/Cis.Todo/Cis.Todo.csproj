@@ -20,6 +20,8 @@
     <CisAppName>Cis Todo</CisAppName>
     <CisBundleIdentifier>io.github.ahpxex.cis.todo</CisBundleIdentifier>
     <CisAppIcon>Assets/AppIcon.icns</CisAppIcon>
+    <!-- Built for Windows, the executable's icon (Cis.targets). -->
+    <CisWindowsIcon>Assets/AppIcon.ico</CisWindowsIcon>
   </PropertyGroup>
   <!-- Links such as cis-todo://show/today open in it (TodoLink, TodoApp.OnOpenUrls). -->
   <ItemGroup>

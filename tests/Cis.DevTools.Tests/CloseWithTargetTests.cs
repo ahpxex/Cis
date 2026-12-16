@@ -1,4 +1,4 @@
-using System.Net.Sockets;
+using Cis.UI.Automation;
 
 namespace Cis.DevTools.Tests;
 
@@ -49,12 +49,10 @@ public sealed class CloseWithTargetTests
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var path = Path.Combine(folder, "app");
             // An app that serves, then is gone without a word, as a process killed (or restarted by dotnet watch) is.
-            using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-            listener.Bind(new UnixDomainSocketEndPoint(path));
-            listener.Listen(1);
+            using var listener = PrivateChannel.Listen(path, backlog: 1);
             using var devTools = new DevToolsHarness(path, closeWithTarget: true);
-            Socket? accepted = null;
-            var accepting = listener.AcceptAsync(TestContext.Current.CancellationToken).AsTask().ContinueWith(
+            Stream? accepted = null;
+            var accepting = listener.AcceptAsync(TestContext.Current.CancellationToken).ContinueWith(
                 t => accepted = t.Result, TestContext.Current.CancellationToken, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
             devTools.Await(() => Volatile.Read(ref accepted) is not null);
             // Gone: nothing serves at the path any more, so DevTools keeps trying.

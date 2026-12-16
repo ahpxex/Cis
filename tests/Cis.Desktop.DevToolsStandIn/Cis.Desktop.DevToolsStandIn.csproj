@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Not a test project: the stand-in for DevTools that Cis.Desktop.Tests opens with the shortcut. It writes down how it
+    was started and waits to be stopped, the same on every system (a shell script would be Unix's alone).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+</Project>

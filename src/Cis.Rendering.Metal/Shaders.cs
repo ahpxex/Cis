@@ -18,6 +18,10 @@ namespace Cis.Rendering.Metal;
 /// <see cref="GpuInstance"/> and <see cref="GpuClip"/> mirror the structs here byte for byte; tests check the layout
 /// against the compiler's.
 /// </para>
+/// <para>
+/// The Direct3D 11 renderer's HLSL (<c>Cis.Rendering.D3D11.Shaders</c>) is the same program, section for section: a
+/// change to one is made to the other, and both are held to the same reference snapshots.
+/// </para>
 /// </remarks>
 internal static class Shaders
 {

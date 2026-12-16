@@ -1,3 +1,4 @@
+using Cis.Testing;
 namespace Cis.Desktop.Tests;
 
 /// <summary>Which DevTools a development build opens, and how it is started on the app's socket.</summary>
@@ -22,10 +23,10 @@ public sealed class DevToolsCommandTests : IDisposable
     [Fact]
     public void The_environment_names_DevTools_before_the_build_and_a_published_app_names_none()
     {
-        Assert.Equal("/opt/a/Cis.DevTools.dll", DevToolsCommand.Find(Environment(), Options("/opt/a/Cis.DevTools.dll"))!.Path);
-        Assert.Equal("/opt/b/devtools", DevToolsCommand.Find(Environment((DevToolsCommand.Variable, "/opt/b/devtools")), Options("/opt/a/Cis.DevTools.dll"))!.Path);
+        Assert.Equal(TestPaths.Rooted("/opt/a/Cis.DevTools.dll"), DevToolsCommand.Find(Environment(), Options(TestPaths.Rooted("/opt/a/Cis.DevTools.dll")))!.Path);
+        Assert.Equal(TestPaths.Rooted("/opt/b/devtools"), DevToolsCommand.Find(Environment((DevToolsCommand.Variable, TestPaths.Rooted("/opt/b/devtools"))), Options(TestPaths.Rooted("/opt/a/Cis.DevTools.dll")))!.Path);
         // An empty variable names nothing, so the build's stands.
-        Assert.Equal("/opt/a/Cis.DevTools.dll", DevToolsCommand.Find(Environment((DevToolsCommand.Variable, "")), Options("/opt/a/Cis.DevTools.dll"))!.Path);
+        Assert.Equal(TestPaths.Rooted("/opt/a/Cis.DevTools.dll"), DevToolsCommand.Find(Environment((DevToolsCommand.Variable, "")), Options(TestPaths.Rooted("/opt/a/Cis.DevTools.dll")))!.Path);
         Assert.Null(DevToolsCommand.Find(Environment(), Options(null)));
         // A relative path is taken from where the app runs.
         Assert.Equal(Path.GetFullPath("tools/devtools"), DevToolsCommand.Find(Environment((DevToolsCommand.Variable, "tools/devtools")), Options(null))!.Path);

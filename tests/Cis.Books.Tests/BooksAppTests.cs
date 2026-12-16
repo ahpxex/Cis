@@ -1,4 +1,5 @@
 using System.Globalization;
+using Cis.Books.Data;
 using Cis.Books.Library;
 using Cis.Platform;
 using Cis.Testing;
@@ -33,6 +34,9 @@ public sealed class BooksAppTests : IDisposable
         }
         AppIconFiles.Check(Path.Combine(AppContext.BaseDirectory, "AppIcon.icns"), Path.Combine(AppContext.BaseDirectory, "AppIcon.png"));
     }
+
+    [Fact]
+    public void Its_icon_file_for_Windows_reads_as_Windows_reads_it() => AppIconFiles.CheckIco(Path.Combine(AppContext.BaseDirectory, "AppIcon.ico"));
 
     [Fact]
     public void It_opens_the_library_in_the_background_and_shows_the_books_it_was_given()
@@ -76,6 +80,22 @@ public sealed class BooksAppTests : IDisposable
         Assert.True(ui.Has("No Books Yet") && ui.Has("Add EPUB books or a folder of them, or open one with Books."));
         Assert.StartsWith("“fake.epub” couldn't be added", ui.State.Problem.Peek(), StringComparison.Ordinal);
         Assert.True(ui.Has(ui.State.Problem.Peek()!));
+    }
+
+    [Fact]
+    public void A_library_that_cant_be_opened_says_why_where_the_shelf_would_be()
+    {
+        Directory.CreateDirectory(Library);
+        using (var db = SqliteConnection.Open(Path.Combine(Library, "Library.sqlite")))
+        {
+            db.Execute($"PRAGMA user_version = {LibrarySchema.Version + 1}");
+        }
+        using var ui = new BooksHarness(Library);
+        ui.WaitFor(ui.State.Opening);
+        Assert.Null(ui.State.Library.Peek());
+        var problem = ui.State.Problem.Peek();
+        Assert.StartsWith($"The library in “{Library}” couldn't be opened: The library was made by a newer version", problem, StringComparison.Ordinal);
+        Assert.True(ui.Has(problem!));
     }
 
     [Fact]

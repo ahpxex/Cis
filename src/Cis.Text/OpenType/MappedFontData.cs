@@ -36,7 +36,18 @@ internal sealed unsafe class MappedFontData : MemoryManager<byte>
         if (length < 12) InvalidFontException.Throw("The data is too short to be a font.");
         if (length > int.MaxValue) InvalidFontException.Throw($"The font file is {length} bytes; at most {int.MaxValue} are supported.");
         _length = (int)length;
-        _file = MemoryMappedFile.CreateFromFile(path, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
+        // Shared for deleting too: on Windows a file open without it can't be deleted, where on Unix unlinking one that is
+        // mapped is always allowed; either way the mapping keeps the data. The mapping owns the stream from here.
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        try
+        {
+            _file = MemoryMappedFile.CreateFromFile(stream, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: false);
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
         _view = _file.CreateViewAccessor(0, _length, MemoryMappedFileAccess.Read);
         byte* pointer = null;
         _view.SafeMemoryMappedViewHandle.AcquirePointer(ref pointer);

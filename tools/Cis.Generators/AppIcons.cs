@@ -8,13 +8,16 @@ namespace Cis.Generators;
 
 /// <summary>
 /// Draws the app icons of the samples and of DevTools and writes, for each, <c>Assets/AppIcon.png</c> (512 pixels, set as the app's icon
-/// while it runs) and <c>Assets/AppIcon.icns</c> (every size macOS asks a bundle's icon for, 16 to 1024 pixels). Each
+/// while it runs), <c>Assets/AppIcon.icns</c> (every size macOS asks a bundle's icon for, 16 to 1024 pixels) and
+/// <c>Assets/AppIcon.ico</c> (the sizes Windows shows an executable's icon at, 16 to 256 pixels). Each
 /// size is drawn from the shapes rather than scaled from the largest, with the framework's own drawing and CPU
 /// renderer, so the files are the same byte for byte each time they are written.
 /// </summary>
 /// <remarks>
 /// The artwork follows macOS's icon grid: the tile is 824 points square in the 1024 canvas, with corners of 185 and a
 /// shadow below. An icon set at run time gets no mask from the system, so the tile's shape and shadow are in the picture.
+/// Windows has no such grid: its icons fill their square, so there the tile is drawn to the canvas's edges, less a
+/// margin of one part in 32, without the shadow (cut off by the edge, it would read as a dirty border).
 /// </remarks>
 internal static class AppIcons
 {
@@ -37,6 +40,16 @@ internal static class AppIcons
         ("ic13", 256, true), ("ic08", 256, true), ("ic14", 512, true), ("ic09", 512, true), ("ic10", 1024, true),
     ];
 
+    /// <summary>
+    /// The images of an <c>.ico</c>: the sizes the Windows shell shows an executable's icon at across display scales,
+    /// small (16 to 32), large (32 to 64) and extra large (256). The 256-pixel image is PNG, the rest uncompressed
+    /// 32-bit bitmaps, as Microsoft's icon guidelines give them.
+    /// </summary>
+    private static readonly int[] s_icoSizes = [16, 20, 24, 32, 40, 48, 64, 256];
+
+    /// <summary>The margin around the tile in the Windows artwork, in canvas points.</summary>
+    private const float WindowsMargin = Canvas / 32;
+
     /// <summary>Each app's project folder, from the repository's root, and its artwork.</summary>
     private static readonly (string Project, Action<DrawingContext> Draw)[] s_icons =
     [
@@ -58,7 +71,7 @@ internal static class AppIcons
         {
             var folder = Sources.InRepository($"{project}/Assets");
             Directory.CreateDirectory(folder);
-            var scene = Record(draw);
+            var scene = Record(draw, windows: false);
             var images = new Dictionary<int, byte[]>();
             byte[] Image(int pixels) => images.TryGetValue(pixels, out var rgba) ? rgba : images[pixels] = Render(renderer, scene, pixels);
             byte[] Png(int pixels) => PngEncoder.Encode(pixels, pixels, Image(pixels), CompressionLevel.SmallestSize);
@@ -66,17 +79,35 @@ internal static class AppIcons
             File.WriteAllBytes(System.IO.Path.Combine(folder, "AppIcon.png"), Png(RuntimeSize));
             var icns = Icns.Write(s_icnsEntries.Select(e => (e.Type, e.Png ? Png(e.Pixels) : Icns.Argb(Image(e.Pixels)))));
             File.WriteAllBytes(System.IO.Path.Combine(folder, "AppIcon.icns"), icns);
-            written.Add($"{System.IO.Path.GetFileName(project)} ({icns.Length} bytes of icns)");
+
+            var windowsScene = Record(draw, windows: true);
+            var ico = Ico.Write(s_icoSizes.Select(pixels =>
+            {
+                var rgba = Render(renderer, windowsScene, pixels);
+                return (pixels, pixels == 256 ? PngEncoder.Encode(pixels, pixels, rgba, CompressionLevel.SmallestSize) : Ico.Bitmap(pixels, rgba));
+            }));
+            File.WriteAllBytes(System.IO.Path.Combine(folder, "AppIcon.ico"), ico);
+            written.Add($"{System.IO.Path.GetFileName(project)} ({icns.Length} bytes of icns, {ico.Length} of ico)");
         }
         return $"wrote the app icons of {string.Join(", ", written)}";
     }
 
-    private static Scene Record(Action<DrawingContext> draw)
+    private static Scene Record(Action<DrawingContext> draw, bool windows)
     {
         var context = new DrawingContext();
-        // The tile's shadow, then the tile itself; the artwork draws on it.
-        context.DrawBoxShadow(s_tile, s_tileCorners, new BoxShadow(Color.FromRgba(0, 0, 0, 77), 0, 10, 20), outsideOnly: true);
-        draw(context);
+        if (windows)
+        {
+            // The tile to the canvas's edges, less the margin.
+            var scale = (Canvas - (2 * WindowsMargin)) / s_tile.Width;
+            using (context.PushTransform(Matrix3x2.CreateTranslation(-s_tile.X, -s_tile.Y) * Matrix3x2.CreateScale(scale) * Matrix3x2.CreateTranslation(WindowsMargin, WindowsMargin)))
+                draw(context);
+        }
+        else
+        {
+            // The tile's shadow, then the tile itself; the artwork draws on it.
+            context.DrawBoxShadow(s_tile, s_tileCorners, new BoxShadow(Color.FromRgba(0, 0, 0, 77), 0, 10, 20), outsideOnly: true);
+            draw(context);
+        }
         var scene = new Scene();
         context.FinishScene(scene, Colors.Transparent);
         return scene;
@@ -341,6 +372,79 @@ internal static class AppIcons
                 BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(at + 4), 8 + png.Length);
                 png.CopyTo(bytes, at + 8);
                 at += 8 + png.Length;
+            }
+            return bytes;
+        }
+    }
+
+    /// <summary>
+    /// Windows's icon container: a directory of entries (each with its size, bits per pixel, length and offset), then
+    /// the images, little-endian. An image is a PNG file or a bitmap as a <c>BITMAPINFOHEADER</c> describes it.
+    /// </summary>
+    private static class Ico
+    {
+        private const int DirectoryLength = 6;
+        private const int EntryLength = 16;
+        private const int BitmapHeaderLength = 40;
+
+        /// <summary>
+        /// An image as a 32-bit bitmap: the header (with the height doubled, as an icon's counts its mask), the colors
+        /// as straight-alpha BGRA rows from the bottom up, then the 1-bit mask, set where the image is fully see-through,
+        /// its rows also from the bottom and each padded to four bytes. Windows draws by the alpha; the mask is for
+        /// whatever reads the image without it.
+        /// </summary>
+        public static byte[] Bitmap(int pixels, ReadOnlySpan<byte> rgba)
+        {
+            var maskStride = ((pixels + 31) / 32) * 4;
+            var colorLength = pixels * pixels * 4;
+            var bytes = new byte[BitmapHeaderLength + colorLength + (maskStride * pixels)];
+            var header = bytes.AsSpan();
+            BinaryPrimitives.WriteInt32LittleEndian(header, BitmapHeaderLength);
+            BinaryPrimitives.WriteInt32LittleEndian(header[4..], pixels);
+            BinaryPrimitives.WriteInt32LittleEndian(header[8..], pixels * 2);
+            BinaryPrimitives.WriteUInt16LittleEndian(header[12..], 1);
+            BinaryPrimitives.WriteUInt16LittleEndian(header[14..], 32);
+            // Compression BI_RGB (0), then the image's length; resolution and palette stay 0.
+            BinaryPrimitives.WriteInt32LittleEndian(header[20..], colorLength + (maskStride * pixels));
+            var colors = bytes.AsSpan(BitmapHeaderLength, colorLength);
+            var mask = bytes.AsSpan(BitmapHeaderLength + colorLength);
+            for (var y = 0; y < pixels; y++)
+            {
+                var row = pixels - 1 - y;
+                for (var x = 0; x < pixels; x++)
+                {
+                    var from = ((y * pixels) + x) * 4;
+                    var to = ((row * pixels) + x) * 4;
+                    colors[to] = rgba[from + 2];
+                    colors[to + 1] = rgba[from + 1];
+                    colors[to + 2] = rgba[from];
+                    colors[to + 3] = rgba[from + 3];
+                    if (rgba[from + 3] == 0) mask[(row * maskStride) + (x / 8)] |= (byte)(0x80 >> (x % 8));
+                }
+            }
+            return bytes;
+        }
+
+        public static byte[] Write(IEnumerable<(int Pixels, byte[] Image)> entries)
+        {
+            var list = entries.ToList();
+            var bytes = new byte[DirectoryLength + (EntryLength * list.Count) + list.Sum(e => e.Image.Length)];
+            BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(2), 1);
+            BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(4), checked((ushort)list.Count));
+            var at = DirectoryLength + (EntryLength * list.Count);
+            for (var i = 0; i < list.Count; i++)
+            {
+                var (pixels, image) = list[i];
+                if (pixels is < 1 or > 256) throw new GeneratorException($"an icon image of {pixels} pixels doesn't fit an ico entry");
+                var entry = bytes.AsSpan(DirectoryLength + (EntryLength * i), EntryLength);
+                // Width and height, where 0 stands for 256; no palette; one plane of 32 bits.
+                entry[0] = entry[1] = (byte)(pixels & 0xFF);
+                BinaryPrimitives.WriteUInt16LittleEndian(entry[4..], 1);
+                BinaryPrimitives.WriteUInt16LittleEndian(entry[6..], 32);
+                BinaryPrimitives.WriteInt32LittleEndian(entry[8..], image.Length);
+                BinaryPrimitives.WriteInt32LittleEndian(entry[12..], at);
+                image.CopyTo(bytes, at);
+                at += image.Length;
             }
             return bytes;
         }

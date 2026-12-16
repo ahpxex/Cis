@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using Cis.UI.Automation;
 
 namespace Cis.DevTools.Tests;
 
@@ -12,7 +13,7 @@ namespace Cis.DevTools.Tests;
 public sealed class OlderAppTests : IDisposable
 {
     private readonly string _folder;
-    private readonly Socket _listener;
+    private readonly PrivateListener _listener;
     private readonly List<string> _subscriptions = new();
     private readonly CancellationTokenSource _stop = new();
     // The events the app doesn't know; set by each test before DevTools connects.
@@ -22,9 +23,7 @@ public sealed class OlderAppTests : IDisposable
     {
         _folder = Directory.CreateTempSubdirectory("cis-devtools-old-").FullName;
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(_folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        _listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-        _listener.Bind(new UnixDomainSocketEndPoint(SocketPath));
-        _listener.Listen(1);
+        _listener = PrivateChannel.Listen(SocketPath, backlog: 1);
         _ = Task.Run(ServeAsync);
     }
 
@@ -42,8 +41,7 @@ public sealed class OlderAppTests : IDisposable
     {
         try
         {
-            using var client = await _listener.AcceptAsync(_stop.Token);
-            using var stream = new NetworkStream(client);
+            await using var stream = await _listener.AcceptAsync(_stop.Token);
             using var reader = new StreamReader(stream);
             while (await reader.ReadLineAsync(_stop.Token) is { } line)
             {

@@ -85,8 +85,13 @@ public static class LibrarySchema
         // The text of each part of the books searched, as the reader lays it out, for search in a book: a row a part,
         // its rowid the book's id times BookLibrary.MaxParts plus the part. Trigrams find any run of three characters
         // or more, in any script, whatever the case or accents.
+        //
+        // The one step changed after it shipped: it asked for 'trigram remove_diacritics 1', an option SQLite has only
+        // from 3.45, and Windows 11's winsqlite3 is 3.43, so a new library could not be made there. The table is
+        // dropped by the next step whatever its tokenizer, so no database ends up different: one that had this step
+        // keeps the table until the next step drops it, and a new one makes it plainly and drops it the same way.
         """
-        CREATE VIRTUAL TABLE book_text USING fts5 (text, tokenize = 'trigram remove_diacritics 1');
+        CREATE VIRTUAL TABLE book_text USING fts5 (text, tokenize = 'trigram');
         CREATE TABLE indexed_books (
             book_id INTEGER PRIMARY KEY REFERENCES books ON DELETE CASCADE
         );

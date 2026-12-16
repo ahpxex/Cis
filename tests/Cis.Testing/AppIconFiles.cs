@@ -5,8 +5,9 @@ using Xunit;
 namespace Cis.Testing;
 
 /// <summary>
-/// Checks of a sample's app icon files (<c>Cis.Generators app-icons</c>) against macOS's own reader of them,
-/// <c>iconutil</c>, as an independent judge of the <c>.icns</c> the generator writes.
+/// Checks of a sample's app icon files (<c>Cis.Generators app-icons</c>) against the systems' own readers of them,
+/// as independent judges of what the generator writes: macOS's <c>iconutil</c> of the <c>.icns</c>, and Windows's
+/// <c>LoadImageW</c> of the <c>.ico</c>.
 /// </summary>
 public static class AppIconFiles
 {
@@ -78,5 +79,130 @@ public static class AppIconFiles
                     $"channel {c} of pixel {i / 4} of the ARGB image is {fromArgb[i + c]}, of the PNG one {fromPng[i + c]} at opacity {alpha}");
             }
         }
+    }
+
+    /// <summary>The sizes of the images in an app's <c>.ico</c>, smallest first.</summary>
+    private static readonly int[] s_icoSizes = [16, 20, 24, 32, 40, 48, 64, 256];
+
+    /// <summary>
+    /// <paramref name="ico"/> holds an image for each size Windows shows an executable's icon at, the largest as PNG and
+    /// the rest as bitmaps, each opaque in the middle and see-through at the corners; and Windows, asked for each size,
+    /// picks that image and reads from it the pixels it holds: nothing is scaled, and the bitmaps' row order, channel
+    /// order and alpha are as Windows takes them.
+    /// </summary>
+    public static void CheckIco(string ico)
+    {
+        var bytes = File.ReadAllBytes(ico);
+        Assert.True(bytes.Length > 6 && BinaryPrimitives.ReadUInt16LittleEndian(bytes) == 0 && BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(2)) == 1,
+            "the file starts as an icon file does");
+        var entries = IcoEntries(bytes);
+        Assert.Equal(s_icoSizes, entries.Select(e => e.Pixels));
+        Assert.Equal(entries.Select(e => e.Pixels == 256), entries.Select(e => e.IsPng));
+        foreach (var (pixels, _, rgba) in entries)
+        {
+            var middle = (((pixels / 2) * pixels) + (pixels / 2)) * 4;
+            Assert.True(rgba[middle + 3] == 255, $"the {pixels}-pixel image is opaque in the middle");
+            Assert.True(rgba[3] == 0, $"the {pixels}-pixel image is see-through at its top left corner");
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("LoadImageW, which reads the icon as Windows does, is on Windows only.");
+            return;
+        }
+        foreach (var (pixels, _, rgba) in entries)
+        {
+            var (width, height, read) = WindowsIcons.LoadFromFile(ico, pixels);
+            Assert.True(width == pixels && height == pixels, $"asked for {pixels} pixels, Windows gave {width}×{height}");
+            AssertSamePixels(rgba, read, $"the {pixels}-pixel image");
+        }
+    }
+
+    /// <summary>
+    /// The executable at <paramref name="executable"/>, built for Windows, carries the icon in <paramref name="ico"/>:
+    /// the shell, extracting its first icon at each of the sizes it shows one at, gets that size's image of the file.
+    /// </summary>
+    public static void CheckExecutableIcon(string executable, string ico)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("The shell, which reads an executable's icon, is on Windows only.");
+            return;
+        }
+        Assert.True(WindowsIcons.CountInExecutable(executable) >= 1, $"{executable} has an icon");
+        foreach (var (pixels, _, rgba) in IcoEntries(File.ReadAllBytes(ico)))
+        {
+            var (width, height, read) = WindowsIcons.ExtractFromExecutable(executable, pixels);
+            Assert.True(width == pixels && height == pixels, $"asked for {pixels} pixels, the shell gave {width}×{height}");
+            AssertSamePixels(rgba, read, $"the executable's {pixels}-pixel icon");
+        }
+    }
+
+    /// <summary>The application manifest the executable at <paramref name="executable"/> carries, as the loader finds it; null when none.</summary>
+    public static string? ExecutableManifest(string executable)
+    {
+        if (OperatingSystem.IsWindows()) return WindowsExecutables.Manifest(executable);
+        Assert.Skip("The loader, which reads an executable's manifest, is on Windows only.");
+        return null;
+    }
+
+    /// <summary>
+    /// <paramref name="read"/> has the opacity of <paramref name="written"/> everywhere and its color wherever it shows:
+    /// exactly where opaque, to one level where partly see-through (where a reader may go through premultiplied color).
+    /// </summary>
+    internal static void AssertSamePixels(byte[] written, byte[] read, string what)
+    {
+        Assert.Equal(written.Length, read.Length);
+        for (var i = 0; i < written.Length; i += 4)
+        {
+            int alpha = written[i + 3];
+            Assert.True(read[i + 3] == alpha, $"pixel {i / 4} of {what} is read with opacity {read[i + 3]}, written with {alpha}");
+            if (alpha == 0) continue;
+            for (var c = 0; c < 3; c++)
+            {
+                Assert.True(Math.Abs(read[i + c] - written[i + c]) <= (alpha == 255 ? 0 : 1),
+                    $"channel {c} of pixel {i / 4} of {what} is read as {read[i + c]}, written as {written[i + c]} at opacity {alpha}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// The images of an <c>.ico</c> file as written: each entry's size and pixels, straight-alpha RGBA, top row first,
+    /// decoded from the PNG or the bottom-up 32-bit bitmap it holds.
+    /// </summary>
+    private static List<(int Pixels, bool IsPng, byte[] Rgba)> IcoEntries(ReadOnlySpan<byte> ico)
+    {
+        var count = BinaryPrimitives.ReadUInt16LittleEndian(ico[4..]);
+        var entries = new List<(int, bool, byte[])>();
+        for (var i = 0; i < count; i++)
+        {
+            var entry = ico.Slice(6 + (16 * i), 16);
+            var pixels = entry[0] == 0 ? 256 : entry[0];
+            var image = ico.Slice(BinaryPrimitives.ReadInt32LittleEndian(entry[12..]), BinaryPrimitives.ReadInt32LittleEndian(entry[8..]));
+            if (image.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G']))
+            {
+                var (width, height, rgba) = Png.Decode(image);
+                if (width != pixels || height != pixels) throw new InvalidOperationException($"entry {i} says {pixels} pixels and holds a {width}×{height} PNG");
+                entries.Add((pixels, true, rgba));
+                continue;
+            }
+            var headerLength = BinaryPrimitives.ReadInt32LittleEndian(image);
+            var colors = image[headerLength..];
+            var decoded = new byte[pixels * pixels * 4];
+            for (var y = 0; y < pixels; y++)
+            {
+                var row = colors.Slice((pixels - 1 - y) * pixels * 4, pixels * 4);
+                for (var x = 0; x < pixels; x++)
+                {
+                    var to = ((y * pixels) + x) * 4;
+                    decoded[to] = row[(x * 4) + 2];
+                    decoded[to + 1] = row[(x * 4) + 1];
+                    decoded[to + 2] = row[x * 4];
+                    decoded[to + 3] = row[(x * 4) + 3];
+                }
+            }
+            entries.Add((pixels, false, decoded));
+        }
+        return entries;
     }
 }

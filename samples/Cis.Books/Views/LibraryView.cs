@@ -172,10 +172,11 @@ public static class LibraryView
         });
 
     /// <summary>
-    /// What went wrong, if something did, in red; in <paramref name="row"/> of a grid it is put in. Assistive technology
-    /// reads it as the words shown, and reads each new one out as it comes, as the user doesn't go looking for it.
+    /// What went wrong, if something did, in red; in <paramref name="row"/> when it is put in a grid, and in its place
+    /// among the others when not. Assistive technology reads it as the words shown, and reads each new one out as it
+    /// comes, as the user doesn't go looking for it.
     /// </summary>
-    private static void Problem(AppState state, int row = 0)
+    private static void Problem(AppState state, int? row = null)
     {
         Problems.Announce(() => state.Problem.Value);
         Show(() => state.Problem.Value is not null, () =>

@@ -1,3 +1,4 @@
+using Cis.Testing;
 namespace Cis.Platform.Headless.Tests;
 
 public partial class HeadlessTests
@@ -160,7 +161,7 @@ public partial class HeadlessTests
         Assert.False(only.TrySetMinimized(true));
         Assert.False(only.TrySetMaximized(true));
         Assert.False(only.TrySetHidden(true));
-        Assert.False(only.TrySetRepresentedFile("/tmp/a.txt"));
+        Assert.False(only.TrySetRepresentedFile(TestPaths.Rooted("/tmp/a.txt")));
         Assert.False(only.TrySetDocumentEdited(true));
         Assert.True(only.TryActivate());
         Assert.True(only.IsFocused);
@@ -172,8 +173,8 @@ public partial class HeadlessTests
         var platform = new HeadlessPlatform();
         var view = (HeadlessView)platform.CreateView(new ViewOptions { TabGroup = "documents", OpensAsTab = true }, new RecordingHandler());
         var other = (HeadlessView)platform.CreateView(new ViewOptions { TabGroup = "documents" }, new RecordingHandler());
-        Assert.True(view.TrySetRepresentedFile("/tmp/notes.txt"));
-        Assert.Equal("/tmp/notes.txt", view.RepresentedFile);
+        Assert.True(view.TrySetRepresentedFile(TestPaths.Rooted("/tmp/notes.txt")));
+        Assert.Equal(TestPaths.Rooted("/tmp/notes.txt"), view.RepresentedFile);
         Assert.Throws<ArgumentException>(() => view.TrySetRepresentedFile("notes.txt"));
         Assert.True(view.TrySetRepresentedFile(null));
         Assert.Null(view.RepresentedFile);

@@ -90,8 +90,11 @@ public sealed record HeadlessOptions
     /// </summary>
     public bool HasUpdateInstaller { get; init; }
 
-    /// <summary>The app's place, which updates replace (<see cref="IUpdateInstaller.AppPath"/>).</summary>
-    public string UpdateAppPath { get; init; } = "/Applications/Headless App.app";
+    /// <summary>
+    /// The app's place, which updates replace (<see cref="IUpdateInstaller.AppPath"/>): a bundle in Applications
+    /// unless set, a full path on the system the tests run on (on drive C on Windows).
+    /// </summary>
+    public string UpdateAppPath { get; init; } = OperatingSystem.IsWindows() ? @"C:\Applications\Headless App.app" : "/Applications/Headless App.app";
 
     /// <summary>
     /// Whether the app is signed ad hoc, as a Cis app bundle is published, so an update is staged only when the app

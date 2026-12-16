@@ -1000,19 +1000,156 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 
 ## 阶段二：Linux 与 Windows
 
-等阶段一结束后再细化：
+2026-12-16 用户提出先做 Windows。下面细化了 Windows 和两边共用的部分；Linux 的后端（2.3）等 Windows 做完再细化，地基和 GPU 核心照顾到它。
 
-- **2.1 第二套 GPU 后端与着色器策略**：确定 Windows 和 Linux 用哪种图形 API，以及在不依赖交叉编译库的前提下如何维护多套着色器。
-- **2.2 Windows 后端**：Win32 窗口、按显示器的 DPI、通过 TSF 接入 IME、用 DirectWrite 发现字体、用 UI Automation 支持无障碍。
-- **2.3 Linux 后端**：Wayland（以及是否支持 X11）、xkbcommon、IME、fontconfig、用 AT-SPI 支持无障碍。
-- **2.4 三平台一致性**：三个平台都跑 CI 和快照测试；`Cis.Desktop` 按操作系统选择后端。
+本机是 Mac，没有 Windows 机器或虚拟机（2026-12-16）。所以 2.0 在 Mac 上写，在 CI 的 `windows-latest` 上验证（用户同意为此随时推送）。从 2.2 第 1 项起要看窗口、试输入法和读屏，需要一台 Windows 机器或虚拟机，到时候再定。
+
+### 2.0 地基（不需要 Windows 机器）
+
+1. **CI 加 Windows**：在 `windows-latest` 上构建整个解决方案，跑不依赖平台的测试：Core、Graphics、Text、Pdf、CPU 渲染器、Headless、UI、UI.Testing、Generators，以及各示例在 Headless 上的测试。
+   - macOS 专属的测试项目（Platform.MacOS、Rendering.Metal）在别的系统上报告为跳过，写明原因，不算失败。
+   - 失败的就是真实的适配清单。第一次在 Windows CI 上跑（2026-12-15，5998 项里 68 项失败）实际是这几类，不是预计的字体和 SQLite（那两样直接通过）：
+     - 换行符：`.gitattributes` 统一 LF，生成器的逐字节比较和 `dotnet format` 不随 checkout 变。
+     - 测试里写死的 Unix 路径（`/tmp/...`），Windows 上不是完整路径，要完整路径的 API 拒绝它：测试改用 `Cis.Testing.TestPaths.Rooted`；拼进 JSON 请求的 Windows 路径要转义反斜杠。
+     - 文件还开着就删：Windows 上只有每个打开都共享删除时才能删。崩溃报告的标记（共享删除，Unix 上仍是独占的 `flock`）、字体的内存映射（同样共享删除，删掉后映射照样有数据，同 Unix 的 unlink）、更新的下载文件夹（退出时先等取消的下载停下再删，删不掉时留下锁文件给下次清理）。
+     - 系统的区域数据不同：Windows 的 ICU 给 en-US 的最短星期名是 “S” 而不是 “Su”，时间用普通空格而不是窄空格，日期和时间控件的快照因此不同。画日期的测试改用 `Cis.Testing.TestCultures`（en-US 的日期格式写死成 CLDR 的）。
+     - 只有 Unix 有的东西：点开头的文件在 Windows 上不算隐藏（测试另设 Hidden 属性），git 的只读对象文件要先去掉只读才能删，DevTools 启动测试的替身原来是 shell 脚本（换成 C# 写的小程序 `tests/Cis.Desktop.DevToolsStandIn`）。
+     - 异常的 `ToString()` 用系统的换行符：崩溃报告把它统一成 `\n`。
+     - 之后几轮又找出的：Books 在书库还在打开时关窗口或退出，打开到一半的书库没人关（读库改在 UI 线程外，读完才在 UI 线程上建 `BookLibrary`，关的一方等读完再关）；书的文件开着时删不掉（`EpubBook` 打开时共享删除）；命名管道的默认缓冲是 0 字节，写的一方要等读的一方读走才返回，而且管道没有 socket 那样的积压，下一个实例建出来前连进来的客户端会被拒（通道给管道 64 KB 缓冲，同时留几个实例在等）；进程加载着的程序集删不掉、被结束的进程还会占着它一会儿（DevTools 替身从它构建出的地方运行，只写测试的文件夹）；一个文件一边写一边读时两边的共享方式互相挡住（替身每次运行写自己的文件，写完改名）。
+   - 退出：Windows job 绿；它跑的测试数比 macOS 少多少，逐项说明为什么。
+   - 已对照（2026-12-16，a6d6ed4 前后的两次运行）：Windows 跑 6007 项、跳过 92 项；macOS CI 跑 6400 项、跳过 9 项，另在单独一步跑 80 项计时测试。
+     - 少的约 400 项是只在 macOS 上跑的三个测试项目：`Cis.Interop.ObjC.Tests`（24）、`Cis.Platform.MacOS.Tests`（约 270，含开真实窗口的 WindowTests）、`Cis.Rendering.Metal.Tests`（约 105）；Windows 多出 `Cis.Interop.Windows.Tests` 的 6 项。它们的 Windows 对应物是 2.1 的 D3D11 渲染器测试和 2.2 的 Windows 后端测试。
+     - 只在 Windows 上跳过的 84 项：PDF 的输出由 CoreGraphics 和 PDFKit 读回检查（69，macOS 的 PDF 阅读器当独立的参照；Windows 上要另找参照，如 `Windows.Data.Pdf` 渲染，放到 2.2 做打印时）；`iconutil` 读 `.icns`（6，只有 macOS 有，Windows 的图标是 `.ico`，由本节第 6 项的打包另测）；UI 测试里用 Metal 检查 damage 的随机树（4，2.1 有了 D3D11 再加对应的）；`cis-automate launch`（3，2.2）；文件夹的 Unix 权限（1，Windows 上由 DACL 的测试代替）；Apple Color Emoji 没装（1）。
+     - 两边都跳过的 8 项：本机的书库和整形参照（`CIS_BOOKS_CORPUS` 4 项、`CIS_BOOKS_LIVE_EPUB`、`CIS_SHAPING_REFERENCE`），CI 没装 qpdf 和 pdftotext（各 1）。macOS 的第 9 项是从终端启动时没法激活应用的那一项窗口检查。
+     - 计时测试（2026-12-16）在 Windows 上第一次跑，有两处超了预算，都不是 Windows 机器慢：
+       - CPU 渲染器把混合后的像素转回字节时，`Vector128.ConvertToUInt32` 在没有 AVX-512 的 x64 上被拆成四次标量转换、经过栈，`Min`、`Max` 为了 NaN 和正负零多出比较。逐像素混合因此比 arm64 慢五到七倍：阴影 28.4 ms，半透明面板 21.9 ms；Gallery 的整页重绘比本机慢 1.4 到 5 倍，越多半透明和阴影的页慢得越多。在 Mac 上用 Rosetta 跑 x64 运行时复现，看了 JIT 的代码。改用平台自己的指令（`ConvertToInt32Native`、`MinNative`、`MaxNative`，对夹在 [0, 255] 的有限值结果相同）后，两种架构上快照和标量定义的比较都逐字节相同。Windows 上阴影降到 4.6 ms、半透明面板 2.8 ms，Gallery 各页的整页重绘与 M5 Pro 本机相当（0.7 到 1.6 倍，平均 1.1 倍）。
+       - Todo 在 5000 条提醒里勾一条超了一帧的预算（18.3 ms）：侧栏和菜单的计数每次都把全部提醒数一遍。`TodoStore` 改成随提醒的变化增量维护计数（每条提醒一个 effect，增删在列表告知时记下、变化结束后再计），Windows 上降到 8.7 ms、本机 4.2 ms；随机变化的测试每步把计数与逐条数的结果比较。
+       - 之后 Windows 上的计时测试全过，在 `ci.yml` 里单独一个任务跑（不和别的测试共用机器），测到的数和 macOS 的一样从报告里打出来。
+2. **私有的文件夹和通道**：`PrivateFolder`、单实例、自动操作和 `DevelopmentServer` 的 socket、`cis-automate` 都靠“目录只有本用户能进，socket 是 0600”。Windows 上不能跳过这一条。
+   - 文件夹设受保护、不继承的 DACL，只给当前用户一项。
+   - 通道用命名管道，同样只给当前用户（`PipeSecurity`）。AF_UNIX 在 Windows 上 connect 时是否检查 socket 文件的权限，没有官方文档，所以不用它。
+   - 传输层抽成流，协议不变；`cis-automate` 的 `--app` 照样找到管道。
+   - 单实例的锁文件用独占打开（进程怎么结束系统都会放开），旁边的 socket 换成管道。
+   - 做不到的时候（设不上 DACL）不服务，并说出原因。
+   - 测试在 Windows CI 上读回 DACL：只有一项，就是当前用户的 SID。只检查“有 DACL”不够，那样放所有人进来也会通过。
+   - 已做（2026-12-16）：`Cis.UI.Automation.PrivateChannel`（Unix 上是 socket，Windows 上是 `CurrentUserOnly` 的命名管道。管道的名字空间所有用户共用，名字由路径算出的话别的用户能抢先建同名管道，让应用无法服务，所以名字是随机的，写在路径处只有本用户能读的文件里，客户端从那里读；这个文件只在路径处没有文件时才放上去，两个进程同时在一个路径服务时只有一个成功）和 `PrivateFolder`（Windows 上建时设受保护的 DACL，检查时属主必须是本用户，允许项只能是本用户、令牌的属主、SYSTEM 和 Administrators）。自动操作的服务端和客户端、单实例、`DevelopmentServer`、`cis-automate` 和各测试的假服务端都改走它。`cis-automate launch` 在 Windows 上仍拒绝，等 2.2。
+3. **互操作项目 `Cis.Interop.Windows`**：internal，规则同 `Cis.Interop.ObjC`，只对 Windows 后端、渲染器和它们的测试开放。
+   - Win32 函数用 `LibraryImport`，只用 blittable 的参数（`DisableRuntimeMarshalling`，同 ObjC 的）。
+   - 调用系统的 COM 对象（DXGI、D3D11、着色器编译器，以后 2.2 用到的系统接口）：每个接口是一个空的 struct，只经指针用（`ID3D11Device*`），方法按 vtable 的槽号用函数指针调（`Stdcall, MemberFunction`：COM 方法是 C++ 成员函数，返回 struct 时经 `this` 之后的隐藏指针），不分配、不封送，每帧的调用也一样。引用由拿到它的一方显式 `Release`，同 ObjC 的对象，不交给 GC 的终结器：GPU 资源在主人说放开时放开。槽号照 SDK 头文件的声明顺序，测试在 Windows CI 上真的调用每一个（建设备、编译、画、读回），错一个槽测试就失败。
+   - 把自己的对象交给系统（UI Automation 的提供者、TSF 的文本存储、拖放目标）用 .NET 的 COM 源生成器（`GeneratedComClass`、`StrategyBasedComWrappers`），在编译时生成，能 AOT、能裁剪，不用反射；2.2 用到时再加。
+   - WinRT 只有通知和截屏用到几个接口，经 `RoGetActivationFactory` 手写，不引入 CsWinRT。
+   - 在 Mac 上编译（`SupportedOSPlatform("windows")`，CA1416 守边界），在 Windows CI 上测。
+   - 已做（2026-12-16）：项目和第一批绑定：DXGI 列出适配器（认 WARP 按厂商和设备号）、D3D11 建设备、缓冲、2D 纹理、着色器资源视图和渲染目标视图、着色器、光栅化状态，上下文的绑定、实例化绘制、复制、映射和清除，系统的 HLSL 编译器（失败时带编译器自己的消息）。`Cis.Interop.Windows.Tests` 只在 Windows 上跑（`CisTestsRunOn`），取代了临时的探针：struct 的布局与头文件一致，列出的适配器里有 WARP，建出 11_0 的设备，编译 Shader Model 5，画实例化的四边形读回像素，并确认 `SV_InstanceID` 不含绘制的起始实例号（第 4 项的约定由此而来）。
+4. **平台无关的 GPU 渲染核心 `Cis.Rendering.Gpu`**：把 `MetalRenderer.Scene.cs` 里与 API 无关的部分提出来：图层打包、遮罩和彩色图集、实例构建、裁剪树、damage、上传暂存、缓存的淘汰。
+   - 后端只实现一个小的设备接口：缓冲、纹理、一条 pipeline、编码一个 pass、提交、呈现。
+   - 接口要写明资源的寿命：核心交给后端的缓冲和纹理，在用到它们的那一帧的 GPU 工作完成前不改写、不释放。Metal 靠帧的完成回调做到；D3D11 释放资源时驱动自己等 GPU 用完，但改写还在用的缓冲要靠 `MAP_WRITE_DISCARD` 或按帧轮换，同样由核心按帧数管理，不靠各后端各自小心。
+   - 实例数据在一个大缓冲里，每批从某个偏移开始。HLSL 的 `SV_InstanceID` 不含 `DrawInstanced` 的起始实例号（同 Metal 的 `instance_id` 不同），所以批的起点经常量缓冲交给着色器，接口里就这样定，不让两个后端各算一套。
+   - Metal 先改用它。所有 Metal 测试不改地通过：参考快照的误差、局部重绘逐字节一致、零分配、显存、帧预算。这一步在 Mac 上就能验证。
+   - D3D11（2.1）和以后 Linux 的后端都建在它上面。
+   - 已做（2026-12-16）：`GpuRenderer`（录制、分批、pass 的顺序（最深的图层先画）、空纹理的绑定规则、全部缓存和上传暂存）和后端接口 `IGpuBackend`：建纹理和上传缓冲、放开（核心不再提它，后端替已编码的工作留到 GPU 用完）、一帧开始（等这个槽的上一帧，`FramesInFlight` 由后端定）、上传、设这次 flush 的实例和裁剪节点、开 pass、选 pipeline（混合或替换）、绑纹理、`Draw(起点, 个数)`、结束 pass、提交（可带呈现）、读回。批的起点作为参数交给后端：Metal 用 `baseInstance`，D3D11 放进常量缓冲。`MetalRenderer` 成了核心加 `MetalBackend` 的外壳，公开 API 和测试用的成员不变。先在 Metal 程序集里切开、再原样挪进新项目，两步各自提交；改动前后 73 个像素哈希（参考场景的首帧和第二帧、局部重绘、小图集在帧中途腾页、大图独占上传缓冲、缓冲池复用、视频多帧、呈现到 drawable 和跳过的帧）逐字节相同，Metal 测试全过。路上修了太大不保留的视频帧每帧漏掉一个上传缓冲（4800×4800 时每帧 92 MB）。计时测试的前后对照在负载约 20 时补做了：改动前后的工作树交替各跑 4 轮，整帧的中位数约 1.93 和 2.0 毫秒、局部重绘约 0.187 和 0.193 毫秒，差在轮与轮之间的波动里，没有量得出的变慢（第一帧不能比：两边的测试顺序不同）。还没验收的：真实窗口里的 Gallery 冒烟和 soak（屏幕锁着，窗口测试以 4 退出），等屏幕亮着时补跑。
+   - 之后（2026-12-16）各后端共用的 GPU 测试写成一份：`tests/Cis.Rendering.Gpu.Testing` 是测试库，放抽象的测试类（帧的机制、路径遮罩、上传、阴影、视频帧、稳定状态和图层页、设备丢失、参考快照的误差和必须失败的改动），Metal 和 D3D11 的测试类各自继承、只给出怎么建渲染器和自己的误差表，xunit 跨程序集发现继承来的测试。后端差别经接口说清：`UploadBufferCapacity`（Metal 每个槽有暂存的上传缓冲，D3D11 没有）、`CountsUploadBuffers`（设备内存算不算上传缓冲）。挪动前后 Metal 的测试列表逐项相同。
+5. **HLSL 着色器**：照 `Shaders.cs` 的 MSL 写一份 Shader Model 5.0 的 HLSL，两份逐段对应。
+   - 实例和裁剪节点的布局由 C# 一处定义。Metal 的布局用现在的 `cis_layout` kernel 检查；HLSL 的用系统编译器的反射（`D3DReflect`）读出，再与 C# 比较。
+   - 对不对由 Windows CI 上的参考快照测试判定。
+   - 已做（2026-12-16）：`Cis.Rendering.D3D11/Shaders.cs`，与 MSL 逐段对应。`ShaderTests` 在 Windows CI 上严格编译、警告即错误，在每个优化级别都编得过，经 `D3DReflect` 读出实例、裁剪节点和每帧常量缓冲的布局，与 C# 的镜像逐个成员比较（名字、偏移、类型、分量数），并检查每个资源绑在渲染器绑的寄存器上。WARP 上每个参考场景量到的误差：边缘与 Metal 量到的完全相同，平坦区域最多差一级（`box_shadows` 的平坦区域 D3D11 是 2、Metal 是 1），所以两个后端用同一张误差表。
+6. **入口和打包**：
+   - `Cis.Desktop` 在 Windows 上选 Windows 后端。
+   - `build/Cis.targets` 给 Windows 写应用清单：Per-Monitor V2 DPI、UTF-8 代码页、长路径、Common Controls 6。
+   - 图标资源（`.ico`）由 `Cis.Generators app-icons` 画出。
+   - NativeAOT 发布 `win-x64` 和 `win-arm64`。它要 Windows 上的 MSVC 链接器，CI 的 Windows 机器上有，Mac 上做不了。
+   - 已做（2026-12-16）：
+     - `app-icons` 给每个应用写 `AppIcon.ico`：16、20、24、32、40、48、64 像素是 32 位位图，256 是 PNG。Windows 的图标铺满方块，所以图块画到边（留 1/32 的边距），不画 macOS 那样的阴影。各示例的测试在 Windows CI 上让系统自己读（`LoadImageW` 从文件按每个尺寸取）：取到的正是那个尺寸的图，像素与写进去的相同。
+     - `Cis.targets` 在为 Windows 构建时（`win-*` 的 RID，或在 Windows 上不给 RID）给可执行文件加上框架的应用清单（`build/Cis.app.manifest`：PerMonitorV2、长路径、UTF-8 代码页、Common Controls 6、`asInvoker`、声明支持 Windows 10 和 11）和 `CisWindowsIcon` 给的图标；应用自己设了 `ApplicationManifest`、`ApplicationIcon` 就用自己的。各示例和 DevTools 都设了图标。
+     - Windows CI 的 `publish` 任务用 NativeAOT 发布计数器的 `win-x64` 和 `win-arm64`（Arm64 是交叉编译），没有裁剪或 AOT 警告；测试以数据方式载入每个可执行文件，用 shell 取图标的方式（`PrivateExtractIconsW`）在每个尺寸取到 `.ico` 里那张图，用加载器的方式（`RT_MANIFEST` 资源 1）读到的清单与写的逐字相同。图标和清单从托管程序集到原生可执行文件一路没丢。
+     - 还不能说明的：现在的可执行文件只有约 2.1 MB，因为还没有 Windows 后端，`DesktopApp.Run` 在 Windows 上选不到平台，后面的整套框架被裁掉了。框架整体在 Windows 上的 NativeAOT 编译（警告、大小、启动时间）要等 2.2 有了后端再看。
+     - 还要定的：发布时是否设 `WinExe`（GUI 子系统，启动时不开控制台窗口）。开发时保留控制台（冒烟运行、DevTools 的控制台都读标准输出）。`OutputType` 在 SDK 里有些地方是在求值时读的，从包的 `Cis.targets` 改它是否来得及，要在包的导入顺序下验证（读 PE 头的子系统），2.2 有窗口时一起做。
+7. **离屏的 D3D11 渲染器**：不呈现到窗口的那一半（设备、着色器编译、整个 Scene 画进纹理、读回）不需要窗口，在 Windows CI 的 WARP 上就能跑全部参考快照、局部重绘逐字节一致和零分配测试，所以放在这里做，2.2 第 3 项只剩呈现。
+   - 已做（2026-12-16）：`D3D11Renderer` 是核心加 `D3D11Backend`：按硬件类型在系统默认的适配器上建设备（没有显卡时系统给的就是 WARP），实例和裁剪节点在按需长大的动态结构化缓冲里（`MAP_WRITE_DISCARD`），批的起点在常量缓冲里，帧的 GPU 时间用时间戳查询量，读回经 staging 纹理按行距拷出。Windows CI 的 WARP 上 D3D11 的 120 项测试（大部分是与 Metal 共用的抽象测试类）在调试层上全过：全部参考快照在误差内、局部重绘与整帧重绘逐字节一致、稳定状态每帧零托管分配、设备内存不增长、视频帧、图层页、上传、阴影、路径遮罩和设备丢失后重建。
+   - 设备内存由后端自己数（纹理、实例和裁剪缓冲、读回纹理、常量缓冲的字节），不问适配器：WARP 的 `IDXGIAdapter3::QueryVideoMemoryInfo` 建了 16 MB 的纹理前后都报 0。真显卡会报，2.2 的 soak 在真机上再拿两者对照。
+   - 测试里的渲染器（`validate: true`）在装了调试层的机器上（CI 有）建调试设备：每帧和每次读回后读 `ID3D11InfoQueue`，有警告或错误就抛出、带调试层自己的话；放开时用 `ID3D11Debug::ReportLiveDeviceObjects` 查还活着的对象，除了设备和上下文自己，有就抛出。计时的测试不验证。有测试确认：系统能建调试设备时测试的渲染器就在调试层上（检查不会悄悄跳过），应用的渲染器从不在。开调试层后第一次运行时，每帧检查都新建一个空列表，三个零分配测试因此失败，已改成没有消息时什么都不分配。
+
+### 2.1 第二套 GPU 后端与着色器策略
+
+已定：**Windows 用 Direct3D 11**，要求功能级别 11_0。没有时退回 CPU 渲染器，同没有 Metal 时一样。理由：
+
+- 渲染器用到的 GPU 能力很少：一条 pipeline、实例化的统一着色器、纹理上传、呈现。D3D11 都有。D3D12 要显式管理内存、屏障和同步，多出的复杂度在这里换不来东西。
+- 着色器在运行时用系统自带的 HLSL 编译器（`d3dcompiler_47.dll`，Windows 8.1 起在系统里）从源码编译，同 Metal 的 `newLibraryWithSource`。不需要构建机上的工具，也不依赖交叉编译库。D3D12 新的着色器格式 DXIL 要用 DXC 编译，DXC 不在系统里。
+- 没有显卡的机器（CI、虚拟机、远程桌面）上，系统自带软件实现 WARP（“Microsoft Basic Render Driver”）。所以 Windows CI 上的 GPU 渲染测试真的会跑，不会跳过。认 WARP 要看适配器的厂商和设备号（0x1414、0x8C），不能只看 `DXGI_ADAPTER_FLAG_SOFTWARE`。
+- 在 CI 上确认过（2026-12-15，`windows-latest`，Windows 10.0.26100）：列出两个适配器，都是 Basic Render Driver（0x1414、0x8C），第一个的标志是 0、第二个才是 SOFTWARE；按硬件类型建设备得到的就是它，功能级别 11_0；WARP 类型也是 11_0。系统的 `d3dcompiler_47.dll`（10.0.26100）编译带结构化缓冲和常量缓冲的 `vs_5_0` 第一次 17.7 毫秒、`ps_5_0` 1.9 毫秒。
+- Vulkan 在 Windows 上要显卡驱动带的 loader，CI 和虚拟机上没有。
+
+着色器：MSL 和 HLSL 各手写一份，都与同一批 CPU 基准图按误差比较，哪份写偏了测试会说。等第三种目标（Linux）定下来，再决定是否改成用 C# 写、生成各种语言。
+
+启动时编译统一着色器的时间要量，算进第一帧的预算。超了就把编译结果缓存在应用的本地数据目录，按源码和编译器版本的哈希取。
+
+- 量过（2026-12-16，CI 的 WARP 机器）：整个统一着色器的 `vs_5_0` 8.5 到 13.8 毫秒，`ps_5_0` 在 O3、O1、O0 都约 2.0 到 2.3 秒，跳过优化约 0.7 到 0.9 秒（代码 150372 字节，优化的 81372 字节）。第一个设备连同编译 1.1 到 3 秒（与并行的测试抢 CPU）。一个窗口从启动到第一帧上屏，macOS 上 NativeAOT 约 160 毫秒（冒烟运行的上限是 5 秒），等两秒的编译是不能接受的，所以做了缓存。CPU 的编译时间与显卡无关，真机上应差不多，到时再量。
+- 已做：`ShaderCache` 把编译出的代码存在 `%LOCALAPPDATA%\Cis\Shaders`，文件名是源码、入口、profile、编译选项和编译器身份（`d3dcompiler_47.dll` 的路径、版本、大小和修改时间：系统更新换了它就重编）的 SHA-256；文件里带代码自己的 SHA-256，截断、改坏、空的、别的格式都重编并换掉；先写别的名字再整个挪过去；最多留 64 个，旧的先删；目录读写不了就编译，不失败。同一用户的各个 Cis 应用共用这个目录，同样的着色器只编一次。测试在 CI 上比较真的编译和从盘上读：像素着色器编译 1150 到 1220 毫秒，从盘上读 0.2 毫秒。测试把缓存目录设在临时文件夹里，不写用户的目录；读不出编译器身份时不用缓存、照常编译。
+- 还剩：每台机器上第一次启动仍等编译。2.2 做窗口时再定：在建窗口的同时在后台线程上编译（与建 Win32 窗口、第一次布局重叠），或者发布时把 DXBC 带进程序集（要在构建时有编译器：Windows 上构建时调系统的编译器，Mac 上交叉发布时没有）。
+
+呈现：
+- 用 DXGI flip model 交换链（`FLIP_DISCARD`，带 waitable object）。每个窗口一个渲染线程，UI 线程最多领先一帧，同 macOS。
+- 按显示器刷新出帧，用 `IDXGIOutput::WaitForVBlank` 或 Windows 11 的合成器时钟，在真机上比较后再定。
+- 透明窗口和背景材质走 DirectComposition 的交换链。
+- 改变大小时同步出帧。
+- 设备丢失（驱动更新、TDR）后重建。
+
+**Linux 待定**：Vulkan 加自己生成的 SPIR-V，还是 OpenGL；CI 上用 lavapipe 还是 llvmpipe。Windows 做完再定。
+
+### 2.2 Windows 后端 `Cis.Platform.Windows`
+
+最低版本同 .NET 10 支持的 Windows。新系统才有的能力（Mica 背景、合成器时钟、贴靠布局）在旧系统上按契约是 null 或退回。按能逐步检查的顺序做，Windows 版的窗口端到端测试（`tests/Cis.Platform.Windows.WindowTests`，同 macOS 的做法：独立的程序，在自己的 UI 线程上运行平台）从第 1 项起跟着长。
+
+1. **窗口和出帧**：
+   - Win32 窗口；消息循环兼作 Dispatcher 的循环（`MsgWaitForMultipleObjectsEx` 加投递的工作）。
+   - 每个显示器的 DPI（Per-Monitor V2，`WM_DPICHANGED` 按系统建议的矩形改大小）。
+   - 先用 CPU 渲染器把像素贴进窗口，把窗口、DPI、输入和 GPU 的事分开。
+   - 指针用 `WM_POINTER`，鼠标、触摸板、触摸和笔一套。滚轮和触摸板的细粒度滚动。
+   - 键盘：扫描码对应物理键，`ToUnicodeEx` 取逻辑键，`WM_CHAR` 的代理对。
+   - 焦点；可见性（最小化、被 DWM 遮住）；关闭。
+   - CI 的 Windows 机器有没有能收输入的桌面会话，要在 CI 上确认。
+2. **系统字体**：
+   - 用 DirectWrite 的系统字体集（含用户自己装的字体），只取文件路径、PostScript 名、家族名和命名实例，同 `ISystemFonts` 的契约，字体本身仍由 Text 读。
+   - `%WINDIR%\Fonts` 下归 TrustedInstaller 所有的文件不会被原地改写，可以映射，其余按区间读。
+   - 回退列表用 Windows 自带的字体：Segoe UI、Microsoft YaHei、Yu Gothic、Malgun Gothic、Segoe UI Emoji 等。
+3. **D3D11 渲染器 `Cis.Rendering.D3D11` 的呈现**：离屏部分在 2.0 第 7 项；这里是交换链、按刷新出帧、改大小时同步出帧和设备丢失后重建（见 2.1）。
+4. **外观和标题栏**：
+   - 系统的深浅色和强调色，变了告知。标题栏按应用的深浅画（`DWMWA_USE_IMMERSIVE_DARK_MODE`）。
+   - 叠加标题栏：`WM_NCCALCSIZE` 把内容铺进标题栏，`WM_NCHITTEST` 经已有的 `HitTestWindow` 回答；窗口按钮仍由 DWM 画。
+   - 减少动态效果、滚动条样式读系统设置。
+5. **文本输入**：用 TSF 实现文本存储，接已有的 `ITextInputClient`，处理组合文本、候选框位置和重新转换；密码框关掉输入法。中文、日文输入法在真机上手动检查。
+6. **无障碍**：
+   - UI Automation 提供者：`WM_GETOBJECT` 回答根，片段树对应 `IAccessibilityTree` 的节点。
+   - 角色对应控件类型，动作和状态对应模式（Invoke、Toggle、Value、RangeValue、ExpandCollapse、SelectionItem、Grid 和 Table、Text），已有的通知对应 UIA 的事件。
+   - 没人读之前不建节点。
+   - 讲述人和 NVDA 手动检查。
+7. **剪贴板和拖放**：文字、PNG 和 DIB、文件（`CF_HDROP`），私有的格式；OLE 拖放的放入（`IDropTarget`）和拖出（`DoDragDrop`）。
+8. **对话框**：打开、存文件、选文件夹（`IFileOpenDialog`、`IFileSaveDialog`，模态于窗口），消息框（`TaskDialogIndirect`）。
+9. **1.16 和 1.17 的平台能力**，契约里平台没有时是 null，所以可以一项项来：
+   - 任务栏：`ITaskbarList3` 的进度，覆盖图标作角标，跳转列表作程序坞菜单，`FlashWindowEx` 请求注意。
+   - 通知区域图标（`Shell_NotifyIcon`）作状态项。
+   - 通知：WinRT 的 toast。没打包的应用要有 AUMID 和开始菜单的快捷方式。
+   - 秘密：凭据管理器。
+   - 打开 URL、在资源管理器里显示、放进回收站（`IFileOperation`）。
+   - 电源和会话事件、阻止休眠；全局快捷键（`RegisterHotKey`）；开机启动（`HKCU` 的 Run 键）；URL scheme（`HKCU\Software\Classes`）；单实例（2.0 第 2 项的管道）。
+   - 打印、截屏（Windows.Graphics.Capture）、音视频（Media Foundation）、自动更新的安装部分。
+10. **退出条件**：
+    - Gallery、Todo、Books、计数器、表单、设置和 DevTools 在 Windows 上运行，walk 脚本在真实窗口上跑通，截图逐张看过。
+    - Windows CI 跑全部测试、冒烟、soak，以及 NativeAOT 发布后的冒烟（WARP 和 CPU 渲染器各一遍）。
+    - 输入法和读屏在真机上手动查过。
+
+**待决定**（外观上的，做到时问用户）：Windows 应用的菜单在每个窗口里。用系统的 Win32 菜单条（老式外观，深色模式下不跟着变），还是 Cis 在窗口里自己画，同 WinUI 和 VS Code 的做法？
+
+### 2.3 Linux 后端
+
+Wayland（以及是否支持 X11）、xkbcommon、IME、fontconfig、用 AT-SPI 支持无障碍。Windows 做完后细化。
 
 **待决定**：
-
-- Windows 用 D3D11、D3D12 还是 Vulkan；Linux 用 Vulkan 还是 OpenGL。
 - Linux 上哪些库算“系统库”（libwayland-client、xkbcommon、fontconfig、Vulkan loader）。
 - 是否支持 X11。
-- CI 机器没有 GPU 时，用什么跑渲染测试。
+
+### 2.4 三平台一致性
+
+三个平台都跑 CI 和快照测试；`Cis.Desktop` 按操作系统选择后端。
 
 ## 阶段三：移动端
 

@@ -23,6 +23,8 @@
     <ProjectReference Include="../../src/Cis.Platform.Headless/Cis.Platform.Headless.csproj" />
     <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />
     <ProjectReference Include="../../src/Cis.UI.Testing/Cis.UI.Testing.csproj" />
+    <!-- The stand-in DevTools the launcher's tests open, found where it is built (artifacts/bin/<project>/<configuration>/). -->
+    <ProjectReference Include="../Cis.Desktop.DevToolsStandIn/Cis.Desktop.DevToolsStandIn.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

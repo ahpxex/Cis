@@ -1,3 +1,5 @@
+using Cis.Reactive;
+
 namespace Cis.Todo.Tests;
 
 /// <summary>The data: lists, reminders, and what belongs in each smart list.</summary>
@@ -101,6 +103,95 @@ public class TodoStoreTests
         Assert.Equal(["Renew passport"], store.Search(" PASSPORT ").Select(r => r.Title.Value));
         Assert.Empty(store.Search("   "));
     }
+
+    /// <summary>
+    /// The counts are kept as reminders change, not counted when read: after each of many changes of every kind (in a
+    /// batch or not, to a reminder or to the list of them, and a new day) they are what counting them says, and what
+    /// reads them was told when they changed.
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void The_counts_kept_as_reminders_change_are_what_counting_them_says(int seed)
+    {
+        var random = new Random(seed);
+        var store = TodoHarness.NewStore();
+        var lists = new List<ReminderList> { store.AddList("A"), store.AddList("B"), store.AddList("C") };
+        var seen = "";
+        using var reader = new Effect(() => seen = Counts(store, store.Lists, (s, l) => s.Count(l), (s, l) => s.CountDone(l), s => s.CountDone(), (s, l) => s.Count(l)));
+
+        Reminder Any() => store.Reminders.Peek()[random.Next(store.Reminders.Peek().Count)];
+        DateOnly? AnyDay() => random.Next(3) == 0 ? null : store.Today.Peek().AddDays(random.Next(-3, 4));
+        for (var step = 0; step < 600; step++)
+        {
+            var some = store.Reminders.Peek().Count > 0;
+            var change = random.Next(12);
+            switch (change)
+            {
+                case 0 or 1 when some:
+                    store.SetDone(Any(), Any().Completed.Peek() is null);
+                    break;
+                case 2 when some:
+                    Any().Due.Value = AnyDay();
+                    break;
+                case 3 when some:
+                    Any().Flagged.Value = !Any().Flagged.Peek();
+                    break;
+                case 4 when some:
+                    store.Move(Any(), lists[random.Next(lists.Count)], random.Next(2) == 0 ? null : Any());
+                    break;
+                case 5 when some:
+                    store.Remove(Any());
+                    break;
+                case 6:
+                    store.Today.Value = store.Today.Peek().AddDays(random.Next(-2, 3));
+                    break;
+                case 7:
+                    // Several changes at once, to new reminders and old ones.
+                    Reactive.Reactive.Batch(() =>
+                    {
+                        var made = store.AddReminder(lists[random.Next(lists.Count)], "In a batch");
+                        made.Due.Value = AnyDay();
+                        store.SetDone(Any(), true);
+                        if (random.Next(2) == 0) store.Remove(Any());
+                    });
+                    break;
+                case 8 when random.Next(8) == 0:
+                    store.ClearCompleted(random.Next(2) == 0 ? null : lists[random.Next(lists.Count)]);
+                    break;
+                case 9 when random.Next(10) == 0 && lists.Count > 1:
+                    var gone = lists[random.Next(lists.Count)];
+                    store.RemoveList(gone);
+                    lists.Remove(gone);
+                    lists.Add(store.AddList($"List {step}"));
+                    break;
+                case 10 when random.Next(10) == 0:
+                    // Every reminder told again at once, in another order and some of them twice taken out and put back.
+                    store.Reminders.Reset([.. store.Reminders.Peek().OrderBy(_ => random.Next())]);
+                    break;
+                default:
+                    var reminder = store.AddReminder(lists[random.Next(lists.Count)], $"Reminder {step}", some && random.Next(2) == 0 ? Any() : null);
+                    reminder.Due.Value = AnyDay();
+                    reminder.Flagged.Value = random.Next(4) == 0;
+                    break;
+            }
+
+            var counted = Counts(store, store.Lists.Peek(), CountedTo, CountedDone, s => s.Reminders.Peek().Count(r => r.IsDone), (s, l) => s.Reminders.Peek().Count(r => s.Belongs(l, r)));
+            Assert.Equal(counted, Counts(store, store.Lists.Peek(), (s, l) => s.Count(l), (s, l) => s.CountDone(l), s => s.CountDone(), (s, l) => s.Count(l)));
+            Assert.Equal(counted, seen);
+        }
+        Assert.True(store.Reminders.Peek().Count > 20, "The changes left too few reminders to count.");
+
+        static int CountedTo(TodoStore store, ReminderList list) => store.Reminders.Peek().Count(r => r.List == list && !r.IsDone);
+        static int CountedDone(TodoStore store, ReminderList list) => store.Reminders.Peek().Count(r => r.List == list && r.IsDone);
+    }
+
+    private static string Counts(TodoStore store, IEnumerable<ReminderList> lists, Func<TodoStore, ReminderList, int> toDo,
+        Func<TodoStore, ReminderList, int> done, Func<TodoStore, int> allDone, Func<TodoStore, SmartList, int> smart) =>
+        string.Join(", ", Enum.GetValues<SmartList>().Select(l => $"{l} {smart(store, l)}")
+            .Concat(lists.Select(l => $"{l.Name.Peek()} {toDo(store, l)} to do, {done(store, l)} done"))
+            .Append($"{allDone(store)} done"));
 
     private static Reminder Make(TodoStore store, ReminderList list, string title, DateOnly? due = null, bool flagged = false)
     {

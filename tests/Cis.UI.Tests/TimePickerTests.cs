@@ -1,4 +1,3 @@
-using System.Globalization;
 using Cis.Platform;
 using Cis.Reactive;
 using Cis.Testing;
@@ -23,19 +22,7 @@ public class TimePickerTests
         return (ui, (TimePicker)((Panel)ui.Window.Content!).GetChild(1));
     }
 
-    private static void In(string culture, Action test)
-    {
-        var before = CultureInfo.CurrentCulture;
-        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
-        try
-        {
-            test();
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = before;
-        }
-    }
+    private static void In(string culture, Action test) => TestCultures.In(culture, test);
 
     private static List<IAccessibilityNode> Parts(UIHarness ui) => ui.Driver.FindAll(role: AccessibilityRole.SpinButton);
 

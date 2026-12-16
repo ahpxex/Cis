@@ -18,8 +18,7 @@ public sealed class AutomationClient : IDisposable
     // Events kept for whoever reads them: past this many, the oldest go.
     private const int EventCapacity = 4096;
 
-    private readonly Socket _socket;
-    private readonly NetworkStream _stream;
+    private readonly Stream _stream;
     private readonly StreamReader _reader;
     private readonly Channel<string> _replies = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
     private readonly Channel<AutomationEvent> _events = Channel.CreateBounded<AutomationEvent>(
@@ -31,10 +30,9 @@ public sealed class AutomationClient : IDisposable
     private long _lastId;
     private int _disposed;
 
-    private AutomationClient(Socket socket)
+    private AutomationClient(Stream stream)
     {
-        _socket = socket;
-        _stream = new NetworkStream(socket, ownsSocket: false);
+        _stream = stream;
         _reader = new StreamReader(_stream, new UTF8Encoding(false));
         _reading = Task.Run(ReadAsync);
     }
@@ -71,18 +69,9 @@ public sealed class AutomationClient : IDisposable
         var clock = Stopwatch.StartNew();
         while (true)
         {
-            var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-            try
-            {
-                await socket.ConnectAsync(new UnixDomainSocketEndPoint(socketPath), cancellation).ConfigureAwait(false);
-                return new AutomationClient(socket);
-            }
-            catch (SocketException)
-            {
-                socket.Dispose();
-                if (clock.Elapsed >= wait) return null;
-                await Task.Delay(100, cancellation).ConfigureAwait(false);
-            }
+            if (await PrivateChannel.TryConnectAsync(socketPath, cancellation).ConfigureAwait(false) is { } stream) return new AutomationClient(stream);
+            if (clock.Elapsed >= wait) return null;
+            await Task.Delay(100, cancellation).ConfigureAwait(false);
         }
     }
 
@@ -186,17 +175,20 @@ public sealed class AutomationClient : IDisposable
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _closing.Cancel();
-        try
+        if (_stream is NetworkStream network)
         {
-            _socket.Shutdown(SocketShutdown.Both);
-        }
-        catch (SocketException)
-        {
-            // The app closed it already.
+            try
+            {
+                // Tells the app at once, whatever is still reading.
+                network.Socket.Shutdown(SocketShutdown.Both);
+            }
+            catch (SocketException)
+            {
+                // The app closed it already.
+            }
         }
         _reader.Dispose();
         _stream.Dispose();
-        _socket.Dispose();
         // _sending isn't disposed: a send still under way releases it as it fails, and a SemaphoreSlim whose wait
         // handle was never asked for holds nothing to free.
         _ = _reading.ContinueWith(static (_, closing) => ((CancellationTokenSource)closing!).Dispose(), _closing, TaskScheduler.Default);

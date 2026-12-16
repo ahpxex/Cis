@@ -90,7 +90,7 @@ public static class ReminderPane
     }
 
     private static string DeleteQuestion(ViewState view, ReminderList list) =>
-        view.Store.Reminders.Count(reminder => reminder.List == list) switch
+        (view.Store.Count(list) + view.Store.CountDone(list)) switch
         {
             0 => "Delete this list?",
             1 => "Delete it and its reminder?",

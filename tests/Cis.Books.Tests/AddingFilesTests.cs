@@ -216,12 +216,13 @@ public sealed class AddingFilesTests : IDisposable
     [Fact]
     public void The_command_line_names_the_library_and_the_books_from_where_the_app_was_started()
     {
-        var line = CommandLine.Parse(["--library", "Scratch", "--offline", "a.epub", "/books/b.epub", ""], "/Users/someone", "/default");
-        Assert.Equal("/Users/someone/Scratch", line.Library);
+        var someone = TestPaths.Rooted("/Users/someone");
+        var line = CommandLine.Parse(["--library", "Scratch", "--offline", "a.epub", TestPaths.Rooted("/books/b.epub"), ""], someone, TestPaths.Rooted("/default"));
+        Assert.Equal(Path.Combine(someone, "Scratch"), line.Library);
         Assert.True(line.Offline);
-        Assert.Equal(["/Users/someone/a.epub", "/books/b.epub"], line.Books);
-        Assert.Equal("io.github.ahpxex.cis.books:/Users/someone/Scratch", line.InstanceId);
-        Assert.Equal("/default", CommandLine.Parse([], "/", "/default").Library);
+        Assert.Equal([Path.Combine(someone, "a.epub"), TestPaths.Rooted("/books/b.epub")], line.Books);
+        Assert.Equal("io.github.ahpxex.cis.books:" + Path.Combine(someone, "Scratch"), line.InstanceId);
+        Assert.Equal(TestPaths.Rooted("/default"), CommandLine.Parse([], TestPaths.Rooted("/"), TestPaths.Rooted("/default")).Library);
     }
 
     [Fact]

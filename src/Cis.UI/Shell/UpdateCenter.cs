@@ -66,6 +66,9 @@ public sealed class UpdateCenter
 
     private const string LockName = ".lock";
 
+    /// <summary>How long the app's exit waits for a download it cancelled to stop (<see cref="OnExiting"/>).</summary>
+    private static readonly TimeSpan s_downloadStopWait = TimeSpan.FromSeconds(2);
+
     private readonly UpdateClient _client;
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
@@ -80,6 +83,8 @@ public sealed class UpdateCenter
     private Task _cleanedUp = Task.CompletedTask;
     private Task<UpdateStatus>? _checking;
     private Task<UpdateStatus>? _downloading;
+    // The download itself, off the UI thread: waited for as the app exits, before its folder is removed.
+    private Task? _fetch;
     private CancellationTokenSource? _work;
     // Bumped as work starts or is dropped: a result from work since dropped (cancelled, superseded) changes nothing.
     private int _generation;
@@ -229,6 +234,7 @@ public sealed class UpdateCenter
                 TryDelete(downloaded.Path);
             }
         }, work);
+        _fetch = fetch;
         return _downloading = dispatcher.Complete(Settled(fetch), result =>
         {
             var (staged, error) = result;
@@ -329,6 +335,20 @@ public sealed class UpdateCenter
         _exited = true;
         _generation++;
         _work?.Cancel();
+        // The download stops before its folder goes: cancelled, it ends at its next read or write and closes its file,
+        // which can't be removed while open on Windows. One stuck past the wait leaves the folder to a later run.
+        if (_fetch is { IsCompleted: false } fetch)
+        {
+            try
+            {
+                _ = fetch.Wait(s_downloadStopWait);
+            }
+            catch (AggregateException)
+            {
+                // Cancelled, or failed: stopped either way.
+            }
+        }
+        _fetch = null;
         _work?.Dispose();
         _work = null;
         if (_staged is { } staged)
@@ -445,14 +465,40 @@ public sealed class UpdateCenter
         }
     }
 
+    /// <summary>
+    /// Removes this run's download folder: what it holds first, then the lock and the folder. A folder something in it
+    /// couldn't be removed from keeps its lock file (let go of), for a later run to remove it as a leftover
+    /// (<see cref="RemoveLeftovers"/>), which passes over a folder without its lock as one a run is making.
+    /// </summary>
     private void ReleaseFolder()
     {
         lock (_folderLock)
         {
+            var emptied = _folder is not null && TryEmpty(_folder);
             _folderHeld?.Dispose();
             _folderHeld = null;
-            if (_folder is not null) TryDeleteFolder(_folder);
+            if (emptied) TryDeleteFolder(_folder!);
             _folder = null;
+        }
+    }
+
+    /// <summary>Removes all <paramref name="folder"/> holds but its lock file; false if something stayed.</summary>
+    private static bool TryEmpty(string folder)
+    {
+        try
+        {
+            foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos())
+            {
+                if (entry.Name == LockName) continue;
+                // A link is removed itself, never what it points at.
+                if (entry is DirectoryInfo directory && directory.LinkTarget is null) directory.Delete(recursive: true);
+                else entry.Delete();
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 

@@ -1,0 +1,4 @@
+# Text files are checked out with LF on every system, as committed: generators compare their output with the
+# committed files byte for byte, dotnet format checks the files as they are, and tests read committed text data.
+# Git's own detection leaves binary files (fonts, images, books) alone.
+* text=auto eol=lf

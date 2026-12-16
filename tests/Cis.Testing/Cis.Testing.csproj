@@ -3,6 +3,8 @@
   <!-- Shared test support (snapshots, PNG, test fonts, and those fonts as a headless platform's). A plain library referenced by test projects; it holds no tests. -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <!-- For the few Windows functions that read an icon as the system does (WindowsIcons). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

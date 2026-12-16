@@ -1,4 +1,5 @@
 using System.Text;
+using Cis.Testing;
 
 namespace Cis.Platform.Headless.Tests;
 
@@ -291,7 +292,7 @@ public partial class HeadlessTests
         platform.RunPending();
         Assert.Null(Completed(picked));
         Assert.Throws<ObjectDisposedException>(() => { _ = view.SaveFileAsync(s_export); });
-        Assert.Equal("/", new PickedFolder("/").Name);
-        Assert.Throws<ArgumentException>(() => new SaveDestination("/tmp/"));
+        Assert.Equal(TestPaths.Rooted("/"), new PickedFolder(TestPaths.Rooted("/")).Name);
+        Assert.Throws<ArgumentException>(() => new SaveDestination(TestPaths.Rooted("/tmp/")));
     }
 }

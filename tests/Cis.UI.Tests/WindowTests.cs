@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using Cis.Graphics;
 using Cis.Platform;
 using Cis.Reactive;
+using Cis.Testing;
 
 namespace Cis.UI.Tests;
 
@@ -82,7 +83,7 @@ public class WindowTests
             Abilities = WindowAbilities.Close,
             SizeToContent = SizeToContent.WidthAndHeight,
             Content = new TestBox(100, 100, Colors.Red),
-            RepresentedFile = "/tmp/kept.txt",
+            RepresentedFile = TestPaths.Rooted("/tmp/kept.txt"),
             IsDocumentEdited = true,
             TabGroup = "notes",
             OpensAsTab = true,
@@ -91,7 +92,7 @@ public class WindowTests
         var view = ui.Platform.Views[^1];
         Assert.Equal(new Size(60, 40), view.Metrics.Size);
         Assert.Equal(WindowAbilities.Close, view.Abilities);
-        Assert.Equal("/tmp/kept.txt", view.RepresentedFile);
+        Assert.Equal(TestPaths.Rooted("/tmp/kept.txt"), view.RepresentedFile);
         Assert.True(view.IsDocumentEdited);
         Assert.Equal("notes", view.TabGroup);
         Assert.True(view.OpensAsTab);

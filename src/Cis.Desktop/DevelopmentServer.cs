@@ -12,14 +12,11 @@ namespace Cis.Desktop;
 /// <remarks>
 /// The temporary folder is the user's own on macOS (<c>$TMPDIR</c>), never a shared one such as <c>/tmp</c>, where
 /// another user could make the folder first. The folder must be a real one, not a link, and only the user may open it
-/// (<see cref="AutomationServer.Start"/> checks the mode); one another user made can't be opened by this one at all, so
-/// serving fails rather than serve somewhere it doesn't own.
+/// (<see cref="PrivateFolder"/>, which <see cref="AutomationServer.Start"/> checks); one another user made can't be
+/// opened by this one at all, so serving fails rather than serve somewhere it doesn't own.
 /// </remarks>
 internal static class DevelopmentServer
 {
-    // A socket's path is limited by sockaddr_un (104 bytes on macOS, 108 on Linux), less the terminating zero.
-    private const int MaxPathBytes = 103;
-
     /// <summary>
     /// Serves <paramref name="app"/>'s automation at <c>&lt;temp&gt;/cis-&lt;user&gt;/&lt;app&gt;.sock</c>, or, while
     /// another run of the app serves there, at <c>&lt;app&gt;-&lt;process id&gt;.sock</c>. Null, having said why on the
@@ -72,8 +69,8 @@ internal static class DevelopmentServer
     /// </summary>
     internal static int? NameRoom(string folder)
     {
-        var room = MaxPathBytes - Encoding.UTF8.GetByteCount(Path.Combine(folder, $"-{int.MaxValue}.sock"));
-        return room >= MinNameLength ? Math.Min(room, MaxNameLength) : null;
+        var room = PrivateChannel.MaxPathBytes - (long)Encoding.UTF8.GetByteCount(Path.Combine(folder, $"-{int.MaxValue}.sock"));
+        return room >= MinNameLength ? (int)Math.Min(room, MaxNameLength) : null;
     }
 
     private const int MinNameLength = 4;

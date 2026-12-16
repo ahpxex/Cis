@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 
-namespace Cis.Rendering.Metal;
+namespace Cis.Rendering;
 
 /// <summary>How an instance's coverage is computed (the shader's <c>Coverage</c> enum).</summary>
 internal enum CoverageKind : uint
@@ -68,7 +68,7 @@ internal struct Int4(int x, int y, int z, int w)
     public int X = x, Y = y, Z = z, W = w;
 }
 
-/// <summary>One quad of the uber-shader; mirrors <c>Instance</c> in <see cref="Shaders.Source"/>.</summary>
+/// <summary>One quad of the uber-shader; mirrors <c>Instance</c> in each backend's shader source.</summary>
 [StructLayout(LayoutKind.Explicit, Size = Size)]
 internal struct GpuInstance
 {
@@ -105,7 +105,7 @@ internal struct GpuInstance
     }
 }
 
-/// <summary>One rounded-rectangle clip; mirrors <c>ClipNode</c> in <see cref="Shaders.Source"/>.</summary>
+/// <summary>One rounded-rectangle clip; mirrors <c>ClipNode</c> in each backend's shader source.</summary>
 [StructLayout(LayoutKind.Explicit, Size = Size)]
 internal struct GpuClip
 {

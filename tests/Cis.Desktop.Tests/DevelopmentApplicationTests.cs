@@ -170,8 +170,7 @@ public sealed class DevelopmentApplicationTests : IDisposable
         var app = App();
         platform.Launch(app);
         var folder = DevelopmentServer.Folder(_folder.Path, "someone");
-        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(folder);
-        else Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Assert.True(PrivateFolder.TryCreate(folder, out var problem), problem);
         File.WriteAllText(Path.Combine(folder, "app.sock"), "");
 
         using var server = DevelopmentServer.Start(app, "app", 7, _folder.Path, "someone")!;
@@ -189,12 +188,13 @@ public sealed class DevelopmentApplicationTests : IDisposable
         Assert.Equal(40, DevelopmentServer.SocketName(new string('a', 100)).Length);
         Assert.Equal("Cis.B", DevelopmentServer.SocketName("Cis.Books", 5));
 
-        Assert.Equal("/var/t/cis-me", DevelopmentServer.Folder("/var/t", "me"));
-        Assert.Equal(40, DevelopmentServer.NameRoom("/var/t/cis-me"));
-        // 103 bytes in all: the folder, a slash, the name, "-2147483647.sock".
+        Assert.Equal(Path.Combine(TestPaths.Rooted("/var/t"), "cis-me"), DevelopmentServer.Folder(TestPaths.Rooted("/var/t"), "me"));
+        Assert.Equal(40, DevelopmentServer.NameRoom(TestPaths.Rooted("/var/t/cis-me")));
+        // A socket's path has a limit on Unix, 103 bytes in all: the folder, a slash, the name, "-2147483647.sock". A
+        // pipe's name on Windows, a hash of the path, has none.
         var folder = "/" + new string('f', 103 - 1 - 1 - 10 - 16);
-        Assert.Equal(10, DevelopmentServer.NameRoom(folder));
-        Assert.Null(DevelopmentServer.NameRoom(folder + "ffffff/x"));
+        Assert.Equal(OperatingSystem.IsWindows() ? 40 : 10, DevelopmentServer.NameRoom(folder));
+        Assert.Equal(OperatingSystem.IsWindows() ? 40 : null, DevelopmentServer.NameRoom(folder + "ffffff/x"));
     }
 
     [Fact]
@@ -205,7 +205,10 @@ public sealed class DevelopmentApplicationTests : IDisposable
         platform.Launch(app);
         var deep = Path.Combine(_folder.Path, new string('d', 90));
         Directory.CreateDirectory(deep);
-        Assert.Null(DevelopmentServer.Start(app, "app", 7, deep, "someone"));
+        // A socket's path has a limit on Unix; on Windows the channel is a pipe whose name doesn't grow with the path.
+        var inDeep = DevelopmentServer.Start(app, "app", 7, deep, "someone");
+        Assert.Equal(OperatingSystem.IsWindows(), inDeep is not null);
+        inDeep?.Dispose();
 
         // A link where the folder goes, as another user could leave in a shared temporary folder: not used, wherever it leads.
         var elsewhere = Directory.CreateDirectory(Path.Combine(_folder.Path, "elsewhere")).FullName;

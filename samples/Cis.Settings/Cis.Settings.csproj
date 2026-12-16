@@ -20,6 +20,8 @@
     <CisAppName>Cis Settings</CisAppName>
     <CisBundleIdentifier>io.github.ahpxex.cis.settings</CisBundleIdentifier>
     <CisAppIcon>Assets/AppIcon.icns</CisAppIcon>
+    <!-- Built for Windows, the executable's icon (Cis.targets). -->
+    <CisWindowsIcon>Assets/AppIcon.ico</CisWindowsIcon>
   </PropertyGroup>
   <!-- Why the app asks for the camera and microphone, which the system shows in its prompt (the Privacy page asks for
        them to show how asking goes). -->
