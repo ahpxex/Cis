@@ -2,9 +2,7 @@ name: CI
 
 on:
   push:
-    # Scratch, to be removed before merging: the Windows work's branch runs here too, so a change it makes to the macOS
-    # side (the GPU renderer's core) is checked on CI's Mac as well as locally.
-    branches: [master, windows-foundations]
+    branches: [master]
   pull_request:
 
 permissions:
