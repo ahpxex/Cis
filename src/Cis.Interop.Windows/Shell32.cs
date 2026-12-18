@@ -4,7 +4,8 @@ namespace Cis.Interop.Windows;
 
 /// <summary>
 /// The shell (<c>shell32.dll</c>): its data objects, which hold formats set on them, and its drag image helper, which
-/// shows a drag's image as it moves over windows that ask it to (Explorer's, and Cis's).
+/// shows a drag's image as it moves over windows that ask it to (Explorer's, and Cis's); Explorer showing an item, a
+/// file opened as Explorer opens it, and the file operations that move one to the Recycle Bin.
 /// </summary>
 internal static unsafe partial class Shell32
 {
@@ -35,6 +36,92 @@ internal static unsafe partial class Shell32
 
     /// <summary>What the helper's drag window takes to show the image set on the data object anew (<c>DDWM_UPDATEWINDOW</c>).</summary>
     public const uint DDWM_UPDATEWINDOW = 0x0400 + 3;
+
+    /// <summary>
+    /// The item at <paramref name="name"/> (a full path) as an ID list, which the caller frees with
+    /// <see cref="Ole32.CoTaskMemFree"/>; fails where nothing is there.
+    /// </summary>
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int SHParseDisplayName(string name, nint bindContext, void** idList, uint attributesAsked, uint* attributes);
+
+    /// <summary>
+    /// Has Explorer show the folder <paramref name="folder"/> (an ID list) with <paramref name="count"/> of its items
+    /// selected, or, given none, the folder's parent with the folder selected; in a window of its own, brought forward.
+    /// </summary>
+    [LibraryImport("shell32.dll")]
+    public static partial int SHOpenFolderAndSelectItems(void* folder, uint count, void** items, uint flags);
+
+    /// <summary>Does what <paramref name="info"/> asks as Explorer would (opens a file with its app); false with the last error set if it couldn't.</summary>
+    [LibraryImport("shell32.dll", SetLastError = true)]
+    public static partial int ShellExecuteExW(SHELLEXECUTEINFOW* info);
+
+    /// <summary>What <see cref="ShellExecuteExW"/> is to do (<c>SHELLEXECUTEINFOW</c>).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SHELLEXECUTEINFOW
+    {
+        public uint cbSize;
+        public uint fMask;
+        public nint hwnd;
+        public char* lpVerb;
+        public char* lpFile;
+        public char* lpParameters;
+        public char* lpDirectory;
+        public int nShow;
+        public nint hInstApp;
+        public void* lpIDList;
+        public char* lpClass;
+        public nint hkeyClass;
+        public uint dwHotKey;
+        public nint hIconOrMonitor;
+        public nint hProcess;
+    }
+
+    /// <summary>Shows no message where it fails: the caller says what went wrong, or doesn't (<c>SEE_MASK_FLAG_NO_UI</c>).</summary>
+    public const uint SEE_MASK_FLAG_NO_UI = 0x00000400;
+
+    /// <summary>The shell's file operations (<c>CLSID_FileOperation</c>): an <see cref="IFileOperation"/>.</summary>
+    public static readonly Guid CLSID_FileOperation = new(0x3AD05575, 0x8857, 0x4850, 0x92, 0x77, 0x11, 0xB8, 0x5B, 0xDB, 0x8E, 0x09);
+
+    /// <summary>A shortcut (<c>CLSID_ShellLink</c>): an <see cref="IShellLinkW"/>, loaded from a file through its <see cref="IPersistFile"/>.</summary>
+    public static readonly Guid CLSID_ShellLink = new(0x00021401, 0x0000, 0x0000, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46);
+
+    // What a file operation may show and ask (FILEOP_FLAGS and their extensions): nothing, here.
+    public const uint FOF_SILENT = 0x0004;
+    public const uint FOF_NOCONFIRMATION = 0x0010;
+    public const uint FOF_ALLOWUNDO = 0x0040;
+    public const uint FOF_NOCONFIRMMKDIR = 0x0200;
+    public const uint FOF_NOERRORUI = 0x0400;
+    public const uint FOFX_RECYCLEONDELETE = 0x00080000;
+    public const uint FOFX_EARLYFAILURE = 0x00100000;
+
+    /// <summary>
+    /// In the flags a progress sink is told before an item is deleted: it goes to the Recycle Bin. Without it the item
+    /// would be deleted for good (too large for the bin, or on a volume that has none) (<c>TSF_DELETE_RECYCLE_IF_POSSIBLE</c>).
+    /// </summary>
+    public const uint TSF_DELETE_RECYCLE_IF_POSSIBLE = 0x00000080;
+
+    /// <summary>What a progress sink answers to stop the operation before an item: <c>HRESULT_FROM_WIN32(ERROR_CANCELLED)</c>.</summary>
+    public const int ERROR_CANCELLED_RESULT = unchecked((int)0x800704C7);
+
+    /// <summary>
+    /// A file of the type <paramref name="assoc"/> (an extension, <c>.txt</c>, or a class, <c>Folder</c>): the
+    /// <paramref name="kind"/> of string its default verb has; with no buffer, only whether there is one (S_FALSE and the
+    /// length then), failing with <c>ERROR_NO_ASSOCIATION</c> where nothing is.
+    /// </summary>
+    [LibraryImport("shlwapi.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int AssocQueryStringW(uint flags, int kind, string assoc, string? extra, char* output, uint* length);
+
+    /// <summary>The type's own settings only, not those of the shell's Unknown type, which opens the Open with dialog (<c>ASSOCF_INIT_IGNOREUNKNOWN</c>).</summary>
+    public const uint ASSOCF_INIT_IGNOREUNKNOWN = 0x00000400;
+
+    /// <summary>The command line the verb runs (<c>ASSOCSTR_COMMAND</c>).</summary>
+    public const int ASSOCSTR_COMMAND = 1;
+
+    /// <summary>The COM object the verb is handed to instead (<c>ASSOCSTR_DELEGATEEXECUTE</c>): a packaged app's, Explorer's own.</summary>
+    public const int ASSOCSTR_DELEGATEEXECUTE = 18;
+
+    /// <summary>The drop target the verb's files are dropped on instead (<c>ASSOCSTR_DROPTARGET</c>).</summary>
+    public const int ASSOCSTR_DROPTARGET = 17;
 }
 
 /// <summary>A drag source's side of the shell's drag image helper: puts the drag's image on its data object.</summary>

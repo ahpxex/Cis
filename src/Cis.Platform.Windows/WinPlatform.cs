@@ -530,12 +530,6 @@ public sealed partial class WinPlatform : IPlatform
         return true;
     }
 
-    public bool RevealFile(string path) => false;
-
-    public bool OpenFile(string path) => false;
-
-    public Task<string?> MoveToTrashAsync(string path) => Task.FromException<string?>(new IOException("The Windows backend can't move items to the Recycle Bin yet."));
-
     public IRecentDocuments? RecentDocuments => null;
 
     public IReadOnlyList<string> UrlSchemes => [];

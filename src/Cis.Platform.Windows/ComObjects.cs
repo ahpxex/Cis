@@ -102,6 +102,63 @@ internal unsafe partial interface IFileDialogEvents
 }
 
 /// <summary>
+/// What a file operation tells as it goes (<c>IFileOperationProgressSink</c>): here, before an item is deleted whether
+/// it goes to the Recycle Bin, and after, where it is there (<see cref="WinShell"/>).
+/// </summary>
+[GeneratedComInterface(ExceptionToUnmanagedMarshaller = typeof(ComCallFailure))]
+[Guid("04B0F1A7-9490-44BC-96E1-4296A31252E2")]
+internal unsafe partial interface IFileOperationProgressSink
+{
+    [PreserveSig]
+    int StartOperations();
+
+    [PreserveSig]
+    int FinishOperations(int result);
+
+    [PreserveSig]
+    int PreRenameItem(uint flags, IShellItem* item, char* newName);
+
+    [PreserveSig]
+    int PostRenameItem(uint flags, IShellItem* item, char* newName, int result, IShellItem* created);
+
+    [PreserveSig]
+    int PreMoveItem(uint flags, IShellItem* item, IShellItem* destination, char* newName);
+
+    [PreserveSig]
+    int PostMoveItem(uint flags, IShellItem* item, IShellItem* destination, char* newName, int result, IShellItem* created);
+
+    [PreserveSig]
+    int PreCopyItem(uint flags, IShellItem* item, IShellItem* destination, char* newName);
+
+    [PreserveSig]
+    int PostCopyItem(uint flags, IShellItem* item, IShellItem* destination, char* newName, int result, IShellItem* created);
+
+    [PreserveSig]
+    int PreDeleteItem(uint flags, IShellItem* item);
+
+    [PreserveSig]
+    int PostDeleteItem(uint flags, IShellItem* item, int result, IShellItem* created);
+
+    [PreserveSig]
+    int PreNewItem(uint flags, IShellItem* destination, char* newName);
+
+    [PreserveSig]
+    int PostNewItem(uint flags, IShellItem* destination, char* newName, char* template, uint attributes, int result, IShellItem* created);
+
+    [PreserveSig]
+    int UpdateProgress(uint total, uint done);
+
+    [PreserveSig]
+    int ResetTimer();
+
+    [PreserveSig]
+    int PauseTimer();
+
+    [PreserveSig]
+    int ResumeTimer();
+}
+
+/// <summary>
 /// A text store (<c>ITextStoreACP</c>, slots in <c>TextStor.idl</c>'s order): the editable with focus as the text
 /// services read and edit it, in offsets (<see cref="WinTextStore"/>).
 /// </summary>
