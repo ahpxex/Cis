@@ -75,8 +75,16 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         };
         _title = options.Title;
         _abilities = options.Abilities;
-        _borderless = options.Borderless;
-        _titleBar = options.Borderless ? TitleBarStyle.Standard : options.TitleBar;
+        _kind = options.Kind;
+        _owner = OwnerOf(platform, options);
+        // A popup window has no frame of the system's, whatever was asked.
+        _borderless = options.Borderless || _kind == WindowKind.Popup;
+        _titleBar = _borderless ? TitleBarStyle.Standard : options.TitleBar;
+        // See-through only where the session can compose: whether the window has a surface of its own is decided now.
+        _composed = (options.Transparent || options.Backdrop != WindowBackdrop.None || options.IgnoresPointer) && platform.CanCompose;
+        _transparent = options.Transparent && _composed;
+        _backdrop = _composed ? BackdropShown(options.Backdrop) : WindowBackdrop.None;
+        _ignoresPointer = options.IgnoresPointer;
         _hidden = options.Hidden;
         CheckMinSize(options.MinSize, nameof(options));
         CheckMaxSize(options.MaxSize, nameof(options));
@@ -104,8 +112,9 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
             x = work.Left + Math.Max(0, (work.Width - outer.Width) / 2);
             y = work.Top + Math.Max(0, (work.Height - outer.Height) / 2);
         }
-        WindowClass.Create(this, _title, Style, ExStyle, x, y, outer.Width, outer.Height, 0);
+        WindowClass.Create(this, _title, Style, ExStyle, x, y, outer.Width, outer.Height, _owner?.Handle ?? 0);
         WinPlatform.AllowTaskbarMessages(Handle);
+        ApplyShape();
         _dpi = GetDpiForWindow(Handle);
         ApplyIcon();
         _metrics = ReadMetrics();
@@ -114,8 +123,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         RegisterDropTarget();
         StartTextServices();
         ApplyAppearance(_appearance ?? _platform.ColorScheme);
-        if (options.Placement is { IsMaximized: true }) _ = ShowWindow(Handle, _hidden ? SW_HIDE : SW_SHOWMAXIMIZED);
-        else if (!_hidden) _ = ShowWindow(Handle, SW_SHOWNORMAL);
+        if (options.Placement is { IsMaximized: true } && HasStandardFrame) _ = ShowWindow(Handle, _hidden ? SW_HIDE : SW_SHOWMAXIMIZED);
+        else if (!_hidden) ShowIn(activate: true);
         _minimized = IsIconic(Handle) != 0;
         // Into full screen once shown, from where it was kept (and maximized, if it was), where it goes back to.
         if (options.Placement is { IsFullScreen: true }) _ = TrySetFullScreen(true);
@@ -142,8 +151,6 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
             return style;
         }
     }
-
-    private uint ExStyle => WS_EX_APPWINDOW | (_topmost ? WS_EX_TOPMOST : 0);
 
     /// <summary>The window's outer rectangle around a client area of <paramref name="client"/> pixels, relative to the client's origin.</summary>
     private RECT OuterRect(System.Drawing.Size client, uint dpi)
@@ -202,7 +209,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     /// <summary>Has the DWM draw the title bar and frame light or dark.</summary>
     private void ApplyAppearance(ColorScheme scheme)
     {
-        var dark = scheme == ColorScheme.Dark ? 1 : 0;
+        // A heads-up display's material is dark in either appearance, and its frame with it.
+        var dark = scheme == ColorScheme.Dark || _backdrop == WindowBackdrop.Hud ? 1 : 0;
         _ = Dwm.DwmSetWindowAttribute(Handle, Dwm.DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(int));
     }
 
@@ -336,6 +344,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     public bool TrySetTopmost(bool topmost)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
+        // A panel floats whatever it is asked; a popup window stays just above its owner.
+        if (_kind != WindowKind.Standard) return true;
         _topmost = topmost;
         _ = SetWindowPos(Handle, topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         return true;
@@ -354,6 +364,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     public bool TrySetMinimized(bool minimized)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
+        // A panel or a window without a frame can't be minimized.
+        if (!HasStandardFrame) return false;
         if (minimized == _minimized) return true;
         // Posted, as the change is told only after this returned.
         _platform.Dispatcher.Post(() =>
@@ -366,7 +378,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     public bool TrySetMaximized(bool maximized)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
-        if (InFullScreenOrGoing || ((_abilities & WindowAbilities.Resize) == 0 && maximized)) return false;
+        if (!HasStandardFrame || InFullScreenOrGoing || ((_abilities & WindowAbilities.Resize) == 0 && maximized)) return false;
         _ = ShowWindow(Handle, maximized ? SW_SHOWMAXIMIZED : SW_RESTORE);
         return true;
     }
@@ -378,9 +390,19 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         ObjectDisposedException.ThrowIf(_closed, this);
         // Not hidden by the app, the window may still be hidden by its launcher (the show command a process is started
         // with, which Windows applies to its first window): shown, it shows.
-        if (hidden == _hidden && (hidden || IsWindowVisible(Handle) != 0)) return true;
+        // Hidden with its owner or the app, it shows as they do.
+        if (hidden == _hidden && (hidden || IsWindowVisible(Handle) != 0 || _hiddenWithOwner || _hiddenWithApp)) return true;
         _hidden = hidden;
-        _ = ShowWindow(Handle, hidden ? SW_HIDE : SW_SHOWNA);
+        if (hidden)
+        {
+            _hiddenWithOwner = false;
+            _hiddenWithApp = false;
+            HideOut();
+        }
+        else
+        {
+            ShowIn(activate: false);
+        }
         ReportVisibility();
         return true;
     }
@@ -388,8 +410,13 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     public bool TryActivate()
     {
         ObjectDisposedException.ThrowIf(_closed, this);
+        // A popup window never takes the keyboard.
+        if (_kind == WindowKind.Popup) return false;
+        // A view whose owner is hidden comes forward with it.
+        if (_owner is { HidesOwned: true } owner) _ = owner.TryActivate();
         _hidden = false;
-        _ = ShowWindow(Handle, _minimized ? SW_RESTORE : SW_SHOW);
+        _hiddenWithApp = false;
+        ShowIn(activate: true);
         _ = SetForegroundWindow(Handle);
         ReportVisibility();
         return true;
@@ -445,9 +472,9 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
 
     public bool SupportsLookUp => false;
 
-    public bool IsTransparent => false;
+    public bool IsTransparent => _transparent;
 
-    public WindowBackdrop Backdrop => WindowBackdrop.None;
+    public WindowBackdrop Backdrop => _backdrop;
 
     public bool TryLookUp(LookUpText text) => false;
 
@@ -472,6 +499,9 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     /// </summary>
     private void Destroy()
     {
+        // The windows it owns close first, as their owner is still there (and their render threads stop before
+        // Windows destroys their windows with it).
+        CloseOwned();
         _loop.Dispose();
         _ = DestroyWindow(Handle);
     }
@@ -553,14 +583,15 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     /// </summary>
     private IRenderSurface CreateSurface()
     {
-        if (_platform.UsesGpu && D3D11WindowSurface.TryCreate(Handle) is { } gpu)
+        if (_platform.UsesGpu && D3D11WindowSurface.TryCreate(Handle, _composed) is { } gpu)
         {
             // Nothing for WM_PAINT to copy: the compositor keeps the swap chain's last frame.
             Volatile.Write(ref _software, null);
             return gpu;
         }
-        var surface = new SoftwareWindowSurface(Handle);
-        Volatile.Write(ref _software, surface);
+        var surface = new SoftwareWindowSurface(Handle, _composed);
+        // A composed window's frames are kept by the compositor too.
+        Volatile.Write(ref _software, _composed ? null : surface);
         return surface;
     }
 
@@ -626,6 +657,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     {
         if (!_ready || _closed) return;
         if (!_minimized && !_fullScreen && IsZoomed(Handle) == 0) _restoreBounds = ContentBounds();
+        MoveOwned();
         TellPlacement();
     }
 
@@ -794,6 +826,16 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
             case WM_ACTIVATEAPP:
                 _platform.OnActivateApp(wParam != 0);
                 return 0;
+            case WM_ACTIVATE when (wParam & 0xFFFF) != WA_INACTIVE:
+                _platform.OnViewActivated(this);
+                break;
+            case WM_NCACTIVATE when _backdrop != WindowBackdrop.None && _kind != WindowKind.Standard:
+                // A panel's material stays as it is in front, as on macOS, where it is active whether the app is or not:
+                // the DWM draws a window's material as its frame is drawn, a solid color while inactive.
+                return DefWindowProcW(hwnd, message, 1, lParam);
+            case WM_MOUSEACTIVATE when _kind == WindowKind.Popup:
+                // A press on a popup window leaves its owner active, with the keyboard.
+                return MA_NOACTIVATE;
             case WM_TIMER when wParam == FrameTimerId:
                 OnFrameTimer();
                 return 0;
@@ -840,6 +882,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     {
         if (_closed) return;
         _closed = true;
+        LeaveOwner();
         if (_frameTimer) _ = KillTimer(Handle, FrameTimerId);
         _frameTimer = false;
         _loop.Dispose();

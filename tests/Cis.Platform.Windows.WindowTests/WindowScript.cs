@@ -193,6 +193,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         await FullScreen(view);
         await Cloaking(view);
         await OverlaidTitleBar(view);
+        await WindowShapes(view);
         UserSettings(view);
         await Dispatching();
         await Clipboard();

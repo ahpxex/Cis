@@ -1,6 +1,7 @@
 using Cis.Graphics;
 using Cis.Graphics.Rasterization;
 using Cis.Interop.Windows;
+using Cis.Rendering.D3D11;
 using Cis.Rendering.Software;
 
 namespace Cis.Platform.Windows;
@@ -23,10 +24,18 @@ namespace Cis.Platform.Windows;
 /// The renderer's pixels are premultiplied BGRA rows from the top, which a top-down 32-bit DIB takes as they are; the
 /// window is opaque, so the alpha is ignored.
 /// </para>
+/// <para>
+/// A see-through window (<paramref name="composed"/>) has no surface GDI could copy into: each frame is uploaded whole
+/// into a composition swap chain instead (<see cref="CompositionUploader"/>), on the render thread, synchronous ones too,
+/// as the GPU renderer's are presented (the UI thread waits for them inside the size message). The compositor keeps
+/// what was shown last, so there is nothing to paint. Where the session can't compose (it stopped being able to since
+/// the window was made), the frame isn't shown, and the next one tries again.
+/// </para>
 /// </remarks>
-internal sealed unsafe class SoftwareWindowSurface(nint hwnd) : IRenderSurface
+internal sealed unsafe class SoftwareWindowSurface(nint hwnd, bool composed) : IRenderSurface
 {
     private readonly SoftwareRenderer _renderer = new();
+    private CompositionUploader? _uploader;
     private volatile bool _scheduled;
 
     public string Name => "Software";
@@ -37,6 +46,7 @@ internal sealed unsafe class SoftwareWindowSurface(nint hwnd) : IRenderSurface
     {
         var result = _renderer.Render(scene, size, scale, damage);
         if (result != RenderResult.Presented || _renderer.PixelWidth == 0 || _renderer.PixelHeight == 0) return result;
+        if (composed) return Upload() ? result : RenderResult.Skipped;
         if (synchronous)
         {
             _scheduled = true;
@@ -53,6 +63,14 @@ internal sealed unsafe class SoftwareWindowSurface(nint hwnd) : IRenderSurface
             _ = User32.ReleaseDC(hwnd, hdc);
         }
         return result;
+    }
+
+    /// <summary>Shows the frame drawn in a see-through window, the uploader made with its first frame.</summary>
+    private bool Upload()
+    {
+        var (width, height) = (_renderer.PixelWidth, _renderer.PixelHeight);
+        _uploader ??= CompositionUploader.TryCreate(hwnd, width, height);
+        return _uploader is not null && _uploader.Show(_renderer.Pixels, width, height);
     }
 
     /// <summary>Copies the last synchronous frame into the window. On the UI thread, while the render thread is idle.</summary>
@@ -117,5 +135,10 @@ internal sealed unsafe class SoftwareWindowSurface(nint hwnd) : IRenderSurface
         }
     }
 
-    public void Dispose() => _renderer.Dispose();
+    public void Dispose()
+    {
+        _uploader?.Dispose();
+        _uploader = null;
+        _renderer.Dispose();
+    }
 }

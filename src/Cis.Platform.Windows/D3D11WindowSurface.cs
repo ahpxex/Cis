@@ -30,11 +30,12 @@ internal sealed class D3D11WindowSurface : IRenderSurface
 
     /// <summary>
     /// Creates the surface for <paramref name="window"/>, or returns null when there is no Direct3D 11 device at
-    /// feature level 11_0, or the window can't have a swap chain.
+    /// feature level 11_0, or the window can't have a swap chain. A <paramref name="composed"/> window (see-through,
+    /// with no surface of its own) gets a composition swap chain (<see cref="SwapChainPresenter.Composed"/>).
     /// </summary>
-    public static unsafe D3D11WindowSurface? TryCreate(nint window)
+    public static unsafe D3D11WindowSurface? TryCreate(nint window, bool composed)
     {
-        var presenter = new SwapChainPresenter(window);
+        var presenter = new SwapChainPresenter(window, composed);
         D3D11Renderer? renderer;
         try
         {

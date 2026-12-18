@@ -38,6 +38,7 @@ internal sealed unsafe partial class WinView : IViewInput
     {
         ObjectDisposedException.ThrowIf(_closed, this);
         ThrowIfDialogUp();
+        if (_kind == WindowKind.Popup) throw new InvalidOperationException("A popup window never takes the keyboard: give it to its owner, which keys go to.");
         if (_keyboard) return InputFocus.Platform;
         // The keyboard is one view's at a time.
         _platform.ReleaseHeldFocus(this);
@@ -53,6 +54,12 @@ internal sealed unsafe partial class WinView : IViewInput
         AsCallback(UpdateFocus);
     }
 
+    /// <summary>The pointer passes through the window (<see cref="ViewOptions.IgnoresPointer"/>): the system gives it to what is under it.</summary>
+    private void ThrowIfPointerPasses()
+    {
+        if (_ignoresPointer) throw new InvalidOperationException("The pointer passes through this view (ViewOptions.IgnoresPointer): send it to what is under it.");
+    }
+
     // ---- the mouse -------------------------------------------------------------------------------------------
 
     public void SendMouse(PointerEventKind kind, Point position, PointerButtons button, KeyModifiers modifiers, int clickCount)
@@ -63,6 +70,7 @@ internal sealed unsafe partial class WinView : IViewInput
             throw new ArgumentOutOfRangeException(nameof(button), button, "A mouse presses its primary or secondary button.");
         ObjectDisposedException.ThrowIf(_closed, this);
         ThrowIfDialogUp();
+        ThrowIfPointerPasses();
         if (_platform.Failed) return;
         var time = WinClock.Now;
         AsCallback(() =>
@@ -131,6 +139,7 @@ internal sealed unsafe partial class WinView : IViewInput
         if (unit is not (ScrollUnit.Logical or ScrollUnit.Line)) throw new ArgumentOutOfRangeException(nameof(unit), unit, "A wheel scrolls by points or lines.");
         ObjectDisposedException.ThrowIf(_closed, this);
         ThrowIfDialogUp();
+        ThrowIfPointerPasses();
         if (_platform.Failed) return;
         var scroll = new ScrollEvent(position, delta, unit, GesturePhase.None, false, modifiers, WinClock.Now);
         AsCallback(() => _handler.OnScroll(scroll));
