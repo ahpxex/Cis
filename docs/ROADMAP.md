@@ -1136,11 +1136,17 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 窗口（`D3D11WindowSurface`）：建表面时就按窗口大小建交换链；没有可合成桌面的会话（服务、SSH，`DXGI_ERROR_NOT_CURRENTLY_AVAILABLE`）里建不出，这个窗口用 CPU 渲染器。所有帧都由渲染线程呈现，同步的帧也是：Windows 没有 Core Animation 那样的事务，改大小时 UI 线程在尺寸消息里等渲染线程呈现完新尺寸的帧。`WM_PAINT` 不用复制：合成器留着交换链最后显示的。`CIS_RENDERER=software` 强制 CPU 渲染器。
    - 关窗口时先停渲染线程再 `DestroyWindow`：DXGI 拒绝为正在销毁的窗口建交换链（`E_ACCESSDENIED`，窗口测试里第二个窗口一开就关时碰到过）。
    - 自动操作的截图（`IViewCapture`）读渲染器的帧纹理，计数器经 `cis-automate screenshot` 截到的画面正确。
-   - 验证：呈现的测试（跳过的帧由下一帧显示、没有 damage 不呈现、换尺寸后整帧显示）挪进各 GPU 后端共用的 `GpuFrameMechanicsTests`，Metal 和 D3D11 各用一个替身显示跑；D3D11 的替身在改大小时检查后端已放开缓冲。`SwapChainTests` 在真实窗口上建、改大小、呈现，连换三个渲染器（CI 上在调试层上，没有可合成桌面时跳过，`CIS_REQUIRE_D3D11=1` 时失败）。窗口测试整套跑两遍，D3D11 一遍、CPU 渲染器一遍：交换链的像素用 `PrintWindow`（`PW_RENDERFULLCONTENT`）读，读到新帧为止（最多 3 秒，其间 UI 线程照常运行）：CI 的 runner 上等两次 `DwmFlush` 后读到过几帧前的画面（`DwmFlush` 在没东西可合成时立即返回），是合成得晚还是那帧没呈现还待 CI 确认，失败信息里带着出帧、呈现和跳过的计数；虚拟机上最长 78 毫秒，CPU 渲染器的读窗口的 GDI 表面，GDI 涂黑一块只在 CPU 渲染器那遍查。虚拟机的桌面会话里连跑 6 次都通过。
+   - 验证：呈现的测试（跳过的帧由下一帧显示、没有 damage 不呈现、换尺寸后整帧显示）挪进各 GPU 后端共用的 `GpuFrameMechanicsTests`，Metal 和 D3D11 各用一个替身显示跑；D3D11 的替身在改大小时检查后端已放开缓冲。`SwapChainTests` 在真实窗口上建、改大小、呈现，连换三个渲染器（CI 上在调试层上，没有可合成桌面时跳过，`CIS_REQUIRE_D3D11=1` 时失败）。窗口测试整套跑两遍，D3D11 一遍、CPU 渲染器一遍：交换链的像素用 `PrintWindow`（`PW_RENDERFULLCONTENT`）读，读到新帧为止（最多 3 秒，其间 UI 线程照常运行）：CI 的 runner 上等两次 `DwmFlush` 后读到过几帧前的画面（`DwmFlush` 在没东西可合成时立即返回），改成读到新帧为止后，CI 上最长 172 毫秒，失败信息里带着出帧、呈现和跳过的计数；虚拟机上最长 78 毫秒，CPU 渲染器的读窗口的 GDI 表面，GDI 涂黑一块只在 CPU 渲染器那遍查。虚拟机的桌面会话里连跑 6 次都通过。
    - 没做：透明和带背景材质的窗口要用 composition 交换链（DirectComposition），HWND 的交换链只能不透明；`Present1` 的脏矩形没用（每帧整帧复制，同 Metal）。
 4. **外观和标题栏**：
    - 系统的深浅色和强调色，变了告知。标题栏按应用的深浅画（`DWMWA_USE_IMMERSIVE_DARK_MODE`）。
-   - 叠加标题栏：`WM_NCCALCSIZE` 把内容铺进标题栏，`WM_NCHITTEST` 经已有的 `HitTestWindow` 回答；窗口按钮仍由 DWM 画。
+   - 叠加标题栏（已做，2026-12-18）：
+     - `WM_NCCALCSIZE` 让内容从窗口顶边开始。窗口保留标题栏的样式，所以贴靠、窗口菜单、阴影、圆角和拉伸边照旧；最大化时让出伸到屏幕外的那条边。`WM_NCHITTEST` 先回答顶边和两角的拉伸，再按 `HitTestWindow` 回答标题栏和三个按钮（`HTCAPTION`、`HTMINBUTTON`、`HTMAXBUTTON`、`HTCLOSE`）。
+     - **改了原来的计划**（原来写的是“窗口按钮仍由 DWM 画”）：在虚拟机上试过，DWM 的按钮画在客户区下面，被内容整个盖住，两个渲染器都是。所以改由处理器画，平台契约跟着改：`IPlatformView.HandlerDrawsWindowButtons`（Windows 的叠加标题栏为真，macOS 为假，Headless 可选），`WindowRegion` 加了三个按钮的区域。
+     - Cis.UI 的 `WindowButtons` 照 Windows 11 的样子画最小化、最大化或还原、关闭：悬停关闭变红，窗口在后台时字形变淡。它画在内容和弹出层之上、最先命中，不取键盘，不被模态对话框变成惰性，按窗口的能力启用；关闭照用户关窗口那样走（`Closing` 可以取消）；在无障碍树、布局审查和自动操作的元素里都有。
+     - 标题条上的鼠标消息（Windows 发的是非客户区的 `WM_NC…`）当作客户区的交给处理器，按钮的按下捕获鼠标。标题栏上的按下交给系统：拖动移动窗口，双击最大化或还原；自动操作的按下也一样。最大化按钮回答 `HTMAXBUTTON`，Windows 11 悬停时据此弹出贴靠布局。
+     - 窗口测试加了 4 步：点击测试的回答，非客户区消息转成指针事件，按钮按下的捕获，自动操作在标题栏上的单击和双击。虚拟机上用两个渲染器截图看过 Gallery：按钮的位置和字形、悬停变红、最大化后的还原图标都对；拖动标题条移动窗口，点最大化和还原也都对。
+     - 还要在真机上手动查：贴靠布局有没有弹出（虚拟机上系统自己的窗口悬停最大化按钮也不弹，所以查不了）；圆角和阴影（这台虚拟机没有 GPU，所有窗口都是直角、没有阴影）。应用的菜单栏（见下面“已定”）以后和按钮共用这一条。
    - 减少动态效果、滚动条样式读系统设置。
 5. **文本输入**：用 TSF 实现文本存储，接已有的 `ITextInputClient`，处理组合文本、候选框位置和重新转换；密码框关掉输入法。中文、日文输入法在真机上手动检查。
 6. **无障碍**：
