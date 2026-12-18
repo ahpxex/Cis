@@ -76,6 +76,36 @@ internal static unsafe partial class Dwm
     public const uint DWMWA_CLOAK = 13;
     public const uint DWMWA_CLOAKED = 14;
 
+    /// <summary>
+    /// The material the DWM draws under the window (<c>DWMWA_SYSTEMBACKDROP_TYPE</c>, Windows 11 22H2 and later): one
+    /// of the <c>DWMSBT_</c> values, seen where the window's frame reaches into its client area
+    /// (<see cref="DwmExtendFrameIntoClientArea"/>) and what the window draws there is transparent.
+    /// </summary>
+    public const uint DWMWA_SYSTEMBACKDROP_TYPE = 38;
+    /// <summary>No material: the DWM's default for the window.</summary>
+    public const uint DWMSBT_AUTO = 0;
+    public const uint DWMSBT_NONE = 1;
+    /// <summary>Mica: the desktop's wallpaper, blurred and tinted, the material of a long-lived window's background.</summary>
+    public const uint DWMSBT_MAINWINDOW = 2;
+    /// <summary>Acrylic: what is behind the window, blurred, the material of transient surfaces (menus, flyouts).</summary>
+    public const uint DWMSBT_TRANSIENTWINDOW = 3;
+    /// <summary>Mica Alt: Mica tinted more by the wallpaper, behind tabs and sidebars.</summary>
+    public const uint DWMSBT_TABBEDWINDOW = 4;
+
+    /// <summary>The margins of a window's frame reaching into its client area (<c>MARGINS</c>); -1 on every side for all of it.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MARGINS
+    {
+        public int cxLeftWidth;
+        public int cxRightWidth;
+        public int cyTopHeight;
+        public int cyBottomHeight;
+    }
+
+    /// <summary>Has the window's frame, and so its <see cref="DWMWA_SYSTEMBACKDROP_TYPE"/> material, reach into its client area.</summary>
+    [LibraryImport("dwmapi.dll")]
+    public static partial int DwmExtendFrameIntoClientArea(nint hwnd, MARGINS* margins);
+
     [LibraryImport("dwmapi.dll")]
     public static partial int DwmSetWindowAttribute(nint hwnd, uint attribute, void* value, uint size);
 

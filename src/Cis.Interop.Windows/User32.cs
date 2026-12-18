@@ -33,6 +33,14 @@ internal static unsafe partial class User32
     public const uint WM_SETTINGCHANGE = 0x001A;
     public const uint WM_ACTIVATEAPP = 0x001C;
 
+    /// <summary>The window's frame is drawn active (wParam 1) or inactive, as it is activated or deactivated (<c>WM_NCACTIVATE</c>).</summary>
+    public const uint WM_NCACTIVATE = 0x0086;
+
+    /// <summary>A press on an inactive window: its answer (<c>MA_</c>) says whether the press activates it (<c>WM_MOUSEACTIVATE</c>).</summary>
+    public const uint WM_MOUSEACTIVATE = 0x0021;
+    /// <summary>WM_MOUSEACTIVATE's answer: the press goes to the window, which isn't activated.</summary>
+    public const int MA_NOACTIVATE = 3;
+
     /// <summary>The computer is going to sleep or woke, its power changed, or a power setting registered for changed (<c>WM_POWERBROADCAST</c>).</summary>
     public const uint WM_POWERBROADCAST = 0x0218;
 
@@ -138,9 +146,14 @@ internal static unsafe partial class User32
     public const uint WS_OVERLAPPEDWINDOW = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
 
     public const uint WS_EX_TOPMOST = 0x00000008;
+    /// <summary>With <see cref="WS_EX_LAYERED"/>, the window isn't hit: the pointer goes to what is under it.</summary>
+    public const uint WS_EX_TRANSPARENT = 0x00000020;
     public const uint WS_EX_TOOLWINDOW = 0x00000080;
     public const uint WS_EX_APPWINDOW = 0x00040000;
     public const uint WS_EX_NOREDIRECTIONBITMAP = 0x00200000;
+    public const uint WS_EX_LAYERED = 0x00080000;
+    /// <summary>The window isn't activated by a press, nor shown on the taskbar unless <see cref="WS_EX_APPWINDOW"/> says so.</summary>
+    public const uint WS_EX_NOACTIVATE = 0x08000000;
 
     public const int CW_USEDEFAULT = unchecked((int)0x80000000);
 
@@ -283,6 +296,13 @@ internal static unsafe partial class User32
 
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial nint GetWindowLongPtrW(nint hwnd, int index);
+
+    /// <summary>SetLayeredWindowAttributes: the whole of a layered window drawn at <c>alpha</c> (0 to 255).</summary>
+    public const uint LWA_ALPHA = 0x2;
+
+    /// <summary>Gives a layered window its opacity, so it is drawn as an ordinary window is (one not drawn with UpdateLayeredWindow).</summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int SetLayeredWindowAttributes(nint hwnd, uint key, byte alpha, uint flags);
 
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial int SetWindowTextW(nint hwnd, char* text);

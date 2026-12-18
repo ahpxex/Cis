@@ -30,11 +30,20 @@ internal static unsafe partial class Dxgi
     /// <summary>Back buffers that are drawn into (DXGI_USAGE_RENDER_TARGET_OUTPUT).</summary>
     public const uint UsageRenderTargetOutput = 0x20;
 
+    /// <summary>The image is stretched to what shows it (DXGI_SCALING_STRETCH): the only scaling a composition swap chain has.</summary>
+    public const uint ScalingStretch = 0;
+
     /// <summary>The image is shown at its own size, not stretched to the window (DXGI_SCALING_NONE).</summary>
     public const uint ScalingNone = 1;
 
     /// <summary>The flip model, buffers' contents undefined after they are shown (DXGI_SWAP_EFFECT_FLIP_DISCARD).</summary>
     public const uint SwapEffectFlipDiscard = 4;
+
+    /// <summary>
+    /// The pixels' colors are premultiplied by their alpha, which the compositor blends them by (DXGI_ALPHA_MODE_PREMULTIPLIED):
+    /// a composition swap chain's, through which what is behind shows.
+    /// </summary>
+    public const uint AlphaModePremultiplied = 1;
 
     /// <summary>The alpha channel isn't used: the window is opaque (DXGI_ALPHA_MODE_IGNORE).</summary>
     public const uint AlphaModeIgnore = 3;
@@ -162,6 +171,15 @@ internal unsafe struct IDXGIFactory2
     public int CreateSwapChainForHwnd(IUnknown* device, nint window, DxgiSwapChainDesc1* desc, void* fullscreenDesc, void* restrictToOutput, IDXGISwapChain1** swapChain) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<IDXGIFactory2*, IUnknown*, nint, DxgiSwapChainDesc1*, void*, void*, IDXGISwapChain1**, int>)Com.Slot(ref this, 15))(
             Com.This(ref this), device, window, desc, fullscreenDesc, restrictToOutput, swapChain);
+
+    /// <summary>
+    /// Makes a swap chain shown by a DirectComposition visual rather than a window (<see cref="IDCompositionVisual.SetContent"/>),
+    /// which may be transparent (<see cref="Dxgi.AlphaModePremultiplied"/>); the caller owns it. Its scaling is
+    /// <see cref="Dxgi.ScalingStretch"/>.
+    /// </summary>
+    public int CreateSwapChainForComposition(IUnknown* device, DxgiSwapChainDesc1* desc, void* restrictToOutput, IDXGISwapChain1** swapChain) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IDXGIFactory2*, IUnknown*, DxgiSwapChainDesc1*, void*, IDXGISwapChain1**, int>)Com.Slot(ref this, 24))(
+            Com.This(ref this), device, desc, restrictToOutput, swapChain);
 }
 
 /// <summary>
