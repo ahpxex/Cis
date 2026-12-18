@@ -97,12 +97,12 @@ internal static class EventTranslation
     {
         var physical = KeyCodes.Physical(AppKitMsg.SendUInt16(e, Sel.Get("keyCode")));
         var logical = physical;
-        if (KeyCodes.TypesCharacter(physical))
+        if (LayoutKeys.TypesCharacter(physical))
         {
             // What the active layout types on this key without modifiers. Dead keys type nothing yet.
             var characters = Msg.Send(e, Sel.Get("charactersByApplyingModifiers:"), 0);
             logical = characters != 0 && Msg.Send(characters, Sel.Get("length")) > 0
-                ? KeyCodes.FromCharacter((char)AppKitMsg.SendUInt16(characters, Sel.Get("characterAtIndex:"), 0))
+                ? LayoutKeys.FromCharacter((char)AppKitMsg.SendUInt16(characters, Sel.Get("characterAtIndex:"), 0))
                 : Cis.Platform.Key.Unidentified;
         }
         return new KeyEvent(kind, logical, physical, Modifiers(Msg.Send(e, Sel.Get("modifierFlags"))),

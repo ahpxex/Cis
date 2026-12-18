@@ -53,21 +53,6 @@ public unsafe partial class InputTests
     }
 
     [Fact]
-    public void Layout_characters_name_logical_keys()
-    {
-        Assert.Equal(Key.Q, KeyCodes.FromCharacter('q'));
-        Assert.Equal(Key.Z, KeyCodes.FromCharacter('Z'));
-        Assert.Equal(Key.Digit0, KeyCodes.FromCharacter('0'));
-        Assert.Equal(Key.Slash, KeyCodes.FromCharacter('/'));
-        Assert.Equal(Key.Unidentified, KeyCodes.FromCharacter('é'));
-        Assert.Equal(Key.Unidentified, KeyCodes.FromCharacter('')); // AppKit's private-use arrow character
-        Assert.True(KeyCodes.TypesCharacter(Key.Semicolon));
-        Assert.True(KeyCodes.TypesCharacter(Key.IntlRo));
-        Assert.False(KeyCodes.TypesCharacter(Key.Space));
-        Assert.False(KeyCodes.TypesCharacter(Key.Numpad1));
-    }
-
-    [Fact]
     public void Key_events_carry_position_modifiers_repeat_and_time()
     {
         using var pool = AutoreleasePool.Push();
