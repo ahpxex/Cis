@@ -1118,7 +1118,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 验证：窗口端到端测试（`tests/Cis.Platform.Windows.WindowTests`）在虚拟机的桌面会话里连跑 10 次都通过。合成的笔和触摸由 `InjectSyntheticPointerInput` 送进系统的输入。触摸放在笔之前测：刚离开的笔附近落下的触摸会被系统当作手掌丢掉。
    - CI：`windows-latest` 有能收输入的桌面会话，窗口测试在那里也跑通。
    - 没做：
-     - 窗口被别的窗口整个盖住时不停帧：Windows 不告知遮挡。只在请求时出帧，代价小；到第 3 项的交换链再看 `DXGI_STATUS_OCCLUDED`。
+     - 窗口被别的窗口整个盖住时不停帧：Windows 不告知遮挡。只在请求时出帧，代价小。第 3 项的交换链在 `Present` 报 `DXGI_STATUS_OCCLUDED` 时只计数，没有据此停帧（最小化、隐藏和 cloak 已经停帧）。
      - 触摸屏上拖动滚动和捏合缩放要由 UI 从 `PointerEvent` 识别（同移动端），还没做。
 2. **系统字体**（已做，2026-12-18）：
    - `WinSystemFonts` 用 DirectWrite 的系统字体集（`IDWriteFactory3.GetSystemFontSet`，含用户自己装的字体），只取文件路径、面的序号、PostScript 名、家族名（排版家族名，没有时取 WSS 家族名）和命名实例的轴值，同 `ISystemFonts` 的契约，字体本身仍由 Text 读。合成粗体或斜体的面、不在本机的（云端字体）不列。
@@ -1127,8 +1127,15 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - `%WINDIR%\Fonts` 下归 TrustedInstaller 所有的文件不会被原地改写，可以映射，其余按区间读。同一文件的判断和轴在一次列举里只做一次。
    - 界面字体取 `SystemParametersInfo` 的消息字体（Segoe UI）。回退列表：界面字体、Segoe UI，然后按语言排的汉字字体（简体 Microsoft YaHei UI、繁体 Microsoft JhengHei UI、日文 Yu Gothic UI 和 Meiryo UI、韩文 Malgun Gothic；没给语言时按界面的区域），再是 Segoe UI Emoji、Symbol、Historic 和各文字的系统字体；每个家族取与要回退的字体样式最接近的面（斜体、宽度、字重，同 CSS 的规则）。
    - COM 的 vtable 槽位按 mingw-w64 的头文件（重载的方法在 MSVC 里倒序排），每个都在虚拟机上调用过。
-   - 验证：`Cis.Platform.Windows.Tests` 的 `FontTests`：本机装的 279 个面全部经 Cis.Text 加载（约 450 毫秒），每个都能按自己的家族名找到；命名实例的轴值、界面字体画出文字、回退的顺序和样式、映射的判断、多线程。计数器在虚拟机的桌面会话里用 Segoe UI 画出，同 macOS 的快照。
-3. **D3D11 渲染器 `Cis.Rendering.D3D11` 的呈现**：离屏部分在 2.0 第 7 项；这里是交换链、按刷新出帧、改大小时同步出帧和设备丢失后重建（见 2.1）。
+   - 验证：`Cis.Platform.Windows.Tests` 的 `FontTests`：本机装的 279 个面全部经 Cis.Text 加载（约 450 毫秒），每个都能按自己的家族名找到；命名实例的轴值、界面字体画出文字、回退的顺序和样式、映射的判断、多线程。计数器在虚拟机的桌面会话里打开，文字用 Segoe UI 画出（只看了初始状态：Windows 上自动操作的输入还没做，没点按钮）。
+3. **D3D11 渲染器 `Cis.Rendering.D3D11` 的呈现**（已做，2026-12-18）：
+   - `SwapChainPresenter`：窗口的 flip-model 交换链（flip discard，两个 BGRA8 缓冲，不拉伸，忽略 alpha），队列只留一帧（`SetMaximumFrameLatency(1)`，取缓冲时等它的事件，等一秒不来就算这帧没显示，同 macOS 的 `nextDrawable`），`Present` 等垂直消隐；出帧的节拍仍是平台的时钟。DXGI 不碰窗口的消息（`MakeWindowAssociation`：不接管 Alt+Enter），所以 UI 线程等渲染线程时不会死锁。
+   - 后端经 `ID3D11Presenter`（同 Metal 的 `IMetalPresenter`）取缓冲：取到的缓冲作为只有渲染目标视图的纹理，核心把整帧从帧纹理复制进去；改大小前先放开它的视图（交换链只在没人引用缓冲时能改）。`Present` 报设备没了就标记丢失，下一帧重建渲染器。交换链归渲染器所有，在设备的工作清空、提交后、设备之前放开，所以重建的渲染器能为同一个窗口再建交换链。
+   - 窗口（`D3D11WindowSurface`）：建表面时就按窗口大小建交换链；没有可合成桌面的会话（服务、SSH，`DXGI_ERROR_NOT_CURRENTLY_AVAILABLE`）里建不出，这个窗口用 CPU 渲染器。所有帧都由渲染线程呈现，同步的帧也是：Windows 没有 Core Animation 那样的事务，改大小时 UI 线程在尺寸消息里等渲染线程呈现完新尺寸的帧。`WM_PAINT` 不用复制：合成器留着交换链最后显示的。`CIS_RENDERER=software` 强制 CPU 渲染器。
+   - 关窗口时先停渲染线程再 `DestroyWindow`：DXGI 拒绝为正在销毁的窗口建交换链（`E_ACCESSDENIED`，窗口测试里第二个窗口一开就关时碰到过）。
+   - 自动操作的截图（`IViewCapture`）读渲染器的帧纹理，计数器经 `cis-automate screenshot` 截到的画面正确。
+   - 验证：呈现的测试（跳过的帧由下一帧显示、没有 damage 不呈现、换尺寸后整帧显示）挪进各 GPU 后端共用的 `GpuFrameMechanicsTests`，Metal 和 D3D11 各用一个替身显示跑；D3D11 的替身在改大小时检查后端已放开缓冲。`SwapChainTests` 在真实窗口上建、改大小、呈现，连换三个渲染器（CI 上在调试层上，没有可合成桌面时跳过，`CIS_REQUIRE_D3D11=1` 时失败）。窗口测试整套跑两遍，D3D11 一遍、CPU 渲染器一遍：交换链的像素用 `PrintWindow`（`PW_RENDERFULLCONTENT`）在合成器合成两次后读，CPU 渲染器的读窗口的 GDI 表面，GDI 涂黑一块只在 CPU 渲染器那遍查。虚拟机的桌面会话里连跑 6 次都通过。
+   - 没做：透明和带背景材质的窗口要用 composition 交换链（DirectComposition），HWND 的交换链只能不透明；`Present1` 的脏矩形没用（每帧整帧复制，同 Metal）。
 4. **外观和标题栏**：
    - 系统的深浅色和强调色，变了告知。标题栏按应用的深浅画（`DWMWA_USE_IMMERSIVE_DARK_MODE`）。
    - 叠加标题栏：`WM_NCCALCSIZE` 把内容铺进标题栏，`WM_NCHITTEST` 经已有的 `HitTestWindow` 回答；窗口按钮仍由 DWM 画。
