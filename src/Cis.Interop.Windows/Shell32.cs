@@ -114,6 +114,9 @@ internal static unsafe partial class Shell32
     /// <summary>The type's own settings only, not those of the shell's Unknown type, which opens the Open with dialog (<c>ASSOCF_INIT_IGNOREUNKNOWN</c>).</summary>
     public const uint ASSOCF_INIT_IGNOREUNKNOWN = 0x00000400;
 
+    /// <summary>The association is a URL's scheme (<c>https</c>), not a file's type (<c>ASSOCF_IS_PROTOCOL</c>).</summary>
+    public const uint ASSOCF_IS_PROTOCOL = 0x00001000;
+
     /// <summary>The command line the verb runs (<c>ASSOCSTR_COMMAND</c>).</summary>
     public const int ASSOCSTR_COMMAND = 1;
 
