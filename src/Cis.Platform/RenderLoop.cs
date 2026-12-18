@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Cis.Graphics;
 
 namespace Cis.Platform;
@@ -57,6 +58,7 @@ internal sealed class RenderLoop : IDisposable
 
     private long _presented;
     private long _skipped;
+    private long _lastRenderTicks;
     private int _deviceLosses;
     private long _gpuMemory;
     private volatile string _renderer = "None";
@@ -74,6 +76,9 @@ internal sealed class RenderLoop : IDisposable
     }
 
     public long Presented => Interlocked.Read(ref _presented);
+
+    /// <summary>How long the surface took to draw and show the latest frame, on the render thread (the window tests report it).</summary>
+    public TimeSpan LastRenderTime => Stopwatch.GetElapsedTime(0, Interlocked.Read(ref _lastRenderTicks));
     public long Skipped => Interlocked.Read(ref _skipped);
     public int DeviceLosses => Volatile.Read(ref _deviceLosses);
 
@@ -263,7 +268,9 @@ internal sealed class RenderLoop : IDisposable
                 _surface = _createSurface() ?? throw new InvalidOperationException("No renderer could be created for the view.");
                 _renderer = _surface.Name;
             }
+            var started = Stopwatch.GetTimestamp();
             var result = _surface.Render(scene, size, scale, damage, synchronous);
+            Interlocked.Exchange(ref _lastRenderTicks, Stopwatch.GetTimestamp() - started);
             if (result == RenderResult.DeviceLost)
             {
                 // A new surface starts empty: draw the whole frame on it.
