@@ -172,6 +172,7 @@ public sealed partial class WinPlatform : IPlatform
                 Kernel32.GetCurrentThreadId(), WINEVENT_OUTOFCONTEXT);
             StartSystemRuns();
             StartTaskbar();
+            StartNotificationArea();
             _dispatcher.Post(OnLaunched);
             try
             {
@@ -191,6 +192,7 @@ public sealed partial class WinPlatform : IPlatform
                 TellFailure();
                 // What the app set on its taskbar button goes while the windows are there to take it off.
                 StopTaskbar();
+                StopNotificationArea();
                 foreach (var view in _views.ToArray()) view.Dispose();
                 // A drag automation's mouse had is given up with the app.
                 InAppDrag?.Cancel();
@@ -454,10 +456,6 @@ public sealed partial class WinPlatform : IPlatform
 
     public bool SupportsPopupWindows => false;
 
-    public bool SupportsStatusItems => false;
-
-    public IStatusItem CreateStatusItem(Action? pressed) => throw new NotSupportedException("The Windows backend has no status items yet.");
-
     public IReadOnlyList<Screen> Screens => WinScreens.Screens();
 
     public unsafe Point? PointerPosition
@@ -668,8 +666,16 @@ public sealed partial class WinPlatform : IPlatform
     {
         protected internal override nint OnMessage(nint hwnd, uint message, nuint wParam, nint lParam)
         {
+            if (message == TaskbarCreatedMessage && message != 0)
+            {
+                platform.OnTaskbarCreated();
+                return 0;
+            }
             switch (message)
             {
+                case StatusItemMessage:
+                    platform.OnStatusItemMessage(wParam, lParam);
+                    return 0;
                 case WakeMessage:
                     platform.RunPending();
                     return 0;

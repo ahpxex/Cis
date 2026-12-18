@@ -59,7 +59,11 @@ public sealed partial class WinPlatform
     {
         if (Failed || _settings is null) return;
         if (action == SPI_SETCLIENTAREAANIMATION) UpdateReducesMotion();
-        if (area != 0 && MemoryMarshal.CreateReadOnlySpanFromNullTerminated((char*)area).SequenceEqual("ImmersiveColorSet")) UpdateColors();
+        if (area != 0 && MemoryMarshal.CreateReadOnlySpanFromNullTerminated((char*)area).SequenceEqual("ImmersiveColorSet"))
+        {
+            UpdateColors();
+            if (!Failed) OnTaskbarThemeChanged();
+        }
     }
 
     /// <summary>The user's mode or accent color may have changed: what did is told, views first.</summary>
