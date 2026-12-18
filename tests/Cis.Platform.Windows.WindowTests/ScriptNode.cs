@@ -86,11 +86,18 @@ internal sealed class ScriptNode(ScriptNode? parent, AccessibilityRole role, str
         }
     }
 
+    /// <summary>Where the node tells of a change it made itself (a press checking it), as a control tells its window.</summary>
+    public Action<ScriptNode, AccessibilityChanges>? Changed { get; set; }
+
     public bool Perform(AccessibilityActions action)
     {
         if (!_alive || (Actions & action) == 0) return false;
         Performed.Add(action);
-        if (action == AccessibilityActions.Press && role == AccessibilityRole.CheckBox) States ^= AccessibilityStates.Checked;
+        if (action == AccessibilityActions.Press && role == AccessibilityRole.CheckBox)
+        {
+            States ^= AccessibilityStates.Checked;
+            Changed?.Invoke(this, AccessibilityChanges.States);
+        }
         if (action == AccessibilityActions.Press && role == AccessibilityRole.ListItem) parent?.Select(this, null);
         return true;
     }
@@ -99,6 +106,7 @@ internal sealed class ScriptNode(ScriptNode? parent, AccessibilityRole role, str
     {
         if (!_alive || (Actions & AccessibilityActions.SetValue) == 0 || _text is null) return false;
         TextValue = value;
+        Changed?.Invoke(this, AccessibilityChanges.Value);
         return true;
     }
 
@@ -108,6 +116,7 @@ internal sealed class ScriptNode(ScriptNode? parent, AccessibilityRole role, str
         var step = range.SmallChange;
         var on = step > 0 ? range.Minimum + (Math.Round((value - range.Minimum) / step) * step) : value;
         Range = range with { Value = Math.Clamp(on, range.Minimum, range.Maximum) };
+        Changed?.Invoke(this, AccessibilityChanges.Value);
         return true;
     }
 

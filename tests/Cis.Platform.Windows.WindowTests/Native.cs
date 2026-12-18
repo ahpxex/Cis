@@ -21,6 +21,10 @@ internal static unsafe partial class Native
     [LibraryImport("ole32.dll")]
     public static partial void CoUninitialize();
 
+    /// <summary>A top-level window by its exact title (a null class matches any).</summary>
+    [LibraryImport("user32.dll")]
+    public static partial nint FindWindowW(char* className, char* windowName);
+
     [LibraryImport("gdi32.dll")]
     public static partial uint GetPixel(nint hdc, int x, int y);
 
