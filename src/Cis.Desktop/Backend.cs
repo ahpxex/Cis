@@ -42,11 +42,19 @@ internal abstract class Backend
     public abstract string? FindCrashLog(string executable, DateTimeOffset started);
 
     /// <summary>
-    /// When the system started this process to open a link or a document (Windows starts a run of the app for each),
+    /// When the system started this process to open a link or a document (Windows starts a run of the app for each), or
+    /// for a command on the app's taskbar button no run took,
     /// the arguments that say so, written cleanly; null for a run started any other way, and where the system hands
     /// them to the running app itself (macOS).
     /// </summary>
     public virtual IReadOnlyList<string>? SystemRunArguments => null;
+
+    /// <summary>
+    /// When the system started this process for one of the app's commands on its taskbar button (a Windows jump list's
+    /// entry starts a run of the program), hands the command to the run of the app that offered it: true once it took
+    /// it, and this run returns at once; false for any other run, or one no run answers for.
+    /// </summary>
+    public virtual bool HandOverToRunningApp() => false;
 
     /// <summary>
     /// What <paramref name="arguments"/> a run handed over ask the app to open as the system's (see
@@ -81,6 +89,7 @@ internal abstract class Backend
         public override string LogsFolder(string appName) => WinPlatform.LogsFolder(appName);
         public override string? FindCrashLog(string executable, DateTimeOffset started) => WinPlatform.FindCrashLog(executable, started);
         public override IReadOnlyList<string>? SystemRunArguments => WinPlatform.SystemRunArguments;
+        public override bool HandOverToRunningApp() => WinPlatform.HandOverToRunningApp();
         public override bool OpenedBySystem(IReadOnlyList<string> arguments, out IReadOnlyList<PickedFile> files, out IReadOnlyList<Uri> links) =>
             WinPlatform.OpenedBySystem(arguments, out files, out links);
     }

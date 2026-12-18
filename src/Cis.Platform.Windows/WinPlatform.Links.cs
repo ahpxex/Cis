@@ -48,7 +48,8 @@ public sealed partial class WinPlatform
 
     /// <summary>
     /// When the system started this process to open a link or a document of the app's (the command of one of its URL
-    /// schemes or document types, see <see cref="WinSystemRun"/>), the arguments that say so, written cleanly: the
+    /// schemes or document types, see <see cref="WinSystemRun"/>), or for an entry of its jump list no run took
+    /// (<see cref="HandOverToRunningApp()"/>), the arguments that say so, written cleanly: the
     /// switch, then what it opens as one argument, whatever it held (nothing after the switch if the command line had
     /// nothing quoted there); null for a run started any other way. The process's own arguments are then the system's,
     /// not the app's to read: a link can put options among them. Readable on any thread, before <see cref="Run"/>.
@@ -84,6 +85,7 @@ public sealed partial class WinPlatform
             if (arguments.Count == 2 && WinDocumentTypes.FileOf(arguments[1]) is { } file) files = [file];
             return true;
         }
-        return false;
+        // An entry of a jump list no run answered for (HandOverToRunningApp): the system's run, opening nothing.
+        return arguments[0] == WinSystemRun.TileCommandSwitch;
     }
 }

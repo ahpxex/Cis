@@ -8,6 +8,12 @@ using Cis.Platform.Windows.WindowTests;
 // Run as a UI Automation client of another process's window (the accessibility step starts it so), or to write a
 // window's tree as UI Automation shows it: see UiaChild.
 if (UiaChild.Run(args) is { } client) return client;
+// Run as a run of the app a jump list's entry started, handing its command to the run that wrote it (the taskbar step
+// starts it so): 0 once one took it, 5 if none did.
+if (args is ["--hand-over-tile-command", var tileCommand])
+{
+    return WinPlatform.HandOverToRunningApp($"tests {WinSystemRun.TileCommandSwitch} \"{tileCommand}\"", Environment.ProcessPath!) ? 0 : 5;
+}
 // A service's window station (a process started over SSH) shows its windows to no one: nothing can be checked.
 if (!Native.IsWindowStationVisible())
 {

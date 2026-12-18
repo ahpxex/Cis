@@ -11,8 +11,8 @@ public sealed partial class WinPlatform
     /// <summary>
     /// The app as its executable names it: the product name and version in its version resource (which the .NET SDK
     /// writes from the project's <c>Product</c> and <c>InformationalVersion</c>); run by the <c>dotnet</c> host, the
-    /// app's assembly name and no version, as the host's resource names the host. No identifier yet (an application
-    /// user model id, roadmap 2.2). Readable on any thread, before <see cref="Run"/>.
+    /// app's assembly name and no version, as the host's resource names the host. The identifier is the app's user
+    /// model id (<see cref="AppId"/>), when it declares one. Readable on any thread, before <see cref="Run"/>.
     /// </summary>
     public static AppIdentity Identity
     {
@@ -31,7 +31,7 @@ public sealed partial class WinPlatform
             }
             var name = info.ProductName is { Length: > 0 } product ? product.Trim() : Path.GetFileNameWithoutExtension(path);
             var version = info.ProductVersion is { Length: > 0 } productVersion ? productVersion.Trim() : null;
-            return new AppIdentity(name, version, null);
+            return new AppIdentity(name, version, AppId);
         }
     }
 

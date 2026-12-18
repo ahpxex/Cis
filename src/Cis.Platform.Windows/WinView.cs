@@ -104,6 +104,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
             y = work.Top + Math.Max(0, (work.Height - outer.Height) / 2);
         }
         WindowClass.Create(this, _title, Style, ExStyle, x, y, outer.Width, outer.Height, 0);
+        WinPlatform.AllowTaskbarMessages(Handle);
         _dpi = GetDpiForWindow(Handle);
         _metrics = ReadMetrics();
         _restoreBounds = ContentBounds();
@@ -700,6 +701,11 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     {
         if (HandleFrame(message, wParam, lParam, out var frameResult)) return frameResult;
         if (HandleAccessibility(message, wParam, lParam, out var accessibilityResult)) return accessibilityResult;
+        if (message == WinPlatform.TaskbarButtonCreatedMessage && message != 0)
+        {
+            _platform.OnTaskbarButtonCreated(hwnd);
+            return 0;
+        }
         switch (message)
         {
             case WM_PAINT:

@@ -174,6 +174,19 @@
     </ItemGroup>
   </Target>
 
+  <!--
+    The app's identifier (CisBundleIdentifier) as the runtime option Cis.AppId, for a platform that reads it as the app
+    runs: on Windows it is the app's user model id, which the taskbar groups the app's windows by, pins it by and keeps
+    its jump list under (at most 128 characters, no blanks: a reverse-DNS name is one).
+  -->
+  <Target Name="CisAppIdOption" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" Condition="'$(CisBundleIdentifier)' != ''">
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(CisBundleIdentifier)', '^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$')) or $(CisBundleIdentifier.Length) &gt; 128"
+           Text="CisBundleIdentifier '$(CisBundleIdentifier)' is not an identifier: letters, digits and hyphens, in parts joined by dots, at most 128 characters." />
+    <ItemGroup>
+      <RuntimeHostConfigurationOption Include="Cis.AppId" Value="$(CisBundleIdentifier)" />
+    </ItemGroup>
+  </Target>
+
   <PropertyGroup Condition="'$(CisAppBundle)' == 'true'">
     <CisAppName Condition="'$(CisAppName)' == ''">$(AssemblyName)</CisAppName>
     <!-- The version without a prerelease label: CFBundleShortVersionString is three numbers. -->
