@@ -139,6 +139,10 @@ public sealed partial class WinPlatform : IPlatform
     }
 
     private bool _oleInitialized;
+    private WinTextServices? _textServices;
+
+    /// <summary>The text services framework on the UI thread while the platform runs; null where it couldn't start.</summary>
+    internal WinTextServices? TextServices => _textServices;
 
     private unsafe void RunOnThisThread()
     {
@@ -150,6 +154,8 @@ public sealed partial class WinPlatform : IPlatform
             var ole = Ole32.OleInitialize(0);
             if (ole < 0) throw new InvalidOperationException($"OLE could not be initialized on the UI thread: 0x{ole:X8}.");
             _oleInitialized = true;
+            // The text services framework, which input methods edit the views' text through; without it, typing comes as characters.
+            _textServices = WinTextServices.Start();
             WindowClass.Register();
             // Hidden and top-level, not message-only: the system's broadcasts (a setting changed) go to top-level windows.
             WindowClass.Create(_sink, "Cis messages", WS_POPUP, WS_EX_TOOLWINDOW, 0, 0, 0, 0, 0);
@@ -193,6 +199,8 @@ public sealed partial class WinPlatform : IPlatform
         }
         finally
         {
+            _textServices?.Dispose();
+            _textServices = null;
             Com.Release(ref _dropHelper);
             _dropHelperMade = false;
             if (_oleInitialized) Ole32.OleUninitialize();
