@@ -4,9 +4,11 @@ namespace Cis.UI;
 
 /// <summary>
 /// What a window draws of itself rather than the system, over its content and its popups: its minimize, maximize and
-/// close buttons, where the system draws none over an overlaid title bar (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>).
-/// A root of the window's of its own, laid out across the title bar's strip (the top of the safe area), the buttons at
-/// its right end.
+/// close buttons, where the system draws none over an overlaid title bar (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>),
+/// and the app's menu bar, where it belongs in the windows (<see cref="IPlatform.MenuBarInWindows"/>). A root of the
+/// window's of its own, laid out across the title bar's strip (the top of the safe area), the buttons at its right end
+/// and the menu bar before them; where the title bar isn't overlaid, the menu bar is a row of its own under the strip
+/// (<see cref="Window.MenuBarBand"/>), which the content is laid out below.
 /// </summary>
 /// <remarks>
 /// It is the window's, not the app's: it never takes focus, and assistive technology reads what is in it after the
@@ -15,29 +17,80 @@ namespace Cis.UI;
 /// </remarks>
 internal sealed class WindowChrome : Element
 {
-    public WindowChrome(Window window, bool drawsButtons)
+    private readonly Window _window;
+    private Rect _strip;
+    private Rect _band;
+
+    /// <param name="drawsButtons">Whether it draws the window's buttons.</param>
+    /// <param name="showsMenuBar">Whether it shows the app's menu bar (<see cref="Application.WindowMenuBar"/>), following it.</param>
+    public WindowChrome(Window window, bool drawsButtons, bool showsMenuBar)
     {
+        _window = window;
         if (drawsButtons)
         {
             Buttons = new WindowButtons(window);
             AddChild(Buttons);
         }
+        if (showsMenuBar && window.Application is { } app) Bind(() => app.WindowMenuBar, ShowMenuBar);
     }
 
     /// <summary>The window's buttons, where it draws them.</summary>
     public WindowButtons? Buttons { get; }
 
+    /// <summary>The app's menu bar, while the window shows one.</summary>
+    public MenuBarStrip? MenuBar { get; private set; }
+
+    private void ShowMenuBar(MenuBarModel? model)
+    {
+        if (MenuBar is { } old)
+        {
+            MenuBar = null;
+            RemoveChild(old);
+            old.Dispose();
+        }
+        if (model is not null)
+        {
+            MenuBar = new MenuBarStrip(_window, model);
+            InsertChild(0, MenuBar);
+        }
+        _window.OnMenuBarChanged();
+    }
+
+    /// <summary>
+    /// Where its parts go, in the window's coordinates: <paramref name="strip"/>, the title bar's strip (empty where
+    /// there is none), the buttons at its right end and the menu bar before them where <paramref name="band"/> is empty;
+    /// else the menu bar across <paramref name="band"/>.
+    /// </summary>
+    public void Place(Rect strip, Rect band)
+    {
+        if (strip == _strip && band == _band) return;
+        _strip = strip;
+        _band = band;
+        InvalidateMeasure();
+    }
+
     protected override Size MeasureOverride(Size available)
     {
-        var height = float.IsFinite(available.Height) ? available.Height : 0;
-        Buttons?.Measure(new Size(float.PositiveInfinity, height));
-        return new Size(float.IsFinite(available.Width) ? available.Width : Buttons?.DesiredSize.Width ?? 0, height);
+        Buttons?.Measure(new Size(float.PositiveInfinity, _strip.Height));
+        if (MenuBar is { } bar)
+        {
+            bar.InTitleBar = _band.Height <= 0;
+            var buttons = Buttons?.DesiredSize.Width ?? 0;
+            bar.Measure(bar.InTitleBar ? new Size(MathF.Max(0, _strip.Width - buttons), _strip.Height) : _band.Size);
+        }
+        return new Size(MathF.Max(_strip.Right, _band.Right), MathF.Max(_strip.Bottom, _band.Bottom));
     }
 
     protected override void ArrangeOverride(Rect content)
     {
-        if (Buttons is not { } buttons) return;
-        var width = buttons.DesiredSize.Width;
-        buttons.Arrange(new Rect(content.Right - width, content.Y, width, content.Height));
+        var buttonsWidth = 0f;
+        if (Buttons is { } buttons)
+        {
+            buttonsWidth = buttons.DesiredSize.Width;
+            buttons.Arrange(new Rect(_strip.Right - buttonsWidth, _strip.Y, buttonsWidth, _strip.Height));
+        }
+        if (MenuBar is not { } bar) return;
+        if (bar.InTitleBar) bar.Arrange(new Rect(_strip.X, _strip.Y, MathF.Max(0, _strip.Width - buttonsWidth), _strip.Height));
+        else bar.Arrange(_band);
     }
 }

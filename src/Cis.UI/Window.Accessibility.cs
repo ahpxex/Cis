@@ -42,9 +42,10 @@ public partial class Window
     private (bool Shown, Element? Leaf, Element? Nearest, Element? Self) Exposure(Element? element)
     {
         if (element is null) return (false, null, null, null);
-        // While a modal is shown, only what is in it is read.
+        // While a modal is shown, only what is in it is read, and what the window draws of itself (its buttons, the
+        // menu bar while one of its own menus is the modal; under another, the menu bar is inert).
         var modal = _modals.Count > 0 ? ActiveModal : null;
-        if (modal is not null && !IsLogicallyWithin(element, modal)) return (false, null, null, null);
+        if (modal is not null && !IsLogicallyWithin(element, modal) && !(_chrome is { } chrome && IsWithin(element, chrome))) return (false, null, null, null);
         Element? leaf = null;
         Element? nearest = null;
         for (var each = element; each is not null; each = each.Parent)

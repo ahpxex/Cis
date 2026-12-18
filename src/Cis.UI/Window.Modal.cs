@@ -166,6 +166,8 @@ public partial class Window
     private void SettleModal()
     {
         _modalSettlePosted = false;
+        // The menu bar the window draws is inert under a modal that isn't one of its menus.
+        _chrome?.MenuBar?.UpdateBlocked();
         var active = ActiveModal;
         var previous = _settledModal;
         var left = _settledModalLeft;
