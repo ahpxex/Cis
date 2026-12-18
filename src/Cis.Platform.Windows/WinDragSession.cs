@@ -94,6 +94,7 @@ internal sealed unsafe partial class WinDragSession : IDragSession
             ShowImage(update: false);
             source = ComObjects.InterfaceOf<IDropSource>(new DropSource(platform, this));
             Current = this;
+            PostStartingMove(platform.SinkHandle);
             result = DoDragDrop(_data, source, Offered, &effect);
         }
         finally
@@ -105,6 +106,25 @@ internal sealed unsafe partial class WinDragSession : IDragSession
             Com.Release(ref _data);
             _dispatcher.Post(() => _completion.TrySetResult(Narrowest(done)));
         }
+    }
+
+    /// <summary>
+    /// Gives OLE's drag the mouse message it begins from. <c>DoDragDrop</c> first takes the thread's next mouse message
+    /// from the queue (its place and buttons are the drag's start), and until one comes runs nothing else: no posted
+    /// work, no frames, only Escape giving up. A mouse that pressed and holds still gives none until it moves, and a
+    /// pen gives none at all, as the view handles its pointer messages and so none is turned into a mouse message
+    /// (Windows synthesizes a move now and then, which is what such drags waited for). So a move with the primary
+    /// button held, and the keyboard's modifiers, is posted to the platform's hidden window: its place is the cursor's
+    /// as it is posted, which a mouse and a pen in contact move. If a mouse message of the user's comes first, OLE
+    /// begins from that and this one goes to the hidden window later, which ignores it.
+    /// </summary>
+    private static void PostStartingMove(nint window)
+    {
+        if (window == 0) return;
+        var keys = User32.MK_LBUTTON;
+        if (User32.GetKeyState(User32.VK_SHIFT) < 0) keys |= User32.MK_SHIFT;
+        if (User32.GetKeyState(User32.VK_CONTROL) < 0) keys |= User32.MK_CONTROL;
+        _ = User32.PostMessageW(window, User32.WM_MOUSEMOVE, keys, 0);
     }
 
     /// <summary>The drag never began (the view closed, or the app failed, as the event it started from was handled).</summary>
