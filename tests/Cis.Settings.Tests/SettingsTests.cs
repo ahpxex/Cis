@@ -485,7 +485,7 @@ public sealed class SettingsTests
 
         using (var ui = new Harness(hasLaunchAtLogin: false))
         {
-            Assert.True(ui.Driver.Has("Only the app installed from its .app can open at login.", AccessibilityRole.Text));
+            Assert.True(ui.Driver.Has("Only the installed app can open at login.", AccessibilityRole.Text));
             Assert.Equal(AccessibilityStates.Disabled, ui.Driver.Find("Open at login", AccessibilityRole.Switch).States & AccessibilityStates.Disabled);
         }
     }
