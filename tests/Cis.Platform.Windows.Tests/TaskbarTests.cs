@@ -137,11 +137,11 @@ public sealed class TaskbarTests
         Assert.Equal(0x11u, (center >> 8) & 0xFF);
         Assert.Equal(0x23u, center & 0xFF);
         Assert.Equal(0u, pixels[0]);
-        // The edge is anti-aliased: partly covered, premultiplied (no channel above the alpha).
+        // The edge is anti-aliased: partly covered, the disc's red with straight alpha, as the system reads icons.
         var edge = pixels[(3 * Size) + 1];
         var alpha = edge >> 24;
         Assert.InRange(alpha, 1u, 254u);
-        Assert.True(((edge >> 16) & 0xFF) <= alpha && ((edge >> 8) & 0xFF) <= alpha && (edge & 0xFF) <= alpha);
+        Assert.Equal(0xE81123u, edge & 0xFFFFFF);
 
         // Where the text covers the pixel, it is white.
         text[(8 * Size) + 8] = 0x00FFFFFF;

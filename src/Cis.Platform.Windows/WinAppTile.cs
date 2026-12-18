@@ -276,7 +276,8 @@ internal sealed unsafe class WinAppTile : IAppTile
                 var r = (Red * (1 - glyph)) + glyph;
                 var g = (Green * (1 - glyph)) + glyph;
                 var b = (Blue * (1 - glyph)) + glyph;
-                pixels[(y * size) + x] = Pixel(b * disc, g * disc, r * disc, disc);
+                // Straight alpha, as the system reads an icon's pixels.
+                pixels[(y * size) + x] = disc <= 0 ? 0 : Pixel(b, g, r, disc);
             }
         }
     }
