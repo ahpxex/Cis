@@ -101,8 +101,8 @@ internal sealed unsafe partial class WinDragSession : IDragSession
             Current = null;
             var held = (IUnknown*)source;
             Com.Release(ref held);
+            var done = result == DRAGDROP_S_DROP ? _droppedWithin ?? Outside(Performed(effect)) : DropEffects.None;
             Com.Release(ref _data);
-            var done = result == DRAGDROP_S_DROP ? _droppedWithin ?? Outside(Effects(effect)) : DropEffects.None;
             _dispatcher.Post(() => _completion.TrySetResult(Narrowest(done)));
         }
     }
@@ -223,8 +223,28 @@ internal sealed unsafe partial class WinDragSession : IDragSession
     }
 
     /// <summary>
-    /// What a drop in another app did, as the app hears it: within what it allowed there; something else (a move where
-    /// only a copy was allowed, as Windows offered the target both) reads as a copy, so the app keeps what it has.
+    /// What another app's drop did: what the target put on the data object as what the user sees it did (the shell's
+    /// "Logical Performed DropEffect"), where it did, else the effect <c>DoDragDrop</c> gave. A target doing an
+    /// optimized move (Explorer moving files within a volume) moves them itself and reports no effect, or a copy, so
+    /// the source deletes nothing; the logical effect is the move the app hears.
+    /// </summary>
+    private DropEffects Performed(uint effect)
+    {
+        if (_data is not null && DataObjectReader.Bytes(_data, DataFormats.Register(LogicalPerformedFormat)) is { Length: >= 4 } bytes
+            && BitConverter.ToUInt32(bytes) is var logical and not DROPEFFECT_NONE)
+        {
+            return Effects(logical);
+        }
+        return Effects(effect);
+    }
+
+    /// <summary>The format a drop target puts what the user sees it did on the data object in (<c>CFSTR_LOGICALPERFORMEDDROPEFFECT</c>).</summary>
+    public const string LogicalPerformedFormat = "Logical Performed DropEffect";
+
+    /// <summary>
+    /// What a drop in another app did, as the app hears it: within what it allowed there; anything else (a target
+    /// doing what it wasn't offered, which a target shouldn't) reads as a copy where one was allowed, so the app keeps
+    /// what it has.
     /// </summary>
     private DropEffects Outside(DropEffects did)
     {
