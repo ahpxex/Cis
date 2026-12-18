@@ -5,8 +5,8 @@ namespace Cis.Platform.Windows.WindowTests;
 
 /// <summary>
 /// The app's files with Explorer: files and a folder of the script's own moved to the Recycle Bin (and deleted from it
-/// again), the bin saying where each is; what nothing opens isn't opened, with no Open with dialog put up instead; what
-/// opens is told apart from it without opening it. Explorer isn't shown and nothing is opened for real: a test doesn't
+/// again), the bin saying where each is; what nothing opens (files, URLs) isn't opened, with no Open with dialog put up
+/// instead; what opens is told apart from it without opening it. Explorer isn't shown and nothing is opened for real: a test doesn't
 /// put windows up on the user's desktop (both were checked by hand, see the roadmap).
 /// </summary>
 internal sealed partial class WindowScript
@@ -46,6 +46,8 @@ internal sealed partial class WindowScript
             var openWith = Process.GetProcessesByName("OpenWith").Select(p => p.Id).ToHashSet();
             Check(!platform.OpenFile(unknown) && !platform.OpenFile(untyped) && !platform.OpenFile(toNothing) && !platform.OpenFile(toUnknown),
                 "a file of a type no app has, one with no type, and shortcuts to nothing and to such a file aren't opened");
+            Check(!platform.OpenUrl(new Uri("cis-window-tests-nothing:hello")) && !platform.OpenUrl(new Uri(unknown)) && !platform.OpenUrl(new Uri(gone)),
+                "nor are a URL of a scheme no app has, and file URLs of such a file and of nothing");
             await Task.Delay(500);
             var dialogs = Process.GetProcessesByName("OpenWith").Where(p => !openWith.Contains(p.Id)).ToList();
             Check(dialogs.Count == 0, $"and no Open with dialog is put up instead: {string.Join(", ", dialogs.Select(p => p.Id))}");
@@ -54,6 +56,18 @@ internal sealed partial class WindowScript
                 $"a shortcut's target is read, and a file that isn't one has none: {WinShell.ShortcutTarget(toText)}");
             Check(WinShell.Opens(text, 0) && WinShell.Opens(folder, 0) && WinShell.Opens(toText, 0) && WinShell.Opens(toFolder, 0),
                 "what opens is told apart without opening it: a text file, a folder, shortcuts to them");
+            Check(WinShell.HasApp("https", Shell32.ASSOCF_IS_PROTOCOL) && !WinShell.HasApp("cis-window-tests-nothing", Shell32.ASSOCF_IS_PROTOCOL),
+                "and https has an app (Windows comes with a browser), a scheme of nothing none");
+            var relativeUrl = false;
+            try
+            {
+                _ = platform.OpenUrl(new Uri("relative/page", UriKind.Relative));
+            }
+            catch (ArgumentException)
+            {
+                relativeUrl = true;
+            }
+            Check(relativeUrl, "a relative URL is refused");
 
             // The Recycle Bin: a file, and a folder with a file in it.
             var moved = System.IO.Path.Combine(folder, "moved to the Recycle Bin.txt");
