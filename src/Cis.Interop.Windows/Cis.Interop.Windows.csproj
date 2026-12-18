@@ -12,6 +12,9 @@
     <InternalsVisibleTo Include="Cis.Interop.Windows.Tests" />
     <InternalsVisibleTo Include="Cis.Rendering.D3D11" />
     <InternalsVisibleTo Include="Cis.Rendering.D3D11.Tests" />
+    <InternalsVisibleTo Include="Cis.Platform.Windows" />
+    <InternalsVisibleTo Include="Cis.Platform.Windows.Tests" />
+    <InternalsVisibleTo Include="Cis.Platform.Windows.WindowTests" />
   </ItemGroup>
 
 </Project>

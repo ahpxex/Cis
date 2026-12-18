@@ -1,0 +1,627 @@
+using System.Runtime.InteropServices;
+
+namespace Cis.Interop.Windows;
+
+/// <summary>
+/// The user32 functions the Windows backend needs: window classes and windows, the message loop, timers, DPI, the
+/// mouse and keyboard, the cursor, monitors and painting.
+/// </summary>
+/// <remarks>
+/// Every signature is blittable (BOOL is <c>int</c>, strings are <c>char*</c>), so calls go straight to the system with
+/// no marshalling stub. Functions that set the last error say so (<c>SetLastError = true</c>): read it with
+/// <see cref="Marshal.GetLastPInvokeError"/>.
+/// </remarks>
+internal static unsafe partial class User32
+{
+    // ---- messages ----------------------------------------------------------------------------------------
+
+    public const uint WM_NULL = 0x0000;
+    public const uint WM_CREATE = 0x0001;
+    public const uint WM_DESTROY = 0x0002;
+    public const uint WM_MOVE = 0x0003;
+    public const uint WM_SIZE = 0x0005;
+    public const uint WM_ACTIVATE = 0x0006;
+    public const uint WM_SETFOCUS = 0x0007;
+    public const uint WM_KILLFOCUS = 0x0008;
+    public const uint WM_ENABLE = 0x000A;
+    public const uint WM_SETTEXT = 0x000C;
+    public const uint WM_PAINT = 0x000F;
+    public const uint WM_CLOSE = 0x0010;
+    public const uint WM_QUIT = 0x0012;
+    public const uint WM_ERASEBKGND = 0x0014;
+    public const uint WM_SHOWWINDOW = 0x0018;
+    public const uint WM_SETTINGCHANGE = 0x001A;
+    public const uint WM_ACTIVATEAPP = 0x001C;
+    public const uint WM_SETCURSOR = 0x0020;
+    public const uint WM_GETMINMAXINFO = 0x0024;
+    public const uint WM_WINDOWPOSCHANGED = 0x0047;
+    public const uint WM_NCCREATE = 0x0081;
+    public const uint WM_NCDESTROY = 0x0082;
+    public const uint WM_NCHITTEST = 0x0084;
+    public const uint WM_KEYDOWN = 0x0100;
+    public const uint WM_KEYUP = 0x0101;
+    public const uint WM_CHAR = 0x0102;
+    public const uint WM_DEADCHAR = 0x0103;
+    public const uint WM_SYSKEYDOWN = 0x0104;
+    public const uint WM_SYSKEYUP = 0x0105;
+    public const uint WM_SYSCHAR = 0x0106;
+    public const uint WM_SYSDEADCHAR = 0x0107;
+    public const uint WM_TIMER = 0x0113;
+    public const uint WM_MOUSEMOVE = 0x0200;
+    public const uint WM_LBUTTONDOWN = 0x0201;
+    public const uint WM_LBUTTONUP = 0x0202;
+    public const uint WM_LBUTTONDBLCLK = 0x0203;
+    public const uint WM_RBUTTONDOWN = 0x0204;
+    public const uint WM_RBUTTONUP = 0x0205;
+    public const uint WM_RBUTTONDBLCLK = 0x0206;
+    public const uint WM_MBUTTONDOWN = 0x0207;
+    public const uint WM_MBUTTONUP = 0x0208;
+    public const uint WM_MBUTTONDBLCLK = 0x0209;
+    public const uint WM_MOUSEWHEEL = 0x020A;
+    public const uint WM_XBUTTONDOWN = 0x020B;
+    public const uint WM_XBUTTONUP = 0x020C;
+    public const uint WM_XBUTTONDBLCLK = 0x020D;
+    public const uint WM_MOUSEHWHEEL = 0x020E;
+    public const uint WM_CAPTURECHANGED = 0x0215;
+    public const uint WM_ENTERSIZEMOVE = 0x0231;
+    public const uint WM_EXITSIZEMOVE = 0x0232;
+    public const uint WM_MOUSELEAVE = 0x02A3;
+    public const uint WM_DPICHANGED = 0x02E0;
+    public const uint WM_THEMECHANGED = 0x031A;
+    public const uint WM_DWMCOMPOSITIONCHANGED = 0x031E;
+    public const uint WM_APP = 0x8000;
+
+    // WM_SIZE's wParam
+    public const nuint SIZE_RESTORED = 0;
+    public const nuint SIZE_MINIMIZED = 1;
+    public const nuint SIZE_MAXIMIZED = 2;
+
+    // WM_ACTIVATE's wParam (low word)
+    public const int WA_INACTIVE = 0;
+
+    // WM_NCHITTEST's answers
+    public const int HTCLIENT = 1;
+
+    // ---- window classes and windows ---------------------------------------------------------------------
+
+    public const uint CS_VREDRAW = 0x0001;
+    public const uint CS_HREDRAW = 0x0002;
+    public const uint CS_DBLCLKS = 0x0008;
+
+    public const uint WS_OVERLAPPED = 0x00000000;
+    public const uint WS_POPUP = 0x80000000;
+    public const uint WS_CHILD = 0x40000000;
+    public const uint WS_MINIMIZE = 0x20000000;
+    public const uint WS_VISIBLE = 0x10000000;
+    public const uint WS_CLIPCHILDREN = 0x02000000;
+    public const uint WS_MAXIMIZE = 0x01000000;
+    public const uint WS_CAPTION = 0x00C00000;
+    public const uint WS_SYSMENU = 0x00080000;
+    public const uint WS_THICKFRAME = 0x00040000;
+    public const uint WS_MINIMIZEBOX = 0x00020000;
+    public const uint WS_MAXIMIZEBOX = 0x00010000;
+    public const uint WS_OVERLAPPEDWINDOW = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+
+    public const uint WS_EX_TOPMOST = 0x00000008;
+    public const uint WS_EX_APPWINDOW = 0x00040000;
+    public const uint WS_EX_NOREDIRECTIONBITMAP = 0x00200000;
+
+    public const int CW_USEDEFAULT = unchecked((int)0x80000000);
+
+    /// <summary>The parent that makes a message-only window: one with no face, which only receives messages.</summary>
+    public static readonly nint HWND_MESSAGE = -3;
+    public static readonly nint HWND_TOP = 0;
+    public static readonly nint HWND_TOPMOST = -1;
+    public static readonly nint HWND_NOTOPMOST = -2;
+
+    public const int GWLP_USERDATA = -21;
+    public const int GWL_STYLE = -16;
+    public const int GWL_EXSTYLE = -20;
+
+    public const int SW_HIDE = 0;
+    public const int SW_SHOWNORMAL = 1;
+    public const int SW_SHOWMINIMIZED = 2;
+    public const int SW_SHOWMAXIMIZED = 3;
+    public const int SW_SHOWNOACTIVATE = 4;
+    public const int SW_SHOW = 5;
+    public const int SW_MINIMIZE = 6;
+    public const int SW_SHOWNA = 8;
+    public const int SW_RESTORE = 9;
+
+    public const uint SWP_NOSIZE = 0x0001;
+    public const uint SWP_NOMOVE = 0x0002;
+    public const uint SWP_NOZORDER = 0x0004;
+    public const uint SWP_NOACTIVATE = 0x0010;
+    public const uint SWP_FRAMECHANGED = 0x0020;
+    public const uint SWP_SHOWWINDOW = 0x0040;
+    public const uint SWP_NOOWNERZORDER = 0x0200;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINT
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+
+        public readonly int Width => Right - Left;
+
+        public readonly int Height => Bottom - Top;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MSG
+    {
+        public nint hwnd;
+        public uint message;
+        public nuint wParam;
+        public nint lParam;
+        public uint time;
+        public POINT pt;
+        public uint lPrivate;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WNDCLASSEXW
+    {
+        public uint cbSize;
+        public uint style;
+        public delegate* unmanaged<nint, uint, nuint, nint, nint> lpfnWndProc;
+        public int cbClsExtra;
+        public int cbWndExtra;
+        public nint hInstance;
+        public nint hIcon;
+        public nint hCursor;
+        public nint hbrBackground;
+        public char* lpszMenuName;
+        public char* lpszClassName;
+        public nint hIconSm;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct CREATESTRUCTW
+    {
+        public nint lpCreateParams;
+        public nint hInstance;
+        public nint hMenu;
+        public nint hwndParent;
+        public int cy;
+        public int cx;
+        public int y;
+        public int x;
+        public int style;
+        public char* lpszName;
+        public char* lpszClass;
+        public uint dwExStyle;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MINMAXINFO
+    {
+        public POINT ptReserved;
+        public POINT ptMaxSize;
+        public POINT ptMaxPosition;
+        public POINT ptMinTrackSize;
+        public POINT ptMaxTrackSize;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WINDOWPLACEMENT
+    {
+        public uint length;
+        public uint flags;
+        public uint showCmd;
+        public POINT ptMinPosition;
+        public POINT ptMaxPosition;
+        public RECT rcNormalPosition;
+    }
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial ushort RegisterClassExW(WNDCLASSEXW* windowClass);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int UnregisterClassW(char* className, nint instance);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial nint CreateWindowExW(uint exStyle, char* className, char* windowName, uint style, int x, int y,
+        int width, int height, nint parent, nint menu, nint instance, nint param);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int DestroyWindow(nint hwnd);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint DefWindowProcW(nint hwnd, uint message, nuint wParam, nint lParam);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial nint SetWindowLongPtrW(nint hwnd, int index, nint value);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial nint GetWindowLongPtrW(nint hwnd, int index);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int SetWindowTextW(nint hwnd, char* text);
+
+    [LibraryImport("user32.dll")]
+    public static partial int ShowWindow(nint hwnd, int command);
+
+    [LibraryImport("user32.dll")]
+    public static partial int IsWindowVisible(nint hwnd);
+
+    [LibraryImport("user32.dll")]
+    public static partial int IsIconic(nint hwnd);
+
+    [LibraryImport("user32.dll")]
+    public static partial int IsZoomed(nint hwnd);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int SetWindowPos(nint hwnd, nint insertAfter, int x, int y, int width, int height, uint flags);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int GetWindowRect(nint hwnd, RECT* rect);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int GetClientRect(nint hwnd, RECT* rect);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int ClientToScreen(nint hwnd, POINT* point);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int ScreenToClient(nint hwnd, POINT* point);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int GetWindowPlacement(nint hwnd, WINDOWPLACEMENT* placement);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int SetWindowPlacement(nint hwnd, WINDOWPLACEMENT* placement);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int AdjustWindowRectExForDpi(RECT* rect, uint style, int menu, uint exStyle, uint dpi);
+
+    [LibraryImport("user32.dll")]
+    public static partial int SetForegroundWindow(nint hwnd);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    public static partial nint GetActiveWindow();
+
+    [LibraryImport("user32.dll")]
+    public static partial nint SetFocus(nint hwnd);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint GetFocus();
+
+    [LibraryImport("user32.dll")]
+    public static partial int IsWindow(nint hwnd);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int InvalidateRect(nint hwnd, RECT* rect, int erase);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int ValidateRect(nint hwnd, RECT* rect);
+
+    // ---- the message loop --------------------------------------------------------------------------------
+
+    public const uint PM_NOREMOVE = 0x0000;
+    public const uint PM_REMOVE = 0x0001;
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int GetMessageW(MSG* message, nint hwnd, uint filterMin, uint filterMax);
+
+    [LibraryImport("user32.dll")]
+    public static partial int PeekMessageW(MSG* message, nint hwnd, uint filterMin, uint filterMax, uint remove);
+
+    [LibraryImport("user32.dll")]
+    public static partial int TranslateMessage(MSG* message);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint DispatchMessageW(MSG* message);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int PostMessageW(nint hwnd, uint message, nuint wParam, nint lParam);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint SendMessageW(nint hwnd, uint message, nuint wParam, nint lParam);
+
+    [LibraryImport("user32.dll")]
+    public static partial void PostQuitMessage(int exitCode);
+
+    /// <summary>The time a message was posted, in milliseconds of <c>GetTickCount</c> (a 32-bit count that wraps).</summary>
+    [LibraryImport("user32.dll")]
+    public static partial int GetMessageTime();
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial nuint SetTimer(nint hwnd, nuint id, uint milliseconds, nint timerProc);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int KillTimer(nint hwnd, nuint id);
+
+    // ---- DPI ---------------------------------------------------------------------------------------------
+
+    /// <summary>DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2.</summary>
+    public static readonly nint DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4;
+
+    /// <summary>The DPI at which one logical unit is one pixel.</summary>
+    public const uint USER_DEFAULT_SCREEN_DPI = 96;
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int SetProcessDpiAwarenessContext(nint value);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint GetThreadDpiAwarenessContext();
+
+    [LibraryImport("user32.dll")]
+    public static partial nint GetWindowDpiAwarenessContext(nint hwnd);
+
+    [LibraryImport("user32.dll")]
+    public static partial int AreDpiAwarenessContextsEqual(nint a, nint b);
+
+    [LibraryImport("user32.dll")]
+    public static partial uint GetDpiForWindow(nint hwnd);
+
+    [LibraryImport("user32.dll")]
+    public static partial uint GetDpiForSystem();
+
+    [LibraryImport("user32.dll")]
+    public static partial int GetSystemMetricsForDpi(int index, uint dpi);
+
+    // ---- mouse -------------------------------------------------------------------------------------------
+
+    public const int SM_CXDOUBLECLK = 36;
+    public const int SM_CYDOUBLECLK = 37;
+    public const int SM_SWAPBUTTON = 23;
+
+    public const uint TME_LEAVE = 0x00000002;
+    public const uint TME_CANCEL = 0x80000000;
+
+    // The low word of a mouse message's wParam: the buttons and modifiers down.
+    public const uint MK_LBUTTON = 0x0001;
+    public const uint MK_RBUTTON = 0x0002;
+    public const uint MK_SHIFT = 0x0004;
+    public const uint MK_CONTROL = 0x0008;
+    public const uint MK_MBUTTON = 0x0010;
+    public const uint MK_XBUTTON1 = 0x0020;
+    public const uint MK_XBUTTON2 = 0x0040;
+
+    public const int XBUTTON1 = 0x0001;
+    public const int XBUTTON2 = 0x0002;
+
+    /// <summary>One notch of a mouse wheel in <c>WM_MOUSEWHEEL</c>'s delta.</summary>
+    public const int WHEEL_DELTA = 120;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct TRACKMOUSEEVENT
+    {
+        public uint cbSize;
+        public uint dwFlags;
+        public nint hwndTrack;
+        public uint dwHoverTime;
+    }
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int TrackMouseEvent(TRACKMOUSEEVENT* track);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint SetCapture(nint hwnd);
+
+    [LibraryImport("user32.dll")]
+    public static partial int ReleaseCapture();
+
+    [LibraryImport("user32.dll")]
+    public static partial nint GetCapture();
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int GetCursorPos(POINT* point);
+
+    [LibraryImport("user32.dll")]
+    public static partial uint GetDoubleClickTime();
+
+    // ---- cursors -----------------------------------------------------------------------------------------
+
+    public const int IDC_ARROW = 32512;
+    public const int IDC_IBEAM = 32513;
+    public const int IDC_WAIT = 32514;
+    public const int IDC_SIZEWE = 32644;
+    public const int IDC_SIZENS = 32645;
+    public const int IDC_HAND = 32649;
+
+    /// <summary>One of the system's cursors, by its <c>IDC_</c> number; shared, never destroyed.</summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial nint LoadCursorW(nint instance, nint name);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint SetCursor(nint cursor);
+
+    // ---- keyboard ----------------------------------------------------------------------------------------
+
+    public const int VK_BACK = 0x08;
+    public const int VK_TAB = 0x09;
+    public const int VK_RETURN = 0x0D;
+    public const int VK_SHIFT = 0x10;
+    public const int VK_CONTROL = 0x11;
+    public const int VK_MENU = 0x12;
+    public const int VK_CAPITAL = 0x14;
+    public const int VK_ESCAPE = 0x1B;
+    public const int VK_SPACE = 0x20;
+    public const int VK_PROCESSKEY = 0xE5;
+    public const int VK_PACKET = 0xE7;
+    public const int VK_LWIN = 0x5B;
+    public const int VK_RWIN = 0x5C;
+
+    public const uint MAPVK_VK_TO_CHAR = 2;
+    public const uint MAPVK_VSC_TO_VK_EX = 3;
+
+    [LibraryImport("user32.dll")]
+    public static partial short GetKeyState(int virtualKey);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint GetKeyboardLayout(uint threadId);
+
+    [LibraryImport("user32.dll")]
+    public static partial uint MapVirtualKeyExW(uint code, uint mapType, nint layout);
+
+    [LibraryImport("user32.dll")]
+    public static partial int ToUnicodeEx(uint virtualKey, uint scanCode, byte* keyState, char* buffer, int bufferLength,
+        uint flags, nint layout);
+
+    // ---- monitors ----------------------------------------------------------------------------------------
+
+    public const uint MONITOR_DEFAULTTONULL = 0;
+    public const uint MONITOR_DEFAULTTOPRIMARY = 1;
+    public const uint MONITOR_DEFAULTTONEAREST = 2;
+
+    public const uint MONITORINFOF_PRIMARY = 1;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MONITORINFOEXW
+    {
+        public uint cbSize;
+        public RECT rcMonitor;
+        public RECT rcWork;
+        public uint dwFlags;
+        public fixed char szDevice[32];
+    }
+
+    [LibraryImport("user32.dll")]
+    public static partial nint MonitorFromWindow(nint hwnd, uint flags);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint MonitorFromPoint(POINT point, uint flags);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint MonitorFromRect(RECT* rect, uint flags);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int GetMonitorInfoW(nint monitor, MONITORINFOEXW* info);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int EnumDisplayMonitors(nint hdc, RECT* clip, delegate* unmanaged<nint, nint, RECT*, nint, int> callback, nint data);
+
+    public const uint ENUM_CURRENT_SETTINGS = unchecked((uint)-1);
+
+    /// <summary>The display settings of a device (<c>DEVMODEW</c>), of which the backend reads only the refresh rate.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct DEVMODEW
+    {
+        public fixed char dmDeviceName[32];
+        public ushort dmSpecVersion;
+        public ushort dmDriverVersion;
+        public ushort dmSize;
+        public ushort dmDriverExtra;
+        public uint dmFields;
+        // The union of the printer fields and the display's position, orientation and fixed output.
+        public fixed byte dmUnion[16];
+        public short dmColor;
+        public short dmDuplex;
+        public short dmYResolution;
+        public short dmTTOption;
+        public short dmCollate;
+        public fixed char dmFormName[32];
+        public ushort dmLogPixels;
+        public uint dmBitsPerPel;
+        public uint dmPelsWidth;
+        public uint dmPelsHeight;
+        public uint dmDisplayFlags;
+        public uint dmDisplayFrequency;
+        public uint dmICMMethod;
+        public uint dmICMIntent;
+        public uint dmMediaType;
+        public uint dmDitherType;
+        public uint dmReserved1;
+        public uint dmReserved2;
+        public uint dmPanningWidth;
+        public uint dmPanningHeight;
+    }
+
+    [LibraryImport("user32.dll")]
+    public static partial int EnumDisplaySettingsW(char* deviceName, uint mode, DEVMODEW* devMode);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct DISPLAY_DEVICEW
+    {
+        public uint cb;
+        public fixed char DeviceName[32];
+        public fixed char DeviceString[128];
+        public uint StateFlags;
+        public fixed char DeviceID[128];
+        public fixed char DeviceKey[128];
+    }
+
+    [LibraryImport("user32.dll")]
+    public static partial int EnumDisplayDevicesW(char* device, uint index, DISPLAY_DEVICEW* displayDevice, uint flags);
+
+    // ---- painting ----------------------------------------------------------------------------------------
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PAINTSTRUCT
+    {
+        public nint hdc;
+        public int fErase;
+        public RECT rcPaint;
+        public int fRestore;
+        public int fIncUpdate;
+        public fixed byte rgbReserved[32];
+    }
+
+    [LibraryImport("user32.dll")]
+    public static partial nint BeginPaint(nint hwnd, PAINTSTRUCT* paint);
+
+    [LibraryImport("user32.dll")]
+    public static partial int EndPaint(nint hwnd, PAINTSTRUCT* paint);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint GetDC(nint hwnd);
+
+    [LibraryImport("user32.dll")]
+    public static partial int ReleaseDC(nint hwnd, nint hdc);
+
+    // ---- the clipboard -----------------------------------------------------------------------------------
+
+    public const uint CF_UNICODETEXT = 13;
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int OpenClipboard(nint owner);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int CloseClipboard();
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int EmptyClipboard();
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial nint GetClipboardData(uint format);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial nint SetClipboardData(uint format, nint data);
+
+    [LibraryImport("user32.dll")]
+    public static partial int IsClipboardFormatAvailable(uint format);
+
+    // ---- system ------------------------------------------------------------------------------------------
+
+    public const uint MB_OK = 0x00000000;
+
+    [LibraryImport("user32.dll")]
+    public static partial int MessageBeep(uint type);
+
+    public const uint SPI_GETWHEELSCROLLLINES = 0x0068;
+    public const uint SPI_GETWHEELSCROLLCHARS = 0x006C;
+    public const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int SystemParametersInfoW(uint action, uint param, void* value, uint winIni);
+
+    /// <summary>The low 16 bits of a message parameter, as a signed number (a coordinate).</summary>
+    public static int SignedLow(nint value) => (short)(value & 0xFFFF);
+
+    /// <summary>The high 16 bits of the low 32 of a message parameter, as a signed number (a coordinate, a wheel delta).</summary>
+    public static int SignedHigh(nint value) => (short)((value >> 16) & 0xFFFF);
+}

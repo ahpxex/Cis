@@ -22,4 +22,28 @@ internal static unsafe partial class Kernel32
             buffer = new char[buffer.Length * 2];
         }
     }
+
+    /// <summary>The handle of a loaded module, the process's executable for null; not counted, never freed.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial nint GetModuleHandleW(char* moduleName);
+
+    [LibraryImport("kernel32.dll")]
+    public static partial uint GetCurrentThreadId();
+
+    public const uint GMEM_MOVEABLE = 0x0002;
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial nint GlobalAlloc(uint flags, nuint bytes);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial nint GlobalFree(nint memory);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial void* GlobalLock(nint memory);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial int GlobalUnlock(nint memory);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial nuint GlobalSize(nint memory);
 }
