@@ -25,11 +25,11 @@ internal sealed class PointerTracker(IViewHandler handler)
 
     public bool IsHovering => _hovering;
 
-    public void Entered(Point position, KeyModifiers modifiers, TimeSpan timestamp)
+    public void Entered(Point position, KeyModifiers modifiers, TimeSpan timestamp, PointerType type = PointerType.Mouse)
     {
         // Back inside before the drag ended: the pointer never left.
         _leavePending = false;
-        if (!_hovering) Send(PointerEventKind.Enter, PointerType.Mouse, position, PointerButtons.None, modifiers, 0, timestamp);
+        if (!_hovering) Send(PointerEventKind.Enter, type, position, PointerButtons.None, modifiers, 0, timestamp);
     }
 
     public void Exited(Point position, KeyModifiers modifiers, TimeSpan timestamp)
