@@ -201,6 +201,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         await TaskbarButton();
         await NotificationIcon();
         await ToastNotifications();
+        await AppIcon();
         Drops(view);
         await DragOut(view);
         // Last before closing: a dialog takes the keyboard automation held.
