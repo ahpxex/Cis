@@ -76,7 +76,8 @@ public partial class Window
     /// </summary>
     public Element? HitTest(Point point)
     {
-        // The popups are over the content: where one is, the content isn't hit.
+        // The window's buttons are over everything; the popups over the content: where one is, the content isn't hit.
+        if (_windowButtons is { } buttons && HitTest(buttons, point) is { } button) return button;
         if (_popups.Count > 0 && HitTestPopups(point) is { Covered: true } popup) return popup.Hit;
         return _content is { } content ? HitTest(content, point) : null;
     }
@@ -108,6 +109,7 @@ public partial class Window
     /// </summary>
     WindowRegion IViewHandler.HitTestWindow(Point position)
     {
+        if (_windowButtons?.RegionAt(position) is { } button) return button;
         var titleBarStrip = TitleBar == TitleBarStyle.Overlay && !Borderless && position.Y < _metrics.SafeArea.Top;
         for (var element = HitTest(position); element is not null; element = element.Parent)
         {
