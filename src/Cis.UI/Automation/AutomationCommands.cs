@@ -254,10 +254,10 @@ internal sealed partial class AutomationCommands : IDisposable
                                 json.WriteEndArray();
                             });
                         }
-                        // The window's buttons, where the window draws them: a root of their own, over the rest.
-                        if (Int(request, "element") is null && Current(window).WindowButtons is { } buttons)
+                        // What the window draws of itself (its buttons, where the system draws none): a root of its own, over the rest.
+                        if (Int(request, "element") is null && Current(window).Chrome is { } chrome)
                         {
-                            reply.Json("windowButtons", json => ElementInspector.WriteTree(json, buttons, window, _ids, depth, ref count));
+                            reply.Json("chrome", json => ElementInspector.WriteTree(json, chrome, window, _ids, depth, ref count));
                         }
                         reply.Number("count", count);
                         return 0;
