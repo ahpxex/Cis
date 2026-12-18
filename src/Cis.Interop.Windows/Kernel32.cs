@@ -104,4 +104,63 @@ internal static unsafe partial class Kernel32
     /// <summary>Ends a wait <see cref="RegisterWaitForSingleObject"/> made; with <see cref="INVALID_HANDLE_VALUE"/>, once a callback being run returned.</summary>
     [LibraryImport("kernel32.dll", SetLastError = true)]
     public static partial int UnregisterWaitEx(nint wait, nint completionEvent);
+
+    /// <summary>What powers the computer and how charged its battery is (<c>SYSTEM_POWER_STATUS</c>).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SYSTEM_POWER_STATUS
+    {
+        /// <summary>0 offline (on the battery), 1 online (the mains), 255 unknown.</summary>
+        public byte ACLineStatus;
+
+        /// <summary>Flags: 8 charging, 128 no system battery; 255 unknown.</summary>
+        public byte BatteryFlag;
+
+        /// <summary>0 to 100, or 255 unknown.</summary>
+        public byte BatteryLifePercent;
+
+        public byte SystemStatusFlag;
+        public uint BatteryLifeTime;
+        public uint BatteryFullLifeTime;
+    }
+
+    public const byte AC_LINE_OFFLINE = 0;
+    public const byte AC_LINE_ONLINE = 1;
+    public const byte BATTERY_FLAG_CHARGING = 8;
+    public const byte BATTERY_FLAG_NO_BATTERY = 128;
+    public const byte BATTERY_FLAG_UNKNOWN = 255;
+    public const byte BATTERY_PERCENTAGE_UNKNOWN = 255;
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial int GetSystemPowerStatus(SYSTEM_POWER_STATUS* status);
+
+    /// <summary>Why a power request is made, in words the system shows (<c>powercfg /requests</c>): <c>REASON_CONTEXT</c> with a simple string.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct REASON_CONTEXT
+    {
+        public uint Version;
+        public uint Flags;
+        public char* SimpleReasonString;
+
+        // The rest of the union's other member (a localized reason), which the simple string leaves unused.
+        public nint Reserved1;
+        public nint Reserved2;
+    }
+
+    public const uint POWER_REQUEST_CONTEXT_VERSION = 0;
+    public const uint POWER_REQUEST_CONTEXT_SIMPLE_STRING = 0x1;
+
+    // What a power request keeps on (POWER_REQUEST_TYPE).
+    public const int PowerRequestDisplayRequired = 0;
+    public const int PowerRequestSystemRequired = 1;
+
+    /// <summary>A power request, which the caller closes (<see cref="CloseHandle"/>); <see cref="INVALID_HANDLE_VALUE"/> if it couldn't be made. The reason is copied.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial nint PowerCreateRequest(REASON_CONTEXT* context);
+
+    /// <summary>Keeps what <paramref name="type"/> names on while the request is set.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial int PowerSetRequest(nint request, int type);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial int PowerClearRequest(nint request, int type);
 }

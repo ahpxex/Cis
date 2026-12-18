@@ -32,6 +32,12 @@ internal static unsafe partial class User32
     public const uint WM_SHOWWINDOW = 0x0018;
     public const uint WM_SETTINGCHANGE = 0x001A;
     public const uint WM_ACTIVATEAPP = 0x001C;
+
+    /// <summary>The computer is going to sleep or woke, its power changed, or a power setting registered for changed (<c>WM_POWERBROADCAST</c>).</summary>
+    public const uint WM_POWERBROADCAST = 0x0218;
+
+    /// <summary>The session was locked, unlocked, disconnected or connected (<c>WM_WTSSESSION_CHANGE</c>), to a window registered for it.</summary>
+    public const uint WM_WTSSESSION_CHANGE = 0x02B1;
     public const uint WM_SETCURSOR = 0x0020;
     public const uint WM_GETOBJECT = 0x003D;
     public const uint WM_GETMINMAXINFO = 0x0024;
@@ -798,4 +804,42 @@ internal static unsafe partial class User32
 
     /// <summary>The high 16 bits of the low 32 of a message parameter, as a signed number (a coordinate, a wheel delta).</summary>
     public static int SignedHigh(nint value) => (short)((value >> 16) & 0xFFFF);
+
+    // WM_POWERBROADCAST's events (wParam).
+    public const uint PBT_APMSUSPEND = 0x0004;
+    public const uint PBT_APMRESUMESUSPEND = 0x0007;
+    public const uint PBT_APMPOWERSTATUSCHANGE = 0x000A;
+    public const uint PBT_APMRESUMEAUTOMATIC = 0x0012;
+    public const uint PBT_POWERSETTINGCHANGE = 0x8013;
+
+    /// <summary>What a registered power setting is now (<c>POWERBROADCAST_SETTING</c>), its data following the length.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POWERBROADCAST_SETTING
+    {
+        public Guid PowerSetting;
+        public uint DataLength;
+        public uint Data;
+    }
+
+    /// <summary>Whether the console's screens are on (<c>GUID_CONSOLE_DISPLAY_STATE</c>): 0 off, 1 on, 2 dimmed.</summary>
+    public static readonly Guid GUID_CONSOLE_DISPLAY_STATE = new(0x6FE69556, 0x704A, 0x47A0, 0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47);
+
+    /// <summary>The battery's charge, in percent (<c>GUID_BATTERY_PERCENTAGE_REMAINING</c>).</summary>
+    public static readonly Guid GUID_BATTERY_PERCENTAGE_REMAINING = new(0xA7AD8041, 0xB45A, 0x4CAE, 0x87, 0xA3, 0xEE, 0xCB, 0xB4, 0x68, 0xA9, 0xE1);
+
+    /// <summary>What powers the computer: 0 the mains, 1 the battery, 2 a UPS (<c>GUID_ACDC_POWER_SOURCE</c>).</summary>
+    public static readonly Guid GUID_ACDC_POWER_SOURCE = new(0x5D3E9A59, 0xE9D5, 0x4B00, 0xA6, 0xBD, 0xFF, 0x34, 0xFF, 0x51, 0x65, 0x48);
+
+    /// <summary>To a window: the notification is a <see cref="WM_POWERBROADCAST"/> (<c>DEVICE_NOTIFY_WINDOW_HANDLE</c>).</summary>
+    public const uint DEVICE_NOTIFY_WINDOW_HANDLE = 0;
+
+    /// <summary>
+    /// Has <paramref name="recipient"/> told of the power setting <paramref name="setting"/> as it changes (and once now,
+    /// what it is), until <see cref="UnregisterPowerSettingNotification"/>; 0 if it couldn't.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial nint RegisterPowerSettingNotification(nint recipient, Guid* setting, uint flags);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int UnregisterPowerSettingNotification(nint handle);
 }
