@@ -44,6 +44,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     private bool _hidden;
     private bool _minimized;
     private bool _frameRequested;
+    private long _scenesBusy;
     private bool _reportedVisible = true;
     // Whether the handler was told the view has the keyboard, and whether Windows gave the window the keyboard
     // (WM_SETFOCUS until WM_KILLFOCUS); the handler's focus is that or focus automation holds (WinView.Automation.cs).
@@ -480,7 +481,11 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         }
         if (synchronous) _loop.WaitIdle();
         // Both scenes busy: the render thread is behind; the request stays and the next refresh tries again.
-        if (!_loop.TryGetFreeScene(out var scene)) return;
+        if (!_loop.TryGetFreeScene(out var scene))
+        {
+            Interlocked.Increment(ref _scenesBusy);
+            return;
+        }
 
         _frameRequested = false;
         Interlocked.Increment(ref _produced);
@@ -510,6 +515,9 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
             else ProduceFrame(targetTime, synchronous: true, followUp: true);
         }
     }
+
+    /// <summary>The refreshes since this was last asked that found both scenes still with the render thread, and starts over (the window tests report it).</summary>
+    internal long TakeScenesBusy() => Interlocked.Exchange(ref _scenesBusy, 0);
 
     /// <summary>How long the render thread took to draw and show the latest frame (the window tests report it).</summary>
     internal TimeSpan LastRenderTime => _loop.LastRenderTime;
