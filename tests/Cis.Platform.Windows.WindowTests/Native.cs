@@ -147,6 +147,12 @@ internal static unsafe partial class Native
     }
 
     [LibraryImport("user32.dll")]
+    public static partial nint GetParent(nint hWnd);
+
+    [LibraryImport("user32.dll")]
+    public static partial int GetDlgCtrlID(nint hWnd);
+
+    [LibraryImport("user32.dll")]
     private static partial int GetClassNameW(nint hWnd, char* lpClassName, int nMaxCount);
 
     /// <summary>A window's class name ("#32770" for a dialog).</summary>
@@ -204,6 +210,13 @@ internal static unsafe partial class Native
             }
         }
         return items;
+    }
+
+    /// <summary>Sets a window's text, across threads (<c>WM_SETTEXT</c>), as typing it all would.</summary>
+    public static void SetText(nint hwnd, string text)
+    {
+        const uint WM_SETTEXT = 0x000C;
+        fixed (char* chars = text) _ = Interop.Windows.User32.SendMessageW(hwnd, WM_SETTEXT, 0, (nint)chars);
     }
 
     /// <summary>A window's text however long, asked across threads (<c>WM_GETTEXT</c>).</summary>
