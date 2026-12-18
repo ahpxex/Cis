@@ -1167,7 +1167,14 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 角色对应控件类型，动作和状态对应模式（Invoke、Toggle、Value、RangeValue、ExpandCollapse、SelectionItem、Grid 和 Table、Text），已有的通知对应 UIA 的事件。
    - 没人读之前不建节点。
    - 讲述人和 NVDA 手动检查。
-7. **剪贴板和拖放**：文字、PNG 和 DIB、文件（`CF_HDROP`），私有的格式；OLE 拖放的放入（`IDropTarget`）和拖出（`DoDragDrop`）。
+7. **剪贴板和拖放**（已做，2026-12-18）：
+   - 格式（`DataFormats`，剪贴板和拖放共用）：文字 `CF_UNICODETEXT`（只有 `CF_TEXT` 时按系统代码页读）；文件 `CF_HDROP`（拖出和复制时加 `Preferred DropEffect`）；HTML 是 `HTML Format`（UTF-8，头里的偏移按字节，读的是片段：复制的那部分，不含浏览器为上下文包的文档）；RTF 是 `Rich Text Format`（每字节一个字符，同 macOS）；链接是 `UniformResourceLocatorW` 和 ANSI 的那个，有文件时不算链接；图片给 PNG（精确、带 alpha）、`CF_DIBV5`（直通 alpha）和 `CF_DIB`（所有应用都读，不透明），读时先 PNG，再两种位图（1 到 32 位、调色板、自上而下的都读）。应用自己的数据是以类型名注册的剪贴板格式，块的大小就是数据的长度（虚拟机上 4099 字节逐字节读回）；Windows 的剪贴板不收空块，所以契约改成每项至少一个字节（`ClipboardContent.Validate`，三个平台一样）。别的应用写的都当不可信的读：偏移和长度按块检查，不超过 `MaxReadBytes`，图片不超过解码器的上限。
+   - 剪贴板（`WinClipboard`）：有什么只看格式（`IsClipboardFormatAvailable`），不读数据；内容经剪贴板的数据对象（`OleGetClipboard`）读，延迟渲染的应用会被问到，系统的转换照做；写时先把每种格式都渲染好再清空、一次放进去（退出后内容还在，失败时原来的还在）；图片在 UI 线程外解码。
+   - COM：系统调用的对象（窗口的 drop target、拖动的源）用 .NET 的 COM 源生成器（`[GeneratedComInterface]`、`[GeneratedComClass]`）在编译时生成 vtable，没有反射，NativeAOT 下照样能用（Gallery 的 NativeAOT 发布零警告，冒烟通过）。方法里抛的异常是应用的失败，经 `ReportFailure` 报告，系统得到 E_UNEXPECTED（`ComCallFailure`），不跨越边界。UI 线程在 `Run` 里初始化 OLE。
+   - 放入：每个窗口注册一个 drop target。拖动进来时算出它带什么（标准的种类，应用注册过的自己的类型），放下时才读内容；只带应用没注册的类型的拖动不来；放下时什么都读不出就是离开。按住的键按 Windows 的约定收窄允许的操作（Ctrl 复制、Shift 移动、Ctrl+Shift 或 Alt 链接），处理器的回答取允许的一个。拖动的图像由外壳的 drop target helper 画在 Cis 的窗口上（资源管理器和 Cis 都把图像放在数据对象上）。
+   - 拖出（`StartDrag`）：`DoDragDrop` 有自己的循环，所以在开始它的按下或移动处理完后才运行，处理器先听到这次按下被取消（同 macOS）；循环里照常运行投递的工作和出帧。数据对象是外壳的（`SHCreateDataObject`），图像经 `IDragSourceHelper` 放上去，拖动途中换图像时通知外壳的拖动窗口重画。数据对象上带本进程和这次拖动的标记，应用自己的窗口据此认出它：看到它的本地对象和所有种类（直接取开始时给的，不经数据对象），允许的操作是 `AllowedWithin`。Windows 只给所有目标一套允许的操作（macOS 分应用内外），所以给的是两者的并集；别的应用做了不允许的移动时应用听到的是复制，不会删掉自己的东西；只在应用内允许的拖动不带内容的格式，别的应用不收。笔尖按下也能开始拖动，真笔上还没查。
+   - 验证：窗口测试加了 3 步：剪贴板每种都写入读回（含按纯位图、ANSI 文字读的旧应用），像 `DoDragDrop` 那样调用窗口的 drop target（种类、注册的类型、按键收窄、离开、放下的内容、只带未注册类型的不来、读不出的是离开），以及用真鼠标（`SendInput`）拖出：在窗口上按下、处理器开始拖动、移到第二个窗口放下（结果是那个窗口做的移动、它看到本地对象），再一次按 Esc 放弃（离开、没有结果）；之后的几次运行加了拖放的处理器抛异常（走失败处理，OLE 得到 E_UNEXPECTED）。格式的单元测试（`DataFormatsTests`）。虚拟机上全部通过。
+   - 还要手动查：真的从资源管理器拖进来、拖到资源管理器（文件的移动和复制）、拖动图像在资源管理器上的样子。
 8. **对话框**：打开、存文件、选文件夹（`IFileOpenDialog`、`IFileSaveDialog`，模态于窗口），消息框（`TaskDialogIndirect`）。
 9. **1.16 和 1.17 的平台能力**，契约里平台没有时是 null，所以可以一项项来：
    - 任务栏：`ITaskbarList3` 的进度，覆盖图标作角标，跳转列表作程序坞菜单，`FlashWindowEx` 请求注意。
