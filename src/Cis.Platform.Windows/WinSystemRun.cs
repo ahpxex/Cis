@@ -8,7 +8,9 @@ namespace Cis.Platform.Windows;
 /// (<see cref="WinUrlSchemes"/>) or a document of one of its types (<see cref="WinDocumentTypes"/>). Windows opens
 /// either for an unpackaged program by starting the command of a key among the classes, the link or the file's path put
 /// in its <c>%1</c>, one run for each. An entry of the app's jump list is such a run too
-/// (<see cref="TileCommandSwitch"/>), handed to the running app (<see cref="WinAppTile"/>).
+/// (<see cref="TileCommandSwitch"/>), handed to the running app (<see cref="WinAppTile"/>), and so is the run COM
+/// starts for the user's response to one of the app's toasts (<see cref="WinNotificationRegistration.ActivatorSwitch"/>,
+/// then COM's <c>-Embedding</c>), which gets the response from COM once it serves the app's activator.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -129,7 +131,7 @@ internal static class WinSystemRun
     /// <summary>The switch <paramref name="arguments"/> start with, followed by a blank or nothing; null if neither.</summary>
     private static string? SwitchAtStart(ReadOnlySpan<char> arguments)
     {
-        foreach (var @switch in (ReadOnlySpan<string>)[OpenUrlSwitch, OpenFileSwitch, TileCommandSwitch])
+        foreach (var @switch in (ReadOnlySpan<string>)[OpenUrlSwitch, OpenFileSwitch, TileCommandSwitch, WinNotificationRegistration.ActivatorSwitch])
         {
             if (arguments.StartsWith(@switch, StringComparison.Ordinal) && (arguments.Length == @switch.Length || arguments[@switch.Length] is ' ' or '\t'))
                 return @switch;
