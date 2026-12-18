@@ -198,6 +198,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         await FilesWithTheSystem();
         await SystemState();
         await GlobalShortcuts();
+        await TaskbarButton();
         Drops(view);
         await DragOut(view);
         // Last before closing: a dialog takes the keyboard automation held.
@@ -1191,8 +1192,11 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     }
 
     /// <summary>Checks the thread that ran the platform once the run returned: its apartment is the one it had before.</summary>
-    public void CheckAfterRun(ApartmentState before) =>
+    public void CheckAfterRun(ApartmentState before)
+    {
         Check(Thread.CurrentThread.GetApartmentState() == before, $"after the run the main thread is a {before} apartment again: {Thread.CurrentThread.GetApartmentState()}");
+        CheckJumpListGone();
+    }
 
     public int Report()
     {

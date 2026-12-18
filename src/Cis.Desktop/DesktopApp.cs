@@ -24,6 +24,8 @@ public static class DesktopApp
     {
         ArgumentNullException.ThrowIfNull(application);
         var backend = Backend.Required;
+        // A command on the app's taskbar button, which the system started this run for, is the running app's to choose.
+        if (backend.HandOverToRunningApp()) return;
         var app = application;
         var development = DevelopmentApplication.For(application, options, Environment.GetEnvironmentVariable, AppContext.GetData, backend.ActivateProcess);
         if (development is not null) application = development;
@@ -61,7 +63,8 @@ public static class DesktopApp
 
     /// <summary>
     /// The program's arguments (<paramref name="args"/>, <c>Main</c>'s) that are the app's to read: none when the system
-    /// started the run to open a link of the app's scheme or a document of its type, else all of them. On Windows, the
+    /// started the run to open a link of the app's scheme or a document of its type (or for a command on its taskbar
+    /// button that no running app took), else all of them. On Windows, the
     /// system starts a run of the app for each, putting the link in the command line as text, so a link can hold what
     /// reads as options (<c>x://a" --data "\\host\share</c> splits into <c>x://a</c>, <c>--data</c>,
     /// <c>\\host\share</c>); the link itself comes to <see cref="IApplication.OnOpenUrls"/>, whole, and a document to

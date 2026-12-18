@@ -161,7 +161,7 @@ public sealed partial class WinPlatform : IPlatform
             _textServices = WinTextServices.Start();
             WindowClass.Register();
             // Hidden and top-level, not message-only: the system's broadcasts (a setting changed) go to top-level windows.
-            WindowClass.Create(_sink, "Cis messages", WS_POPUP, WS_EX_TOOLWINDOW, 0, 0, 0, 0, 0);
+            WindowClass.Create(_sink, MessageWindowTitle, WS_POPUP, WS_EX_TOOLWINDOW, 0, 0, 0, 0, 0);
             _dispatcher = new Dispatcher(Wake);
             Dispatcher.InitializeUIThread(_dispatcher);
             StartSettings();
@@ -171,6 +171,7 @@ public sealed partial class WinPlatform : IPlatform
             _cloakHook = SetWinEventHook(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, 0, &OnCloakEvent, (uint)Environment.ProcessId,
                 Kernel32.GetCurrentThreadId(), WINEVENT_OUTOFCONTEXT);
             StartSystemRuns();
+            StartTaskbar();
             _dispatcher.Post(OnLaunched);
             try
             {
@@ -188,6 +189,8 @@ public sealed partial class WinPlatform : IPlatform
                 TellExiting();
                 // Views still open here only if the application failed, and it is told before they close.
                 TellFailure();
+                // What the app set on its taskbar button goes while the windows are there to take it off.
+                StopTaskbar();
                 foreach (var view in _views.ToArray()) view.Dispose();
                 // A drag automation's mouse had is given up with the app.
                 InAppDrag?.Cancel();
@@ -312,6 +315,7 @@ public sealed partial class WinPlatform : IPlatform
     internal void OnViewClosed(WinView view)
     {
         _views.Remove(view);
+        _ = _taskbarButtons.Remove(view.Handle);
         if (_views.Count == 0 && _quitsWithLastView && _launched) Stop();
     }
 
@@ -439,8 +443,6 @@ public sealed partial class WinPlatform : IPlatform
     /// never open the window's system menu for them (<c>SC_KEYMENU</c> without a key is dropped).
     /// </remarks>
     public bool MenuBarInWindows => true;
-
-    public IAppTile? AppTile => null;
 
     public INotifications? Notifications => null;
 
@@ -652,7 +654,11 @@ public sealed partial class WinPlatform : IPlatform
     internal nint HiddenWindow => _sink.Handle;
 
     /// <summary>The app became the active one, or stopped being it (<c>WM_ACTIVATEAPP</c>, sent to each of its windows).</summary>
-    internal void OnActivateApp(bool active) => _active = active;
+    internal void OnActivateApp(bool active)
+    {
+        _active = active;
+        if (active) _appTile?.OnAppActivated();
+    }
 
     /// <summary>
     /// The platform's hidden window: posted work, refresh ticks, stopping from another thread, and the system's
@@ -685,6 +691,8 @@ public sealed partial class WinPlatform : IPlatform
                 case WM_HOTKEY:
                     platform._globalShortcuts?.Pressed((int)wParam);
                     return 0;
+                case Taskbar.WM_COPYDATA:
+                    return platform.OnCopyData(lParam);
                 default:
                     return DefWindowProcW(hwnd, message, wParam, lParam);
             }

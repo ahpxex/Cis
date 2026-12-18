@@ -7,7 +7,8 @@ namespace Cis.Platform.Windows;
 /// A run of the app Windows starts to open something the app declares it opens: a link of one of its URL schemes
 /// (<see cref="WinUrlSchemes"/>) or a document of one of its types (<see cref="WinDocumentTypes"/>). Windows opens
 /// either for an unpackaged program by starting the command of a key among the classes, the link or the file's path put
-/// in its <c>%1</c>, one run for each.
+/// in its <c>%1</c>, one run for each. An entry of the app's jump list is such a run too
+/// (<see cref="TileCommandSwitch"/>), handed to the running app (<see cref="WinAppTile"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -34,6 +35,12 @@ internal static class WinSystemRun
 
     /// <summary>The switch a document type's command starts its arguments with; the file's path follows it, quoted.</summary>
     public const string OpenFileSwitch = "--cis-open-file";
+
+    /// <summary>
+    /// The switch an entry of the app's jump list starts its arguments with; the command's id follows it, quoted
+    /// (<see cref="WinAppTile"/>). The run hands it to the running app (<see cref="WinPlatform.HandOverToRunningApp()"/>).
+    /// </summary>
+    public const string TileCommandSwitch = "--cis-tile-command";
 
     /// <summary>The value of an app's key that says which app wrote it (the app's name): one without it, or with another's, isn't the app's to change.</summary>
     internal const string OwnerValue = "CisApp";
@@ -122,7 +129,7 @@ internal static class WinSystemRun
     /// <summary>The switch <paramref name="arguments"/> start with, followed by a blank or nothing; null if neither.</summary>
     private static string? SwitchAtStart(ReadOnlySpan<char> arguments)
     {
-        foreach (var @switch in (ReadOnlySpan<string>)[OpenUrlSwitch, OpenFileSwitch])
+        foreach (var @switch in (ReadOnlySpan<string>)[OpenUrlSwitch, OpenFileSwitch, TileCommandSwitch])
         {
             if (arguments.StartsWith(@switch, StringComparison.Ordinal) && (arguments.Length == @switch.Length || arguments[@switch.Length] is ' ' or '\t'))
                 return @switch;
