@@ -194,6 +194,8 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         await Clipboard();
         Drops(view);
         await DragOut(view);
+        // Last before closing: a dialog takes the keyboard automation held.
+        await Dialogs(view);
         await Closing();
     }
 
@@ -1141,11 +1143,22 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     }
 
     /// <summary>Completes once <paramref name="condition"/> holds, checked every few milliseconds, or after <see cref="s_patience"/>.</summary>
-    private async Task Until(Func<bool> condition, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
+    private Task Until(Func<bool> condition, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) =>
+        Until(condition, s_patience, file, line);
+
+    /// <summary>
+    /// Completes once <paramref name="condition"/> holds, or after <paramref name="patience"/>; a wait longer than the
+    /// watchdog's limit counts as progress while it lasts.
+    /// </summary>
+    private async Task Until(Func<bool> condition, TimeSpan patience, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
         WaitingAt(file, line);
         var waited = Stopwatch.StartNew();
-        while (!condition() && waited.Elapsed < s_patience) await Delay(TimeSpan.FromMilliseconds(10));
+        while (!condition() && waited.Elapsed < patience)
+        {
+            await Delay(TimeSpan.FromMilliseconds(10));
+            if (patience > s_patience) Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
+        }
         Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
     }
 
