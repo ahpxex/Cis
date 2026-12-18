@@ -30,6 +30,8 @@ internal sealed unsafe partial class UiaNode : IRawElementProviderSimple2, IRawE
         var states = node.States;
         WasEnabled = (states & AccessibilityStates.Disabled) == 0;
         WasSelected = IsSelected(node);
+        WasToggled = ToggleStateOf(node);
+        WasExpanded = ExpandCollapseStateOf(node);
     }
 
     /// <summary>The node, or null once it died.</summary>
@@ -43,6 +45,12 @@ internal sealed unsafe partial class UiaNode : IRawElementProviderSimple2, IRawE
 
     /// <summary>Whether the node was selected (chosen, for a radio button) when clients last heard.</summary>
     public bool WasSelected { get; set; }
+
+    /// <summary>The node's <c>ToggleState</c> when clients last heard (or when it was made).</summary>
+    public int WasToggled { get; set; }
+
+    /// <summary>The node's <c>ExpandCollapseState</c> when clients last heard (or when it was made).</summary>
+    public int WasExpanded { get; set; }
 
     public UiaBridge Bridge => _bridge;
 

@@ -254,13 +254,22 @@ internal sealed unsafe class UiaBridge
     private static void NotifyStates(UiaNode provider, IAccessibilityNode node)
     {
         var states = node.States;
-        if (UiaNode.HasTogglePattern(node))
+        // Each property is raised only when it changed: a States notice says some state did, and selecting a tree item
+        // or disabling a check box must not be heard as "collapsed" or "checked" again.
+        var toggled = UiaNode.ToggleStateOf(node);
+        if (toggled != provider.WasToggled)
         {
-            RaiseChanged(provider, UIA_ToggleToggleStatePropertyId, ComVariant.Create(UiaNode.ToggleStateOf(node)));
+            provider.WasToggled = toggled;
+            if (UiaNode.HasTogglePattern(node)) RaiseChanged(provider, UIA_ToggleToggleStatePropertyId, ComVariant.Create(toggled));
         }
-        if (UiaNode.HasExpandCollapsePattern(node))
+        var expanded = UiaNode.ExpandCollapseStateOf(node);
+        if (expanded != provider.WasExpanded)
         {
-            RaiseChanged(provider, UIA_ExpandCollapseExpandCollapseStatePropertyId, ComVariant.Create(UiaNode.ExpandCollapseStateOf(node)));
+            provider.WasExpanded = expanded;
+            if (UiaNode.HasExpandCollapsePattern(node))
+            {
+                RaiseChanged(provider, UIA_ExpandCollapseExpandCollapseStatePropertyId, ComVariant.Create(expanded));
+            }
         }
         var enabled = (states & AccessibilityStates.Disabled) == 0;
         if (enabled != provider.WasEnabled)
