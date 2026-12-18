@@ -512,6 +512,9 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         }
     }
 
+    /// <summary>How long the render thread took to draw and show the latest frame (the window tests report it).</summary>
+    internal TimeSpan LastRenderTime => _loop.LastRenderTime;
+
     /// <summary>Waits until the render thread drew and showed every frame produced so far (for the window tests, which read the window's pixels).</summary>
     internal void WaitUntilRendered() => _loop.WaitIdle();
 
