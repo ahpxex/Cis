@@ -1229,7 +1229,7 @@ Wayland（以及是否支持 X11）、xkbcommon、IME、fontconfig、用 AT-SPI 
 
 三个平台都跑 CI 和快照测试；`Cis.Desktop` 按操作系统选择后端。
 
-要处理的不稳定：macOS CI 的计时测试里 `ClipboardBudgetTests` 把 2400×1600 的图片放上剪贴板量到 159.9 毫秒（上限 150，五次里最好的一次；2026-12-18 的运行）；Books 的内存 soak（见 2.0）。
+要处理的不稳定：macOS CI 的计时测试里 `ClipboardBudgetTests` 把 2400×1600 的图片放上剪贴板量到 159.9 毫秒（上限 150，五次里最好的一次；2026-12-18 的运行）；Books 的内存 soak（见 2.0）。Gallery 的短 soak（`--soak 3`）在 macOS CI 上托管堆的中位数长了 1.01 MB（容差 1.00 MB，同一天的运行），以 6 退出；Windows CI 的窗口测试在每帧改大小时有一次 1040 毫秒的帧间隔（没用 CPU、DWM 照常合成、没跳过帧），报告已加上间隔里时钟发了几次 tick、UI 线程多晚拿到、几次两个 Scene 都忙，下次出现时看是谁的。
 
 ## 阶段三：移动端
 
