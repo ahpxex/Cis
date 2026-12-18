@@ -33,6 +33,10 @@ internal sealed unsafe class FrameClock
     private long _target;
     private long _interval = TimeSpan.FromSeconds(1.0 / 60).Ticks;
     private long _longestFlush;
+    // For the window tests: the ticks posted, when the last was, and the longest the UI thread took to take one.
+    private long _ticksPosted;
+    private long _postedAt;
+    private long _longestDelivery;
 
     /// <param name="tick">Posts a tick to the UI thread; called on the clock's thread, at most once until <see cref="Taken"/>.</param>
     public FrameClock(Action tick)
@@ -72,8 +76,21 @@ internal sealed unsafe class FrameClock
     /// </summary>
     public TimeSpan TakeLongestFlush() => TimeSpan.FromTicks(Interlocked.Exchange(ref _longestFlush, 0));
 
+    /// <summary>
+    /// The ticks posted since this was last asked and the longest the UI thread took to take one after it was posted,
+    /// and starts over: a long gap between frames with no ticks was the clock's (no view asked), one with a tick taken
+    /// as late was the UI thread's (busy, or blocked in a call), and one with ticks taken at once was the view's.
+    /// </summary>
+    public (long Posted, TimeSpan LongestDelivery) TakeTicks() =>
+        (Interlocked.Exchange(ref _ticksPosted, 0), TimeSpan.FromTicks(Interlocked.Exchange(ref _longestDelivery, 0)));
+
     /// <summary>The UI thread took the last tick: the next refresh may post another.</summary>
-    public void Taken() => Volatile.Write(ref _tickPending, 0);
+    public void Taken()
+    {
+        var delivery = WinClock.Now.Ticks - Interlocked.Read(ref _postedAt);
+        if (delivery > Interlocked.Read(ref _longestDelivery)) Interlocked.Exchange(ref _longestDelivery, delivery);
+        Volatile.Write(ref _tickPending, 0);
+    }
 
     private void Run()
     {
@@ -105,7 +122,12 @@ internal sealed unsafe class FrameClock
                 Thread.Sleep(interval > TimeSpan.Zero ? interval : TimeSpan.FromMilliseconds(16));
                 Interlocked.Exchange(ref _target, (WinClock.Now + Interval).Ticks);
             }
-            if (Interlocked.Exchange(ref _tickPending, 1) == 0) _tick();
+            if (Interlocked.Exchange(ref _tickPending, 1) == 0)
+            {
+                Interlocked.Exchange(ref _postedAt, WinClock.Now.Ticks);
+                Interlocked.Increment(ref _ticksPosted);
+                _tick();
+            }
         }
     }
 

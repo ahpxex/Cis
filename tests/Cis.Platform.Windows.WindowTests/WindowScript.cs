@@ -84,7 +84,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     // And for each gap, how far the frame's target time moved on (a follow-up frame drawn at once for a resize keeps
     // the last one's; a frame of the next refresh moves it a refresh on), how long the handler had returned, and how
     // long the render thread took to draw and show the frame before (a synchronous frame waits for it).
-    private readonly List<(TimeSpan Gap, int Frame, TimeSpan At, TimeSpan Cpu, TimeSpan Target, TimeSpan SinceReturn, TimeSpan Drawn, TimeSpan Composition)> _gaps = [];
+    private readonly List<(TimeSpan Gap, int Frame, TimeSpan At, TimeSpan Cpu, TimeSpan Target, TimeSpan SinceReturn, TimeSpan Drawn, TimeSpan Composition, long Ticks, TimeSpan Delivery, long Busy)> _gaps = [];
     private readonly List<(TimeSpan Took, int Frame)> _resizeCalls = [];
     private TimeSpan _lastGapCpu;
     private TimeSpan _lastGapTarget;
@@ -629,7 +629,8 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
             var longest = string.Join(", ", _gaps.OrderByDescending(g => g.Gap).Take(3).Select(g =>
                 $"{g.Gap.TotalMilliseconds:F0} ms before frame {g.Frame}, using {g.Cpu.TotalMilliseconds:F0} ms of CPU, " +
                 $"{g.SinceReturn.TotalMilliseconds:F0} ms after the last frame's handler returned, its target {g.Target.TotalMilliseconds:F0} ms on, " +
-                $"the frame drawn last taking {g.Drawn.TotalMilliseconds:F0} ms to draw and show, the DWM taking up to {g.Composition.TotalMilliseconds:F0} ms to compose"));
+                $"the frame drawn last taking {g.Drawn.TotalMilliseconds:F0} ms to draw and show, the DWM taking up to {g.Composition.TotalMilliseconds:F0} ms to compose, " +
+                $"{g.Ticks} ticks posted and taken up to {g.Delivery.TotalMilliseconds:F0} ms after, {g.Busy} refreshes finding both scenes busy"));
             var calls = string.Join(", ", _resizeCalls.OrderByDescending(c => c.Took).Take(3).Select(c => $"{c.Took.TotalMilliseconds:F0} ms in frame {c.Frame}"));
             var (late, lateAt) = probe.Latest;
             var worst = _gaps.Count == 0 ? default : _gaps.MaxBy(g => g.Gap);
@@ -976,9 +977,13 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         var cpu = _measureGaps ? Environment.CpuUsage.TotalTime : default;
         // The DWM's longest wait to compose since the frame before (taken each frame, so it is this gap's alone).
         var composition = ((WinPlatform)_platform!).TakeLongestComposition();
+        // The ticks the clock posted since the frame before, how late the UI thread took them, and the refreshes the view
+        // let pass with both scenes busy: which of the clock, the UI thread and the render thread a long gap was.
+        var (ticks, delivery) = ((WinPlatform)_platform!).TakeTicks();
+        var busy = _view!.TakeScenesBusy();
         if (_measureGaps && _lastGapFrame != default)
         {
-            _gaps.Add((now - _lastGapFrame, _frames + 1, now, cpu - _lastGapCpu, timing.TargetTime - _lastGapTarget, now - _lastReturn, _view!.LastRenderTime, composition));
+            _gaps.Add((now - _lastGapFrame, _frames + 1, now, cpu - _lastGapCpu, timing.TargetTime - _lastGapTarget, now - _lastReturn, _view!.LastRenderTime, composition, ticks, delivery, busy));
             if (now - _lastGapFrame > _maxGap) _maxGap = now - _lastGapFrame;
         }
         _lastGapFrame = now;

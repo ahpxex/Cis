@@ -306,6 +306,9 @@ public sealed partial class WinPlatform : IPlatform
     /// <summary>The longest the DWM took to compose since this was last asked (<see cref="FrameClock.TakeLongestFlush"/>; for the window tests).</summary>
     internal TimeSpan TakeLongestComposition() => _clock?.TakeLongestFlush() ?? TimeSpan.Zero;
 
+    /// <summary>The refreshes' ticks posted since this was last asked and the longest one waited to be taken (<see cref="FrameClock.TakeTicks"/>; for the window tests).</summary>
+    internal (long Posted, TimeSpan LongestDelivery) TakeTicks() => _clock?.TakeTicks() ?? default;
+
     /// <summary>Stops the message loop, from the UI thread.</summary>
     private void Stop()
     {
