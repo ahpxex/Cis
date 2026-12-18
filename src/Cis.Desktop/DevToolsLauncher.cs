@@ -27,7 +27,7 @@ namespace Cis.Desktop;
 /// </para>
 /// </remarks>
 /// <param name="activate">
-/// Brings a process's app to the front; false while it hasn't finished launching (<c>MacPlatform.ActivateProcess</c>).
+/// Brings a process's app to the front; false while it hasn't finished launching, or has no window up yet (<c>MacPlatform.ActivateProcess</c>, <c>WinPlatform.ActivateProcess</c>).
 /// </param>
 internal sealed class DevToolsLauncher(DevToolsCommand command, string socket, Dispatcher dispatcher, Func<int, bool> activate) : IDeveloperTools, IDisposable
 {
