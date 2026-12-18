@@ -41,6 +41,19 @@ internal abstract class Backend
     /// <summary>The system's own crash log of a process run as the executable named that started at the time given and has ended; null if none.</summary>
     public abstract string? FindCrashLog(string executable, DateTimeOffset started);
 
+    /// <summary>
+    /// When the system started this process to open a link (Windows starts a run of the app for each), the arguments
+    /// that say so, written cleanly; null for a run started any other way, and where the system hands links to the
+    /// running app itself (macOS).
+    /// </summary>
+    public virtual IReadOnlyList<string>? SystemRunArguments => null;
+
+    /// <summary>
+    /// The links <paramref name="arguments"/> a run handed over ask the app to open as the system's (see
+    /// <see cref="SystemRunArguments"/>): null when they aren't a system run's, else those it opens, maybe none.
+    /// </summary>
+    public virtual IReadOnlyList<Uri>? LinksIn(IReadOnlyList<string> arguments) => null;
+
     [SupportedOSPlatform("macos")]
     private sealed class MacBackend : Backend
     {
@@ -61,5 +74,7 @@ internal abstract class Backend
         public override AppIdentity Identity => WinPlatform.Identity;
         public override string LogsFolder(string appName) => WinPlatform.LogsFolder(appName);
         public override string? FindCrashLog(string executable, DateTimeOffset started) => WinPlatform.FindCrashLog(executable, started);
+        public override IReadOnlyList<string>? SystemRunArguments => WinPlatform.SystemRunArguments;
+        public override IReadOnlyList<Uri>? LinksIn(IReadOnlyList<string> arguments) => WinPlatform.LinksIn(arguments);
     }
 }

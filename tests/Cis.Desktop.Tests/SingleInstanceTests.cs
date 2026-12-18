@@ -189,7 +189,7 @@ public sealed class SingleInstanceTests : IDisposable
         app.SecondInstanceStarted += instance => heard.Add(instance.Arguments[0]);
         var platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions()));
 
-        platform.Launch(new SingleInstanceApplication(app, held));
+        platform.Launch(new SingleInstanceApplication(app, held, _ => null));
         platform.RunUntil(() => heard.Count == 1);
         Assert.Equal(["before"], heard);
         Assert.Null(Claim("app", out _, "after"));
@@ -199,5 +199,29 @@ public sealed class SingleInstanceTests : IDisposable
         Assert.True(platform.Exit());
         using var next = Claim("app", out _);
         Assert.NotNull(next);
+    }
+
+    [Fact]
+    public void A_run_the_system_started_to_open_a_link_hands_the_app_its_link_not_another_run()
+    {
+        var held = Claim("app", out _)!;
+        var app = new Application(() => new Window { Title = "App" });
+        var runs = new List<string>();
+        var links = new List<Uri>();
+        app.SecondInstanceStarted += instance => runs.Add(string.Join(" ", instance.Arguments));
+        app.UrlsOpened += urls => links.AddRange(urls);
+        var platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions()));
+        // As the backend reads them: a system run's arguments start with its switch, and carry a link the app opens or not.
+        IReadOnlyList<Uri>? LinksIn(IReadOnlyList<string> arguments) =>
+            arguments is ["--system", var text, ..] ? text.StartsWith("app:", StringComparison.Ordinal) ? [new Uri(text)] : [] : null;
+
+        platform.Launch(new SingleInstanceApplication(app, held, LinksIn));
+        Assert.Null(Claim("app", out _, "--system", "app://show/today"));
+        Assert.Null(Claim("app", out _, "--system", "other://x"));
+        Assert.Null(Claim("app", out _, "--open", "Walden.epub"));
+        platform.RunUntil(() => runs.Count == 1);
+        Assert.Equal([new Uri("app://show/today")], links);
+        Assert.Equal(["--open Walden.epub"], runs);
+        Assert.True(platform.Exit());
     }
 }

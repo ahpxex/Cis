@@ -115,7 +115,8 @@ public interface IApplication
     /// <remarks>
     /// Any process of the user's can hand a run over: read the arguments as untrusted input, as from a command line.
     /// Files and links the system itself opens with the app go to <see cref="OnOpenFiles"/> and
-    /// <see cref="OnOpenUrls"/> of the run that has them, as ever.
+    /// <see cref="OnOpenUrls"/> of the run that has them, as ever; on Windows, where the system starts a run of the app
+    /// for each link, that run hands the link over to this one's <see cref="OnOpenUrls"/>, not here.
     /// </remarks>
     void OnSecondInstance(SecondInstance instance);
 
@@ -380,8 +381,9 @@ public interface IPlatform
     /// <summary>
     /// The URL schemes the system sends the app links of (<see cref="IApplication.OnOpenUrls"/>), in lower case: on
     /// macOS, those its bundle declares (<c>CFBundleURLTypes</c>, which <c>Cis.targets</c> writes from the app's
-    /// <c>CisUrlScheme</c> items). Empty where the app declares none, or runs outside its bundle (the system then sends
-    /// it none).
+    /// <c>CisUrlScheme</c> items); on Windows, those of the same items whose key among the user's classes runs the app's
+    /// executable (the app points them at itself as it starts, and leaves one another program holds alone). Empty where
+    /// the app declares none, or runs outside its bundle or by the <c>dotnet</c> host (the system then sends it none).
     /// </summary>
     IReadOnlyList<string> UrlSchemes { get; }
 

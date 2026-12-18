@@ -6,7 +6,10 @@ using Cis.UI;
 // With --sample, the app opens on sample data kept in memory only; otherwise on the user's own, read from and written
 // to its file, which --data <folder> keeps in that folder instead (a run that must not touch the user's, as an agent's).
 // --update-feed <url> --update-key <key> give the app a feed to update itself from (TodoUpdates); without them it has none.
-var updateOptions = TodoUpdates.Read(args, out var updateError);
+// A run Windows started to open a link of the app's scheme has the system's arguments, not the app's: the link can put
+// options among them, so it reads none (the link itself comes to OnOpenUrls).
+var arguments = DesktopApp.AppArguments(args);
+var updateOptions = TodoUpdates.Read(arguments, out var updateError);
 if (updateError is not null)
 {
     Console.Error.WriteLine(updateError);
@@ -14,19 +17,19 @@ if (updateError is not null)
 }
 var store = TodoStore.FromClock();
 TodoStorage? storage = null;
-if (args.Contains("--sample"))
+if (arguments.Contains("--sample"))
 {
     SampleData.Fill(store);
 }
 else
 {
-    var at = Array.IndexOf(args, "--data");
-    if (at >= 0 && at + 1 >= args.Length)
+    var at = Array.IndexOf(arguments, "--data");
+    if (at >= 0 && at + 1 >= arguments.Length)
     {
         Console.Error.WriteLine("--data needs the folder to keep the reminders in.");
         return 2;
     }
-    storage = at < 0 ? TodoStorage.Default() : new TodoStorage(Path.Combine(Path.GetFullPath(args[at + 1]), "todos.json"));
+    storage = at < 0 ? TodoStorage.Default() : new TodoStorage(Path.Combine(Path.GetFullPath(arguments[at + 1]), "todos.json"));
     if (storage.Exists)
     {
         try
@@ -59,7 +62,7 @@ DesktopApp.Run(app, new DesktopOptions
     SingleInstance = storage is null ? null : "io.github.ahpxex.cis.todo:" + storage.Path,
     CrashReports = storage is null ? null : new CrashReportOptions
     {
-        Folder = Array.IndexOf(args, "--data") < 0 ? null : Path.Combine(Path.GetDirectoryName(storage.Path)!, "Crash Reports"),
+        Folder = Array.IndexOf(arguments, "--data") < 0 ? null : Path.Combine(Path.GetDirectoryName(storage.Path)!, "Crash Reports"),
     },
 });
 return 0;

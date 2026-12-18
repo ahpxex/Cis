@@ -4,15 +4,24 @@ namespace Cis.Desktop;
 
 /// <summary>
 /// The app as the one run for its id (<see cref="SingleInstance"/>): told of each later run on the UI thread once it
-/// has launched, and letting go of the id as it exits.
+/// has launched, and letting go of the id as it exits. A run the system started to open a link (on Windows, one for
+/// each) is the system's, not another of the app's: its link comes to <see cref="IApplication.OnOpenUrls"/>, and a
+/// link the app doesn't open to nothing.
 /// </summary>
-internal sealed class SingleInstanceApplication(IApplication app, SingleInstance held) : IApplication, IDisposable
+/// <param name="linksIn">The links the arguments of a run ask the app to open as the system's; null for a run of the app's own (<see cref="Backend.LinksIn"/>).</param>
+internal sealed class SingleInstanceApplication(IApplication app, SingleInstance held, Func<IReadOnlyList<string>, IReadOnlyList<Uri>?> linksIn) : IApplication, IDisposable
 {
     public void OnLaunched(IPlatform platform)
     {
         app.OnLaunched(platform);
         var dispatcher = platform.Dispatcher;
-        held.Deliver(instance => dispatcher.Post(() => app.OnSecondInstance(instance)));
+        held.Deliver(instance => dispatcher.Post(() => Tell(instance)));
+    }
+
+    private void Tell(SecondInstance instance)
+    {
+        if (linksIn(instance.Arguments) is not { } links) app.OnSecondInstance(instance);
+        else if (links.Count > 0) app.OnOpenUrls(links);
     }
 
     public void OnSuspended() => app.OnSuspended();

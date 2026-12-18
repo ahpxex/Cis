@@ -209,8 +209,9 @@ public partial class Application : IApplication
     public event Action<SecondInstance>? SecondInstanceStarted;
 
     /// <summary>
-    /// The URL schemes the system sends the app links of (<see cref="UrlsOpened"/>), in lower case: those its bundle
-    /// declares. Empty before launch, where it declares none, or run outside its bundle.
+    /// The URL schemes the system sends the app links of (<see cref="UrlsOpened"/>), in lower case: those it declares
+    /// that are its own (<see cref="IPlatform.UrlSchemes"/>). Empty before launch, where it declares none, or run outside
+    /// its bundle or by the <c>dotnet</c> host.
     /// </summary>
     public IReadOnlyList<string> UrlSchemes => _platform?.UrlSchemes ?? [];
 

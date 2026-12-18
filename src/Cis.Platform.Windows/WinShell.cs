@@ -111,7 +111,7 @@ internal static unsafe partial class WinShell
     }
 
     /// <summary>The string <paramref name="kind"/> of <paramref name="assoc"/>'s default verb; null where it has none.</summary>
-    private static string? Query(string assoc, uint flags, int kind)
+    internal static string? Query(string assoc, uint flags, int kind)
     {
         uint length = 0;
         if (Shell32.AssocQueryStringW(flags, kind, assoc, null, null, &length) < 0 || length == 0) return null;

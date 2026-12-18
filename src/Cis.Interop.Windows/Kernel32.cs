@@ -30,6 +30,10 @@ internal static unsafe partial class Kernel32
     [LibraryImport("kernel32.dll")]
     public static partial uint GetCurrentThreadId();
 
+    /// <summary>The process's command line as it was started with, unsplit: the program's name, then its arguments as the starter wrote them.</summary>
+    [LibraryImport("kernel32.dll")]
+    public static partial char* GetCommandLineW();
+
     /// <summary>Loads a library (or counts another use of it, loaded), as the calling thread's activation context resolves its name; 0 if it couldn't.</summary>
     [LibraryImport("kernel32.dll", SetLastError = true)]
     public static partial nint LoadLibraryW(char* fileName);
