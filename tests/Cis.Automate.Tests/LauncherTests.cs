@@ -113,16 +113,17 @@ public sealed class LauncherTests : IDisposable
 
         // The app: says it started (a file beside the channel), waits for the channel CIS_AUTOMATION names to be served,
         // and exits once it no longer is (on Windows the path holds the file naming the pipe, there while it is
-        // served). The app here serves only once it started, as a real one does: PowerShell can take seconds to start
-        // on a busy machine, and would otherwise miss the whole time it was served, and wait for it forever.
+        // served), saying each in a file too (PowerShell's output to a file is written as it exits). The app here
+        // serves only once it started, as a real one does: PowerShell can take seconds to start on a busy machine,
+        // and would otherwise miss the whole time it was served, and wait for it forever.
         var started = Path.Combine(_root, "served", "started");
         string[] command = OperatingSystem.IsWindows()
             ? ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                "New-Item -ItemType File -Path (Join-Path (Split-Path $env:CIS_AUTOMATION) 'started') | Out-Null; " +
-                "while (-not (Test-Path -LiteralPath $env:CIS_AUTOMATION)) { Start-Sleep -Milliseconds 50 }; 'served'; " +
-                "while (Test-Path -LiteralPath $env:CIS_AUTOMATION) { Start-Sleep -Milliseconds 50 }; 'ended'"]
-            : ["/bin/sh", "-c", "touch \"$(dirname \"$CIS_AUTOMATION\")/started\"; while [ ! -S \"$CIS_AUTOMATION\" ]; do sleep 0.05; done; echo served; " +
-                "while [ -S \"$CIS_AUTOMATION\" ]; do sleep 0.05; done; echo ended"];
+                "$here = Split-Path $env:CIS_AUTOMATION; New-Item -ItemType File -Path (Join-Path $here 'started') | Out-Null; " +
+                "while (-not (Test-Path -LiteralPath $env:CIS_AUTOMATION)) { Start-Sleep -Milliseconds 50 }; New-Item -ItemType File -Path (Join-Path $here 'saw-served') | Out-Null; " +
+                "while (Test-Path -LiteralPath $env:CIS_AUTOMATION) { Start-Sleep -Milliseconds 50 }; New-Item -ItemType File -Path (Join-Path $here 'saw-ended') | Out-Null"]
+            : ["/bin/sh", "-c", "here=$(dirname \"$CIS_AUTOMATION\"); touch \"$here/started\"; while [ ! -S \"$CIS_AUTOMATION\" ]; do sleep 0.05; done; touch \"$here/saw-served\"; " +
+                "while [ -S \"$CIS_AUTOMATION\" ]; do sleep 0.05; done; touch \"$here/saw-ended\""];
         var launch = Task.Run(() => _launcher.LaunchAsync("served", TimeSpan.FromSeconds(20), command), TestContext.Current.CancellationToken);
         Wait(platform, () => File.Exists(started) || launch.IsCompleted);
         server = AutomationServer.Start(app, socket);
@@ -134,16 +135,26 @@ public sealed class LauncherTests : IDisposable
         Assert.Contains("0: \"Main\" 200×100", _output.ToString(), StringComparison.Ordinal);
         Assert.Equal(socket, _launcher.SocketOf("served"));
         var pid = Pid("served")!.Value;
+        // Stopped only once the app saw it served, so it is waiting for the end of it, as an app serving is.
+        var sawServed = Path.Combine(_root, "served", "saw-served");
+        Wait(platform, () => File.Exists(sawServed));
 
         var stop = Task.Run(() => _launcher.StopAsync("served"), TestContext.Current.CancellationToken);
-        Wait(platform, () => stop.IsCompleted);
+        DateTime? unserved = null;
+        Wait(platform, () =>
+        {
+            if (unserved is null && server is null) unserved = DateTime.Now;
+            return stop.IsCompleted;
+        });
         Assert.Equal(0, await stop);
         Assert.False(window.IsOpen);
-        // Said in full when it fails: killed, the stand-in either never saw the channel end (still serving) or was slow to.
+        // Said in full when it fails: killed, the stand-in either never saw the channel end (still serving) or was slow
+        // to exit; when each happened, the stand-in's files say.
         var stopped = $"Stopped served (pid {pid}): its windows closed and it exited.";
-        var log = Path.Combine(_root, "served", "log");
+        string[] marks = ["started", "saw-served", "saw-ended"];
         Assert.True(_output.ToString().Contains(stopped, StringComparison.Ordinal),
-            $"Expected \"{stopped}\" (at {DateTime.Now:o}). Output:\n{_output}\nErrors:\n{_error}\nThe stand-in's log:\n{(File.Exists(log) ? File.ReadAllText(log) : "(none)")}");
+            $"Expected \"{stopped}\" (at {DateTime.Now:o}, the channel no longer served at {unserved:o}). Output:\n{_output}\nErrors:\n{_error}\n" +
+            $"The stand-in: {string.Join(", ", marks.Select(f => Path.Combine(_root, "served", f)).Select(f => File.Exists(f) ? $"{Path.GetFileName(f)} at {File.GetCreationTime(f):o}" : $"no {Path.GetFileName(f)}"))}");
         Assert.False(Alive(pid));
     }
 
