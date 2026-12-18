@@ -13,7 +13,7 @@ namespace Cis.Platform.Windows.WindowTests;
 /// it, a partial frame and the system's own repainting included), input as the system delivers it (messages
 /// sent to the window, and keys posted through the message loop, which makes their characters), resizing with a frame
 /// drawn before it returns, sizes kept to limits, moving, maximizing, minimizing, hiding and cloaking, a window whose
-/// content reaches into its title bar, pens and touch (injected as a digitizer would), input sent by automation (with
+/// content reaches into its title bar, the user's settings, pens and touch (injected as a digitizer would), input sent by automation (with
 /// the keyboard held while another window has it), the dispatcher, the clipboard, and closing, as the user asks and as
 /// the app does.
 /// </summary>
@@ -58,6 +58,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     private readonly List<bool> _visibility = [];
     private readonly List<bool> _focusChanges = [];
     private readonly List<WindowPlacement> _placements = [];
+    private readonly List<string> _settingsHeard = [];
     private readonly List<(EditCommand Command, bool Perform)> _editCommands = [];
     private readonly HashSet<EditCommand> _editCommandsTaken = [];
     private readonly List<string> _calls = [];
@@ -187,6 +188,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         await States(view);
         await Cloaking(view);
         await OverlaidTitleBar(view);
+        UserSettings(view);
         await Dispatching();
         await Clipboard();
         await Closing();
@@ -948,17 +950,11 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     {
     }
 
-    public void OnColorSchemeChanged(ColorScheme scheme)
-    {
-    }
+    public void OnColorSchemeChanged(ColorScheme scheme) => _settingsHeard.Add($"color scheme {scheme}");
 
-    public void OnScrollBarStyleChanged(ScrollBarStyle style)
-    {
-    }
+    public void OnScrollBarStyleChanged(ScrollBarStyle style) => _settingsHeard.Add($"scroll bars {style}");
 
-    public void OnReducesMotionChanged(bool reduces)
-    {
-    }
+    public void OnReducesMotionChanged(bool reduces) => _settingsHeard.Add($"reduces motion {reduces}");
 
     public void OnPlacementChanged(in WindowPlacement placement) => _placements.Add(placement);
 

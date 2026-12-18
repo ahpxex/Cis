@@ -108,7 +108,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         _metrics = ReadMetrics();
         _restoreBounds = ContentBounds();
         _loop = new RenderLoop(CreateSurface, OnSkipped, WinPlatform.ReportFailure, $"Cis render: {_title}");
-        if (_appearance is { } scheme) ApplyAppearance(scheme);
+        ApplyAppearance(_appearance ?? _platform.ColorScheme);
         if (options.Placement is { IsMaximized: true }) _ = ShowWindow(Handle, _hidden ? SW_HIDE : SW_SHOWMAXIMIZED);
         else if (!_hidden) _ = ShowWindow(Handle, SW_SHOWNORMAL);
         _minimized = IsIconic(Handle) != 0;
@@ -166,7 +166,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
 
     public ViewMetrics Metrics => _metrics;
 
-    public ColorScheme ColorScheme => ColorScheme.Light;
+    public ColorScheme ColorScheme => _platform.ColorScheme;
 
     public void SetAppearance(ColorScheme? appearance)
     {
@@ -183,12 +183,30 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         _ = Dwm.DwmSetWindowAttribute(Handle, Dwm.DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(int));
     }
 
-    public ScrollBarStyle ScrollBarStyle => ScrollBarStyle.Always;
+    public ScrollBarStyle ScrollBarStyle => _platform.ScrollBarStyle;
 
     /// <summary>The DWM's buttons are drawn under the client area, which covers them over an overlaid title bar (WinView.Frame.cs).</summary>
     public bool HandlerDrawsWindowButtons => _titleBar == TitleBarStyle.Overlay;
 
-    public bool ReducesMotion => false;
+    public bool ReducesMotion => _platform.ReducesMotion;
+
+    /// <summary>The user switched between light and dark mode: the frame follows unless the app set the window's appearance, and the handler hears it.</summary>
+    internal void OnSystemColorSchemeChanged(ColorScheme scheme)
+    {
+        if (_closed) return;
+        if (_appearance is null) ApplyAppearance(scheme);
+        if (_ready && !_platform.Failed) _handler.OnColorSchemeChanged(scheme);
+    }
+
+    internal void OnSystemReducesMotionChanged(bool reduces)
+    {
+        if (_ready && !_closed && !_platform.Failed) _handler.OnReducesMotionChanged(reduces);
+    }
+
+    internal void OnSystemScrollBarStyleChanged(ScrollBarStyle style)
+    {
+        if (_ready && !_closed && !_platform.Failed) _handler.OnScrollBarStyleChanged(style);
+    }
 
     public ViewStatistics Statistics => new(Interlocked.Read(ref _produced), _loop.Presented, _loop.Skipped, _loop.DeviceLosses, _loop.Renderer, _loop.GpuMemory);
 
