@@ -1120,10 +1120,14 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 没做：
      - 窗口被别的窗口整个盖住时不停帧：Windows 不告知遮挡。只在请求时出帧，代价小；到第 3 项的交换链再看 `DXGI_STATUS_OCCLUDED`。
      - 触摸屏上拖动滚动和捏合缩放要由 UI 从 `PointerEvent` 识别（同移动端），还没做。
-2. **系统字体**：
-   - 用 DirectWrite 的系统字体集（含用户自己装的字体），只取文件路径、PostScript 名、家族名和命名实例，同 `ISystemFonts` 的契约，字体本身仍由 Text 读。
-   - `%WINDIR%\Fonts` 下归 TrustedInstaller 所有的文件不会被原地改写，可以映射，其余按区间读。
-   - 回退列表用 Windows 自带的字体：Segoe UI、Microsoft YaHei、Yu Gothic、Malgun Gothic、Segoe UI Emoji 等。
+2. **系统字体**（已做，2026-12-18）：
+   - `WinSystemFonts` 用 DirectWrite 的系统字体集（`IDWriteFactory3.GetSystemFontSet`，含用户自己装的字体），只取文件路径、面的序号、PostScript 名、家族名（排版家族名，没有时取 WSS 家族名）和命名实例的轴值，同 `ISystemFonts` 的契约，字体本身仍由 Text 读。合成粗体或斜体的面、不在本机的（云端字体）不列。
+   - DirectWrite 对静态字体也报 ital、slnt、wdth、wght 的值，所以轴值只取 `IDWriteFontResource` 说是可变的轴，在默认值上时为空。DirectWrite 为字体自己没命名的实例编的 PostScript 名照样报告：`FontLibrary` 把可变字体当作一个面、按描述设轴，PostScript 名只在集合里挑面，不受影响。
+   - 按家族名找：排版、WSS 和 Win32 三种家族名各问一次 `GetMatchingFonts`（不分大小写，本地化的名字如“微软雅黑”也找得到），去掉重复的面。
+   - `%WINDIR%\Fonts` 下归 TrustedInstaller 所有的文件不会被原地改写，可以映射，其余按区间读。同一文件的判断和轴在一次列举里只做一次。
+   - 界面字体取 `SystemParametersInfo` 的消息字体（Segoe UI）。回退列表：界面字体、Segoe UI，然后按语言排的汉字字体（简体 Microsoft YaHei UI、繁体 Microsoft JhengHei UI、日文 Yu Gothic UI 和 Meiryo UI、韩文 Malgun Gothic；没给语言时按界面的区域），再是 Segoe UI Emoji、Symbol、Historic 和各文字的系统字体；每个家族取与要回退的字体样式最接近的面（斜体、宽度、字重，同 CSS 的规则）。
+   - COM 的 vtable 槽位按 mingw-w64 的头文件（重载的方法在 MSVC 里倒序排），每个都在虚拟机上调用过。
+   - 验证：`Cis.Platform.Windows.Tests` 的 `FontTests`：本机装的 279 个面全部经 Cis.Text 加载（约 450 毫秒），每个都能按自己的家族名找到；命名实例的轴值、界面字体画出文字、回退的顺序和样式、映射的判断、多线程。计数器在虚拟机的桌面会话里用 Segoe UI 画出，同 macOS 的快照。
 3. **D3D11 渲染器 `Cis.Rendering.D3D11` 的呈现**：离屏部分在 2.0 第 7 项；这里是交换链、按刷新出帧、改大小时同步出帧和设备丢失后重建（见 2.1）。
 4. **外观和标题栏**：
    - 系统的深浅色和强调色，变了告知。标题栏按应用的深浅画（`DWMWA_USE_IMMERSIVE_DARK_MODE`）。
