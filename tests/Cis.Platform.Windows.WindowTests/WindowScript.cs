@@ -76,7 +76,11 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     private Size _lastFrameSize;
     private TimeSpan _lastGapFrame;
     private TimeSpan _maxGap;
-    private readonly List<(TimeSpan Gap, int Frame)> _gaps = [];
+    // Each gap between frames while measuring: how long, before which frame, when it ended, and the CPU time the
+    // process used over it; and each resize call's length, from the frame it was made in.
+    private readonly List<(TimeSpan Gap, int Frame, TimeSpan At, TimeSpan Cpu)> _gaps = [];
+    private readonly List<(TimeSpan Took, int Frame)> _resizeCalls = [];
+    private TimeSpan _lastGapCpu;
     private bool _measureGaps;
     private bool _resizeEveryFrame;
     private bool _useKeys = true;
@@ -588,15 +592,28 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         _lastGapFrame = default;
         _maxGap = default;
         _gaps.Clear();
+        _resizeCalls.Clear();
         var statistics = view.Statistics;
-        await Frames(60);
-        _resizeEveryFrame = false;
-        _measureGaps = false;
-        var after = view.Statistics;
-        // Which frames waited, and whether the renderer skipped any (a buffer it waited a second for and didn't get).
-        var longest = string.Join(", ", _gaps.OrderByDescending(g => g.Gap).Take(3).Select(g => $"{g.Gap.TotalMilliseconds:F0} ms before frame {g.Frame}"));
-        Check(_maxGap <= s_maxResizeGap, $"frames kept coming while the window was resized on every one: the longest gap {_maxGap.TotalMilliseconds:F0} ms " +
-            $"({longest}; over the 60 frames {after.Produced - statistics.Produced} produced, {after.Presented - statistics.Presented} presented, {after.Skipped - statistics.Skipped} skipped)");
+        using (var probe = new WakeProbe())
+        {
+            await Frames(60);
+            _resizeEveryFrame = false;
+            _measureGaps = false;
+            var after = view.Statistics;
+            // What a long gap was: the frames waited for the renderer (a resize call is synchronous, so a long one waited
+            // for its frame: whether the renderer skipped any says if it was a buffer it waited a second for and didn't
+            // get), or the process waited for a core (the probe woke as late, and the process used little CPU).
+            var longest = string.Join(", ", _gaps.OrderByDescending(g => g.Gap).Take(3).Select(g =>
+                $"{g.Gap.TotalMilliseconds:F0} ms before frame {g.Frame}, using {g.Cpu.TotalMilliseconds:F0} ms of CPU"));
+            var calls = string.Join(", ", _resizeCalls.OrderByDescending(c => c.Took).Take(3).Select(c => $"{c.Took.TotalMilliseconds:F0} ms in frame {c.Frame}"));
+            var (late, lateAt) = probe.Latest;
+            var worst = _gaps.Count == 0 ? default : _gaps.MaxBy(g => g.Gap);
+            var lateWhen = worst.Gap > TimeSpan.Zero && lateAt <= worst.At && lateAt >= worst.At - worst.Gap ? "during the longest gap" : "not during the longest gap";
+            Check(_maxGap <= s_maxResizeGap, $"frames kept coming while the window was resized on every one: the longest gap {_maxGap.TotalMilliseconds:F0} ms " +
+                $"({longest}; the longest resize calls {calls}; over the 60 frames {after.Produced - statistics.Produced} produced, " +
+                $"{after.Presented - statistics.Presented} presented, {after.Skipped - statistics.Skipped} skipped; a thread sleeping 5 ms at a time " +
+                $"woke up to {late.TotalMilliseconds:F0} ms late, {lateWhen})");
+        }
         view.TryResize(new Size(400, 300));
         await Frames(1);
     }
@@ -837,12 +854,14 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     {
         Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
         var now = WinClock.Now;
+        var cpu = _measureGaps ? Environment.CpuUsage.TotalTime : default;
         if (_measureGaps && _lastGapFrame != default)
         {
-            _gaps.Add((now - _lastGapFrame, _frames + 1));
+            _gaps.Add((now - _lastGapFrame, _frames + 1, now, cpu - _lastGapCpu));
             if (now - _lastGapFrame > _maxGap) _maxGap = now - _lastGapFrame;
         }
         _lastGapFrame = now;
+        _lastGapCpu = cpu;
         _lastFrameAt = now;
         _lastTiming = timing;
         _frames++;
@@ -867,7 +886,13 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         }
         _context.FinishScene(target, Colors.White);
         if (_continuous) _view.RequestFrame();
-        if (_resizeEveryFrame) _view.TryResize(_frames % 2 == 0 ? new Size(400, 300) : new Size(460, 340));
+        if (_resizeEveryFrame)
+        {
+            var resizedIn = _frames;
+            var started = WinClock.Now;
+            _view.TryResize(_frames % 2 == 0 ? new Size(400, 300) : new Size(460, 340));
+            if (_measureGaps) _resizeCalls.Add((WinClock.Now - started, resizedIn));
+        }
         var frame = _frame;
         _frame = null;
         frame?.SetResult();
