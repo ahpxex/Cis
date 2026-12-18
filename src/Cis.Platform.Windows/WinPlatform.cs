@@ -327,6 +327,9 @@ public sealed partial class WinPlatform : IPlatform
     /// <summary>The refreshes' ticks posted since this was last asked and the longest one waited to be taken (<see cref="FrameClock.TakeTicks"/>; for the window tests).</summary>
     internal (long Posted, TimeSpan LongestDelivery) TakeTicks() => _clock?.TakeTicks() ?? default;
 
+    // The view Windows last activated, which the app's activation brings forward (TryActivate).
+    private WinView? _lastActivated;
+
     /// <summary>Stops the message loop, from the UI thread.</summary>
     private void Stop()
     {
@@ -338,6 +341,7 @@ public sealed partial class WinPlatform : IPlatform
     internal void OnViewClosed(WinView view)
     {
         _views.Remove(view);
+        if (_lastActivated == view) _lastActivated = null;
         _ = _taskbarButtons.Remove(view.Handle);
         // Panels and popup windows don't keep the app running: they close with it.
         if (_quitsWithLastView && _launched && !HasStandardView) Stop();
@@ -580,13 +584,46 @@ public sealed partial class WinPlatform : IPlatform
 
     public ActivationPolicy ActivationPolicy => ActivationPolicy.Regular;
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// False: Windows keeps every app with windows on the taskbar and in Alt+Tab, and has no app without a face to show; an
+    /// app of the notification area alone is one without windows that stays running (<see cref="QuitsWithLastView"/>,
+    /// <see cref="CreateStatusItem"/>).
+    /// </remarks>
     public bool TrySetActivationPolicy(ActivationPolicy policy) => false;
 
     public bool IsHidden => false;
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// False: Windows hides no apps. Its apps minimize their windows instead, which the user gets back from the taskbar;
+    /// hidden windows would have no button there to get them back by.
+    /// </remarks>
     public bool TryHide(bool hidden) => false;
 
-    public bool TryActivate() => false;
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Windows activates windows, not apps: the app's window last active comes forward (restored if minimized), or, when
+    /// that one closed or the app hid it, another of its windows the app shows, standard ones first. False when the app
+    /// shows no window. While the user works in another app, Windows may keep that one in front and flash the window's
+    /// taskbar button instead (its foreground lock).
+    /// </remarks>
+    public bool TryActivate()
+    {
+        Dispatcher.VerifyAccess();
+        var view = _lastActivated is { IsHidden: false } last ? last : null;
+        foreach (var candidate in _views)
+        {
+            if (view is not null) break;
+            if (candidate.Kind == WindowKind.Standard && !candidate.IsHidden) view = candidate;
+        }
+        foreach (var candidate in _views)
+        {
+            if (view is not null) break;
+            if (candidate.Kind != WindowKind.Popup && !candidate.IsHidden) view = candidate;
+        }
+        return view is not null && view.TryActivate();
+    }
 
     public bool QuitsWithLastView
     {
@@ -729,7 +766,11 @@ public sealed partial class WinPlatform : IPlatform
     }
 
     /// <summary>One of the app's views was activated (<c>WM_ACTIVATE</c>), which follows <see cref="OnActivateApp"/> as the app becomes active.</summary>
-    internal void OnViewActivated(WinView view) => UpdateActive(view.Handle);
+    internal void OnViewActivated(WinView view)
+    {
+        _lastActivated = view;
+        UpdateActive(view.Handle);
+    }
 
     /// <summary>
     /// Whether the app is active: Windows says it is, and the window activated isn't a non-activating panel's, which

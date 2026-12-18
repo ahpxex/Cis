@@ -470,6 +470,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
 
     public bool SupportsSharing => false;
 
+    /// <inheritdoc/>
+    /// <remarks>False: Windows has no dictionary of its own that apps show over a word (as macOS's Look Up).</remarks>
     public bool SupportsLookUp => false;
 
     public bool IsTransparent => _transparent;
