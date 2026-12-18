@@ -960,6 +960,12 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         if (!IsFocused) throw new InvalidOperationException("Key events go to the focused view; call SetFocus(true) first.");
+        // Escape gives up a drag the app started, as the systems' drags have it; the key goes no further.
+        if (e.Kind == KeyEventKind.Down && e.Key == Key.Escape && _platform.DragSession is { IsEnded: false } drag)
+        {
+            drag.Cancel();
+            return true;
+        }
         if (TextInput is { Composition: { } composition } composing)
         {
             // An input method that is composing text takes every key first, as on a real backend: Enter commits what
