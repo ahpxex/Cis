@@ -197,6 +197,30 @@ public partial class HeadlessTests
     }
 
     [Fact]
+    public async Task Escape_gives_up_a_drag_the_app_started_and_goes_no_further()
+    {
+        var (platform, view, handler) = Open();
+        IDragSession? session = null;
+        handler.DuringPointer = e =>
+        {
+            if (e.Kind == PointerEventKind.Down) session = view.StartDrag(Reminder());
+        };
+        view.SetFocus(true);
+        handler.DropAnswer = DropEffects.Copy;
+        view.SendPointer(Mouse(PointerEventKind.Down, new Point(2, 2), PointerButtons.Primary, PointerButtons.Primary));
+        view.SendPointer(Mouse(PointerEventKind.Move, new Point(8, 3), PointerButtons.Primary));
+        Assert.Equal(DragEventKind.Over, handler.Drags[^1].Kind);
+        var calls = handler.Calls.Count;
+
+        Assert.True(view.SendKey(new KeyEvent(KeyEventKind.Down, Key.Escape, Key.Escape, KeyModifiers.None, false, TimeSpan.Zero)));
+        Assert.Equal(DragEventKind.Leave, handler.Drags[^1].Kind);
+        Assert.DoesNotContain(handler.Calls.Skip(calls), call => call.StartsWith("key", StringComparison.Ordinal));
+        Assert.True(platform.DragSession!.IsEnded);
+        platform.RunPending();
+        Assert.Equal(DropEffects.None, await session!.Completion);
+    }
+
+    [Fact]
     public void A_drag_starts_only_while_the_primary_button_pressed_on_the_view_is_held_and_one_at_a_time()
     {
         var (platform, view, handler) = Open();
