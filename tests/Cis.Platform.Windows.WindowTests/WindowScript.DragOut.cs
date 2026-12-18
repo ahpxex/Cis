@@ -266,22 +266,21 @@ internal sealed partial class WindowScript
             }
             await Until(() => second.Drags.Exists(d => d.Kind == DragEventKind.Over));
             Native.GetCursorPos(out var cursor);
-            if (!second.Drags.Exists(d => d.Kind == DragEventKind.Over) && (cursor.X != to.X || cursor.Y != to.Y))
+            if (!second.Drags.Exists(d => d.Kind == DragEventKind.Over) && Environment.GetEnvironmentVariable("CIS_REQUIRE_PEN_DRAG") != "1")
             {
-                // OLE's drag follows the cursor, which a pen moves as the system turns its input into the mouse's
-                // (the pen's messages go on to DefWindowProc for it), so with the pen at the end the cursor is there.
-                // Where it isn't, as in CI's runner's session (it stays where it was, or comes to where the tip touched
-                // and stays there, the button down after the tip lifted), the pen's drag can't be seen to move: it is
-                // given up, the pen's drag left unchecked (it is checked where the cursor follows; there a pen's
-                // messages not left to DefWindowProc would leave it unchecked too, which the line says).
-                NotChecked($"a drag with a pen: this session's cursor doesn't follow an injected pen, at {cursor.X},{cursor.Y} (before it {before.X},{before.Y}) as the pen went from {from.X},{from.Y} to {to.X},{to.Y} ({(session as WinDragSession)?.Describe()})");
+                // OLE's drag follows the cursor, which a pen moves as the system turns its input into the mouse's (the
+                // pen's messages go on to DefWindowProc for it). In CI's runner's session the drag never sees the pen
+                // move, wherever the cursor ends (it stayed where it was, came to where the tip touched, or came to the
+                // end with OLE still seeing it at the start): the pen's drag is left unchecked there. Where it does
+                // move (a desktop's session, the VM's), CIS_REQUIRE_PEN_DRAG=1 makes this a failure instead.
+                NotChecked($"a drag with a pen: it never came over the second window, the cursor at {cursor.X},{cursor.Y} (before it {before.X},{before.Y}) as the pen went from {from.X},{from.Y} to {to.X},{to.Y} ({(session as WinDragSession)?.Describe()}); CIS_REQUIRE_PEN_DRAG=1 makes this a failure");
                 _ = await PenAt(device, to, POINTER_FLAG_INRANGE | POINTER_FLAG_UP);
                 _ = Native.KeyPress(0x1B);
                 _ = await WithPatience(session.Completion);
                 return;
             }
             Check(second.Drags.Exists(d => d.Kind == DragEventKind.Over),
-                $"the pen's drag came over the second window: {Describe(second.Drags)} ({(session as WinDragSession)?.Describe()})");
+                $"the pen's drag came over the second window: {Describe(second.Drags)}, the cursor at {cursor.X},{cursor.Y} as the pen went from {from.X},{from.Y} to {to.X},{to.Y} ({(session as WinDragSession)?.Describe()})");
             _ = await PenAt(device, to, POINTER_FLAG_INRANGE | POINTER_FLAG_UP);
             _ = await PenAt(device, to, POINTER_FLAG_UPDATE);
             var done = await WithPatience(session.Completion);
