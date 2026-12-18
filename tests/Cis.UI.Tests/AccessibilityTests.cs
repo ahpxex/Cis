@@ -302,6 +302,56 @@ public class AccessibilityTests
     }
 
     [Fact]
+    public void Assistive_technology_reads_a_text_box_by_words_and_sets_its_text_as_one_edit()
+    {
+        var box = new TextBox("hello, world");
+        var ui = new UIHarness(new StackPanel { box }, new Size(300, 100));
+        using var _ = ui;
+        ui.Frames();
+        var node = Children(ui.View.Accessibility!).Single();
+        var text = node.Text!;
+        // A word's letters, a mark of punctuation, a run of spaces; nothing at the end.
+        Assert.Equal(new TextRange(0, 5), text.GetWord(0));
+        Assert.Equal(new TextRange(0, 5), text.GetWord(4));
+        Assert.Equal(new TextRange(5, 6), text.GetWord(5));
+        Assert.Equal(new TextRange(6, 7), text.GetWord(6));
+        Assert.Equal(new TextRange(7, 12), text.GetWord(11));
+        Assert.Equal(TextRange.Caret(12), text.GetWord(12));
+
+        // Set, the whole text is replaced as typing over it all would, one step to undo; a line folds its breaks.
+        Assert.Equal(AccessibilityActions.SetValue, node.Actions & AccessibilityActions.SetValue);
+        Assert.True(node.SetValue("good\nmorning"));
+        ui.Frames();
+        Assert.Equal("good morning", box.Text);
+        Assert.Equal(TextRange.Caret(12), box.Selection);
+        Assert.Equal("good morning", node.Value);
+        Assert.True(box.CanUndo);
+        box.Focus();
+        ui.Driver.PressShortcut(Key.Z);
+        ui.Frames();
+        Assert.Equal("hello, world", box.Text);
+        Assert.False(node.SetValue(1.0));
+
+        // A password reads as one word, so its spaces stay unknown.
+        box.Text = "open sesame";
+        box.IsPassword = true;
+        ui.Frames();
+        Assert.Equal(new TextRange(0, 11), Children(ui.View.Accessibility!).Single().Text!.GetWord(2));
+
+        // Read-only or disabled, it isn't set.
+        box.IsReadOnly = true;
+        ui.Frames();
+        node = Children(ui.View.Accessibility!).Single();
+        Assert.Equal(AccessibilityActions.None, node.Actions & AccessibilityActions.SetValue);
+        Assert.False(node.SetValue("x"));
+        box.IsReadOnly = false;
+        box.IsEnabled = false;
+        ui.Frames();
+        Assert.False(Children(ui.View.Accessibility!).Single().SetValue("x"));
+        Assert.Equal("open sesame", box.Text);
+    }
+
+    [Fact]
     public void A_composition_the_app_ends_tells_the_caret_it_leaves_at_its_end()
     {
         // Each way the app ends a composition without the selection otherwise changing: the caret, inside the

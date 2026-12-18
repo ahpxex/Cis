@@ -158,6 +158,18 @@ public abstract partial class Element
     protected internal virtual bool OnAccessibilityAction(AccessibilityActions action) => false;
 
     /// <summary>
+    /// Replaces an editable's whole text, for an element offering <see cref="AccessibilityActions.SetValue"/>
+    /// (<see cref="IAccessibilityNode.SetValue(string)"/>); returns whether it did.
+    /// </summary>
+    protected internal virtual bool OnAccessibilitySetValue(string value) => false;
+
+    /// <summary>
+    /// Sets a slider's or splitter's number, for an element offering <see cref="AccessibilityActions.SetValue"/>
+    /// (<see cref="IAccessibilityNode.SetValue(double)"/>); returns whether it did. Only finite numbers come here.
+    /// </summary>
+    protected internal virtual bool OnAccessibilitySetValue(double value) => false;
+
+    /// <summary>
     /// Tells assistive technology what changed in how the element reads. Changes inside a leaf (a label in a button)
     /// are its label's. Free while nothing reads the window's tree.
     /// </summary>
@@ -294,10 +306,24 @@ public abstract partial class Element
                 return true;
             case AccessibilityActions.ShowMenu:
                 return Window is { } window && window.ShowContextMenu(this, at: null, highlightFirst: true);
+            case AccessibilityActions.SetValue:
+                // A value comes with it: SetAccessibilityValue.
+                return false;
             default:
                 return IsEffectivelyEnabled && OnAccessibilityAction(action);
         }
     }
+
+    /// <summary>Replaces the text of the element's node, if it offers to and takes input now.</summary>
+    internal bool SetAccessibilityValue(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return (ResolveAccessibilityActions() & AccessibilityActions.SetValue) != 0 && IsEffectivelyEnabled && OnAccessibilitySetValue(value);
+    }
+
+    /// <summary>Sets the number of the element's node, if it offers to, takes input now and the number is finite.</summary>
+    internal bool SetAccessibilityValue(double value) =>
+        double.IsFinite(value) && (ResolveAccessibilityActions() & AccessibilityActions.SetValue) != 0 && IsEffectivelyEnabled && OnAccessibilitySetValue(value);
 }
 
 /// <summary>The node standing for an element while it is exposed (see <see cref="Element"/>'s accessibility remarks).</summary>
@@ -373,4 +399,8 @@ internal sealed class ElementAccessibilityNode(Element element) : IAccessibility
     public IAccessibilityText? Text => _element?.AccessibilityText;
 
     public bool Perform(AccessibilityActions action) => _element?.PerformAccessibilityAction(action) ?? false;
+
+    public bool SetValue(string value) => _element?.SetAccessibilityValue(value) ?? false;
+
+    public bool SetValue(double value) => _element?.SetAccessibilityValue(value) ?? false;
 }

@@ -55,6 +55,14 @@ public sealed partial class FlowDocumentReader
             return new TextRange(start, end);
         }
 
+        public TextRange GetWord(int offset)
+        {
+            var length = reader.TextLength;
+            if (offset >= length || reader._layout is not { } layout) return new TextRange(length, length);
+            var (start, end) = layout.GetWordRange(Math.Max(0, offset));
+            return new TextRange(start, end);
+        }
+
         public int? GetOffsetAt(Point point) => reader.OffsetInView(point);
 
         public void SetSelection(TextRange selection) =>

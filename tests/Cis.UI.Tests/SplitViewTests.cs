@@ -333,7 +333,7 @@ public class SplitViewTests
         Assert.Equal("Sidebar", node.Label);
         Assert.Equal(150.ToString(CultureInfo.CurrentCulture), node.Value);
         Assert.Equal(new AccessibilityRange(150, 60, 319), node.Range);
-        Assert.Equal(AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.Focus, node.Actions);
+        Assert.Equal(AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.SetValue | AccessibilityActions.Focus, node.Actions);
 
         // The harness checks each change below was told.
         Assert.True(node.Perform(AccessibilityActions.Increment));
@@ -352,6 +352,15 @@ public class SplitViewTests
         view.MinFirst = 200;
         ui.Frames();
         Assert.Equal(new AccessibilityRange(200, 200, 419), node.Range);
+
+        // Set, the first pane takes the length asked within its bounds, as dragging the divider there does.
+        Assert.True(node.SetValue(260.4));
+        Assert.Equal(260, view.Position);
+        ui.Frames();
+        Assert.True(node.SetValue(1000));
+        Assert.Equal(new AccessibilityRange(419, 200, 419), node.Range);
+        ui.Frames();
+        Assert.False(node.SetValue(double.NaN));
     }
 
     [Fact]

@@ -35,6 +35,9 @@ public class AccessibilityBridgeTests
         public IAccessibilityText? Text { get; set; }
         public List<AccessibilityActions> Performed { get; } = [];
 
+        /// <summary>The values set (strings and numbers), in order.</summary>
+        public List<object> Set { get; } = [];
+
         public Node Add(Node child)
         {
             child.Parent = this;
@@ -48,6 +51,17 @@ public class AccessibilityBridgeTests
         {
             if ((Actions & action) == 0) return false;
             Performed.Add(action);
+            return true;
+        }
+
+        public bool SetValue(string value) => Record(value);
+
+        public bool SetValue(double value) => Record(value);
+
+        private bool Record(object value)
+        {
+            if ((Actions & AccessibilityActions.SetValue) == 0) return false;
+            Set.Add(value);
             return true;
         }
     }
@@ -75,6 +89,20 @@ public class AccessibilityBridgeTests
             for (var i = 0; i < line; i++) start = text.IndexOf('\n', start) + 1;
             var end = text.IndexOf('\n', start);
             return new TextRange(start, end < 0 ? text.Length : end + 1);
+        }
+
+        /// <summary>Words are runs of letters, or of spaces, or a character of anything else.</summary>
+        public TextRange GetWord(int offset)
+        {
+            if (offset >= text.Length) return new TextRange(text.Length, text.Length);
+            static int Kind(char c) => char.IsLetterOrDigit(c) ? 0 : char.IsWhiteSpace(c) ? 1 : 2;
+            var kind = Kind(text[offset]);
+            if (kind == 2) return new TextRange(offset, offset + 1);
+            var start = offset;
+            while (start > 0 && Kind(text[start - 1]) == kind) start--;
+            var end = offset + 1;
+            while (end < text.Length && Kind(text[end]) == kind) end++;
+            return new TextRange(start, end);
         }
 
         public int? GetOffsetAt(Point point)
@@ -367,6 +395,16 @@ public class AccessibilityBridgeTests
         Assert.False(AccessibilityBridge.Allows(text, "accessibilitySelectedTextRange"));
         Assert.True(AccessibilityBridge.Allows(field, "setAccessibilityFocused:"));
         Assert.False(AccessibilityBridge.Allows(text, "setAccessibilityFocused:"));
+        // A value is set only where the node offers it, and only an editable's text or a slider's or splitter's number.
+        Assert.False(AccessibilityBridge.Allows(field, "setAccessibilityValue:"));
+        var editable = new Node(AccessibilityRole.TextField) { Value = "", Actions = AccessibilityActions.SetValue };
+        Assert.True(AccessibilityBridge.Allows(editable, "setAccessibilityValue:"));
+        Assert.False(AccessibilityBridge.Allows(new Node(AccessibilityRole.Button) { Actions = AccessibilityActions.SetValue }, "setAccessibilityValue:"));
+        AccessibilityBridge.SetText(editable, "typed");
+        AccessibilityBridge.SetNumber(editable, 3);
+        AccessibilityBridge.SetText(field, "refused");
+        Assert.Equal(["typed"], editable.Set);
+        Assert.Empty(field.Set);
         Assert.False(AccessibilityBridge.Allows(new Node(AccessibilityRole.Group), "accessibilityRows"));
         Assert.True(AccessibilityBridge.Allows(new Node(AccessibilityRole.List), "accessibilityRows"));
         Assert.Null(AccessibilityBridge.Allows(text, "accessibilityLabel"));
@@ -707,7 +745,7 @@ public class AccessibilityBridgeTests
             Label = "Text size",
             Value = "16 pt",
             Range = new AccessibilityRange(16, 10, 30),
-            Actions = AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.Focus,
+            Actions = AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.SetValue | AccessibilityActions.Focus,
         };
         var progress = new Node(AccessibilityRole.ProgressIndicator) { Label = "Download", Value = "40%", Range = new AccessibilityRange(0.4, 0, 1) };
         var busy = new Node(AccessibilityRole.BusyIndicator) { Label = "Download" };
@@ -749,6 +787,13 @@ public class AccessibilityBridgeTests
             Assert.Empty(progress.Performed);
             Assert.Equal(["AXIncrement", "AXDecrement"], Items(Msg.Send(sliderElement, Sel.Get("accessibilityActionNames"))).Select(Read));
             Assert.Empty(Items(Msg.Send(progressElement, Sel.Get("accessibilityActionNames"))));
+
+            // Setting the value sets a slider's number; a string, or a progress indicator, sets nothing.
+            Msg.SendVoid(sliderElement, Sel.Get("setAccessibilityValue:"), Msg.Send(ObjCRuntime.GetClass("NSNumber"), Sel.Get("numberWithDouble:"), 21.5));
+            Msg.SendVoid(sliderElement, Sel.Get("setAccessibilityValue:"), NSString.Create("12"));
+            Msg.SendVoid(progressElement, Sel.Get("setAccessibilityValue:"), Msg.Send(ObjCRuntime.GetClass("NSNumber"), Sel.Get("numberWithDouble:"), 0.9));
+            Assert.Equal([21.5], slider.Set);
+            Assert.Empty(progress.Set);
 
             // A value change is told as one.
             bridge.Notify(slider, AccessibilityChanges.Value);
