@@ -412,14 +412,6 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         _ => IDC_ARROW,
     }));
 
-    public void NotifyAccessibilityChanged(IAccessibilityNode? node, AccessibilityChanges changes)
-    {
-    }
-
-    public void Announce(string message, AnnouncementPriority priority)
-    {
-    }
-
     public Task<string?> ShareAsync(ShareContent content, Rect anchor)
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -707,6 +699,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     protected internal override nint OnMessage(nint hwnd, uint message, nuint wParam, nint lParam)
     {
         if (HandleFrame(message, wParam, lParam, out var frameResult)) return frameResult;
+        if (HandleAccessibility(message, wParam, lParam, out var accessibilityResult)) return accessibilityResult;
         switch (message)
         {
             case WM_PAINT:
@@ -811,6 +804,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         RevokeDropTarget();
         _textStore?.Close();
         _textStore = null;
+        EndAccessibility();
         AbandonDialog();
         _platform.InAppDrag?.Closed(_handler);
         try
