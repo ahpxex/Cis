@@ -30,6 +30,13 @@ internal static unsafe partial class Kernel32
     [LibraryImport("kernel32.dll")]
     public static partial uint GetCurrentThreadId();
 
+    /// <summary>The system's ANSI code page, for MultiByteToWideChar.</summary>
+    public const uint CP_ACP = 0;
+
+    /// <summary>Converts <paramref name="count"/> bytes in <paramref name="codePage"/> to UTF-16; with no output, says how many characters it takes.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial int MultiByteToWideChar(uint codePage, uint flags, byte* bytes, int count, char* chars, int capacity);
+
     public const uint GMEM_MOVEABLE = 0x0002;
 
     [LibraryImport("kernel32.dll", SetLastError = true)]

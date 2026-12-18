@@ -108,6 +108,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         _metrics = ReadMetrics();
         _restoreBounds = ContentBounds();
         _loop = new RenderLoop(CreateSurface, OnSkipped, WinPlatform.ReportFailure, $"Cis render: {_title}");
+        RegisterDropTarget();
         ApplyAppearance(_appearance ?? _platform.ColorScheme);
         if (options.Placement is { IsMaximized: true }) _ = ShowWindow(Handle, _hidden ? SW_HIDE : SW_SHOWMAXIMIZED);
         else if (!_hidden) _ = ShowWindow(Handle, SW_SHOWNORMAL);
@@ -820,6 +821,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         if (_frameTimer) _ = KillTimer(Handle, FrameTimerId);
         _frameTimer = false;
         _loop.Dispose();
+        RevokeDropTarget();
         try
         {
             _handler.OnClosed();

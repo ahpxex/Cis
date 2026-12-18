@@ -1,4 +1,5 @@
 using Cis.Graphics;
+using Cis.Interop.Windows;
 using Cis.Threading;
 using static Cis.Interop.Windows.User32;
 
@@ -124,6 +125,17 @@ internal sealed class LaterRuns
             Check(GetCapture() == 0, "the mouse isn't left captured");
         });
 
+        // Through COM: OLE calls the drop target, whose exception must not cross back into it.
+        Run("a handler that throws on a drag", app =>
+        {
+            app.ThrowOnDrag = true;
+            Dispatcher.UIThread.Post(() => app.DragResult = DragOnto((WinView)app.View!));
+        }, (app, thrown) =>
+        {
+            CheckFailure(app, thrown, app.Thrown, "throw", ["told", "closed"]);
+            Check(app.DragResult == Ole32.E_UNEXPECTED, $"OLE was answered E_UNEXPECTED, the exception kept from it: 0x{app.DragResult:X8}");
+        });
+
         Run("a handler that throws on closing", app =>
         {
             app.ThrowOnClosed = true;
@@ -154,6 +166,21 @@ internal sealed class LaterRuns
         {
             if (app.Thrown is not null) CheckFailure(app, thrown, app.Thrown, "throw", ["told", "closed"]);
         });
+    }
+
+    /// <summary>Drags text onto <paramref name="view"/> as OLE would; what its drop target answered.</summary>
+    private static unsafe int DragOnto(WinView view)
+    {
+        var data = DataObjectWriter.Create(DataFormats.Offer(new ClipboardContent { Text = "dragged" }));
+        try
+        {
+            var effect = Ole32.DROPEFFECT_COPY;
+            return DropTargetCalls.DragEnter(view.DropTargetInterface, data, 0, default, &effect);
+        }
+        finally
+        {
+            Com.Release(ref data);
+        }
     }
 
     private static void Throw(RecordingApp app, string where)
@@ -292,6 +319,11 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
 
     public bool ThrowOnPointerDown { get; set; }
 
+    public bool ThrowOnDrag { get; set; }
+
+    /// <summary>What the drop target answered the drag a run made.</summary>
+    public int DragResult { get; set; }
+
     public bool ThrowOnClosed { get; set; }
 
     public bool ThrowOnFrame { get; set; }
@@ -403,7 +435,12 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
 
     public void OnGesture(in GestureEvent e) => Calls.Add("gesture");
 
-    public DropEffects OnDrag(in DragEvent e) => DropEffects.None;
+    public DropEffects OnDrag(in DragEvent e)
+    {
+        Calls.Add($"drag {e.Kind}");
+        if (ThrowOnDrag) Throw("drag");
+        return DropEffects.Copy;
+    }
 
     public bool OnEditCommand(EditCommand command, bool perform) => false;
 
