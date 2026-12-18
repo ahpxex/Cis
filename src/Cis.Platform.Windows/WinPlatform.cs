@@ -161,6 +161,9 @@ public sealed partial class WinPlatform : IPlatform
                 // Views still open here only if the application failed, and it is told before they close.
                 TellFailure();
                 foreach (var view in _views.ToArray()) view.Dispose();
+                // A drag automation's mouse had is given up with the app.
+                InAppDrag?.Cancel();
+                InAppDrag = null;
                 _clock.Stop();
                 StopSettings();
                 if (_cloakHook != 0) _ = UnhookWinEvent(_cloakHook);
@@ -440,6 +443,9 @@ public sealed partial class WinPlatform : IPlatform
 
     private unsafe IDropTargetHelper* _dropHelper;
     private bool _dropHelperMade;
+
+    /// <summary>The drag the app started from automation's mouse that follows it (<see cref="InAppDrag"/>), until it is dropped or given up.</summary>
+    internal InAppDrag? InAppDrag { get; set; }
 
     /// <summary>
     /// The shell's drop target helper, which shows a drag's image over the app's windows, made the first time a drag
