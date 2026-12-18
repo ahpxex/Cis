@@ -1100,7 +1100,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 最低版本同 .NET 10 支持的 Windows。新系统才有的能力（Mica 背景、合成器时钟、贴靠布局）在旧系统上按契约是 null 或退回。按能逐步检查的顺序做，Windows 版的窗口端到端测试（`tests/Cis.Platform.Windows.WindowTests`，同 macOS 的做法：独立的程序，在自己的 UI 线程上运行平台）从第 1 项起跟着长。
 
 1. **窗口和出帧**（已做，2026-12-18）：
-   - Win32 窗口：一个窗口类、一个静态窗口过程。消息循环兼作 Dispatcher 的循环，投递的工作用发给一个 message-only 窗口的消息唤醒它，不用 `MsgWaitForMultipleObjectsEx`：系统的模态循环（移动和改大小、菜单、消息框）只分发发给窗口的消息，唤醒是窗口消息才能在里面照常运行。UI 线程是 STA；调用的线程是 MTA（.NET 的主线程默认如此）时，`Run` 起一个自己的线程。
+   - Win32 窗口：一个窗口类、一个静态窗口过程。消息循环兼作 Dispatcher 的循环，投递的工作用发给一个 message-only 窗口的消息唤醒它，不用 `MsgWaitForMultipleObjectsEx`：系统的模态循环（移动和改大小、菜单、消息框）只分发发给窗口的消息，唤醒是窗口消息才能在里面照常运行。UI 线程就是调用 `Run` 的线程：应用在 `Run` 前建的状态（signal 认建它的线程）照样能用。`Run` 在运行期间把它改成 STA（.NET 的主线程默认是 MTA，还没被原生代码初始化 COM 时可以改），结束后改回；别的代码已经在这个线程上初始化了 COM、改不了时 `Run` 抛异常说明，不启动。窗口测试检查 `Run` 前建的状态能用、运行后单元改回，以及改不了时拒绝。
    - 出帧按 `DwmFlush` 的节拍（`FrameClock`），QPC 是唯一的时钟（`WinClock`）。
    - 每个显示器的 DPI：Per-Monitor V2 在代码里设（`dotnet` 启动的进程没有清单），`WM_DPICHANGED` 按系统建议的矩形改大小。
    - 先用 CPU 渲染器：画进 DIB，`SetDIBitsToDevice` 只贴画了的部分；改大小时同步出帧。
