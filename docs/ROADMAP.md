@@ -1137,7 +1137,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
     - Windows CI 跑全部测试、冒烟、soak，以及 NativeAOT 发布后的冒烟（WARP 和 CPU 渲染器各一遍）。
     - 输入法和读屏在真机上手动查过。
 
-**待决定**（外观上的，做到时问用户）：Windows 应用的菜单在每个窗口里。用系统的 Win32 菜单条（老式外观，深色模式下不跟着变），还是 Cis 在窗口里自己画，同 WinUI 和 VS Code 的做法？
+**已定**（2026-12-18，用户）：Windows 应用的菜单在每个窗口里，由 Cis 在窗口里自己画（同 WinUI 和 VS Code 的做法），不用系统的 Win32 菜单条（老式外观，深色模式下不跟着变）。打算这样做（还没做，做到时可以改）：`Application.MenuBar` 用同一套菜单函数写，在 Windows 上画成窗口顶部的一条（叠加标题栏时在标题栏里），菜单用 Cis 自己的 `Menu`，快捷键照旧经 `MenuBarKeys` 生效，Alt 和 F10 进入菜单条，带下划线的访问键在按住 Alt 时显示；`IPlatform.MenuBar` 在 Windows 上是 null。
 
 ### 2.3 Linux 后端
 
