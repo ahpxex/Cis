@@ -121,7 +121,7 @@ public static class SettingsWindow
             FormRow("Open at login",
                 description: Bind(() => app.LaunchAtLogin switch
                 {
-                    null => "Only the app installed from its .app can open at login.",
+                    null => "Only the installed app can open at login.",
                     LaunchAtLoginStatus.NeedsApproval => $"Allow it in {names.Settings}.",
                     _ => $"Start the app when you log in to your {names.Device}.",
                 }),
