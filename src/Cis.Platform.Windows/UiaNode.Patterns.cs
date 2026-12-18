@@ -1,3 +1,4 @@
+using System.Text;
 using Cis.Interop.Windows;
 using static Cis.Interop.Windows.UIAutomation;
 
@@ -6,6 +7,53 @@ namespace Cis.Platform.Windows;
 // How each role reads to UI Automation, and the patterns the node supports by it.
 internal sealed unsafe partial class UiaNode
 {
+    /// <summary>How many nodes under one are read for its name from its content, and how deep.</summary>
+    private const int ContentNameNodes = 64;
+    internal const int ContentNameDepth = 4;
+
+    /// <summary>
+    /// The node's name: its label, or, for a role whose name comes from what it holds (an item, a row, a cell, a button
+    /// with only a picture and a word in it), the names of what it holds, one after another. AppKit works this out for
+    /// itself from a row's children; UI Automation's clients read an item's Name, so a row of the files table, a tree's
+    /// folder or a sidebar item made of an icon and a label would be read as nothing. Follows ARIA's "name from
+    /// content": each node under it gives its own name if it has one and the names of what it holds if it hasn't.
+    /// </summary>
+    public static string NameOf(IAccessibilityNode node)
+    {
+        if (!string.IsNullOrEmpty(node.Label) || !TakesNameFromContent(node.Role)) return node.Label ?? "";
+        var name = new StringBuilder();
+        var budget = ContentNameNodes;
+        AppendContent(node, name, ref budget, 0);
+        return name.ToString();
+    }
+
+    /// <summary>Whether the node has no label of its own and reads the names of what it holds as its name.</summary>
+    public static bool IsNamedByContent(IAccessibilityNode node) => TakesNameFromContent(node.Role) && string.IsNullOrEmpty(node.Label);
+
+    private static bool TakesNameFromContent(AccessibilityRole role) => role is AccessibilityRole.Button or AccessibilityRole.Link
+        or AccessibilityRole.CheckBox or AccessibilityRole.Switch or AccessibilityRole.ToggleButton or AccessibilityRole.RadioButton
+        or AccessibilityRole.ListItem or AccessibilityRole.TreeItem or AccessibilityRole.TableRow or AccessibilityRole.Cell
+        or AccessibilityRole.ColumnHeader or AccessibilityRole.MenuItem or AccessibilityRole.Tab or AccessibilityRole.Disclosure;
+
+    private static void AppendContent(IAccessibilityNode node, StringBuilder name, ref int budget, int depth)
+    {
+        var children = new List<IAccessibilityNode>();
+        node.GetChildren(children);
+        foreach (var child in children)
+        {
+            if (--budget < 0) return;
+            if (child.Label is { Length: > 0 } label)
+            {
+                if (name.Length > 0) name.Append(' ');
+                name.Append(label);
+            }
+            else if (depth + 1 < ContentNameDepth)
+            {
+                AppendContent(child, name, ref budget, depth + 1);
+            }
+        }
+    }
+
     /// <summary>The control type the node reads as, by its role, as the system's own controls of that kind read.</summary>
     public static int ControlTypeOf(IAccessibilityNode node) => node.Role switch
     {

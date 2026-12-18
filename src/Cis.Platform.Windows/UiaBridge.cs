@@ -222,10 +222,14 @@ internal sealed unsafe class UiaBridge
             if ((changes & AccessibilityChanges.Children) != 0) RaiseChildrenInvalidated(Root, null);
             return;
         }
+        // A row or an item named by what it holds is renamed when what it holds is (whether or not a client met that).
+        if ((changes & (AccessibilityChanges.Label | AccessibilityChanges.Children)) != 0) NotifyNamesFromContent(node, changes);
         if (!_nodes.TryGetValue(node, out var provider)) return;
         if ((changes & AccessibilityChanges.Label) != 0)
         {
-            RaiseChanged(provider, UIA_NamePropertyId, ComVariant.Create(node.Label ?? ""));
+            var name = UiaNode.NameOf(node);
+            provider.WasNamed = UiaNode.IsNamedByContent(node) ? name : null;
+            RaiseChanged(provider, UIA_NamePropertyId, ComVariant.Create(name));
             RaiseChanged(provider, UIA_HelpTextPropertyId, ComVariant.Create(node.Help ?? ""));
         }
         if ((changes & AccessibilityChanges.Value) != 0) NotifyValue(provider, node);
@@ -235,6 +239,25 @@ internal sealed unsafe class UiaBridge
         {
             RaiseChildrenInvalidated(provider, provider);
             if (node.Role is AccessibilityRole.List or AccessibilityRole.Tree or AccessibilityRole.Table) RaiseEvent(provider, UIA_LayoutInvalidatedEventId);
+        }
+    }
+
+    /// <summary>
+    /// Raises the name of each node named by its content that <paramref name="node"/>'s change renamed: itself when what
+    /// it holds changed, and the nodes holding it whose names come from it.
+    /// </summary>
+    private void NotifyNamesFromContent(IAccessibilityNode node, AccessibilityChanges changes)
+    {
+        var at = (changes & AccessibilityChanges.Children) != 0 ? node : node.Parent;
+        for (var depth = 0; at is not null && depth < UiaNode.ContentNameDepth; depth++, at = at.Parent)
+        {
+            // A labeled node's name is its label: neither it nor those holding it take a name from below it.
+            if (!string.IsNullOrEmpty(at.Label)) return;
+            if (!UiaNode.IsNamedByContent(at) || !_nodes.TryGetValue(at, out var holder)) continue;
+            var name = UiaNode.NameOf(at);
+            if (name == holder.WasNamed) continue;
+            holder.WasNamed = name;
+            RaiseChanged(holder, UIA_NamePropertyId, ComVariant.Create(name));
         }
     }
 
