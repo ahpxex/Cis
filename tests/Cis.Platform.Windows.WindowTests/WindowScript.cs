@@ -196,9 +196,9 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         await Frames(2);
         view.WaitUntilRendered();
         var size = view.Metrics.Size;
-        CheckPixel(new Point(5, 5), s_background, "the background");
-        CheckPixel(new Point(40, 40), s_red, "the red square at the top left");
-        CheckPixel(new Point(size.Width - 40, size.Height - 40), s_green, "the green square at the bottom right");
+        await CheckPixel(new Point(5, 5), s_background, "the background");
+        await CheckPixel(new Point(40, 40), s_red, "the red square at the top left");
+        await CheckPixel(new Point(size.Width - 40, size.Height - 40), s_green, "the green square at the bottom right");
 
         Step("a frame that draws a part");
         if (software)
@@ -206,24 +206,24 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
             // Painted over behind the view's back: a frame that copied more than it drew would bring the red back. (A
             // swap chain's window shows the swap chain, which GDI doesn't paint.)
             PaintBlack(new Rect(20, 20, 40, 40));
-            CheckPixel(new Point(40, 40), Colors.Black, "the square painted over");
+            await CheckPixel(new Point(40, 40), Colors.Black, "the square painted over");
         }
         _partial = true;
         await Frames(1);
         view.WaitUntilRendered();
-        CheckPixel(s_partial.Center, s_blue, "the blue square the partial frame drew");
+        await CheckPixel(s_partial.Center, s_blue, "the blue square the partial frame drew");
         // Rows taken from the bottom instead of the top would land here.
-        CheckPixel(new Point(s_partial.Center.X, size.Height - s_partial.Center.Y), s_background, "the background where rows counted from the wrong end would put it");
-        if (software) CheckPixel(new Point(40, 40), Colors.Black, "the square painted over, which the partial frame didn't copy");
-        CheckPixel(new Point(size.Width - 40, size.Height - 40), s_green, "the green square, which the partial frame left");
+        await CheckPixel(new Point(s_partial.Center.X, size.Height - s_partial.Center.Y), s_background, "the background where rows counted from the wrong end would put it");
+        if (software) await CheckPixel(new Point(40, 40), Colors.Black, "the square painted over, which the partial frame didn't copy");
+        await CheckPixel(new Point(size.Width - 40, size.Height - 40), s_green, "the green square, which the partial frame left");
 
         Step("the system repaints");
         InvalidateAll();
         _ = Native.UpdateWindow(Hwnd);
-        CheckPixel(new Point(40, 40), s_red, software
+        await CheckPixel(new Point(40, 40), s_red, software
             ? "the red square again, as the window repainted from the last frame (WM_PAINT)"
             : "the red square still, as the compositor keeps what the swap chain showed");
-        CheckPixel(s_partial.Center, s_blue, "and the blue square");
+        await CheckPixel(s_partial.Center, s_blue, "and the blue square");
         _partial = false;
         _pattern = false;
         _continuous = true;
@@ -269,12 +269,13 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     /// frame shows, for as long as a step waits for what the system delivers later (<see cref="s_patience"/>), and the
     /// longest wait is reported with the run.
     /// </remarks>
-    private void CheckPixel(Point at, Color expected, string what)
+    private async Task CheckPixel(Point at, Color expected, string what)
     {
         var (x, y) = ((int)(at.X * Scale), (int)(at.Y * Scale));
         var rgba = expected.ToRgba32();
         var (er, eg, eb) = ((byte)(rgba >> 24), (byte)(rgba >> 16), (byte)(rgba >> 8));
         var clock = Stopwatch.StartNew();
+        var before = _view!.Statistics;
         uint pixel;
         bool close;
         while (true)
@@ -284,12 +285,17 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
             close = pixel != Native.CLR_INVALID && Math.Abs(r - er) <= 2 && Math.Abs(g - eg) <= 2 && Math.Abs(b - eb) <= 2;
             // The CPU renderer's surface has the frame once it was rendered: nothing to wait for.
             if (close || software || clock.Elapsed >= s_patience) break;
-            Thread.Sleep(10);
+            // The UI thread goes on meanwhile: a frame the renderer skipped is asked for again, and shown by the next.
+            await Delay(TimeSpan.FromMilliseconds(10));
         }
         if (close && clock.Elapsed > _longestPixelWait) _longestPixelWait = clock.Elapsed;
         var (pr, pg, pb) = ((byte)pixel, (byte)(pixel >> 8), (byte)(pixel >> 16));
+        var after = _view.Statistics;
+        // Whether the frame was presented at all (presented counts up, skipped doesn't) tells a frame the compositor
+        // showed late from one that never reached it.
         Check(close, $"{what}: at {at} the window shows {pr},{pg},{pb}{(pixel == Native.CLR_INVALID ? " (invalid)" : "")}, not {er},{eg},{eb}" +
-            (software ? "" : $" (read for {clock.Elapsed.TotalMilliseconds:F0} ms)"));
+            (software ? "" : $" (read for {clock.Elapsed.TotalMilliseconds:F0} ms; {after.Produced} frames produced, {after.Presented} presented, {after.Skipped} skipped, " +
+                $"{after.Produced - before.Produced}, {after.Presented - before.Presented} and {after.Skipped - before.Skipped} of them while reading)"));
     }
 
     // The longest a swap chain's frame took to show in what the compositor gives of the window.
@@ -572,7 +578,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         _pattern = true;
         await Frames(1);
         view.WaitUntilRendered();
-        CheckPixel(new Point(view.Metrics.Size.Width - 40, view.Metrics.Size.Height - 40), s_green, "the green square at the new bottom right");
+        await CheckPixel(new Point(view.Metrics.Size.Width - 40, view.Metrics.Size.Height - 40), s_green, "the green square at the new bottom right");
         _pattern = false;
 
         Step("resized on every frame");
@@ -617,9 +623,9 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         await Frames(1);
         view.WaitUntilRendered();
         Check(_lastFrameSize == before.Size, $"the frame is of the logical size: {_lastFrameSize}");
-        CheckPixel(new Point(40, 40), s_red, "the red square, drawn at 1.5 times");
-        CheckPixel(new Point(15, 15), s_background, "the background beside it");
-        CheckPixel(new Point(view.Metrics.Size.Width - 40, view.Metrics.Size.Height - 40), s_green, "the green square at the bottom right");
+        await CheckPixel(new Point(40, 40), s_red, "the red square, drawn at 1.5 times");
+        await CheckPixel(new Point(15, 15), s_background, "the background beside it");
+        await CheckPixel(new Point(view.Metrics.Size.Width - 40, view.Metrics.Size.Height - 40), s_green, "the green square at the bottom right");
         _pattern = false;
 
         SendDpiChanged(96);
