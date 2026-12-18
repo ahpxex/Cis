@@ -133,7 +133,9 @@ public sealed class LauncherTests : IDisposable
         Wait(platform, () => stop.IsCompleted);
         Assert.Equal(0, await stop);
         Assert.False(window.IsOpen);
-        Assert.Contains($"Stopped served (pid {pid}): its windows closed and it exited.", _output.ToString(), StringComparison.Ordinal);
+        // Said in full when it fails: killed, the stand-in either never saw the channel end (still serving) or was slow to.
+        var stopped = $"Stopped served (pid {pid}): its windows closed and it exited.";
+        Assert.True(_output.ToString().Contains(stopped, StringComparison.Ordinal), $"Expected \"{stopped}\". Output:\n{_output}\nErrors:\n{_error}");
         Assert.False(Alive(pid));
     }
 
