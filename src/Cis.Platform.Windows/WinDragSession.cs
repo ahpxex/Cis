@@ -17,10 +17,15 @@ namespace Cis.Platform.Windows;
 /// only the mark, so no other app takes it.
 /// </para>
 /// <para>
-/// Windows tells every target one set of effects, unlike a Mac's outside and within: the source offers what either
-/// allows, a drop in the app is narrowed to <see cref="DragStart.AllowedWithin"/>, and what another app did is reported
-/// narrowed to <see cref="DragStart.Allowed"/> (a move it was not allowed reads as a copy, so the app keeps what it
-/// has). Its image is the shell's drag image (<c>IDragSourceHelper</c>), which Explorer and the app's own windows show.
+/// Windows tells every target one set of effects, unlike a Mac's outside and within, and the source offers exactly
+/// what another app may do (<see cref="Offered"/>): offered a move, Explorer moves the files themselves, which the app
+/// can't undo. A drop in the app is told what it allows within instead (<see cref="DragStart.AllowedWithin"/>, read
+/// from the start); its answer is the drag's outcome, and where OLE wasn't offered that answer (a move within the app
+/// whose drags copy outside it) the view gives OLE a stand-in it was offered (<see cref="Answered"/>), as OLE masks a
+/// target's effect by what was offered and won't drop on a target answering nothing, while the cursor shows what the
+/// drop does (<see cref="DropSource.GiveFeedback"/>). A drag allowing nothing outside the app offers what it allows
+/// within, as it carries nothing another app takes. Its image is the shell's drag image (<c>IDragSourceHelper</c>),
+/// which Explorer and the app's own windows show.
 /// </para>
 /// </remarks>
 internal sealed unsafe partial class WinDragSession : IDragSession
@@ -37,6 +42,9 @@ internal sealed unsafe partial class WinDragSession : IDragSession
     private IDataObject* _data;
     // The effect a drop on one of the app's views did, which then is the drag's.
     private DropEffects? _droppedWithin;
+    // What a view of the app over which the drag is answered, where OLE was given a stand-in for it (0 otherwise):
+    // the cursor shows it.
+    private uint _shownEffect;
 
     /// <param name="dispatcher">The UI thread's, which the app hears the drag ended on.</param>
     /// <param name="start">What the app started.</param>
@@ -52,6 +60,7 @@ internal sealed unsafe partial class WinDragSession : IDragSession
         BitConverter.TryWriteBytes(Mark.AsSpan(0, 8), (long)Environment.ProcessId);
         BitConverter.TryWriteBytes(Mark.AsSpan(8, 8), Interlocked.Increment(ref s_count));
         Image = start.Image;
+        Offered = start.Allowed != DropEffects.None ? Mask(start.Allowed) : Mask(start.AllowedWithin);
     }
 
     /// <summary>The drag under way that this app started, if one is.</summary>
@@ -63,6 +72,9 @@ internal sealed unsafe partial class WinDragSession : IDragSession
     public byte[] Mark { get; }
 
     public Task<DropEffects> Completion => _completion.Task;
+
+    /// <summary>The effects offered to OLE (and so every target): what another app may do, or, for a drag staying in the app, what it may do there.</summary>
+    public uint Offered { get; }
 
     /// <summary>The image shown, the start's until <see cref="SetImage"/> gives another.</summary>
     private Bitmap? Image { get; set; }
@@ -80,10 +92,9 @@ internal sealed unsafe partial class WinDragSession : IDragSession
         {
             _data = CreateData();
             ShowImage(update: false);
-            source = ComObjects.InterfaceOf<IDropSource>(new DropSource(platform));
+            source = ComObjects.InterfaceOf<IDropSource>(new DropSource(platform, this));
             Current = this;
-            var allowed = Mask(Start.Allowed | Start.AllowedWithin);
-            result = DoDragDrop(_data, source, allowed, &effect);
+            result = DoDragDrop(_data, source, Offered, &effect);
         }
         finally
         {
@@ -101,6 +112,24 @@ internal sealed unsafe partial class WinDragSession : IDragSession
 
     /// <summary>A drop on one of the app's views did <paramref name="effect"/>.</summary>
     public void DroppedWithin(DropEffects effect) => _droppedWithin = effect;
+
+    /// <summary>
+    /// A view of the app the drag is over answered <paramref name="effect"/> (OLE's, one or none): what to give OLE,
+    /// the answer itself if it was offered, else a stand-in that was, for the cursor to show the answer over.
+    /// </summary>
+    public uint Answered(uint effect)
+    {
+        if (effect == DROPEFFECT_NONE || (effect & Offered) != 0)
+        {
+            _shownEffect = 0;
+            return effect;
+        }
+        _shownEffect = effect;
+        return (Offered & DROPEFFECT_COPY) != 0 ? DROPEFFECT_COPY : (Offered & DROPEFFECT_MOVE) != 0 ? DROPEFFECT_MOVE : DROPEFFECT_LINK;
+    }
+
+    /// <summary>The drag left the app's view it was over.</summary>
+    public void Left() => _shownEffect = 0;
 
     /// <summary>The data object: the content's formats where another app may take it, and the mark.</summary>
     private IDataObject* CreateData()
@@ -214,18 +243,37 @@ internal sealed unsafe partial class WinDragSession : IDragSession
     private static DropEffects Narrowest(DropEffects effects) =>
         (effects & DropEffects.Copy) != 0 ? DropEffects.Copy : (effects & DropEffects.Link) != 0 ? DropEffects.Link : effects & DropEffects.Move;
 
+    /// <summary>OLE's own cursor for a drag that would do <paramref name="effect"/> (one), from its module as it loads them; 0 if there is none.</summary>
+    internal static nint DragCursor(uint effect)
+    {
+        // The cursors OLE shows by default are ole32's: 2 a move, 3 a copy, 4 a link (as Wine has them too); the
+        // window tests check each is the one OLE itself shows.
+        var id = effect == DROPEFFECT_MOVE ? 2 : effect == DROPEFFECT_COPY ? 3 : effect == DROPEFFECT_LINK ? 4 : 0;
+        if (id == 0) return 0;
+        fixed (char* name = "ole32.dll")
+        {
+            var module = Kernel32.GetModuleHandleW(name);
+            return module == 0 ? 0 : User32.LoadCursorW(module, id);
+        }
+    }
+
     /// <summary>
     /// The drag's source as OLE asks it: drop when the primary button is let go, give up on Escape (or once the app
-    /// failed), and the system's cursors meanwhile.
+    /// failed), and the system's cursors meanwhile, showing what a view of the app does where OLE was given a stand-in.
     /// </summary>
     [System.Runtime.InteropServices.Marshalling.GeneratedComClass]
-    private sealed partial class DropSource(WinPlatform platform) : IDropSource
+    private sealed partial class DropSource(WinPlatform platform, WinDragSession session) : IDropSource
     {
         public int QueryContinueDrag(int escapePressed, uint keyState) =>
             escapePressed != 0 || platform.Failed ? DRAGDROP_S_CANCEL
             : (keyState & User32.MK_LBUTTON) == 0 ? DRAGDROP_S_DROP
             : NOERROR;
 
-        public int GiveFeedback(uint effect) => DRAGDROP_S_USEDEFAULTCURSORS;
+        public int GiveFeedback(uint effect)
+        {
+            if (session._shownEffect == 0 || DragCursor(session._shownEffect) is not (var cursor and not 0)) return DRAGDROP_S_USEDEFAULTCURSORS;
+            _ = User32.SetCursor(cursor);
+            return NOERROR;
+        }
     }
 }
