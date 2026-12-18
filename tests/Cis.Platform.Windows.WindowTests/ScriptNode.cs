@@ -5,7 +5,7 @@ namespace Cis.Platform.Windows.WindowTests;
 /// actions and bounds the script sets, what it was asked to do recorded, a check box ticking and an item selecting
 /// themselves when pressed, a slider's number and a text field's text set as asked.
 /// </summary>
-internal sealed class ScriptNode(ScriptNode? parent, AccessibilityRole role, string label, Rect bounds) : IAccessibilityNode
+internal sealed class ScriptNode(ScriptNode? parent, AccessibilityRole role, string? label, Rect bounds) : IAccessibilityNode
 {
     private readonly List<ScriptNode> _children = [];
     private bool _alive = true;
