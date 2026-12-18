@@ -23,7 +23,8 @@ namespace Cis.Platform.Windows;
 /// registers a bundle's schemes and types the first time it sees it: a key of its own (<see cref="OwnerValue"/>) it
 /// points at the executable as it is now, one missing it makes, and one another program holds it leaves alone. Only an
 /// app with an executable of its own writes any: run by the <c>dotnet</c> host, a command would run the host, not the
-/// app (as on macOS outside the bundle, the app opens nothing for the system then).
+/// app (as on macOS outside the bundle, the app opens nothing for the system then), and a run with
+/// <see cref="NoRegistrationVariable"/> set writes none.
 /// </para>
 /// </remarks>
 internal static class WinSystemRun
@@ -45,6 +46,17 @@ internal static class WinSystemRun
 
     /// <summary>The icon of a key of the app's: the first in its executable.</summary>
     internal static string Icon(string executable) => $"\"{executable}\",0";
+
+    /// <summary>
+    /// The environment variable that, set to 1, keeps the run from writing anything to the user's shell: no keys of the
+    /// app's schemes and document types, no jump list. Tests, CI and an agent's runs (<c>cis-automate launch</c> sets it)
+    /// leave the user's system as they found it.
+    /// </summary>
+    public const string NoRegistrationVariable = "CIS_NO_SHELL_REGISTRATION";
+
+    /// <summary>The executable the app registers with the shell: its own (<see cref="ThisExecutable"/>), unless <see cref="NoRegistrationVariable"/> says not to; null for none.</summary>
+    internal static string? RegisteringExecutable() =>
+        Environment.GetEnvironmentVariable(NoRegistrationVariable) == "1" ? null : ThisExecutable();
 
     /// <summary>The executable that runs the app: its own, not the <c>dotnet</c> host's; null for the host.</summary>
     internal static string? ThisExecutable()
