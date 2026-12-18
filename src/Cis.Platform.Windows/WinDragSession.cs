@@ -112,8 +112,8 @@ internal sealed unsafe partial class WinDragSession : IDragSession
     /// Gives OLE's drag the mouse message it begins from. <c>DoDragDrop</c> first takes the thread's next mouse message
     /// from the queue (its place and buttons are the drag's start), and until one comes runs nothing else: no posted
     /// work, no frames, only Escape giving up. A mouse that pressed and holds still gives none until it moves, and a
-    /// pen gives none at all, as the view handles its pointer messages and so none is turned into a mouse message
-    /// (Windows synthesizes a move now and then, which is what such drags waited for). So a move with the primary
+    /// pen gives none until its next pointer message, which the view leaves to <c>DefWindowProc</c> during a drag to be
+    /// turned into one (the one that started the drag, the view handled). So a move with the primary
     /// button held, and the keyboard's modifiers, is posted to the platform's hidden window: its place is the cursor's
     /// as it is posted, which a mouse and a pen in contact move. If a mouse message of the user's comes first, OLE
     /// begins from that and this one goes to the hidden window later, which ignores it.

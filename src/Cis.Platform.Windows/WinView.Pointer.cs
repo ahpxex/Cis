@@ -52,6 +52,11 @@ internal sealed unsafe partial class WinView
         if (GetPointerType(id, &type) == 0) return false;
         switch (type)
         {
+            case PT_PEN when WinDragSession.Current is not null:
+                // OLE's drag loop follows mouse messages alone, and its drag cancelled the pen's press here: left to
+                // DefWindowProc, the pen's messages become those mouse messages, as in any app that leaves them alone,
+                // so the drag follows the pen and the tip lifting drops it.
+                return false;
             case PT_PEN:
                 OnPen(message, id);
                 return true;
