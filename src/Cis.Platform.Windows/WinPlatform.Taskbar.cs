@@ -91,11 +91,10 @@ public sealed partial class WinPlatform
         SetAppId();
         _appTile = new WinAppTile(this);
         _appTile.DeleteStaleList();
-        // A jump list's entry starts a run of the app that hands its command over to this one (HandOverToRunningApp).
-        unsafe
-        {
-            _ = ChangeWindowMessageFilterEx(_sink.Handle, WM_COPYDATA, MSGFLT_ALLOW, null);
-        }
+        // WM_COPYDATA keeps Windows' filter: a process of lower integrity (sandboxed code) can't send an elevated app
+        // the command a jump list entry names (its value is in a file the user can read, no secret from such a process).
+        // A run that isn't elevated, as one Explorer starts for an elevated app's entry, then hands nothing over and
+        // runs as the app itself.
     }
 
     private void StopTaskbar()
