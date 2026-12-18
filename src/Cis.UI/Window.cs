@@ -179,10 +179,17 @@ public partial class Window : IViewHandler
             if (_abilities == value) return;
             _abilities = value;
             _ = _view?.TrySetAbilities(value);
+            _windowButtons?.Update();
         }
     }
 
     private WindowAbilities _abilities = WindowAbilities.All;
+
+    // The window's buttons, where the window draws them (IPlatformView.HandlerDrawsWindowButtons): while it is open.
+    private WindowButtons? _windowButtons;
+
+    /// <summary>The window's minimize, maximize and close buttons, where the window draws them rather than the system (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>).</summary>
+    internal WindowButtons? WindowButtons => _windowButtons;
 
     /// <summary>
     /// Whether the app hid the window (<see cref="IPlatformView.TrySetHidden"/>): off screen and out of the window list,
@@ -579,6 +586,7 @@ public partial class Window : IViewHandler
         if (ReferenceEquals(_theme.Peek(), theme)) return;
         _theme.Value = theme;
         _content?.InvalidateTheme();
+        _windowButtons?.InvalidateTheme();
         // The popups on the window take its theme; the others follow their anchors.
         foreach (var popup in _popups)
         {
@@ -620,7 +628,21 @@ public partial class Window : IViewHandler
     /// <summary><see cref="ReducesMotion"/>, untracked: for animations deciding as they move.</summary>
     internal bool ReducesMotionNow => _reducesMotion.Peek();
 
-    void IViewHandler.OnPlacementChanged(in WindowPlacement placement) => _placement.Value = placement;
+    void IViewHandler.OnPlacementChanged(in WindowPlacement placement)
+    {
+        _placement.Value = placement;
+        // Maximize turns to restore, and back.
+        _windowButtons?.Update();
+    }
+
+    /// <summary><see cref="IsMaximized"/>, untracked.</summary>
+    internal bool IsMaximizedNow => _placement.Peek()?.IsMaximized ?? false;
+
+    /// <summary>Closes the window as the user does with its close button: if the app lets them (<see cref="OnCloseRequested"/>).</summary>
+    internal void CloseAsUser()
+    {
+        if (_view is not null && OnCloseRequested()) Close();
+    }
 
     /// <summary><see cref="Theme"/>, as a signal: what the content blocks built for this window read as their theme.</summary>
     internal IReadOnlySignal<Theme> ThemeSource => _theme;
@@ -745,6 +767,11 @@ public partial class Window : IViewHandler
         if (_documentEdited) _ = _view.TrySetDocumentEdited(true);
         _metrics = _view.Metrics;
         _placement.Value = _view.Placement;
+        if (_view.HandlerDrawsWindowButtons)
+        {
+            _windowButtons = new WindowButtons(this);
+            _windowButtons.Attach(this);
+        }
         if (_opensFullScreen && InitialPlacement is null) _ = _view.TrySetFullScreen(true);
         _safeArea.Value = _metrics.SafeArea;
         _scale.Value = LayoutScale;
@@ -779,10 +806,11 @@ public partial class Window : IViewHandler
         if (size != _metrics.Size) _ = _view!.TryResize(size);
     }
 
-    /// <summary>Arranges each root (the content, the popups' elements) again: the area they are laid out in changed.</summary>
+    /// <summary>Arranges each root (the content, the popups' elements, the window's buttons) again: the area they are laid out in changed.</summary>
     private void InvalidateRootsArrange()
     {
         _content?.InvalidateArrange();
+        _windowButtons?.InvalidateMeasure();
         foreach (var popup in _popups) popup.Content.InvalidateArrange();
     }
 
@@ -1059,6 +1087,7 @@ public partial class Window : IViewHandler
         if (rescaled)
         {
             _content?.InvalidateLayoutTree();
+            _windowButtons?.InvalidateLayoutTree();
             foreach (var popup in _popups) popup.Content.InvalidateLayoutTree();
         }
         else
@@ -1098,6 +1127,12 @@ public partial class Window : IViewHandler
         CloseKeptSurfaces();
         ReleaseToolTips();
         ResetInput();
+        if (_windowButtons is { } buttons)
+        {
+            _windowButtons = null;
+            buttons.Detach();
+            buttons.Dispose();
+        }
         var content = _content;
         Content = null;
         content?.Dispose();
@@ -1287,7 +1322,7 @@ public partial class Window : IViewHandler
 
     private void UpdateLayout()
     {
-        if (_content is null && _popups.Count == 0) return;
+        if (_content is null && _popups.Count == 0 && _windowButtons is null) return;
         var area = ContentArea;
         for (var pass = 0; pass < MaxLayoutPasses; pass++)
         {
@@ -1298,6 +1333,13 @@ public partial class Window : IViewHandler
             }
             // The popups go where the content's layout put their anchors.
             if (_popups.Count > 0) LayOutPopups(area);
+            // The window's buttons at the right end of the title bar's strip, whatever the content's area is.
+            if (_windowButtons is { } buttons)
+            {
+                buttons.Measure(new Size(float.PositiveInfinity, _metrics.SafeArea.Top));
+                var width = buttons.DesiredSize.Width;
+                buttons.Arrange(new Rect(_metrics.Size.Width - width, 0, width, _metrics.SafeArea.Top));
+            }
             if (!IsLayoutDirty) return;
         }
         // Layout keeps invalidating itself: show it as it is, and carry on in the next frame.
@@ -1331,6 +1373,8 @@ public partial class Window : IViewHandler
         {
             if (_popups[i].Surface is null) _ = _main.Compose(_popups[i].Content, 0, 0, view, 1);
         }
+        // The window's buttons over everything, as the system's are.
+        if (_windowButtons is { } buttons) _ = _main.Compose(buttons, 0, 0, view, 1);
         _main.LeaveUndrawn();
         if (_overlay is { } overlay) ComposeOverlay(overlay, view);
         return _main.Finish(target, background);

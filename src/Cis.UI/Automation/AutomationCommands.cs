@@ -254,6 +254,11 @@ internal sealed partial class AutomationCommands : IDisposable
                                 json.WriteEndArray();
                             });
                         }
+                        // The window's buttons, where the window draws them: a root of their own, over the rest.
+                        if (Int(request, "element") is null && Current(window).WindowButtons is { } buttons)
+                        {
+                            reply.Json("windowButtons", json => ElementInspector.WriteTree(json, buttons, window, _ids, depth, ref count));
+                        }
                         reply.Number("count", count);
                         return 0;
                     }, cancellation).ConfigureAwait(false);
