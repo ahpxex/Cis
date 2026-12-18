@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Cis.Graphics;
 using Cis.Platform;
+using Cis.Reactive;
 using Cis.Text;
 using Cis.Threading;
 
@@ -24,7 +25,10 @@ public partial class Application : IApplication
     private Menu? _builtMenuBar;
     private NativeMenuMirror? _menuBarMirror;
     // The menu bar kept for its shortcuts alone, where the platform shows none.
-    private MenuBarKeys? _menuBarKeys;
+    private MenuBarModel? _menuBarModel;
+    // The menu bar the windows draw, where it belongs in them (IPlatform.MenuBarInWindows); a signal, so each window's
+    // bar follows it being built again (the app setting MenuBar, hot reload) or taken down.
+    private readonly Signal<MenuBarModel?> _windowMenuBar = new(null);
 
     /// <param name="createMainWindow">Builds the window opened at launch; null to open windows in <see cref="OnStarted"/>.</param>
     public Application(Func<Window>? createMainWindow = null)
@@ -232,25 +236,33 @@ public partial class Application : IApplication
 
     internal void OnStatusItemRemoved(StatusItem item) => _statusItems.Remove(item);
 
+    /// <summary>
+    /// The app's menu bar as each window draws it, where the platform puts it in the windows
+    /// (<see cref="IPlatform.MenuBarInWindows"/>); null where it doesn't, or the app has none. Tracked.
+    /// </summary>
+    internal MenuBarModel? WindowMenuBar => _windowMenuBar.Value;
+
     private void BuildMenuBar()
     {
+        _windowMenuBar.Value = null;
         _menuBarMirror?.Dispose();
         _builtMenuBar?.Dispose();
         _menuBarMirror = null;
         _builtMenuBar = null;
-        _menuBarKeys = null;
+        _menuBarModel = null;
         if (_platform is null || _menuBar is not { } block) return;
-        var bar = _platform.MenuBar ?? (_menuBarKeys = new MenuBarKeys());
+        var bar = _platform.MenuBar ?? (_menuBarModel = new MenuBarModel());
         _builtMenuBar = ShellMenus.Build(block);
         try
         {
             _menuBarMirror = new NativeMenuMirror(_builtMenuBar, bar.Menus, _platform.KeyBindings, bar.ApplicationItems);
+            if (_platform.MenuBarInWindows) _windowMenuBar.Value = _menuBarModel;
         }
         catch
         {
             _builtMenuBar.Dispose();
             _builtMenuBar = null;
-            _menuBarKeys = null;
+            _menuBarModel = null;
             throw;
         }
     }
@@ -260,16 +272,17 @@ public partial class Application : IApplication
     /// (where it does, the system chooses it): a window offers it the keys its elements left.
     /// </summary>
     internal bool PerformMenuShortcut(in KeyEvent e) =>
-        e.Kind == KeyEventKind.Down && _menuBarKeys is { } keys && keys.Perform(new MenuShortcut(e.Key, e.Modifiers));
+        e.Kind == KeyEventKind.Down && _menuBarModel is { } keys && keys.Perform(new MenuShortcut(e.Key, e.Modifiers));
 
     /// <summary>Takes down what the app showed outside its windows: the menu bar, the icon's badge, progress and menu, the status items.</summary>
     private void DetachShell()
     {
+        _windowMenuBar.Value = null;
         _menuBarMirror?.Dispose();
         _builtMenuBar?.Dispose();
         _menuBarMirror = null;
         _builtMenuBar = null;
-        _menuBarKeys = null;
+        _menuBarModel = null;
         Tile.Detach();
         foreach (var item in _statusItems) item.Detach();
     }

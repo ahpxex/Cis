@@ -1,56 +1,55 @@
 using Cis.Platform;
+using Cis.Reactive;
 
 namespace Cis.UI;
 
 /// <summary>
 /// The app's menu bar where the platform shows none (<see cref="IPlatform.MenuBar"/> is null): mirrored as it would
-/// be there, but kept only for its commands' shortcuts, which the app's windows offer a key their elements leave
-/// (<see cref="Perform"/>), as the system's menu bar takes it on a Mac. So an app declares a command and its keys once,
-/// in <see cref="Application.MenuBar"/>, and they work wherever it runs.
+/// be there, kept in memory. A window offers its commands' shortcuts the keys its elements leave (<see cref="Perform"/>),
+/// as the system's menu bar takes them on a Mac, so an app declares a command and its keys once, in
+/// <see cref="Application.MenuBar"/>, and they work wherever it runs. Where the menu bar belongs in the windows
+/// (<see cref="IPlatform.MenuBarInWindows"/>), each window draws it from this: what it holds is tracked (the menus in
+/// <see cref="Menu.Items"/>, each entry's properties in signals), so every window's bar follows the app's changes.
 /// </summary>
-internal sealed class MenuBarKeys : INativeMenuBar
+internal sealed class MenuBarModel : INativeMenuBar
 {
-    public KeyMenu Menus { get; } = new();
+    public Menu Menus { get; } = new();
 
-    public KeyMenu ApplicationItems { get; } = new();
+    public Menu ApplicationItems { get; } = new();
 
     INativeMenu INativeMenuBar.Menus => Menus;
 
     INativeMenu INativeMenuBar.ApplicationItems => ApplicationItems;
 
     /// <summary>Chooses the shown, enabled command whose shortcut <paramref name="shortcut"/> is, if there is one.</summary>
-    public bool Perform(MenuShortcut shortcut) => ApplicationItems.Perform(shortcut) || Menus.Perform(shortcut);
+    public bool Perform(MenuShortcut shortcut) =>
+        Reactive.Reactive.Untracked(() => ApplicationItems.Perform(shortcut) || Menus.Perform(shortcut));
 
-    /// <summary>A menu of the bar, in memory.</summary>
-    internal sealed class KeyMenu : INativeMenu
+    /// <summary>A menu of the bar, in memory: its entries in a list that tells of each one coming, going and moving.</summary>
+    internal sealed class Menu : INativeMenu
     {
-        private readonly List<KeyItem> _items = [];
+        public ReactiveList<Item> Items { get; } = new();
 
-        public int Count => _items.Count;
+        public int Count => Items.Peek().Count;
 
-        public INativeMenuItem this[int index] => _items[index];
+        public INativeMenuItem this[int index] => Items.Peek()[index];
 
         public INativeMenuItem Insert(int index, NativeMenuItemKind kind, Action? chosen = null)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(index);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(index, _items.Count);
-            var item = new KeyItem(kind, chosen);
-            _items.Insert(index, item);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(index, Count);
+            var item = new Item(kind, chosen);
+            Items.Insert(index, item);
             return item;
         }
 
-        public void RemoveAt(int index) => _items.RemoveAt(index);
+        public void RemoveAt(int index) => Items.RemoveAt(index);
 
-        public void Move(int from, int to)
-        {
-            var item = _items[from];
-            _items.RemoveAt(from);
-            _items.Insert(to, item);
-        }
+        public void Move(int from, int to) => Items.Move(from, to);
 
         public bool Perform(MenuShortcut shortcut)
         {
-            foreach (var item in _items)
+            foreach (var item in Items.Peek())
             {
                 if (!item.IsVisible) continue;
                 if (item.Submenu is { } submenu)
@@ -67,24 +66,53 @@ internal sealed class MenuBarKeys : INativeMenuBar
         }
     }
 
-    /// <summary>An entry of a <see cref="KeyMenu"/>: only what finding and choosing it by its shortcut needs.</summary>
-    internal sealed class KeyItem(NativeMenuItemKind kind, Action? chosen) : INativeMenuItem
+    /// <summary>
+    /// An entry of a <see cref="Menu"/>. Its properties are signals: read in a computation (a window's bar drawing it),
+    /// they are tracked; set by the mirror as the app's entry changes. <see cref="Chosen"/> does what choosing it does.
+    /// </summary>
+    internal sealed class Item(NativeMenuItemKind kind, Action? chosen) : INativeMenuItem
     {
+        private readonly Signal<string> _text = new("");
+        private readonly Signal<bool> _enabled = new(true);
+        private readonly Signal<bool> _visible = new(true);
+        private readonly Signal<bool> _checked = new(false);
+        private readonly Signal<MenuShortcut?> _shortcut = new(null);
+
         public NativeMenuItemKind Kind { get; } = kind;
 
         public Action? Chosen { get; } = chosen;
 
-        public string Text { get; set; } = "";
+        public string Text
+        {
+            get => _text.Value;
+            set => _text.Value = value;
+        }
 
-        public bool IsEnabled { get; set; } = true;
+        public bool IsEnabled
+        {
+            get => _enabled.Value;
+            set => _enabled.Value = value;
+        }
 
-        public bool IsVisible { get; set; } = true;
+        public bool IsVisible
+        {
+            get => _visible.Value;
+            set => _visible.Value = value;
+        }
 
-        public bool IsChecked { get; set; }
+        public bool IsChecked
+        {
+            get => _checked.Value;
+            set => _checked.Value = value;
+        }
 
-        public MenuShortcut? Shortcut { get; set; }
+        public MenuShortcut? Shortcut
+        {
+            get => _shortcut.Value;
+            set => _shortcut.Value = value;
+        }
 
-        public KeyMenu? Submenu { get; } = kind == NativeMenuItemKind.Submenu ? new KeyMenu() : null;
+        public Menu? Submenu { get; } = kind == NativeMenuItemKind.Submenu ? new Menu() : null;
 
         INativeMenu? INativeMenuItem.Submenu => Submenu;
     }
