@@ -160,6 +160,7 @@ internal static unsafe partial class User32
     public const int SW_SHOWNOACTIVATE = 4;
     public const int SW_SHOW = 5;
     public const int SW_MINIMIZE = 6;
+    public const int SW_SHOWMINNOACTIVE = 7;
     public const int SW_SHOWNA = 8;
     public const int SW_RESTORE = 9;
 
@@ -246,6 +247,8 @@ internal static unsafe partial class User32
         public POINT ptMinTrackSize;
         public POINT ptMaxTrackSize;
     }
+
+    public const uint WPF_RESTORETOMAXIMIZED = 0x0002;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct WINDOWPLACEMENT

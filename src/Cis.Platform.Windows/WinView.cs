@@ -117,6 +117,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         if (options.Placement is { IsMaximized: true }) _ = ShowWindow(Handle, _hidden ? SW_HIDE : SW_SHOWMAXIMIZED);
         else if (!_hidden) _ = ShowWindow(Handle, SW_SHOWNORMAL);
         _minimized = IsIconic(Handle) != 0;
+        // Into full screen once shown, from where it was kept (and maximized, if it was), where it goes back to.
+        if (options.Placement is { IsFullScreen: true }) _ = TrySetFullScreen(true);
 
         // A new view requests its first frame itself; the handler hears nothing until CreateView returned.
         _frameRequested = true;
@@ -132,7 +134,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     {
         get
         {
-            if (_borderless) return WS_POPUP | WS_CLIPCHILDREN;
+            if (_borderless || _fullScreen) return WS_POPUP | WS_CLIPCHILDREN;
             var style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN;
             if ((_abilities & WindowAbilities.Resize) != 0) style |= WS_THICKFRAME;
             if ((_abilities & WindowAbilities.Minimize) != 0) style |= WS_MINIMIZEBOX;
@@ -266,6 +268,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     public bool TryResize(Size size)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
+        if (InFullScreenOrGoing) return false;
         size = KeepToLimits(size);
         if (_minimized || IsZoomed(Handle) != 0) _ = ShowWindow(Handle, SW_RESTORE);
         var outer = OuterRect(PhysicalSize(size, Scale), _dpi);
@@ -273,13 +276,14 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         return true;
     }
 
-    public WindowPlacement? Placement => new WindowPlacement(_restoreBounds, IsFullScreen: false, IsZoomed(Handle) != 0, _minimized);
+    public WindowPlacement? Placement => new WindowPlacement(_restoreBounds, _fullScreen, IsZoomed(Handle) != 0, _minimized);
 
     public Rect? DesktopBounds => _hidden || _minimized ? null : ContentBounds();
 
     public bool TryMove(Point position)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
+        if (InFullScreenOrGoing) return false;
         if (_minimized || IsZoomed(Handle) != 0) _ = ShowWindow(Handle, SW_RESTORE);
         var (_, scale) = WinScreens.MonitorAt(position);
         var origin = new POINT { X = (int)MathF.Round(position.X * scale), Y = (int)MathF.Round(position.Y * scale) };
@@ -287,8 +291,6 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         _ = SetWindowPos(Handle, 0, origin.X + outer.Left, origin.Y + outer.Top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         return true;
     }
-
-    public bool TrySetFullScreen(bool fullScreen) => false;
 
     public bool TrySetMinSize(Size size)
     {
@@ -364,7 +366,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     public bool TrySetMaximized(bool maximized)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
-        if ((_abilities & WindowAbilities.Resize) == 0 && maximized) return false;
+        if (InFullScreenOrGoing || ((_abilities & WindowAbilities.Resize) == 0 && maximized)) return false;
         _ = ShowWindow(Handle, maximized ? SW_SHOWMAXIMIZED : SW_RESTORE);
         return true;
     }
@@ -586,7 +588,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         RECT client;
         _ = GetClientRect(Handle, &client);
         var scale = Scale;
-        var safeArea = _titleBar == TitleBarStyle.Overlay ? new Thickness(0, CaptionStrip / scale, 0, 0) : default;
+        // An overlaid title bar's strip, which full screen has none of.
+        var safeArea = _titleBar == TitleBarStyle.Overlay && !_fullScreen ? new Thickness(0, CaptionStrip / scale, 0, 0) : default;
         return new ViewMetrics(new Size(client.Width / scale, client.Height / scale), scale, safeArea, default);
     }
 
@@ -618,11 +621,11 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         _platform.WantFrames();
     }
 
-    /// <summary>The window moved or changed state: the bounds it goes back to follow it while it is neither maximized nor minimized.</summary>
+    /// <summary>The window moved or changed state: the bounds it goes back to follow it while it is neither maximized, minimized nor in full screen.</summary>
     private void OnMovedOrSized()
     {
         if (!_ready || _closed) return;
-        if (!_minimized && IsZoomed(Handle) == 0) _restoreBounds = ContentBounds();
+        if (!_minimized && !_fullScreen && IsZoomed(Handle) == 0) _restoreBounds = ContentBounds();
         TellPlacement();
     }
 
@@ -756,12 +759,15 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
                     _dpi = (uint)(wParam & 0xFFFF);
                     ApplyIcon();
                     var suggested = (RECT*)lParam;
-                    _ = SetWindowPos(hwnd, 0, suggested->Left, suggested->Top, suggested->Width, suggested->Height, SWP_NOZORDER | SWP_NOACTIVATE);
+                    // In full screen, moved to another monitor: it covers that one.
+                    if (_fullScreen) CoverMonitor(MonitorFromRect(suggested, MONITOR_DEFAULTTONEAREST));
+                    else _ = SetWindowPos(hwnd, 0, suggested->Left, suggested->Top, suggested->Width, suggested->Height, SWP_NOZORDER | SWP_NOACTIVATE);
                     OnGeometryChanged();
                     return 0;
                 }
             case WM_GETMINMAXINFO:
-                if (_ready) LimitTracking((MINMAXINFO*)lParam);
+                // In full screen it is its monitor's size, whatever the app's limits.
+                if (_ready && !_fullScreen) LimitTracking((MINMAXINFO*)lParam);
                 return 0;
             case WM_ENTERSIZEMOVE:
                 _sizing = true;

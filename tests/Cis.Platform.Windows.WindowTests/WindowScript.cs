@@ -190,6 +190,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         Limits(view);
         Moving(view);
         await States(view);
+        await FullScreen(view);
         await Cloaking(view);
         await OverlaidTitleBar(view);
         UserSettings(view);

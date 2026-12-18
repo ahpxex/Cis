@@ -270,7 +270,7 @@ internal sealed unsafe partial class WinView
         if ((int)wParam is VK_PROCESSKEY or VK_PACKET) return false;
         var e = KeyEventOf(KeyEventKind.Down, wParam, lParam);
         if (e.PhysicalKey != Key.Unidentified) _keysDown[(int)e.PhysicalKey] = (int)wParam;
-        var used = _handler.OnKey(e) || (!_closed && PerformBinding(e));
+        var used = _handler.OnKey(e) || (!_closed && (PerformBinding(e) || ToggleFullScreenByKey(e)));
         _dropCharacters = used;
         // A key with Alt nothing used goes on to the system: Alt+F4 closes, Alt+Space opens the window menu.
         return used || message == WM_KEYDOWN;
