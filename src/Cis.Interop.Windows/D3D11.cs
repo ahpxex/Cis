@@ -346,7 +346,10 @@ internal struct ID3D11Resource { }
 internal struct ID3D11Buffer { }
 
 /// <summary>A 2D texture (ID3D11Texture2D).</summary>
-internal struct ID3D11Texture2D { }
+internal struct ID3D11Texture2D
+{
+    public static Guid Iid => new(0x6f15aaf2, 0xd208, 0x4e89, 0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c);
+}
 
 /// <summary>A view of a resource that a shader reads (ID3D11ShaderResourceView).</summary>
 internal struct ID3D11ShaderResourceView { }
@@ -415,6 +418,10 @@ internal unsafe struct ID3D11Device
     /// <summary>Why the device was lost (driver update, removal, hang), or 0 while it is fine.</summary>
     public int GetDeviceRemovedReason() =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<ID3D11Device*, int>)Com.Slot(ref this, 39))(Com.This(ref this));
+
+    /// <summary>The device's immediate context, which the caller owns a reference to.</summary>
+    public void GetImmediateContext(ID3D11DeviceContext** context) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ID3D11Device*, ID3D11DeviceContext**, void>)Com.Slot(ref this, 40))(Com.This(ref this), context);
 }
 
 /// <summary>A device's immediate context: binds, draws, copies and maps (ID3D11DeviceContext).</summary>
