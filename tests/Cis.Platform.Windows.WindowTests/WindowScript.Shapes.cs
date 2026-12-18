@@ -389,6 +389,24 @@ internal sealed partial class WindowScript
                 NotChecked("a real press on a popup window: the system took no mouse input");
             }
 
+            // Hidden, given another picture, size and place, as Cis.UI reuses one for another popup, and shown: it goes on
+            // the screen only once it drew the new picture, not first with the last one at the new place.
+            Check(popup.TrySetHidden(true) && IsWindowVisible(popup.Handle) == 0, "the popup window is hidden");
+            popupHandler.Fill = s_shapeGreen;
+            wanted = new Rect(owner.X + 30, owner.Bottom - 30, 100, 120);
+            Check(popup.TryResize(wanted.Size) && popup.TryMove(wanted.Position), "it is sized and moved anew while hidden");
+            popup.RequestFrame();
+            var drawn = popupHandler.Frames;
+            Check(popup.TrySetHidden(false) && !popup.IsHidden, "it is shown again");
+            Check(IsWindowVisible(popup.Handle) == 0, "it isn't on the screen before it drew the frame asked for");
+            await Until(() => IsWindowVisible(popup.Handle) != 0);
+            Check(popupHandler.Visible && popupHandler.FramesWhenShown > drawn,
+                $"it showed once that frame was drawn: {popupHandler.FramesWhenShown} frames when shown, {drawn} before");
+            origin = ScreenOf(popup.Handle);
+            await CheckScreen(origin.Left + (int)(20 * scale), origin.Top + (int)(60 * scale), s_shapeGreen, "it shows the new picture");
+            Check(popup.DesktopBounds is { } again && Near(again, wanted), $"where it was put this time: {popup.DesktopBounds}, asked {wanted}");
+            Check(GetForegroundWindow() == view.Handle, "showing it again leaves the owner active");
+
             Check(!popup.TryActivate(), "it isn't activated");
             Check(Throws<InvalidOperationException>(() => popup.TakeFocus()), "automation can't give it the keyboard either");
             Check(GetForegroundWindow() == view.Handle, "the owner is still the active window");
@@ -532,10 +550,16 @@ internal sealed partial class WindowScript
 
         public void OnClosed() => OnClose?.Invoke();
 
+        /// <summary>The color it draws.</summary>
+        public Color Fill { get; set; } = fill;
+
+        /// <summary>How many frames it had drawn when it was last told it shows.</summary>
+        public int FramesWhenShown { get; private set; }
+
         public Rect? OnFrame(Scene target, in FrameTiming timing)
         {
             var size = View?.Metrics.Size ?? default;
-            _context.FillRectangle(new Rect(0, 0, leftHalf ? size.Width / 2 : size.Width, size.Height), fill);
+            _context.FillRectangle(new Rect(0, 0, leftHalf ? size.Width / 2 : size.Width, size.Height), Fill);
             _context.FinishScene(target, Colors.Transparent);
             Frames++;
             return null;
@@ -579,7 +603,11 @@ internal sealed partial class WindowScript
 
         public void OnFocusChanged(bool focused) => Focused = focused;
 
-        public void OnVisibilityChanged(bool visible) => Visible = visible;
+        public void OnVisibilityChanged(bool visible)
+        {
+            Visible = visible;
+            if (visible) FramesWhenShown = Frames;
+        }
 
         public IAccessibilityTree? Accessibility => null;
     }

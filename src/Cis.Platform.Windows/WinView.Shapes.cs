@@ -33,6 +33,13 @@ namespace Cis.Platform.Windows;
 /// window that ignores it because it is layered and transparent to hit testing (<c>WS_EX_LAYERED | WS_EX_TRANSPARENT</c>),
 /// which with DirectComposition's content needs nothing else.
 /// </para>
+/// <para>
+/// A popup window shown with a frame asked for (Cis.UI asks for its popup's first frame, then shows the window it moved and
+/// resized while hidden, perhaps one kept from another popup) goes on the screen only once that frame is drawn
+/// (<see cref="_showWhenDrawn"/>): its swap chain still holds what it showed last, which shown first would flash the last
+/// popup's picture at the new place. The frame is produced at the next refresh, as any, and the window shows as the render
+/// thread has presented it.
+/// </para>
 /// </remarks>
 internal sealed unsafe partial class WinView
 {
@@ -47,6 +54,9 @@ internal sealed unsafe partial class WinView
     private bool _hiddenWithOwner;
     // A utility panel hidden while the app is in the background: it shows again as the app comes back.
     private bool _hiddenWithApp;
+
+    // Whether the window is to show once it has drawn the frame its handler asked for (see the remarks).
+    private bool _showWhenDrawn;
     // Where the window's outer rectangle was last seen, while not minimized: the windows it owns move as it moves from there.
     private POINT _lastOrigin;
 
@@ -152,13 +162,34 @@ internal sealed unsafe partial class WinView
         }
         _hiddenWithOwner = false;
         if (_hiddenWithApp) return;
+        if (_kind == WindowKind.Popup && _frameRequested && _ready && IsWindowVisible(Handle) == 0)
+        {
+            _showWhenDrawn = true;
+            _platform.WantFrames();
+            return;
+        }
         _ = ShowWindow(Handle, !activate || _kind == WindowKind.Popup ? SW_SHOWNA : _minimized ? SW_RESTORE : SW_SHOW);
         ShowOwned();
+    }
+
+    /// <summary>
+    /// The frame a popup window waited for was submitted (see the remarks): once the render thread presented it, the
+    /// window shows.
+    /// </summary>
+    private void ShowDrawn()
+    {
+        _loop.WaitIdle();
+        _showWhenDrawn = false;
+        if (_closed) return;
+        _ = ShowWindow(Handle, SW_SHOWNA);
+        ShowOwned();
+        ReportVisibility();
     }
 
     /// <summary>Hides the window, and the windows it owns that show with it (they come back as it does).</summary>
     private void HideOut()
     {
+        _showWhenDrawn = false;
         HideOwned();
         _ = ShowWindow(Handle, SW_HIDE);
     }

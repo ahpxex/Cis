@@ -391,7 +391,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         // Not hidden by the app, the window may still be hidden by its launcher (the show command a process is started
         // with, which Windows applies to its first window): shown, it shows.
         // Hidden with its owner or the app, it shows as they do.
-        if (hidden == _hidden && (hidden || IsWindowVisible(Handle) != 0 || _hiddenWithOwner || _hiddenWithApp)) return true;
+        if (hidden == _hidden && (hidden || IsWindowVisible(Handle) != 0 || _hiddenWithOwner || _hiddenWithApp || _showWhenDrawn)) return true;
         _hidden = hidden;
         if (hidden)
         {
@@ -513,7 +513,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     {
         if (_closed || !_ready) return false;
         if (!_frameRequested) return false;
-        if (!Visible) return true;
+        // A popup window waiting to show produces the frame it waits for (see WinView.Shapes).
+        if (!Visible && !_showWhenDrawn) return true;
         ProduceFrame(timing.TargetTime, synchronous: _sizing);
         return _frameRequested;
     }
@@ -556,6 +557,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
             _loop.WaitIdle();
             _loop.ShowScheduled();
         }
+        if (_showWhenDrawn) ShowDrawn();
         if (_resizedWhileProducing && !_closed)
         {
             _resizedWhileProducing = false;
