@@ -131,4 +131,14 @@ internal static unsafe partial class Native
 
     [LibraryImport("user32.dll")]
     public static partial int SetKeyboardState(byte* lpKeyState);
+    /// <summary>Replaces a window's procedure (<c>GWLP_WNDPROC</c>, -4), giving the one it had.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial nint SetWindowLongPtrW(nint hWnd, int index, nint value);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint CallWindowProcW(nint previous, nint hWnd, uint message, nuint wParam, nint lParam);
+
+    /// <summary>Ends the menu loop the thread is in.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial int EndMenu();
 }
