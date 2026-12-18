@@ -38,6 +38,57 @@ internal static unsafe partial class Native
         return new string(buffer, 0, Math.Max(0, length));
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct STARTUPINFOW
+    {
+        public uint cb;
+        public char* lpReserved;
+        public char* lpDesktop;
+        public char* lpTitle;
+        public uint dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute;
+        public uint dwFlags;
+        public ushort wShowWindow;
+        public ushort cbReserved2;
+        public nint lpReserved2, hStdInput, hStdOutput, hStdError;
+    }
+
+    /// <summary>The <see cref="STARTUPINFOW.dwFlags"/> bit saying <see cref="STARTUPINFOW.wShowWindow"/> is given.</summary>
+    public const uint STARTF_USESHOWWINDOW = 0x1;
+
+    [LibraryImport("kernel32.dll")]
+    public static partial void GetStartupInfoW(STARTUPINFOW* info);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint GetProcessWindowStation();
+
+    [LibraryImport("user32.dll")]
+    public static partial int GetUserObjectInformationW(nint handle, int index, void* info, uint length, uint* needed);
+
+    /// <summary>Whether this process's window station is one a user sees (WSF_VISIBLE), as a desktop session's is.</summary>
+    public static bool IsWindowStationVisible()
+    {
+        var flags = stackalloc uint[3];
+        uint needed;
+        return GetUserObjectInformationW(GetProcessWindowStation(), 1, flags, 12, &needed) == 0 || (flags[2] & 1) != 0;
+    }
+
+    /// <summary>
+    /// How this process was started and where its windows go, for a run whose window can't be seen: the show command
+    /// its launcher gave, its desktop, and whether its window station is one a user sees.
+    /// </summary>
+    public static string DescribeProcess()
+    {
+        var startup = new STARTUPINFOW { cb = (uint)sizeof(STARTUPINFOW) };
+        GetStartupInfoW(&startup);
+        var show = (startup.dwFlags & STARTF_USESHOWWINDOW) != 0 ? $"show command {startup.wShowWindow} from its launcher" : "no show command from its launcher";
+        var desktop = startup.lpDesktop is null ? "(none)" : new string(startup.lpDesktop);
+        // UOI_FLAGS: USEROBJECTFLAGS { fInherit, fReserved, dwFlags }, WSF_VISIBLE = 1.
+        var flags = stackalloc uint[3];
+        uint needed;
+        var visible = GetUserObjectInformationW(GetProcessWindowStation(), 1, flags, 12, &needed) != 0 ? ((flags[2] & 1) != 0 ? "a visible window station" : "a window station no one sees") : "a window station it can't ask";
+        return $"{show}, desktop '{desktop}', {visible}";
+    }
+
     /// <summary>The calling thread's 256 key states, as <c>GetKeyState</c> reads them.</summary>
     [LibraryImport("user32.dll")]
     public static partial int GetKeyboardState(byte* lpKeyState);

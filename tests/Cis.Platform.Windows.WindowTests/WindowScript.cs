@@ -141,6 +141,7 @@ internal sealed partial class WindowScript(int mainThread) : IApplication, IView
         await Mouse(view);
         Wheel();
         await Resizing(view);
+        await DpiChanges(view);
         await FrameAtATime(view);
         Limits(view);
         Moving(view);
@@ -169,20 +170,19 @@ internal sealed partial class WindowScript(int mainThread) : IApplication, IView
         CheckPixel(new Point(size.Width - 40, size.Height - 40), s_green, "the green square at the bottom right");
 
         Step("a frame that draws a part");
+        // Painted over behind the view's back: a frame that copied more than it drew would bring the red back.
+        PaintBlack(new Rect(20, 20, 40, 40));
+        CheckPixel(new Point(40, 40), Colors.Black, "the square painted over");
         _partial = true;
         await Frames(1);
         view.WaitUntilRendered();
         CheckPixel(s_partial.Center, s_blue, "the blue square the partial frame drew");
         // Rows taken from the bottom instead of the top would land here.
         CheckPixel(new Point(s_partial.Center.X, size.Height - s_partial.Center.Y), s_background, "the background where rows counted from the wrong end would put it");
-        CheckPixel(new Point(40, 40), s_red, "the red square, which the partial frame left");
+        CheckPixel(new Point(40, 40), Colors.Black, "the square painted over, which the partial frame didn't copy");
         CheckPixel(new Point(size.Width - 40, size.Height - 40), s_green, "the green square, which the partial frame left");
 
         Step("the system repaints");
-        var hdc = GetDC(Hwnd);
-        _ = Native.PatBlt(hdc, Physical(20), Physical(20), Physical(40), Physical(40), Native.BLACKNESS);
-        _ = ReleaseDC(Hwnd, hdc);
-        CheckPixel(new Point(40, 40), Colors.Black, "the square painted over");
         InvalidateAll();
         _ = Native.UpdateWindow(Hwnd);
         CheckPixel(new Point(40, 40), s_red, "the red square again, as the window repainted from the last frame (WM_PAINT)");
@@ -205,6 +205,14 @@ internal sealed partial class WindowScript(int mainThread) : IApplication, IView
         RECT window;
         _ = GetWindowRect(Hwnd, &window);
         return window;
+    }
+
+    /// <summary>Paints <paramref name="area"/> of the window black with GDI, as another app drawing over it would.</summary>
+    private void PaintBlack(Rect area)
+    {
+        var hdc = GetDC(Hwnd);
+        _ = Native.PatBlt(hdc, Physical(area.X), Physical(area.Y), Physical(area.Width), Physical(area.Height), Native.BLACKNESS);
+        _ = ReleaseDC(Hwnd, hdc);
     }
 
     private int Physical(float logical) => (int)MathF.Round(logical * Scale);
@@ -490,6 +498,60 @@ internal sealed partial class WindowScript(int mainThread) : IApplication, IView
         Check(_maxGap <= s_maxResizeGap, $"frames kept coming while the window was resized on every one: the longest gap {_maxGap.TotalMilliseconds:F0} ms");
         view.TryResize(new Size(400, 300));
         await Frames(1);
+    }
+
+    /// <summary>
+    /// Moved to a monitor of another DPI (as Windows tells it, with the size it suggests for the new scale), the view
+    /// takes that scale and size: the same logical size, positions and pixels at 1.5 times as many pixels.
+    /// </summary>
+    private async Task DpiChanges(WinView view)
+    {
+        Step("another DPI");
+        _continuous = false;
+        await Frames(1);
+        var before = view.Metrics;
+        SendDpiChanged(144);
+        Check(view.Metrics.Scale == 1.5f, $"at 144 DPI the scale is 1.5: {view.Metrics.Scale}");
+        var client = ClientRect();
+        Check(Near(view.Metrics.Size, before.Size) && client.Width == (int)MathF.Round(before.Size.Width * 1.5f),
+            $"the window took the size suggested, the same logical size: {view.Metrics.Size} ({client.Width}×{client.Height} pixels), was {before.Size}");
+        _pointers.Clear();
+        _ = SendMessageW(Hwnd, WM_MOUSEMOVE, 0, 90 | (75 << 16));
+        Check(_pointers.Count > 0 && _pointers[^1].Position == new Point(60, 50), $"a pointer at pixel (90, 75) is at (60, 50): {Describe(_pointers)}");
+        _pattern = true;
+        await Frames(1);
+        view.WaitUntilRendered();
+        Check(_lastFrameSize == before.Size, $"the frame is of the logical size: {_lastFrameSize}");
+        CheckPixel(new Point(40, 40), s_red, "the red square, drawn at 1.5 times");
+        CheckPixel(new Point(15, 15), s_background, "the background beside it");
+        CheckPixel(new Point(view.Metrics.Size.Width - 40, view.Metrics.Size.Height - 40), s_green, "the green square at the bottom right");
+        _pattern = false;
+
+        SendDpiChanged(96);
+        Check(view.Metrics.Scale == 1f && Near(view.Metrics.Size, before.Size), $"back at 96 DPI: {view.Metrics}");
+        _continuous = true;
+        await Frames(1);
+    }
+
+    /// <summary>
+    /// Tells the window its DPI changed to <paramref name="dpi"/>, as Windows does when it moves to such a monitor,
+    /// suggesting the window rectangle that keeps its client area's logical size (its frame, drawn at the system's
+    /// DPI, stays as it is).
+    /// </summary>
+    private unsafe void SendDpiChanged(uint dpi)
+    {
+        var window = WindowRect();
+        var client = ClientRect();
+        var size = _view!.Metrics.Size;
+        var scale = dpi / 96f;
+        var suggested = new RECT
+        {
+            Left = window.Left,
+            Top = window.Top,
+            Right = window.Right + (int)MathF.Round(size.Width * scale) - client.Width,
+            Bottom = window.Bottom + (int)MathF.Round(size.Height * scale) - client.Height,
+        };
+        _ = SendMessageW(Hwnd, WM_DPICHANGED, dpi | (dpi << 16), (nint)(&suggested));
     }
 
     private async Task FrameAtATime(WinView view)
@@ -870,6 +932,7 @@ internal sealed partial class WindowScript(int mainThread) : IApplication, IView
         });
         asked.Wait(TimeSpan.FromSeconds(2));
         Console.Error.WriteLine($"window tests: the script's window is {now}");
+        Console.Error.WriteLine($"window tests: the process has {Native.DescribeProcess()}");
     }
 
     /// <summary>Called periodically on a thread pool thread; exits the process when the script stalled.</summary>

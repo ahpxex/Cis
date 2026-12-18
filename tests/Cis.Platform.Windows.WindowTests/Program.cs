@@ -5,6 +5,12 @@ using Cis.Platform.Windows.WindowTests;
 // check failed; 2 the backend threw; 3 stalled (a hang); 4 the window stayed hidden, so nothing could be checked.
 // The main thread is a multithreaded COM apartment (Main has no [STAThread]), as an app's is by default: Run makes the
 // UI thread itself.
+// A service's window station (a process started over SSH) shows its windows to no one: nothing can be checked.
+if (!Native.IsWindowStationVisible())
+{
+    Console.Error.WriteLine($"window tests: no one sees this process's windows: it has {Native.DescribeProcess()} (a service's, as over SSH); run it in a desktop session");
+    return 4;
+}
 var script = new WindowScript(Environment.CurrentManagedThreadId);
 using (new Timer(_ => script.CheckProgress(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)))
 {
