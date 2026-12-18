@@ -44,6 +44,16 @@ internal static unsafe partial class Shell32
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
     public static partial int SHParseDisplayName(string name, nint bindContext, void** idList, uint attributesAsked, uint* attributes);
 
+    /// <summary>Tells the shell something changed that it shows: here, that file types' and schemes' associations did (<see cref="SHCNE_ASSOCCHANGED"/>).</summary>
+    [LibraryImport("shell32.dll")]
+    public static partial void SHChangeNotify(int eventId, uint flags, nint item1, nint item2);
+
+    /// <summary>The associations of file types or schemes changed (<c>SHCNE_ASSOCCHANGED</c>).</summary>
+    public const int SHCNE_ASSOCCHANGED = 0x08000000;
+
+    /// <summary>The items <see cref="SHChangeNotify"/> is given are item id lists (<c>SHCNF_IDLIST</c>), here none.</summary>
+    public const uint SHCNF_IDLIST = 0;
+
     /// <summary>
     /// Has Explorer show the folder <paramref name="folder"/> (an ID list) with <paramref name="count"/> of its items
     /// selected, or, given none, the folder's parent with the folder selected; in a window of its own, brought forward.

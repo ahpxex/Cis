@@ -139,8 +139,9 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
     }
 
     /// <summary>
-    /// The app was started again on the same reminders while it runs: the links of the app's scheme on that run's
-    /// command line are opened here (as Linux and Windows hand an app its scheme's links), else the window comes forward.
+    /// The app was started again on the same reminders while it runs: links of the app's scheme given on that run's
+    /// command line (someone ran the app with one) are opened here, else the window comes forward. Links the system
+    /// opens come to <see cref="OnOpenUrls"/> (on Windows, the run the system starts for one hands it over).
     /// </summary>
     protected override void OnSecondInstance(SecondInstance instance)
     {

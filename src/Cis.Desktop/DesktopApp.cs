@@ -34,7 +34,7 @@ public static class DesktopApp
             if (options?.SingleInstance is { } id)
             {
                 if (!ClaimInstance(backend, id, out var held)) return;
-                if (held is not null) application = single = new SingleInstanceApplication(application, held);
+                if (held is not null) application = single = new SingleInstanceApplication(application, held, backend.LinksIn);
             }
             // Outermost, once this is the run: it hears of a failure before anything else does.
             if (options?.CrashReports is { } crashReports)
@@ -57,6 +57,19 @@ public static class DesktopApp
             single?.Dispose();
             development?.Dispose();
         }
+    }
+
+    /// <summary>
+    /// The program's arguments (<paramref name="args"/>, <c>Main</c>'s) that are the app's to read: none when the system
+    /// started the run to open a link of the app's scheme, else all of them. On Windows, the system starts a run of the
+    /// app for each link, putting the link in the command line as text, so a link can hold what reads as options
+    /// (<c>x://a" --data "\\host\share</c> splits into <c>x://a</c>, <c>--data</c>, <c>\\host\share</c>); the link
+    /// itself comes to <see cref="IApplication.OnOpenUrls"/>, whole. An app that reads its arguments reads these.
+    /// </summary>
+    public static string[] AppArguments(string[] args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        return Backend.Current?.SystemRunArguments is not null ? [] : args;
     }
 
     /// <summary>How long a run waits for one holding its id to answer, or to let go of it as it quits.</summary>
@@ -84,7 +97,9 @@ public static class DesktopApp
         }
         try
         {
-            held = SingleInstance.Claim(id, folder, Environment.GetCommandLineArgs()[1..], Environment.CurrentDirectory, InstanceWait, out var other);
+            // A run the system started to open a link hands over the link as the system gave it, not the arguments it split it into.
+            var arguments = backend.SystemRunArguments is { } system ? system.ToArray() : Environment.GetCommandLineArgs()[1..];
+            held = SingleInstance.Claim(id, folder, arguments, Environment.CurrentDirectory, InstanceWait, out var other);
             if (held is not null) return true;
             // This run, if it is the active app (the user opened it), hands activation on to the one it handed over to,
             // once that one has finished launching (it answers from the start).

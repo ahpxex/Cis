@@ -35,7 +35,10 @@
       <CisUrlScheme Include="todo" Role="Viewer" />
 
     A scheme is a letter, then letters, digits, '+', '-' or '.'; file is the system's own. Role is Viewer (the
-    default), Editor or None. Each is written with the bundle's identifier and the scheme for its name.
+    default), Editor or None. Each is written with the bundle's identifier and the scheme for its name. On Windows,
+    which has no bundle, the app's executable registers them for the user as it starts (see Cis.UrlSchemes below); the
+    system starts a run of the app for each link, whose arguments are then the system's: an app that reads its
+    arguments reads DesktopApp.AppArguments(args).
 
     The entitlements the bundle is signed with: what the app may do that macOS otherwise refuses it, or, for the
     sandbox, what it's confined to:
@@ -124,6 +127,21 @@
     <Error Condition="'$(_CisDevToolsPath)' == ''" Text="CisDevToolsProject '$(CisDevToolsProject)' built nothing to open as DevTools." />
     <ItemGroup>
       <RuntimeHostConfigurationOption Include="Cis.DevTools" Value="$(_CisDevToolsPath)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    The URL schemes the app declares, as the runtime option Cis.UrlSchemes (separated by semicolons), for a platform that
+    reads them as the app runs: Windows has no bundle, so the app points the user's keys of its schemes at its executable
+    as it starts (one another program holds stays that program's), and reads which of them are its own.
+  -->
+  <Target Name="CisUrlSchemesOption" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" Condition="'@(CisUrlScheme)' != ''">
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('%(CisUrlScheme.Identity)', '^[A-Za-z][A-Za-z0-9+.-]*$'))"
+           Text="CisUrlScheme '%(CisUrlScheme.Identity)' isn't a URL scheme: a letter, then letters, digits, '+', '-' or '.'." />
+    <Error Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(CisUrlScheme.Identity)', '^[Ff][Ii][Ll][Ee]$'))"
+           Text="CisUrlScheme 'file' is the system's: files come to an app as documents of the types it declares (CisDocumentType)." />
+    <ItemGroup>
+      <RuntimeHostConfigurationOption Include="Cis.UrlSchemes" Value="@(CisUrlScheme->'%(Identity)'->ToLowerInvariant())" />
     </ItemGroup>
   </Target>
 

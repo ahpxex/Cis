@@ -170,6 +170,8 @@ public sealed partial class WinPlatform : IPlatform
             // The DWM cloaking and uncloaking this thread's windows (another virtual desktop shown): they are hidden.
             _cloakHook = SetWinEventHook(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, 0, &OnCloakEvent, (uint)Environment.ProcessId,
                 Kernel32.GetCurrentThreadId(), WINEVENT_OUTOFCONTEXT);
+            WinUrlSchemes.RegisterThisApp(DeclaredUrlSchemes, Identity.Name);
+            _launchLinks = LinksIn(SystemRunArguments ?? []) ?? [];
             _dispatcher.Post(OnLaunched);
             try
             {
@@ -228,6 +230,8 @@ public sealed partial class WinPlatform : IPlatform
         if (Failed) return;
         _launched = true;
         _application.OnLaunched(this);
+        // The link the system started this run to open, once the app has launched (macOS's order).
+        if (!Failed && _launchLinks.Count > 0) _application.OnOpenUrls(_launchLinks);
         if (!Failed && _views.Count == 0 && _quitsWithLastView) Stop();
     }
 
@@ -542,7 +546,6 @@ public sealed partial class WinPlatform : IPlatform
 
     public IRecentDocuments? RecentDocuments => null;
 
-    public IReadOnlyList<string> UrlSchemes => [];
 
     /// <inheritdoc/>
     /// <remarks>Windows' hot keys, to the hidden window (<see cref="WinGlobalShortcuts"/>).</remarks>
