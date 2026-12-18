@@ -543,6 +543,7 @@ internal static unsafe partial class User32
 
     public const uint MAPVK_VK_TO_CHAR = 2;
     public const uint MAPVK_VSC_TO_VK_EX = 3;
+    public const uint MAPVK_VK_TO_VSC_EX = 4;
 
     [LibraryImport("user32.dll")]
     public static partial short GetKeyState(int virtualKey);

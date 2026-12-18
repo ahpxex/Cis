@@ -9,7 +9,7 @@ namespace Cis.Platform.Windows;
 /// <remarks>The physical names follow the mapping browsers use on Windows, so the same key has the same name everywhere.</remarks>
 internal static class KeyCodes
 {
-    /// <summary>The extended bit of a key message's scan code, as <see cref="ScanCode"/> keeps it: the E0 prefix.</summary>
+    /// <summary>The extended bit of a key message's scan code, as <see cref="ScanCode(nint)"/> keeps it: the E0 prefix.</summary>
     public const int Extended = 0xE000;
 
     private static readonly Dictionary<int, Key> s_physical = new()
@@ -155,7 +155,25 @@ internal static class KeyCodes
         return (lParam & (1 << 24)) != 0 ? code | Extended : code;
     }
 
-    /// <summary>The key at the position of <paramref name="scanCode"/> (<see cref="ScanCode"/>).</summary>
+    /// <summary>
+    /// The scan code of a key message (<see cref="ScanCode(nint)"/>), or where it carries none, the scan code the
+    /// layout gives its virtual key <paramref name="virtualKey"/>: a key made of its virtual key alone (as
+    /// <c>keybd_event</c> and <c>SendInput</c> without <c>KEYEVENTF_SCANCODE</c> make it, which some automation, remote
+    /// control and accessibility tools send) is the key at the position the layout has that virtual key, so a generic
+    /// Alt, Shift or Control is the left one. The message's extended bit stays, as the sender sets it for the keys a
+    /// keyboard sends with the E0 prefix (<c>KEYEVENTF_EXTENDEDKEY</c>), which the layout's mapping doesn't say for the
+    /// navigation keys: the arrow keys without it are the keypad's, as with Num Lock off.
+    /// </summary>
+    public static int ScanCode(nint lParam, int virtualKey, nint layout)
+    {
+        var code = ScanCode(lParam);
+        if ((code & 0xFF) != 0) return code;
+        // The E0 (or E1) prefix in the high byte, for the extended keys the layout knows as such (the right Control and Alt).
+        var mapped = MapVirtualKeyExW((uint)virtualKey, MAPVK_VK_TO_VSC_EX, layout);
+        return (int)(mapped & 0xFF) | (code & Extended) | ((mapped >> 8) is 0xE0 or 0xE1 ? Extended : 0);
+    }
+
+    /// <summary>The key at the position of <paramref name="scanCode"/> (<see cref="ScanCode(nint)"/>).</summary>
     public static Key Physical(int scanCode) => s_physical.GetValueOrDefault(scanCode, Key.Unidentified);
 
     /// <summary>Every scan code that names a key, and the key: for the tests, and to synthesize key messages.</summary>
@@ -182,7 +200,7 @@ internal static class KeyCodes
 
     /// <summary>
     /// Where the active layout has the logical <paramref name="key"/>, to press it as a keyboard would: the physical
-    /// key, its scan code (<see cref="ScanCode"/>'s form) and the virtual key the layout makes of it. A key that types a
+    /// key, its scan code (<see cref="ScanCode(nint)"/>'s form) and the virtual key the layout makes of it. A key that types a
     /// character is found by what it types (<see cref="Logical"/>: on AZERTY, A is at Q's position); any other is at
     /// its own position. The keypad's digits and decimal point are their Num Lock meanings, as they type them.
     /// </summary>

@@ -202,8 +202,9 @@ internal sealed unsafe partial class WinView
 
     private static KeyEvent KeyEventOf(KeyEventKind kind, nuint wParam, nint lParam)
     {
-        var physical = KeyCodes.Physical(KeyCodes.ScanCode(lParam));
-        var logical = KeyCodes.Logical(physical, (int)wParam, GetKeyboardLayout(0));
+        var layout = GetKeyboardLayout(0);
+        var physical = KeyCodes.Physical(KeyCodes.ScanCode(lParam, (int)wParam, layout));
+        var logical = KeyCodes.Logical(physical, (int)wParam, layout);
         // Bit 30: the key was down before this message, so this one repeats it.
         var repeat = kind == KeyEventKind.Down && (lParam & (1 << 30)) != 0;
         return new KeyEvent(kind, logical, physical, KeyCodes.Modifiers(), repeat, MessageTime);

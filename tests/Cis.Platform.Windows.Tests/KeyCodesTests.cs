@@ -18,6 +18,22 @@ public partial class KeyCodesTests
     }
 
     [Fact]
+    public void A_key_message_without_a_scan_code_is_the_key_where_the_layout_has_its_virtual_key()
+    {
+        using var us = Layout.Load("00000409");
+        // Made of the virtual key alone (keybd_event with no scan code): the generic Alt is the left one, the right Alt
+        // the extended one, a letter is where the layout has it, and Right (0x27) is the arrow key with the extended bit
+        // the sender gives (KEYEVENTF_EXTENDEDKEY), the keypad's 6 without it, as that key is with Num Lock off.
+        Assert.Equal(Key.AltLeft, KeyCodes.Physical(KeyCodes.ScanCode(1, VK_MENU, us.Handle)));
+        Assert.Equal(Key.AltRight, KeyCodes.Physical(KeyCodes.ScanCode(1, 0xA5, us.Handle)));
+        Assert.Equal(Key.A, KeyCodes.Physical(KeyCodes.ScanCode(1, 'A', us.Handle)));
+        Assert.Equal(Key.ArrowRight, KeyCodes.Physical(KeyCodes.ScanCode(1 | (1 << 24), 0x27, us.Handle)));
+        Assert.Equal(Key.Numpad6, KeyCodes.Physical(KeyCodes.ScanCode(1, 0x27, us.Handle)));
+        // A scan code the message carries is the key's, whatever the virtual key.
+        Assert.Equal(Key.Q, KeyCodes.Physical(KeyCodes.ScanCode(1 | (0x10 << 16), 'A', us.Handle)));
+    }
+
+    [Fact]
     public void Each_key_has_one_position_but_the_two_that_Windows_reports_two_ways()
     {
         var positions = KeyCodes.Positions.GroupBy(p => p.Value).Where(g => g.Count() > 1).ToDictionary(g => g.Key, g => g.Count());
