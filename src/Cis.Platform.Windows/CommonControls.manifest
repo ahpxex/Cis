@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<!--
+  Embedded in Cis.Platform.Windows.dll (as resource 2, a library's manifest) for the activation context the system's
+  dialogs are shown in (WinPlatform.CommonControls): version 6 of the common controls, the only one with the task
+  dialog, for an app run by the dotnet host, whose executable asks for none. An app built with Cis's targets asks for
+  it in its own manifest (build/Cis.app.manifest) already.
+-->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*" />
+    </dependentAssembly>
+  </dependency>
+</assembly>

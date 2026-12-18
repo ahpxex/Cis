@@ -419,12 +419,6 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     {
     }
 
-    public Task<IReadOnlyList<PickedFile>> OpenFilesAsync(OpenFileOptions options) => throw new NotSupportedException("The Windows backend has no file dialogs yet.");
-
-    public Task<SaveDestination?> SaveFileAsync(SaveFileOptions options) => throw new NotSupportedException("The Windows backend has no file dialogs yet.");
-
-    public Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options) => throw new NotSupportedException("The Windows backend has no file dialogs yet.");
-
     public Task<string?> ShareAsync(ShareContent content, Rect anchor)
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -443,13 +437,9 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
 
     public bool TryLookUp(LookUpText text) => false;
 
-    public Task<AlertResult> ShowAlertAsync(AlertOptions options) => throw new NotSupportedException("The Windows backend has no message boxes yet.");
-
     public Task<PrintResult> PrintAsync(PrintRequest request) => throw new NotSupportedException("The Windows backend can't print yet (SupportsPrinting).");
 
     public bool SupportsPrinting => false;
-
-    public bool IsDialogUp => false;
 
     /// <summary>Asks the handler whether the window may close, as the user closing it does; true once closed already.</summary>
     internal bool AskToClose() => _closed || _platform.Failed || _handler.OnCloseRequested();
@@ -818,6 +808,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         _frameTimer = false;
         _loop.Dispose();
         RevokeDropTarget();
+        AbandonDialog();
         _platform.InAppDrag?.Closed(_handler);
         try
         {

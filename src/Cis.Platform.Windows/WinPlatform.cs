@@ -73,6 +73,23 @@ public sealed partial class WinPlatform : IPlatform
     /// </summary>
     public static ISystemFonts InstalledFonts { get; } = new WinSystemFonts();
 
+    private static readonly Lazy<ActivationContext?> s_commonControls = new(() =>
+        System.IO.Path.Combine(AppContext.BaseDirectory, "Cis.Platform.Windows.dll") is var library && File.Exists(library)
+            ? ActivationContext.FromResource(library, CommonControlsManifest)
+            : null);
+
+    /// <summary>The resource the common controls' manifest is in this library (<c>CommonControls.manifest</c>): a library's manifest is resource 2.</summary>
+    private const int CommonControlsManifest = 2;
+
+    /// <summary>
+    /// The activation context of version 6 of the common controls, which the system's dialogs are shown in
+    /// (<see cref="WinDialog"/>): from the manifest in this library, for an app run by the <c>dotnet</c> host, whose
+    /// executable asks for no version. Null where this library isn't a file of its own beside the app (NativeAOT, a
+    /// single-file app), whose executable is built with Cis's manifest, which asks for version 6 for the whole process.
+    /// One for the process, never freed.
+    /// </summary>
+    internal static ActivationContext? CommonControls => s_commonControls.Value;
+
     /// <summary>Whether windows try the Direct3D 11 renderer first (not when <c>CIS_RENDERER=software</c>).</summary>
     internal bool UsesGpu { get; set; }
 
@@ -164,6 +181,8 @@ public sealed partial class WinPlatform : IPlatform
                 // A drag automation's mouse had is given up with the app.
                 InAppDrag?.Cancel();
                 InAppDrag = null;
+                _alert?.Abandon();
+                _alert = null;
                 _clock.Stop();
                 StopSettings();
                 if (_cloakHook != 0) _ = UnhookWinEvent(_cloakHook);
@@ -528,10 +547,45 @@ public sealed partial class WinPlatform : IPlatform
 
     public IScreenCapture? ScreenCapture => null;
 
-    public Task<AlertResult> ShowAlertAsync(AlertOptions options) => throw new NotSupportedException("The Windows backend has no message boxes yet.");
+    // The app's message box while it is up.
+    private WinDialog? _alert;
 
+    /// <summary>Whether the app's message box is up: the app's windows take no input meanwhile.</summary>
+    internal bool IsAlertUp => _alert is not null;
+
+    /// <summary>The app's message box while it is up, for the window tests.</summary>
+    internal WinDialog? AlertDialog => _alert;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// A task dialog of no window's (<see cref="WinAlert"/>), captioned with the app's name, on a thread of its own as a
+    /// view's is (<see cref="WinDialog"/>): the app's windows are disabled while it is up, the system then giving them
+    /// no input, as an owned dialog disables its owner. Given up as the app's run ends.
+    /// </remarks>
+    public Task<AlertResult> ShowAlertAsync(AlertOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
+        Dispatcher.VerifyAccess();
+        if (_alert is not null) throw new InvalidOperationException("The app's message box is up already.");
+        var caption = Identity.Name;
+        var disabled = _views.ToArray();
+        (_alert, var answer) = WinDialog.Start(this, 0, "Cis message box", Comctl32.TDM_CLICK_BUTTON, (nuint)WinAlert.ButtonId(options.Buttons, 0),
+            dialog => WinAlert.Show(dialog, options, caption), new AlertResult(-1, false), () =>
+            {
+                _alert = null;
+                foreach (var view in disabled) view.EnableInput(true);
+            });
+        foreach (var view in disabled) view.EnableInput(false);
+        return answer;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>None: see <see cref="WinView"/>'s dialogs.</remarks>
     public IColorPanel? ColorPanel => null;
 
+    /// <inheritdoc/>
+    /// <remarks>None: see <see cref="WinView"/>'s dialogs.</remarks>
     public IFontPanel? FontPanel => null;
 
     public IPlatformView CreateView(ViewOptions options, IViewHandler handler)

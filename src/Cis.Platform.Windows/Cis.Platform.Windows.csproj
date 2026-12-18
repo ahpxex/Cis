@@ -5,6 +5,8 @@
     <Description>Windows (Win32) platform backend for Cis.</Description>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Windows-only: see Properties/AssemblyInfo.cs ([assembly: SupportedOSPlatform("windows")]). -->
+    <!-- Version 6 of the common controls for the system's dialogs: see the manifest and WinPlatform.CommonControls. -->
+    <Win32Manifest>CommonControls.manifest</Win32Manifest>
   </PropertyGroup>
 
   <ItemGroup>
