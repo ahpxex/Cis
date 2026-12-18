@@ -101,6 +101,7 @@ Cis.Rendering.Gpu   GPU 渲染器的核心：录制成统一着色器的实例�
 Cis.Rendering.Metal Metal 渲染器（核心加 Metal 后端）
 Cis.Rendering.D3D11 Direct3D 11 渲染器（核心加 D3D11 后端，着色器运行时由系统的 HLSL 编译器编译；现在只画进纹理和读回，呈现在 2.2）
 Cis.Platform.MacOS  AppKit 后端：窗口、每个窗口一个渲染线程、输入、剪贴板
+Cis.Platform.Windows Win32 后端（路线图 2.2，进行中）：窗口、每个窗口一个渲染线程、输入、剪贴板；现在用 CPU 渲染器画
 Cis.Platform.Headless 无窗口后端：内存中的视图，由调用方手动出帧、注入输入，供测试和工具使用
 Cis.UI              控件树、布局、输入路由、控件
 Cis.Desktop         入口，按操作系统选择后端
@@ -148,10 +149,11 @@ tests/*             各库对应的测试项目
   Cis.Rendering.Metal    → Graphics, Rendering.Gpu, Interop.ObjC
   Cis.Rendering.D3D11    → Graphics, Rendering.Gpu, Interop.Windows
   Cis.Platform.MacOS     → Platform, Interop.ObjC, Rendering.Metal, Rendering.Software（没有 Metal 时的兜底）
+  Cis.Platform.Windows   → Platform, Interop.Windows, Rendering.Software（2.2 第 3 项加上 Rendering.D3D11）
   Cis.Platform.Headless  → Platform, Rendering.Software
 
 入口
-  Cis.Desktop            → UI, Platform.MacOS（以后加上其他平台后端）
+  Cis.Desktop            → UI, Platform.MacOS, Platform.Windows（以后加上 Linux 后端）
 
 测试
   Cis.UI.Testing         → UI, Platform.Headless, Desktop（本机字体）

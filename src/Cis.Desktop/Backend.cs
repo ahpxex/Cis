@@ -1,0 +1,65 @@
+using System.Runtime.Versioning;
+using Cis.Platform;
+using Cis.Platform.MacOS;
+using Cis.Platform.Windows;
+
+namespace Cis.Desktop;
+
+/// <summary>
+/// What <see cref="DesktopApp"/> needs of the operating system's backend, so the rest of it is written once: running an
+/// app, the installed fonts, bringing another process's app forward, and what crash reports read of the system.
+/// </summary>
+internal abstract class Backend
+{
+    /// <summary>The backend of the operating system this process runs on; null where there is none yet.</summary>
+    public static Backend? Current { get; } =
+        OperatingSystem.IsMacOS() ? new MacBackend()
+        : OperatingSystem.IsWindows() ? new WindowsBackend()
+        : null;
+
+    /// <summary><see cref="Current"/>, or the exception that says there is none.</summary>
+    public static Backend Required => Current ?? throw new PlatformNotSupportedException($"Cis has no backend for {Environment.OSVersion} yet.");
+
+    /// <summary>Runs <paramref name="application"/> until its last view closes, rethrowing what it threw into the platform.</summary>
+    public abstract void Run(IApplication application);
+
+    /// <summary>The fonts installed on this machine, readable from any thread without running an app.</summary>
+    public abstract ISystemFonts InstalledFonts { get; }
+
+    /// <summary>
+    /// Brings the app of process <paramref name="processId"/> to the front for the user; false while it isn't yet up to
+    /// be (ask again later), true once asked.
+    /// </summary>
+    public abstract bool ActivateProcess(int processId);
+
+    /// <summary>The app's name, version and identifier, as the system knows it.</summary>
+    public abstract AppIdentity Identity { get; }
+
+    /// <summary>Where the app named <paramref name="appName"/> keeps its logs, as is usual on the system.</summary>
+    public abstract string LogsFolder(string appName);
+
+    /// <summary>The system's own crash log of a process run as the executable named that started at the time given and has ended; null if none.</summary>
+    public abstract string? FindCrashLog(string executable, DateTimeOffset started);
+
+    [SupportedOSPlatform("macos")]
+    private sealed class MacBackend : Backend
+    {
+        public override void Run(IApplication application) => MacPlatform.Run(application);
+        public override ISystemFonts InstalledFonts => MacPlatform.InstalledFonts;
+        public override bool ActivateProcess(int processId) => MacPlatform.ActivateProcess(processId);
+        public override AppIdentity Identity => MacPlatform.Identity;
+        public override string LogsFolder(string appName) => MacPlatform.LogsFolder(appName);
+        public override string? FindCrashLog(string executable, DateTimeOffset started) => MacPlatform.FindCrashLog(executable, started);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private sealed class WindowsBackend : Backend
+    {
+        public override void Run(IApplication application) => WinPlatform.Run(application);
+        public override ISystemFonts InstalledFonts => WinPlatform.InstalledFonts;
+        public override bool ActivateProcess(int processId) => WinPlatform.ActivateProcess(processId);
+        public override AppIdentity Identity => WinPlatform.Identity;
+        public override string LogsFolder(string appName) => WinPlatform.LogsFolder(appName);
+        public override string? FindCrashLog(string executable, DateTimeOffset started) => WinPlatform.FindCrashLog(executable, started);
+    }
+}

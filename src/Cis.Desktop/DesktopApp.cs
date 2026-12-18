@@ -1,5 +1,4 @@
 using Cis.Platform;
-using Cis.Platform.MacOS;
 using Cis.UI;
 using Cis.UI.Automation;
 
@@ -24,9 +23,9 @@ public static class DesktopApp
     public static void Run(IApplication application, DesktopOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(application);
-        if (!OperatingSystem.IsMacOS()) throw new PlatformNotSupportedException($"Cis has no backend for {Environment.OSVersion} yet.");
+        var backend = Backend.Required;
         var app = application;
-        var development = DevelopmentApplication.For(application, options, Environment.GetEnvironmentVariable, AppContext.GetData, ActivateProcess);
+        var development = DevelopmentApplication.For(application, options, Environment.GetEnvironmentVariable, AppContext.GetData, backend.ActivateProcess);
         if (development is not null) application = development;
         SingleInstanceApplication? single = null;
         CrashReportingApplication? crashes = null;
@@ -34,17 +33,17 @@ public static class DesktopApp
         {
             if (options?.SingleInstance is { } id)
             {
-                if (!ClaimInstance(id, out var held)) return;
+                if (!ClaimInstance(backend, id, out var held)) return;
                 if (held is not null) application = single = new SingleInstanceApplication(application, held);
             }
             // Outermost, once this is the run: it hears of a failure before anything else does.
             if (options?.CrashReports is { } crashReports)
             {
-                var identity = MacPlatform.Identity;
+                var identity = backend.Identity;
                 application = crashes = CrashReportingApplication.Start(application, app, crashReports,
-                    crashReports.Folder ?? MacPlatform.LogsFolder(identity.Name), identity, MacPlatform.FindCrashLog);
+                    crashReports.Folder ?? backend.LogsFolder(identity.Name), identity, backend.FindCrashLog);
             }
-            MacPlatform.Run(application);
+            backend.Run(application);
         }
         catch (Exception e) when (crashes is not null)
         {
@@ -69,7 +68,7 @@ public static class DesktopApp
     /// for a socket (a sandboxed app's temporary folder is deep in its container, and the app's id long), says so and
     /// runs: macOS itself keeps one run of a bundle the user opens from the Finder or the Dock.
     /// </summary>
-    private static bool ClaimInstance(string id, out SingleInstance? held)
+    private static bool ClaimInstance(Backend backend, string id, out SingleInstance? held)
     {
         held = null;
         var folder = DevelopmentServer.Folder(Path.GetTempPath(), Environment.UserName);
@@ -92,7 +91,7 @@ public static class DesktopApp
             if (other != 0)
             {
                 var started = System.Diagnostics.Stopwatch.GetTimestamp();
-                while (!ActivateProcess(other) && System.Diagnostics.Stopwatch.GetElapsedTime(started) < InstanceWait) Thread.Sleep(50);
+                while (!backend.ActivateProcess(other) && System.Diagnostics.Stopwatch.GetElapsedTime(started) < InstanceWait) Thread.Sleep(50);
             }
             return false;
         }
@@ -109,12 +108,7 @@ public static class DesktopApp
     /// without running an app: for a test that runs an app on the headless platform with the machine's fonts.
     /// </summary>
     /// <exception cref="PlatformNotSupportedException">No backend exists yet for this operating system.</exception>
-    public static ISystemFonts InstalledFonts => OperatingSystem.IsMacOS()
-        ? MacPlatform.InstalledFonts
-        : throw new PlatformNotSupportedException($"Cis has no backend for {Environment.OSVersion} yet.");
-
-    /// <summary>Brings another process's app to the front, as the active app may for the user (see <see cref="DevToolsLauncher"/>).</summary>
-    private static bool ActivateProcess(int processId) => !OperatingSystem.IsMacOS() || MacPlatform.ActivateProcess(processId);
+    public static ISystemFonts InstalledFonts => Backend.Required.InstalledFonts;
 }
 
 /// <summary>
@@ -284,7 +278,8 @@ public sealed class DesktopOptions
     /// where there is one. See <c>CrashReporter</c>.
     /// </para>
     /// <para>
-    /// The reports go in the app's logs folder (on macOS <c>~/Library/Logs/&lt;app name&gt;</c>), or the folder given:
+    /// The reports go in the app's logs folder (on macOS <c>~/Library/Logs/&lt;app name&gt;</c>, on
+    /// Windows <c>%LOCALAPPDATA%\&lt;app name&gt;\Logs</c>), or the folder given:
     /// a run on data of its own (a test's, an agent's, sample data) gives a folder of its own too, or keeps none, so
     /// that it neither leaves reports for the user's runs nor shows them theirs. The app's
     /// <c>Application.CrashReporter</c> is set to the one made (an app that set one of its own can't run with this).
