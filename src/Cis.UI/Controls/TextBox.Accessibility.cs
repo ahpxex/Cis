@@ -1,4 +1,5 @@
 using Cis.Platform;
+using Cis.Text;
 
 namespace Cis.UI;
 
@@ -19,6 +20,24 @@ public partial class TextBox
         (_isReadOnly ? AccessibilityStates.ReadOnly : AccessibilityStates.None) | (_isPassword ? AccessibilityStates.Protected : AccessibilityStates.None);
 
     protected internal override IAccessibilityText? AccessibilityText => _accessibleText ??= new AccessibleText(this);
+
+    /// <summary>An editable box's text can be set by assistive technology (a read-only one's can't).</summary>
+    protected internal override AccessibilityActions DefaultAccessibilityActions =>
+        _isReadOnly ? AccessibilityActions.None : AccessibilityActions.SetValue;
+
+    /// <summary>Replaces the whole text as one edit, as selecting it all and typing would, the caret after it.</summary>
+    protected internal override bool OnAccessibilitySetValue(string value)
+    {
+        if (_isReadOnly) return false;
+        Reactive.Reactive.Batch((this, value), static state => state.Item1.ReplaceAll(state.value));
+        return true;
+    }
+
+    private void ReplaceAll(string value)
+    {
+        if (!_isMultiline) value = TextInputOptions.ToSingleLine(value);
+        Edit(new TextRange(0, _buffer.Length), value, EditKind.Other);
+    }
 
     /// <summary>The box's text for assistive technology: what text input reads, with the lines the box lays out.</summary>
     private sealed class AccessibleText(TextBox box) : IAccessibilityText
@@ -56,6 +75,16 @@ public partial class TextBox
                 throw new ArgumentOutOfRangeException(nameof(line), line, $"The text has {lines.Length} lines.");
             }
             return new TextRange(box.FromShown(lines[line].Start), box.FromShown(lines[line].End));
+        }
+
+        public TextRange GetWord(int offset)
+        {
+            var length = box._buffer.Length;
+            if (offset >= length) return new TextRange(length, length);
+            // A password's words would tell where its spaces are: it reads as one.
+            if (box._isPassword || box.ViewLayout() is not { } layout) return new TextRange(0, length);
+            var (start, end) = layout.GetWordRange(new TextPosition(box.ToShown(Math.Max(0, offset))));
+            return new TextRange(box.FromShown(start), box.FromShown(end));
         }
 
         public int? GetOffsetAt(Point point) => box.OffsetInView(point);

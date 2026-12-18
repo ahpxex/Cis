@@ -402,7 +402,15 @@ public class Slider : Element
 
     protected internal override AccessibilityRange? AccessibilityRange => new(_value, _minimum, EffectiveMaximum);
 
-    protected internal override AccessibilityActions DefaultAccessibilityActions => AccessibilityActions.Increment | AccessibilityActions.Decrement;
+    protected internal override AccessibilityActions DefaultAccessibilityActions =>
+        AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.SetValue;
+
+    /// <summary>Moves to the number as dragging there would: within the bounds, on a step.</summary>
+    protected internal override bool OnAccessibilitySetValue(double value)
+    {
+        MoveTo(value);
+        return true;
+    }
 
     protected internal override bool OnAccessibilityAction(AccessibilityActions action)
     {

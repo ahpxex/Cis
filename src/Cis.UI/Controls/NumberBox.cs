@@ -270,6 +270,14 @@ public sealed class NumberBox : TextBox
         }
     }
 
+    /// <summary>The text set becomes the value at once, as typing it and pressing Return would (or is put back if it isn't a number).</summary>
+    protected internal override bool OnAccessibilitySetValue(string value)
+    {
+        if (!base.OnAccessibilitySetValue(value)) return false;
+        Commit();
+        return true;
+    }
+
     internal override void AddDetails(ElementDetails details)
     {
         base.AddDetails(details);

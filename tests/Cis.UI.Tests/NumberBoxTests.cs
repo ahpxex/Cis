@@ -193,6 +193,26 @@ public class NumberBoxTests
     }
 
     [Fact]
+    public void Text_assistive_technology_sets_becomes_the_value_at_once()
+    {
+        var value = new Signal<double>(10);
+        var (ui, box) = Make(value);
+        using var __ = ui;
+        var field = ui.Driver.Find("Copies", AccessibilityRole.TextField);
+        Assert.True(field.Actions.HasFlag(AccessibilityActions.SetValue));
+        Assert.True(field.SetValue("42"));
+        ui.Frames();
+        Assert.Equal(42, value.Value);
+        Assert.Equal("42", box.Text);
+
+        // What isn't a number puts the value's text back.
+        Assert.True(field.SetValue("many"));
+        ui.Frames();
+        Assert.Equal(42, value.Value);
+        Assert.Equal("42", box.Text);
+    }
+
+    [Fact]
     public void It_shows_and_reads_numbers_in_the_culture_s_format()
     {
         var before = CultureInfo.CurrentCulture;

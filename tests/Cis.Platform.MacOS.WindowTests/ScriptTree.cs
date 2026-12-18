@@ -72,6 +72,20 @@ internal sealed class ScriptTree : IAccessibilityTree
                     return false;
             }
         }
+
+        /// <summary>The last value set, a string or a number; null for none.</summary>
+        public object? Set { get; private set; }
+
+        public bool SetValue(string value) => Record(value);
+
+        public bool SetValue(double value) => Record(value);
+
+        private bool Record(object value)
+        {
+            if (!IsAlive || (Actions & AccessibilityActions.SetValue) == 0) return false;
+            Set = value;
+            return true;
+        }
     }
 
     public Node Button { get; } = new(AccessibilityRole.Button, "Press me", new Rect(20, 40, 80, 24))

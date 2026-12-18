@@ -496,7 +496,15 @@ public sealed class SplitViewDivider : Element
     protected internal override AccessibilityRange? AccessibilityRange =>
         new(MathF.Round(_view.EffectivePosition), _view.Minimum, MathF.Round(_view.Maximum));
 
-    protected internal override AccessibilityActions DefaultAccessibilityActions => AccessibilityActions.Increment | AccessibilityActions.Decrement;
+    protected internal override AccessibilityActions DefaultAccessibilityActions =>
+        AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.SetValue;
+
+    /// <summary>Moves the divider so the first pane is the number long, within the panes' bounds, as dragging does.</summary>
+    protected internal override bool OnAccessibilitySetValue(double value)
+    {
+        _view.MoveTo((float)value);
+        return true;
+    }
 
     protected internal override bool OnAccessibilityAction(AccessibilityActions action)
     {

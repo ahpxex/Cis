@@ -238,5 +238,10 @@ public sealed partial class FlowDocumentReader
                     return false;
             }
         }
+
+        /// <summary>A link's words are the book's: nothing sets them.</summary>
+        public bool SetValue(string value) => false;
+
+        public bool SetValue(double value) => false;
     }
 }

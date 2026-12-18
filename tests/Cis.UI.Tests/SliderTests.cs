@@ -242,7 +242,7 @@ public class SliderTests
         Assert.Equal("Text size", node.Label);
         Assert.Equal(16.ToString(CultureInfo.CurrentCulture), node.Value);
         Assert.Equal(new AccessibilityRange(16, 10, 30), node.Range);
-        Assert.Equal(AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.Focus, node.Actions);
+        Assert.Equal(AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.SetValue | AccessibilityActions.Focus, node.Actions);
 
         // Stepping is the arrows' step; the harness checks every change below was told.
         Assert.True(node.Perform(AccessibilityActions.Increment));
@@ -255,7 +255,7 @@ public class SliderTests
         // The app moving it, or its bounds, is told too, and the actions stay the same at an end.
         slider.Value = 10;
         ui.Frames();
-        Assert.Equal(AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.Focus, node.Actions);
+        Assert.Equal(AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.SetValue | AccessibilityActions.Focus, node.Actions);
         slider.Maximum = 20;
         ui.Frames();
         Assert.Equal(new AccessibilityRange(10, 10, 20), node.Range);
@@ -267,6 +267,37 @@ public class SliderTests
         ui.Frames();
         Assert.False(node.Perform(AccessibilityActions.Increment));
         Assert.Equal(10, slider.Value);
+    }
+
+    [Fact]
+    public void Assistive_technology_sets_a_slider_s_number_as_dragging_there_would()
+    {
+        var slider = new Slider { Minimum = 10, Maximum = 30, Step = 2, Value = 16, AccessibilityLabel = "Text size" };
+        var (ui, _, _) = Open(slider);
+        using var __ = ui;
+        var children = new List<IAccessibilityNode>();
+        ui.View.Accessibility!.GetChildren(children);
+        var node = Assert.Single(children);
+        var changes = new List<double>();
+        slider.ValueChanged += changes.Add;
+
+        // On a step and within the bounds, told to the app as the user's change; the harness checks it was told.
+        Assert.True(node.SetValue(21.2));
+        Assert.Equal(22, slider.Value);
+        ui.Frames();
+        Assert.True(node.SetValue(99));
+        Assert.Equal(new AccessibilityRange(30, 10, 30), node.Range);
+        ui.Frames();
+        Assert.Equal([22.0, 30.0], changes);
+
+        // Not a number, a string, or while disabled: nothing.
+        Assert.False(node.SetValue(double.NaN));
+        Assert.False(node.SetValue(double.PositiveInfinity));
+        Assert.False(node.SetValue("12"));
+        slider.IsEnabled = false;
+        ui.Frames();
+        Assert.False(node.SetValue(12));
+        Assert.Equal(30, slider.Value);
     }
 
     [Fact]
