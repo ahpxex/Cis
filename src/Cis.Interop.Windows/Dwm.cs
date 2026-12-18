@@ -72,6 +72,8 @@ internal static unsafe partial class Dwm
     public static partial int DwmGetCompositionTimingInfo(nint hwnd, DWM_TIMING_INFO* info);
 
     public const uint DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+    /// <summary>Set: cloaks the window (an app may cloak its own), keeping it shown but drawing none of it.</summary>
+    public const uint DWMWA_CLOAK = 13;
     public const uint DWMWA_CLOAKED = 14;
 
     [LibraryImport("dwmapi.dll")]

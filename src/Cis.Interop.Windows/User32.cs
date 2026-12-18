@@ -302,6 +302,31 @@ internal static unsafe partial class User32
     [LibraryImport("user32.dll")]
     public static partial int IsWindow(nint hwnd);
 
+    // ---- events of windows (WinEvents) -------------------------------------------------------------------
+
+    /// <summary>The DWM cloaked a window: it is shown, but none of it is drawn (another virtual desktop, an app's own cloaking).</summary>
+    public const uint EVENT_OBJECT_CLOAKED = 0x8017;
+
+    public const uint EVENT_OBJECT_UNCLOAKED = 0x8018;
+
+    public const int OBJID_WINDOW = 0;
+
+    /// <summary>The hook's callback is called on the hooking thread, from its message loop, not in the process the event is of.</summary>
+    public const uint WINEVENT_OUTOFCONTEXT = 0;
+
+    /// <summary>
+    /// Calls <paramref name="callback"/> with the events from <paramref name="eventMin"/> to <paramref name="eventMax"/>
+    /// of the process and thread given (0 for any); with <see cref="WINEVENT_OUTOFCONTEXT"/>, on this thread as its
+    /// message loop runs. The callback's arguments: the hook, the event, the window, the object, the child, the thread
+    /// and the time.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial nint SetWinEventHook(uint eventMin, uint eventMax, nint module,
+        delegate* unmanaged<nint, uint, nint, int, int, uint, uint, void> callback, uint processId, uint threadId, uint flags);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int UnhookWinEvent(nint hook);
+
     /// <summary>Calls <paramref name="callback"/> with each top-level window, front to back, until it returns 0.</summary>
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial int EnumWindows(delegate* unmanaged<nint, nint, int> callback, nint data);

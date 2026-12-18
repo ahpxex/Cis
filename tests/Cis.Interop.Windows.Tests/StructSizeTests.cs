@@ -24,5 +24,9 @@ public class StructSizeTests
         Assert.Equal(72, sizeof(User32.PAINTSTRUCT));
         Assert.Equal(292, sizeof(Dwm.DWM_TIMING_INFO));
         Assert.Equal(40, sizeof(Gdi32.BITMAPINFOHEADER));
+        Assert.Equal(96, sizeof(User32.POINTER_INFO));
+        Assert.Equal(120, sizeof(User32.POINTER_PEN_INFO));
+        Assert.Equal(144, sizeof(User32.POINTER_TOUCH_INFO));
+        Assert.Equal(152, sizeof(User32.POINTER_TYPE_INFO));
     }
 }
