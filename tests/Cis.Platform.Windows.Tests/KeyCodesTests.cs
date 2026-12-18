@@ -1,6 +1,9 @@
+using System.Runtime.InteropServices;
+using static Cis.Interop.Windows.User32;
+
 namespace Cis.Platform.Windows.Tests;
 
-public class KeyCodesTests
+public partial class KeyCodesTests
 {
     [Fact]
     public void A_key_message_carries_the_scan_code_with_its_extended_bit()
@@ -29,5 +32,90 @@ public class KeyCodesTests
         var named = KeyCodes.Positions.Values.ToHashSet();
         var missing = Enum.GetValues<Key>().Where(LayoutKeys.TypesCharacter).Where(key => !named.Contains(key)).ToList();
         Assert.Empty(missing);
+    }
+
+    [Fact]
+    public void A_key_is_located_where_the_layout_has_it()
+    {
+        // The US layout, loaded for the test only if the session hasn't it (then unloaded): positions as named.
+        using var us = Layout.Load("00000409");
+        Assert.True(KeyCodes.Locate(Key.A, us.Handle, out var physical, out var scanCode, out var virtualKey));
+        Assert.Equal((Key.A, 0x1E, (int)'A'), (physical, scanCode, virtualKey));
+        Assert.True(KeyCodes.Locate(Key.Slash, us.Handle, out physical, out scanCode, out _));
+        Assert.Equal((Key.Slash, 0x35), (physical, scanCode));
+        // A key that types nothing is at its own position; the extended bit tells the arrows from the keypad.
+        Assert.True(KeyCodes.Locate(Key.ArrowRight, us.Handle, out physical, out scanCode, out virtualKey));
+        Assert.Equal((Key.ArrowRight, KeyCodes.Extended | 0x4D, 0x27), (physical, scanCode, virtualKey));
+        Assert.True(KeyCodes.Locate(Key.Enter, us.Handle, out _, out scanCode, out virtualKey));
+        Assert.Equal((0x1C, VK_RETURN), (scanCode, virtualKey));
+        // The keypad's digits type theirs, as with Num Lock on.
+        Assert.True(KeyCodes.Locate(Key.Numpad5, us.Handle, out physical, out scanCode, out virtualKey));
+        Assert.Equal((Key.Numpad5, 0x4C, VK_NUMPAD0 + 5), (physical, scanCode, virtualKey));
+        Assert.True(KeyCodes.Locate(Key.NumpadDecimal, us.Handle, out _, out _, out virtualKey));
+        Assert.Equal(VK_DECIMAL, virtualKey);
+        // A PC keyboard has no Fn key the system sees, nor the Apple keypad's Clear.
+        Assert.False(KeyCodes.Locate(Key.Fn, us.Handle, out _, out _, out _));
+        Assert.False(KeyCodes.Locate(Key.NumpadClear, us.Handle, out _, out _, out _));
+    }
+
+    [Fact]
+    public void A_key_that_types_a_character_is_found_by_what_it_types()
+    {
+        // French AZERTY: A is at Q's position, Q at A's, M at the semicolon's; the digits are shifted, so no key types
+        // a digit without Shift.
+        using var french = Layout.Load("0000040C");
+        Assert.True(KeyCodes.Locate(Key.A, french.Handle, out var physical, out _, out var virtualKey));
+        Assert.Equal((Key.Q, (int)'A'), (physical, virtualKey));
+        Assert.True(KeyCodes.Locate(Key.Q, french.Handle, out physical, out _, out _));
+        Assert.Equal(Key.A, physical);
+        Assert.True(KeyCodes.Locate(Key.M, french.Handle, out physical, out _, out _));
+        Assert.Equal(Key.Semicolon, physical);
+        Assert.False(KeyCodes.Locate(Key.Digit1, french.Handle, out _, out _, out _));
+        // What types nothing stays where it is.
+        Assert.True(KeyCodes.Locate(Key.Escape, french.Handle, out physical, out _, out _));
+        Assert.Equal(Key.Escape, physical);
+    }
+
+    /// <summary>A keyboard layout loaded for a test: unloaded after only if the session didn't have it before.</summary>
+    private sealed unsafe partial class Layout : IDisposable
+    {
+        private readonly bool _loaded;
+
+        private Layout(nint handle, bool loaded) => (Handle, _loaded) = (handle, loaded);
+
+        public nint Handle { get; }
+
+        public static Layout Load(string id)
+        {
+            var before = Loaded();
+            // Not activated, and the shell isn't told: the session's input switcher stays as it was.
+            var handle = LoadKeyboardLayoutW(id, KLF_NOTELLSHELL);
+            Assert.NotEqual(0, handle);
+            return new Layout(handle, !before.Contains(handle));
+        }
+
+        private static nint[] Loaded()
+        {
+            var count = GetKeyboardLayoutList(0, null);
+            var list = new nint[count];
+            fixed (nint* items = list) count = GetKeyboardLayoutList(count, items);
+            return list[..count];
+        }
+
+        public void Dispose()
+        {
+            if (_loaded) _ = UnloadKeyboardLayout(Handle);
+        }
+
+        private const uint KLF_NOTELLSHELL = 0x80;
+
+        [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+        private static partial nint LoadKeyboardLayoutW(string id, uint flags);
+
+        [LibraryImport("user32.dll")]
+        private static partial int UnloadKeyboardLayout(nint layout);
+
+        [LibraryImport("user32.dll")]
+        private static partial int GetKeyboardLayoutList(int count, nint* list);
     }
 }

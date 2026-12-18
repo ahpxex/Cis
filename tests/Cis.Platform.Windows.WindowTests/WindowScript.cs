@@ -13,7 +13,8 @@ namespace Cis.Platform.Windows.WindowTests;
 /// it, a partial frame and the system's own repainting included), input as the system delivers it (messages
 /// sent to the window, and keys posted through the message loop, which makes their characters), resizing with a frame
 /// drawn before it returns, sizes kept to limits, moving, maximizing, minimizing, hiding and cloaking, pens and touch
-/// (injected as a digitizer would), the dispatcher, the clipboard, and closing, as the user asks and as the app does.
+/// (injected as a digitizer would), input sent by automation (with the keyboard held while another window has it), the
+/// dispatcher, the clipboard, and closing, as the user asks and as the app does.
 /// </summary>
 /// <remarks>
 /// A watchdog (<see cref="CheckProgress"/>) ends the process when the script stops making progress for
@@ -165,6 +166,8 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         await Mouse(view);
         Wheel();
         await PensAndTouch(view);
+        // After pens: the pointer automation moves stays in the window, as a real one left there would.
+        await Automation(view);
         await Resizing(view);
         await DpiChanges(view);
         await FrameAtATime(view);
@@ -1118,9 +1121,9 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
 
         public bool OnKey(in KeyEvent e) => false;
 
-        public void OnFocusChanged(bool focused)
-        {
-        }
+        public List<bool> FocusChanges { get; } = [];
+
+        public void OnFocusChanged(bool focused) => FocusChanges.Add(focused);
 
         public void OnVisibilityChanged(bool visible)
         {

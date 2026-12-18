@@ -45,7 +45,10 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     private bool _minimized;
     private bool _frameRequested;
     private bool _reportedVisible = true;
+    // Whether the handler was told the view has the keyboard, and whether Windows gave the window the keyboard
+    // (WM_SETFOCUS until WM_KILLFOCUS); the handler's focus is that or focus automation holds (WinView.Automation.cs).
     private bool _focused;
+    private bool _keyboard;
     private bool _sizing;
     private bool _producing;
     private bool _resizedWhileProducing;
@@ -644,8 +647,25 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         if (visible && _frameRequested) _platform.WantFrames();
     }
 
-    private void UpdateFocus(bool focused)
+    /// <summary>
+    /// Windows gave the window the keyboard or took it away. Focus automation held (<see cref="InputFocus.Held"/>) ends
+    /// when Windows gives the keyboard to this window, which then has it as the platform's, or to another of the app.
+    /// </summary>
+    private void OnKeyboard(bool keyboard)
     {
+        _keyboard = keyboard;
+        if (keyboard)
+        {
+            _heldFocus = false;
+            _platform.ReleaseHeldFocus(this);
+        }
+        UpdateFocus();
+    }
+
+    /// <summary>Tells the handler whether the view has the keyboard: Windows' focus, or focus automation holds.</summary>
+    private void UpdateFocus()
+    {
+        var focused = _keyboard || _heldFocus;
         if (!_ready || _closed || focused == _focused || _platform.Failed) return;
         _focused = focused;
         if (!focused)
@@ -663,7 +683,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         if (_closed) return;
         _cloaked = IsCloaked();
         ReportVisibility();
-        UpdateFocus(GetFocus() == Handle);
+        OnKeyboard(GetFocus() == Handle);
     }
 
     // ---- messages ------------------------------------------------------------------------------------------
@@ -708,10 +728,10 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
                 _sizing = false;
                 return 0;
             case WM_SETFOCUS:
-                UpdateFocus(true);
+                OnKeyboard(true);
                 return 0;
             case WM_KILLFOCUS:
-                UpdateFocus(false);
+                OnKeyboard(false);
                 return 0;
             case WM_ACTIVATEAPP:
                 _platform.OnActivateApp(wParam != 0);

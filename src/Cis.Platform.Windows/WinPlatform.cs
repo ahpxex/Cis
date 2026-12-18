@@ -260,6 +260,15 @@ public sealed partial class WinPlatform : IPlatform
         if (_views.Count == 0 && _quitsWithLastView && _launched) Stop();
     }
 
+    /// <summary>Ends focus automation holds on every view but <paramref name="except"/>: the keyboard is one view's at a time.</summary>
+    internal void ReleaseHeldFocus(WinView except)
+    {
+        foreach (var view in _views.ToArray())
+        {
+            if (view != except) view.ReleaseFocus();
+        }
+    }
+
     /// <summary>Whether the application failed: nothing of it but <see cref="IViewHandler.OnClosed"/> is called anymore.</summary>
     internal bool Failed => Volatile.Read(ref _failure) is not null;
 

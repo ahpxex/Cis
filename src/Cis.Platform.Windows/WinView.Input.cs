@@ -32,7 +32,9 @@ internal sealed unsafe partial class WinView
     private char _highSurrogate;
     // Whether WM_MOUSELEAVE is asked for: the pointer is inside the window as far as it knows.
     private bool _trackingLeave;
+    // Where the pointer last was (the mouse's, the pen's or automation's), and where the mouse itself last was.
     private Point _lastPointer;
+    private Point _lastMouse;
     // The mouse's (and the pen's) presses in a row.
     private PressCounter _presses;
 
@@ -136,16 +138,17 @@ internal sealed unsafe partial class WinView
         TrackLeave();
         if (!_pointer.IsHovering) _pointer.Entered(position, KeyCodes.Modifiers(), MessageTime);
         // Windows repeats the last move when nothing moved (a window appearing under the pointer, a timer of the
-        // system's): only real movement is reported.
-        if (_pointer.IsHovering && position == _lastPointer) return;
-        _lastPointer = position;
+        // system's): only real movement is reported. The mouse's own last place tells it, as automation moves the
+        // pointer without the mouse (a repeat mid-drag would otherwise pull the drag back to where the mouse rests).
+        if (_pointer.IsHovering && position == _lastMouse) return;
+        _lastPointer = _lastMouse = position;
         _pointer.Moved(position, PointerType.Mouse, KeyCodes.Modifiers(), 0, MessageTime);
     }
 
     private void OnButton(PointerButtons button, bool down, nint lParam)
     {
         var position = PointOf(lParam);
-        _lastPointer = position;
+        _lastPointer = _lastMouse = position;
         var time = MessageTime;
         var modifiers = KeyCodes.Modifiers();
         if (down)

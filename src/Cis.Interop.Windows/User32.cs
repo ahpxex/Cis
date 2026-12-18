@@ -497,6 +497,14 @@ internal static unsafe partial class User32
     public const int VK_PACKET = 0xE7;
     public const int VK_LWIN = 0x5B;
     public const int VK_RWIN = 0x5C;
+    public const int VK_NUMPAD0 = 0x60;
+    public const int VK_DECIMAL = 0x6E;
+    public const int VK_LSHIFT = 0xA0;
+    public const int VK_LCONTROL = 0xA2;
+    public const int VK_LMENU = 0xA4;
+
+    /// <summary><c>ToUnicodeEx</c>'s flag that leaves the keyboard's state (a pending dead key) as it is: Windows 10 1607 on.</summary>
+    public const uint TOUNICODE_NO_STATE_CHANGE = 0x4;
 
     public const uint MAPVK_VK_TO_CHAR = 2;
     public const uint MAPVK_VSC_TO_VK_EX = 3;

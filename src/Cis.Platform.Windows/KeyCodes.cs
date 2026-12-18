@@ -180,6 +180,36 @@ internal static class KeyCodes
         return LayoutKeys.FromCharacter((char)(mapped & 0xFFFF));
     }
 
+    /// <summary>
+    /// Where the active layout has the logical <paramref name="key"/>, to press it as a keyboard would: the physical
+    /// key, its scan code (<see cref="ScanCode"/>'s form) and the virtual key the layout makes of it. A key that types a
+    /// character is found by what it types (<see cref="Logical"/>: on AZERTY, A is at Q's position); any other is at
+    /// its own position. The keypad's digits and decimal point are their Num Lock meanings, as they type them.
+    /// </summary>
+    /// <returns>False when the layout has no key that means <paramref name="key"/>, or a PC keyboard has no such key.</returns>
+    public static bool Locate(Key key, nint layout, out Key physical, out int scanCode, out int virtualKey)
+    {
+        var typesCharacter = LayoutKeys.TypesCharacter(key);
+        foreach (var (code, position) in s_physical)
+        {
+            if (typesCharacter ? !LayoutKeys.TypesCharacter(position) : position != key) continue;
+            var vk = (int)MapVirtualKeyExW((uint)code, MAPVK_VSC_TO_VK_EX, layout);
+            if (typesCharacter && Logical(position, vk, layout) != key) continue;
+            (physical, scanCode, virtualKey) = (position, code, KeypadVirtualKey(position) ?? vk);
+            return true;
+        }
+        (physical, scanCode, virtualKey) = (Key.Unidentified, 0, 0);
+        return false;
+    }
+
+    /// <summary>The virtual key a keypad digit or decimal point has with Num Lock on (the scan code alone gives the navigation key).</summary>
+    private static int? KeypadVirtualKey(Key physical) => physical switch
+    {
+        >= Key.Numpad0 and <= Key.Numpad9 => VK_NUMPAD0 + (physical - Key.Numpad0),
+        Key.NumpadDecimal => VK_DECIMAL,
+        _ => null,
+    };
+
     /// <summary>The modifiers down now, as the thread's key state says at the message being handled.</summary>
     public static KeyModifiers Modifiers()
     {
