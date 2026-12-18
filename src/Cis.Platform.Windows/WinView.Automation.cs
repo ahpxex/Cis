@@ -171,7 +171,7 @@ internal sealed unsafe partial class WinView : IViewInput
                 return;
             }
             _highSurrogate = '\0';
-            used = _handler.OnKey(e) || (!_closed && PerformBinding(e));
+            used = _handler.OnKey(e) || (!_closed && (PerformBinding(e) || ToggleFullScreenByKey(e)));
             if (!used && !_closed && modifier == KeyModifiers.None) used = TypeCharacters(virtualKey, scanCode, modifiers, layout);
         });
         return used;

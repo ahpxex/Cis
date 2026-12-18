@@ -98,6 +98,8 @@ internal sealed unsafe partial class WinView
     private nint HitTest(POINT screen, nint system)
     {
         if (system != HTCLIENT) return system;
+        // In full screen nothing moves or resizes the window: no title bar, no edge.
+        if (_fullScreen) return HTCLIENT;
         var point = screen;
         _ = ScreenToClient(Handle, &point);
         if (OwnsCaption && point.Y < ResizeEdge && IsZoomed(Handle) == 0 && (_abilities & WindowAbilities.Resize) != 0)
