@@ -474,6 +474,34 @@ internal static unsafe partial class User32
     [LibraryImport("user32.dll")]
     public static partial int GetSystemMetricsForDpi(int index, uint dpi);
 
+    // ---- a window's icon ---------------------------------------------------------------------------------
+
+    /// <summary>Sets a window's icon (<c>WM_SETICON</c>): <c>wParam</c> which, <c>lParam</c> the icon (0: none, the class's).</summary>
+    public const uint WM_SETICON = 0x0080;
+
+    /// <summary>Asks a window's icon (<c>WM_GETICON</c>): <c>wParam</c> which; answers the icon set, 0 if none.</summary>
+    public const uint WM_GETICON = 0x007F;
+
+    /// <summary>The small icon: the title bar's, and the taskbar's where it is small.</summary>
+    public const nuint ICON_SMALL = 0;
+
+    /// <summary>The large icon: Alt+Tab's, and the taskbar's.</summary>
+    public const nuint ICON_BIG = 1;
+
+    /// <summary>The width of a large icon (<c>SM_CXICON</c>).</summary>
+    public const int SM_CXICON = 11;
+
+    /// <summary>The image of an icon group (<c>GRPICONDIR</c>) that best fits <paramref name="width"/> × <paramref name="height"/>: its resource id, 0 if none.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial int LookupIconIdFromDirectoryEx(byte* directory, int icon, int width, int height, uint flags);
+
+    /// <summary>
+    /// An icon from an icon image's resource bytes (<paramref name="version"/> <c>0x00030000</c>), scaled to
+    /// <paramref name="width"/> × <paramref name="height"/>; 0 on failure. Destroyed with <c>DestroyIcon</c>.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial nint CreateIconFromResourceEx(byte* bits, uint size, int icon, uint version, int width, int height, uint flags);
+
     // ---- mouse -------------------------------------------------------------------------------------------
 
     public const int SM_CYCAPTION = 4;
