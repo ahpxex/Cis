@@ -34,6 +34,21 @@ public partial class KeyCodesTests
     }
 
     [Fact]
+    public void The_keypad_with_Num_Lock_off_means_the_navigation_keys_its_virtual_keys_say()
+    {
+        using var us = Layout.Load("00000409");
+        // With Num Lock on, the digits; off (the virtual keys Windows gives then), the arrows, Home and the rest.
+        Assert.Equal(Key.Numpad6, KeyCodes.Logical(Key.Numpad6, VK_NUMPAD0 + 6, us.Handle));
+        Assert.Equal(Key.ArrowRight, KeyCodes.Logical(Key.Numpad6, 0x27, us.Handle));
+        Assert.Equal(Key.Home, KeyCodes.Logical(Key.Numpad7, 0x24, us.Handle));
+        Assert.Equal(Key.Insert, KeyCodes.Logical(Key.Numpad0, 0x2D, us.Handle));
+        Assert.Equal(Key.Delete, KeyCodes.Logical(Key.NumpadDecimal, 0x2E, us.Handle));
+        Assert.Equal(Key.NumpadClear, KeyCodes.Logical(Key.Numpad5, 0x0C, us.Handle));
+        // The arrow keys themselves stay what they are.
+        Assert.Equal(Key.ArrowRight, KeyCodes.Logical(Key.ArrowRight, 0x27, us.Handle));
+    }
+
+    [Fact]
     public void Each_key_has_one_position_but_the_two_that_Windows_reports_two_ways()
     {
         var positions = KeyCodes.Positions.GroupBy(p => p.Value).Where(g => g.Count() > 1).ToDictionary(g => g.Key, g => g.Count());
