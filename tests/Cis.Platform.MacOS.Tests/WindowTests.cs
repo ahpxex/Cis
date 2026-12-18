@@ -9,8 +9,11 @@ namespace Cis.Platform.MacOS.Tests;
 /// closing view (the platform tells the app once, calls nothing else of it but OnClosed, and Run rethrows that
 /// exception), and exits with 0 when everything it checked held. Its output says what failed otherwise. A check it could not make here
 /// (one that needs the application active, which macOS refuses while the user works in another) skips the test rather
-/// than passing it.
+/// than passing it. It times frames while the window is resized live, so it runs with the timed tests, other test
+/// assemblies kept off (on a busy machine the longest frame measured the wait for a core).
 /// </summary>
+[Collection(nameof(Timed))]
+[Trait("Category", "Timed")]
 public class WindowTests
 {
     private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(90);

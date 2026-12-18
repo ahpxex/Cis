@@ -3,12 +3,23 @@ using System.Diagnostics;
 namespace Cis.Platform.Windows.Tests;
 
 /// <summary>
+/// Tests that time work, and so must not run alongside others: the collection keeps this assembly's other tests off,
+/// and the <c>Category=Timed</c> trait lets a run keep other test assemblies off too.
+/// </summary>
+[CollectionDefinition(nameof(Timed), DisableParallelization = true)]
+public sealed class Timed;
+
+/// <summary>
 /// The backend end to end, in a real window: <c>Cis.Platform.Windows.WindowTests</c> runs <see cref="WinPlatform"/> in a
 /// process of its own, checks frames, pixels, input, sizes and states, the clipboard and closing, then runs it again
 /// several times, as the app throwing into it from different places, and exits with 0 when everything it checked held.
 /// Its output says what failed otherwise. It needs the desktop: run in a session without one (a service's), it can't
-/// show its window, and this test fails saying so.
+/// show its window, and this test fails saying so. It times the frames while the window is resized on every one, so it
+/// runs with the timed tests, other test assemblies kept off: run beside them on CI, a thread sleeping 5 ms at a time
+/// in it woke up to 104 ms late.
 /// </summary>
+[Collection(nameof(Timed))]
+[Trait("Category", "Timed")]
 public class WindowTests
 {
     private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(120);
