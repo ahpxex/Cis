@@ -48,6 +48,7 @@ public sealed partial class WinPlatform : IPlatform
     private readonly IApplication _application;
     private readonly List<WinView> _views = [];
     private readonly MessageSink _sink;
+    private WinGlobalShortcuts? _globalShortcuts;
     private Dispatcher? _dispatcher;
     private FrameClock? _clock;
     private WinClipboard? _clipboard;
@@ -191,6 +192,8 @@ public sealed partial class WinPlatform : IPlatform
                 _alert?.Abandon();
                 _alert = null;
                 _clock.Stop();
+                _globalShortcuts?.ReleaseAll();
+                _globalShortcuts = null;
                 StopSystemState();
                 StopSettings();
                 if (_cloakHook != 0) _ = UnhookWinEvent(_cloakHook);
@@ -534,7 +537,11 @@ public sealed partial class WinPlatform : IPlatform
 
     public IReadOnlyList<string> UrlSchemes => [];
 
-    public IGlobalShortcuts? GlobalShortcuts => null;
+    /// <inheritdoc/>
+    /// <remarks>Windows' hot keys, to the hidden window (<see cref="WinGlobalShortcuts"/>).</remarks>
+    public IGlobalShortcuts GlobalShortcuts => _globalShortcuts ??= new WinGlobalShortcuts(this);
+
+    IGlobalShortcuts? IPlatform.GlobalShortcuts => GlobalShortcuts;
 
     public ILaunchAtLogin? LaunchAtLogin => null;
 
@@ -628,7 +635,7 @@ public sealed partial class WinPlatform : IPlatform
 
     /// <summary>
     /// The platform's hidden window: posted work, refresh ticks, stopping from another thread, and the system's
-    /// broadcasts of a changed setting, of its power and of the session.
+    /// broadcasts of a changed setting, of its power and of the session; the app's hot keys.
     /// </summary>
     private sealed class MessageSink(WinPlatform platform) : WindowTarget
     {
@@ -653,6 +660,9 @@ public sealed partial class WinPlatform : IPlatform
                     return 1;
                 case WM_WTSSESSION_CHANGE:
                     platform.OnSessionChange();
+                    return 0;
+                case WM_HOTKEY:
+                    platform._globalShortcuts?.Pressed((int)wParam);
                     return 0;
                 default:
                     return DefWindowProcW(hwnd, message, wParam, lParam);
