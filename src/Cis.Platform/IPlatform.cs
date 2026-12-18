@@ -198,8 +198,19 @@ public interface IPlatform
     /// <exception cref="ArgumentException">The URL is relative.</exception>
     bool OpenUrl(Uri url);
 
-    /// <summary>The menus along the top of the screen while the app is in front; null where the platform has no such bar (phones).</summary>
+    /// <summary>
+    /// The menus along the top of the screen while the app is in front; null where the platform has no such bar: phones,
+    /// and where the app's menu bar belongs in its windows (<see cref="MenuBarInWindows"/>).
+    /// </summary>
     INativeMenuBar? MenuBar { get; }
+
+    /// <summary>
+    /// Whether the app's menu bar shows in each of its windows, along their tops, drawn by the app (Windows): the
+    /// platform draws none itself (<see cref="MenuBar"/> is null), and its own keys for one (Alt and F10, which on Windows
+    /// would open the window's system menu otherwise) reach the views' handlers. False where the system shows the menu
+    /// bar (macOS) and where there is none (phones).
+    /// </summary>
+    bool MenuBarInWindows { get; }
 
     /// <summary>The app's icon where the system shows the running app (the Dock on macOS), and what it shows on it; null where there is none.</summary>
     IAppTile? AppTile { get; }
