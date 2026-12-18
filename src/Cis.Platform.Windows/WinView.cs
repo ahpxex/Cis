@@ -628,7 +628,12 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     {
         if (!_ready || _closed || focused == _focused || _platform.Failed) return;
         _focused = focused;
-        if (!focused) _pointer.Cancel(WinClock.Now);
+        if (!focused)
+        {
+            _pointer.Cancel(WinClock.Now);
+            _penInContact = false;
+            CancelTouches(WinClock.Now);
+        }
         _handler.OnFocusChanged(focused);
     }
 

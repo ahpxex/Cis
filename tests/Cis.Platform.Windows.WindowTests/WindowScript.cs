@@ -10,8 +10,8 @@ namespace Cis.Platform.Windows.WindowTests;
 /// Opens a window and checks the backend in it: frames paced by the display and drawn into the window (read back from
 /// its pixels, a partial frame and the system's own repainting included), input as the system delivers it (messages
 /// sent to the window, and keys posted through the message loop, which makes their characters), resizing with a frame
-/// drawn before it returns, sizes kept to limits, moving, maximizing, minimizing, hiding and cloaking, the dispatcher,
-/// the clipboard, and closing, as the user asks and as the app does.
+/// drawn before it returns, sizes kept to limits, moving, maximizing, minimizing, hiding and cloaking, pens and touch
+/// (injected as a digitizer would), the dispatcher, the clipboard, and closing, as the user asks and as the app does.
 /// </summary>
 /// <remarks>
 /// A watchdog (<see cref="CheckProgress"/>) ends the process when the script stops making progress for
@@ -141,6 +141,7 @@ internal sealed partial class WindowScript(int mainThread) : IApplication, IView
         await Characters(view);
         await Mouse(view);
         Wheel();
+        await PensAndTouch(view);
         await Resizing(view);
         await DpiChanges(view);
         await FrameAtATime(view);

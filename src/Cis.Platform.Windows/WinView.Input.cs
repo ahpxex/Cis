@@ -3,14 +3,13 @@ using static Cis.Interop.Windows.User32;
 
 namespace Cis.Platform.Windows;
 
-/// <summary>The window's input: the mouse, the wheel, keys and typed text.</summary>
+/// <summary>The window's input: the mouse, the wheel, keys and typed text (touch and pens in <c>WinView.Pointer.cs</c>).</summary>
 /// <remarks>
 /// <para>
 /// The mouse comes as the classic mouse messages. The window takes the mouse while a button is held (<c>SetCapture</c>),
 /// so a drag goes on outside it; leaving is heard by asking for <c>WM_MOUSELEAVE</c> once the pointer is inside, and the
 /// <see cref="PointerTracker"/> holds a leave back until the last button is released. Losing the capture to another
-/// window mid-drag cancels the press. Presses in a row are counted here, by the system's double-click time and
-/// distance, as Windows counts only two (and only with a class style the backend doesn't set).
+/// window mid-drag cancels the press. Presses in a row are counted here (<see cref="PressCounter"/>).
 /// </para>
 /// <para>
 /// Keys are routed as the platform promises: a key goes to the handler, and if unused there to the text input client
@@ -34,11 +33,8 @@ internal sealed unsafe partial class WinView
     // Whether WM_MOUSELEAVE is asked for: the pointer is inside the window as far as it knows.
     private bool _trackingLeave;
     private Point _lastPointer;
-    // The press before, for counting presses in a row.
-    private PointerButtons _lastPressButton;
-    private TimeSpan _lastPressTime;
-    private POINT _lastPressAt;
-    private int _pressCount;
+    // The mouse's (and the pen's) presses in a row.
+    private PressCounter _presses;
 
     public void SetTextInput(ITextInputClient? client, TextInputOptions options = default)
     {
@@ -70,6 +66,8 @@ internal sealed unsafe partial class WinView
                 OnButton(ButtonOf(message, wParam), down: false, lParam);
                 result = message == WM_XBUTTONUP ? 1 : 0;
                 return true;
+            case WM_POINTERDOWN or WM_POINTERUPDATE or WM_POINTERUP or WM_POINTERENTER or WM_POINTERLEAVE or WM_POINTERCAPTURECHANGED:
+                return HandlePointer(message, wParam);
             case WM_MOUSELEAVE:
                 _trackingLeave = false;
                 _pointer.Exited(_lastPointer, KeyCodes.Modifiers(), MessageTime);
@@ -153,31 +151,15 @@ internal sealed unsafe partial class WinView
         if (down)
         {
             TrackLeave();
-            var count = CountPress(button, new POINT { X = SignedLow(lParam), Y = SignedHigh(lParam) }, time);
+            var count = _presses.Press(button, new POINT { X = SignedLow(lParam), Y = SignedHigh(lParam) }, time, DoubleClickRect(), DoubleClickTime);
             if (_pointer.Buttons == PointerButtons.None) _ = SetCapture(Handle);
             _pointer.Pressed(button, position, PointerType.Mouse, modifiers, 0, time, count);
         }
         else
         {
-            _pointer.Released(button, position, PointerType.Mouse, modifiers, time, _pressCount);
+            _pointer.Released(button, position, PointerType.Mouse, modifiers, time, _presses.Count);
             if (_pointer.Buttons == PointerButtons.None && GetCapture() == Handle) _ = ReleaseCapture();
         }
-    }
-
-    /// <summary>
-    /// How many presses in a row this one makes: one more than the last if it is the same button, within the system's
-    /// double-click time of it and its double-click rectangle around it; otherwise one.
-    /// </summary>
-    private int CountPress(PointerButtons button, POINT at, TimeSpan time)
-    {
-        var width = GetSystemMetricsForDpi(SM_CXDOUBLECLK, _dpi);
-        var height = GetSystemMetricsForDpi(SM_CYDOUBLECLK, _dpi);
-        var inRow = _pressCount > 0 && button == _lastPressButton
-            && time - _lastPressTime <= TimeSpan.FromMilliseconds(GetDoubleClickTime())
-            && Math.Abs(at.X - _lastPressAt.X) <= width / 2 && Math.Abs(at.Y - _lastPressAt.Y) <= height / 2;
-        _pressCount = inRow ? _pressCount + 1 : 1;
-        (_lastPressButton, _lastPressTime, _lastPressAt) = (button, time, at);
-        return _pressCount;
     }
 
     /// <summary>
