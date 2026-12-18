@@ -302,6 +302,23 @@ internal static unsafe partial class User32
     [LibraryImport("user32.dll")]
     public static partial int IsWindow(nint hwnd);
 
+    /// <summary>Calls <paramref name="callback"/> with each top-level window, front to back, until it returns 0.</summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int EnumWindows(delegate* unmanaged<nint, nint, int> callback, nint data);
+
+    /// <summary>The thread that made <paramref name="hwnd"/>, and its process in <paramref name="processId"/>.</summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial uint GetWindowThreadProcessId(nint hwnd, uint* processId);
+
+    public const uint GW_OWNER = 4;
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial nint GetWindow(nint hwnd, uint command);
+
+    /// <summary>Lets process <paramref name="processId"/> bring a window of its own to the front, as the foreground process may.</summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int AllowSetForegroundWindow(uint processId);
+
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial int InvalidateRect(nint hwnd, RECT* rect, int erase);
 
