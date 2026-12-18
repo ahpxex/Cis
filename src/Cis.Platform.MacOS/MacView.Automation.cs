@@ -41,6 +41,9 @@ internal sealed partial class MacView : IViewInput, IViewCapture
     // The buttons automation holds down.
     private PointerButtons _sentButtons;
 
+    // Whether a mouse event automation sent is being dispatched, which a drag starts from within the app.
+    private bool _sendingMouse;
+
     // The event automation is sending, while AppKit dispatches it, and what became of it there.
     private nint _sentEvent;
     private bool _sentReached;
@@ -121,6 +124,18 @@ internal sealed partial class MacView : IViewInput, IViewCapture
         };
         _sentButtons = buttons;
 
+        // A drag the app started from automation's mouse has it, over whichever of the app's windows it is sent to.
+        if (_platform.InAppDrag is { } drag)
+        {
+            AsCallback(() =>
+            {
+                if (kind == PointerEventKind.Move) drag.MoveTo(_handler, position, modifiers);
+                else if (kind == PointerEventKind.Up && button == PointerButtons.Primary) drag.Release(_handler, position, modifiers);
+                if (drag.IsEnded) _platform.InAppDrag = null;
+            });
+            return;
+        }
+
         using var pool = AutoreleasePool.Push();
         var location = Msg.SendPoint(_view, Sel.Get("convertPoint:toView:"), new CGPoint(position.X, position.Y), 0);
         var windowNumber = Msg.Send(_window, Sel.Get("windowNumber"));
@@ -137,7 +152,15 @@ internal sealed partial class MacView : IViewInput, IViewCapture
         }
         if (type != NS.EventTypeMouseMoved)
         {
-            Msg.SendVoid(_window, Sel.Get("sendEvent:"), e);
+            _sendingMouse = true;
+            try
+            {
+                Msg.SendVoid(_window, Sel.Get("sendEvent:"), e);
+            }
+            finally
+            {
+                _sendingMouse = false;
+            }
             return;
         }
         var accepted = Msg.SendBool(_window, Sel.Get("acceptsMouseMovedEvents"));
@@ -186,6 +209,13 @@ internal sealed partial class MacView : IViewInput, IViewCapture
         if (kind is not (KeyEventKind.Down or KeyEventKind.Up)) throw new ArgumentOutOfRangeException(nameof(kind), kind, "A key goes down or up.");
         ObjectDisposedException.ThrowIf(_closed, this);
         if (Focus == InputFocus.None) throw new InvalidOperationException("Keys go to the view that has the keyboard: take it with TakeFocus first.");
+        // Escape gives up a drag the app started from automation's mouse, as it gives up AppKit's.
+        if (kind == KeyEventKind.Down && key == Key.Escape && _platform.InAppDrag is { } drag)
+        {
+            _platform.InAppDrag = null;
+            AsCallback(drag.Cancel);
+            return true;
+        }
         using var pool = AutoreleasePool.Push();
         var windowNumber = Msg.Send(_window, Sel.Get("windowNumber"));
         var (modifier, deviceFlag) = KeyCodes.ModifierOf(key);

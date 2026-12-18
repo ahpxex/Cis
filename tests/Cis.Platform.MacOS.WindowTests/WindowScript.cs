@@ -196,6 +196,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         await TextInput(view);
         await TextServices(view);
         await Automation(view);
+        await FromAutomation(view);
         await FrameAtATime(view);
         ReadAccessibility(view);
 
@@ -831,6 +832,11 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     public void OnPointer(in PointerEvent e)
     {
         _pointers.Add(e);
+        if (e.Kind == PointerEventKind.Down && _dragOnPress is { } start)
+        {
+            _dragOnPress = null;
+            _dragSession = _view!.StartDrag(start);
+        }
         if (_closeOnPointerUp && e.Kind == PointerEventKind.Up) _view!.Dispose();
     }
 

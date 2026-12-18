@@ -482,6 +482,9 @@ public sealed partial class MacPlatform : IPlatform
             // Quit closes them all first), and it is told before they close.
             TellFailure();
             foreach (var view in _views.ToArray()) view.Dispose();
+            // A drag automation's mouse had is given up with the app.
+            InAppDrag?.Cancel();
+            InAppDrag = null;
             // What the app showed outside its windows comes down, so the next run starts from the platform's own.
             TakeDownShell();
             // The event loop is over, so no AppKit callback is running: what is left can go now.
@@ -809,6 +812,9 @@ public sealed partial class MacPlatform : IPlatform
             ReportFailure(ex);
         }
     }
+
+    /// <summary>The drag the app started from automation's mouse that follows it (<see cref="InAppDrag"/>), until it is dropped or given up.</summary>
+    internal InAppDrag? InAppDrag { get; set; }
 
     private bool CloseAllViews()
     {

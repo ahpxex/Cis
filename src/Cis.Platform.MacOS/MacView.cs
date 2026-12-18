@@ -1352,15 +1352,17 @@ internal sealed partial class MacView : IPlatformView
             _pointer.Released(button, position, type, modifiers, timestamp, clickCount);
             return;
         }
-        // A press of the primary button may start a drag (StartDrag), from this event.
-        if (button == PointerButtons.Primary) _dragFrom = e;
+        // A press of the primary button may start a drag (StartDrag), from this event; from automation's, one within the app.
+        if (button == PointerButtons.Primary) BeginDragFrom(e);
+        var handled = false;
         try
         {
             _pointer.Pressed(button, position, type, modifiers, Msg.SendFloat(e, Sel.Get("pressure")), timestamp, clickCount);
+            handled = true;
         }
         finally
         {
-            _dragFrom = 0;
+            EndDragFrom(handled);
         }
         DragStarted(timestamp);
     }
@@ -1391,16 +1393,18 @@ internal sealed partial class MacView : IPlatformView
         if (_closed || !TakeMove(e)) return;
         var type = EventTranslation.IsPen(e) ? PointerType.Pen : PointerType.Mouse;
         var timestamp = EventTranslation.Timestamp(e);
-        // A move with the primary button held may start a drag (StartDrag), from this event.
-        if ((_pointer.Buttons & PointerButtons.Primary) != 0) _dragFrom = e;
+        // A move with the primary button held may start a drag (StartDrag), from this event; from automation's, one within the app.
+        if ((_pointer.Buttons & PointerButtons.Primary) != 0) BeginDragFrom(e);
+        var handled = false;
         try
         {
             _pointer.Moved(EventTranslation.Position(e, _view), type, EventTranslation.Modifiers(Msg.Send(e, Sel.Get("modifierFlags"))),
                 Msg.SendFloat(e, Sel.Get("pressure")), timestamp);
+            handled = true;
         }
         finally
         {
-            _dragFrom = 0;
+            EndDragFrom(handled);
         }
         DragStarted(timestamp);
     }
@@ -1497,8 +1501,35 @@ internal sealed partial class MacView : IPlatformView
     /// <summary>The mouse event being handled that a drag may start from: a press or move of the primary button.</summary>
     private nint _dragFrom;
 
-    /// <summary>Whether a drag started from the event being handled, which then hands the pointer to AppKit.</summary>
+    /// <summary>Whether that event is automation's (sent through <see cref="SendMouse"/>), which a drag within the app starts from.</summary>
+    private bool _inAppDragFrom;
+
+    /// <summary>Whether a drag started from the event being handled, which then hands the pointer to AppKit (or the drag within the app).</summary>
     private bool _dragStarted;
+
+    /// <summary>The drag within the app started from automation's event being handled, which follows automation's mouse once it has been.</summary>
+    private InAppDrag? _startedInAppDrag;
+
+    /// <summary>Has the press or move <paramref name="e"/>, about to go to the handler, be one a drag may start from, until <see cref="EndDragFrom"/>.</summary>
+    private void BeginDragFrom(nint e)
+    {
+        if (_sendingMouse) _inAppDragFrom = true;
+        else _dragFrom = e;
+    }
+
+    /// <summary>
+    /// The press or move has been handled (<paramref name="handled"/>; false when the handler threw): a drag within
+    /// the app it started is given up if the handler failed; otherwise <see cref="DragStarted"/> sets it going.
+    /// </summary>
+    private void EndDragFrom(bool handled)
+    {
+        _dragFrom = 0;
+        _inAppDragFrom = false;
+        if (handled || _startedInAppDrag is not { } drag) return;
+        _startedInAppDrag = null;
+        _dragStarted = false;
+        drag.Cancel();
+    }
 
     /// <inheritdoc/>
     public bool SupportsDragOut => true;
@@ -1509,8 +1540,16 @@ internal sealed partial class MacView : IPlatformView
         ArgumentNullException.ThrowIfNull(drag);
         drag.Validate();
         ObjectDisposedException.ThrowIf(_closed, this);
-        if (_dragFrom == 0) throw new InvalidOperationException("A drag starts while the primary button, pressed on the view, is held: from its press or a move.");
-        if (MacDragSession.Current is not null) throw new InvalidOperationException("A drag is under way already.");
+        if (_dragFrom == 0 && !_inAppDragFrom) throw new InvalidOperationException("A drag starts while the primary button, pressed on the view, is held: from its press or a move.");
+        if (MacDragSession.Current is not null || _platform.InAppDrag is not null || _startedInAppDrag is not null)
+            throw new InvalidOperationException("A drag is under way already.");
+        if (_inAppDragFrom)
+        {
+            // From automation's mouse: AppKit's drag would follow the user's own mouse, so one within the app follows automation's.
+            _startedInAppDrag = new InAppDrag(_platform.Dispatcher, drag, MacDragging.NarrowedByKeys);
+            _dragStarted = true;
+            return _startedInAppDrag;
+        }
         using var pool = AutoreleasePool.Push();
         var session = new MacDragSession(_platform.Dispatcher, drag);
         var native = Msg.Send(_view, Sel.Get("beginDraggingSessionWithItems:event:source:"), session.CreateItems(), _dragFrom, _view);
@@ -1529,6 +1568,10 @@ internal sealed partial class MacView : IPlatformView
         if (!_dragStarted) return;
         _dragStarted = false;
         if (!_closed) _pointer.Cancel(timestamp);
+        if (_startedInAppDrag is not { } drag) return;
+        _startedInAppDrag = null;
+        if (_closed || _platform.Failed) drag.Cancel();
+        else _platform.InAppDrag = drag;
     }
 
     internal void OnGesture(nint e, GestureKind kind)
@@ -1692,6 +1735,7 @@ internal sealed partial class MacView : IPlatformView
         }
         _loop.Dispose();
         UpdateTrackingArea();
+        _platform.InAppDrag?.Closed(_handler);
         try
         {
             _handler.OnClosed();
