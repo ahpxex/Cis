@@ -433,7 +433,18 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     public void Dispose()
     {
         if (_closed) return;
-        // WM_DESTROY tears the view down (OnDestroying).
+        Destroy();
+    }
+
+    /// <summary>
+    /// Destroys the window, its render thread stopped first: a renderer must not be making or using the window's swap
+    /// chain while the window goes (DXGI refuses a window being destroyed, E_ACCESSDENIED). WM_DESTROY tears the rest
+    /// of the view down (<see cref="OnDestroying"/>), and stops the render thread itself when something else destroyed
+    /// the window.
+    /// </summary>
+    private void Destroy()
+    {
+        _loop.Dispose();
         _ = DestroyWindow(Handle);
     }
 
@@ -498,9 +509,18 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     /// <summary>Called on the render thread when a frame could not be shown: the window catches up with a new frame.</summary>
     private void OnSkipped() => _platform.Dispatcher.Post(_requestAfterSkip);
 
-    /// <summary>Creates the renderer, on the render thread.</summary>
-    private SoftwareWindowSurface CreateSurface()
+    /// <summary>
+    /// Creates the renderer, on the render thread: Direct3D 11 where a device can be made, else the CPU renderer. A
+    /// surface made again after a lost device follows the same rule.
+    /// </summary>
+    private IRenderSurface CreateSurface()
     {
+        if (_platform.UsesGpu && D3D11WindowSurface.TryCreate(Handle) is { } gpu)
+        {
+            // Nothing for WM_PAINT to copy: the compositor keeps the swap chain's last frame.
+            Volatile.Write(ref _software, null);
+            return gpu;
+        }
         var surface = new SoftwareWindowSurface(Handle);
         Volatile.Write(ref _software, surface);
         return surface;
@@ -703,7 +723,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
                 ShowCursor();
                 return 1;
             case WM_CLOSE:
-                if (AskToClose()) _ = DestroyWindow(hwnd);
+                if (AskToClose()) Destroy();
                 return 0;
             case WM_DESTROY:
                 OnDestroying();

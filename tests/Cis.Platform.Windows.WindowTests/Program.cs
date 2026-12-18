@@ -11,22 +11,31 @@ if (!Native.IsWindowStationVisible())
     Console.Error.WriteLine($"window tests: no one sees this process's windows: it has {Native.DescribeProcess()} (a service's, as over SSH); run it in a desktop session");
     return 4;
 }
-var apartment = Thread.CurrentThread.GetApartmentState();
-var script = new WindowScript(Environment.CurrentManagedThreadId);
-using (new Timer(_ => script.CheckProgress(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)))
+// The script runs once with each renderer a window has: Direct3D 11 (the swap chain; WARP where there is no GPU, as on
+// CI), then the CPU renderer's GDI copies, which CIS_RENDERER=software asks for.
+var result = 0;
+var renderer = Environment.GetEnvironmentVariable("CIS_RENDERER");
+foreach (var software in (ReadOnlySpan<bool>)[false, true])
 {
-    try
+    Environment.SetEnvironmentVariable("CIS_RENDERER", software ? "software" : "d3d11");
+    var apartment = Thread.CurrentThread.GetApartmentState();
+    var script = new WindowScript(Environment.CurrentManagedThreadId, software);
+    using (new Timer(_ => script.CheckProgress(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)))
     {
-        WinPlatform.Run(script);
+        try
+        {
+            WinPlatform.Run(script);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"The backend failed with {script.Renderer} at the step \"{script.CurrentStep}\": {ex}");
+            return 2;
+        }
     }
-    catch (Exception ex)
-    {
-        Console.Error.WriteLine($"The backend failed: {ex}");
-        return 2;
-    }
+    script.CheckAfterRun(apartment);
+    result = Math.Max(result, script.Report());
 }
-script.CheckAfterRun(apartment);
-var result = script.Report();
+Environment.SetEnvironmentVariable("CIS_RENDERER", renderer);
 // Then the platform again, as many times: these runs have their own watchdog.
 var later = new LaterRuns();
 later.RunAll();
