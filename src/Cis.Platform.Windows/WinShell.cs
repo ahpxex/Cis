@@ -5,7 +5,8 @@ namespace Cis.Platform.Windows;
 
 /// <summary>
 /// What the app asks of Explorer: to show an item (<see cref="Reveal"/>), to open a file as a double-click there does
-/// (<see cref="Open"/>), and to move an item to the Recycle Bin (<see cref="TrashAsync"/>).
+/// (<see cref="Open"/>) or a URL as a click on a link does (<see cref="OpenUrl"/>), and to move an item to the Recycle
+/// Bin (<see cref="TrashAsync"/>).
 /// </summary>
 internal static unsafe partial class WinShell
 {
@@ -60,21 +61,16 @@ internal static unsafe partial class WinShell
     }
 
     /// <summary>
-    /// Whether something opens the item at <paramref name="path"/>: a folder opens in Explorer; a file's type does if its
-    /// default verb has a command, a COM object it is handed to (a packaged app, Explorer's own) or a drop target, the
-    /// shell's Unknown type left out (its verb is the Open with dialog); a shortcut, whose type has none, if what it
-    /// points at does (where it points at no file, at an app or a place of the shell, Explorer opens that).
+    /// Whether something opens the item at <paramref name="path"/>: a folder opens in Explorer; a file's type does if it
+    /// has an app (<see cref="HasApp"/>); a shortcut, whose type has none, if what it points at does (where it points at
+    /// no file, at an app or a place of the shell, Explorer opens that).
     /// </summary>
     internal static bool Opens(string path, int depth)
     {
         if (Directory.Exists(path)) return true;
         if (!File.Exists(path)) return false;
         var extension = System.IO.Path.GetExtension(path);
-        if (extension.Length > 1 && (HasVerb(extension, Shell32.ASSOCSTR_COMMAND) || HasVerb(extension, Shell32.ASSOCSTR_DELEGATEEXECUTE)
-            || HasVerb(extension, Shell32.ASSOCSTR_DROPTARGET)))
-        {
-            return true;
-        }
+        if (extension.Length > 1 && HasApp(extension, 0)) return true;
         return depth < ShortcutDepth && ShortcutTarget(path) switch
         {
             null => false,
@@ -83,10 +79,70 @@ internal static unsafe partial class WinShell
         };
     }
 
-    private static bool HasVerb(string extension, int kind)
+    /// <summary>
+    /// Whether the type or scheme <paramref name="assoc"/> (<paramref name="flags"/>: 0 for a file's extension,
+    /// <see cref="Shell32.ASSOCF_IS_PROTOCOL"/> for a URL's scheme) has an app: its default verb has a command, a COM
+    /// object it is handed to (a packaged app, Explorer's own) or a drop target. The shell's Unknown type is left out,
+    /// and so is a verb that is the Open with dialog (the command <c>OpenWith.exe</c>, its delegate), which Windows sets
+    /// for a scheme no app has (<c>tel</c> on a computer without a phone app) and a type whose app went.
+    /// </summary>
+    internal static bool HasApp(string assoc, uint flags)
+    {
+        flags |= Shell32.ASSOCF_INIT_IGNOREUNKNOWN;
+        var command = Query(assoc, flags, Shell32.ASSOCSTR_COMMAND);
+        var handedTo = Query(assoc, flags, Shell32.ASSOCSTR_DELEGATEEXECUTE);
+        if (IsOpenWith(command, handedTo)) return false;
+        return command is not null || handedTo is not null || Query(assoc, flags, Shell32.ASSOCSTR_DROPTARGET) is not null;
+    }
+
+    /// <summary>The Open with dialog's delegate (<c>OpenWith.exe</c>'s), as Windows registers it for what has no app.</summary>
+    private static readonly Guid s_openWithDelegate = new(0xE44E9428, 0xBDBC, 0x4987, 0xA0, 0x99, 0x40, 0xDC, 0x8F, 0xD2, 0x55, 0xE7);
+
+    private static bool IsOpenWith(string? command, string? handedTo) =>
+        (handedTo is not null && Guid.TryParse(handedTo, out var clsid) && clsid == s_openWithDelegate)
+        || (command is not null && ProgramOf(command).Equals("OpenWith.exe", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The file name of the program a command line runs: its first argument, quoted or not.</summary>
+    private static string ProgramOf(string command)
+    {
+        var line = command.TrimStart();
+        var program = line.StartsWith('"') ? line[1..].Split('"')[0] : line.Split(' ')[0];
+        return System.IO.Path.GetFileName(program);
+    }
+
+    /// <summary>The string <paramref name="kind"/> of <paramref name="assoc"/>'s default verb; null where it has none.</summary>
+    private static string? Query(string assoc, uint flags, int kind)
     {
         uint length = 0;
-        return Shell32.AssocQueryStringW(Shell32.ASSOCF_INIT_IGNOREUNKNOWN, kind, extension, null, null, &length) >= 0;
+        if (Shell32.AssocQueryStringW(flags, kind, assoc, null, null, &length) < 0 || length == 0) return null;
+        var chars = new char[length];
+        fixed (char* buffer = chars)
+        {
+            if (Shell32.AssocQueryStringW(flags, kind, assoc, null, buffer, &length) < 0) return null;
+            return new string(buffer);
+        }
+    }
+
+    /// <summary>
+    /// Opens <paramref name="url"/> with the app its scheme has (<c>ShellExecuteExW</c>), a browser for <c>https</c>;
+    /// a <c>file:</c> URL as <see cref="Open"/> opens its file. False where no app has the scheme (<see cref="HasApp"/>):
+    /// the shell would put up its own question (an app to look for in the Store, Open with) otherwise.
+    /// </summary>
+    public static bool OpenUrl(Uri url)
+    {
+        if (url.IsFile) return (url.IsUnc || System.IO.Path.IsPathFullyQualified(url.LocalPath)) && Open(url.LocalPath);
+        if (!HasApp(url.Scheme, Shell32.ASSOCF_IS_PROTOCOL)) return false;
+        fixed (char* address = url.AbsoluteUri)
+        {
+            var info = new Shell32.SHELLEXECUTEINFOW
+            {
+                cbSize = (uint)sizeof(Shell32.SHELLEXECUTEINFOW),
+                fMask = Shell32.SEE_MASK_FLAG_NO_UI,
+                lpFile = address,
+                nShow = User32.SW_SHOWNORMAL,
+            };
+            return Shell32.ShellExecuteExW(&info) != 0;
+        }
     }
 
     /// <summary>

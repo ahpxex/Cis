@@ -412,12 +412,17 @@ public sealed partial class WinPlatform : IPlatform
 
     public void SetApplicationIcon(Bitmap? icon) => Dispatcher.VerifyAccess();
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The app the URL's scheme has, as a click on a link in Explorer opens it (<see cref="WinShell.OpenUrl"/>), asked
+    /// first whether there is one: for a scheme no app has, the shell would put up its own question.
+    /// </remarks>
     public bool OpenUrl(Uri url)
     {
         ArgumentNullException.ThrowIfNull(url);
         if (!url.IsAbsoluteUri) throw new ArgumentException($"'{url}' is not an absolute URL.", nameof(url));
         Dispatcher.VerifyAccess();
-        return false;
+        return WinShell.OpenUrl(url);
     }
 
     /// <inheritdoc/>
