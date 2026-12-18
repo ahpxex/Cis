@@ -49,6 +49,8 @@ public sealed partial class WinPlatform : IPlatform
     private readonly List<WinView> _views = [];
     private readonly MessageSink _sink;
     private WinGlobalShortcuts? _globalShortcuts;
+    private WinLaunchAtLogin? _launchAtLogin;
+    private bool _launchAtLoginChecked;
     private Dispatcher? _dispatcher;
     private FrameClock? _clock;
     private WinClipboard? _clipboard;
@@ -548,7 +550,20 @@ public sealed partial class WinPlatform : IPlatform
 
     IGlobalShortcuts? IPlatform.GlobalShortcuts => GlobalShortcuts;
 
-    public ILaunchAtLogin? LaunchAtLogin => null;
+    /// <inheritdoc/>
+    /// <remarks>The user's <c>Run</c> key (<see cref="WinLaunchAtLogin"/>): null when the <c>dotnet</c> host runs the app.</remarks>
+    public ILaunchAtLogin? LaunchAtLogin
+    {
+        get
+        {
+            if (!_launchAtLoginChecked)
+            {
+                _launchAtLoginChecked = true;
+                _launchAtLogin = WinLaunchAtLogin.Create(this);
+            }
+            return _launchAtLogin;
+        }
+    }
 
     public IFileBookmarks? FileBookmarks => null;
 
