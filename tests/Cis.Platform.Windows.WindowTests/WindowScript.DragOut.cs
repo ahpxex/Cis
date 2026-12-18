@@ -316,6 +316,23 @@ internal sealed partial class WindowScript
             Check(foreign.Offered.Count > 0 && foreign.Offered.TrueForAll(o => o == DROPEFFECT_COPY),
                 $"another app is offered only what the app allows outside it, a copy (not the move it allows within): {string.Join(", ", foreign.Offered)}");
             Check(foreign.Dropped && done == DropEffects.Copy, $"dropped there, the drag's outcome is the copy it did: {done}, dropped {foreign.Dropped}");
+
+            // A target doing an optimized move, as Explorer moves files within a volume: it moves them itself, reports
+            // no effect, and puts the move it did on the data object.
+            foreign.Offered.Clear();
+            foreign.Dropped = false;
+            foreign.OptimizedMove = true;
+            _dragSession = null;
+            _dragOnPress = new DragStart { Content = new ClipboardContent { Text = "moved by another app" }, Allowed = DropEffects.Copy | DropEffects.Move, ImageBounds = new Rect(40, 40, 60, 40) };
+            await RealMouse(from, Native.MOUSEEVENTF_LEFTDOWN);
+            await Until(() => _dragSession is not null);
+            if (_dragSession is not { } moved) return;
+            for (var i = 1; i <= 4; i++) await RealMouse(new POINT { X = from.X + ((to.X - from.X) * i / 4), Y = from.Y + ((to.Y - from.Y) * i / 4) });
+            await Until(() => foreign.Offered.Count > 0);
+            await RealMouse(to, Native.MOUSEEVENTF_LEFTUP);
+            var movedDone = await WithPatience(moved.Completion);
+            Check(foreign.Dropped && movedDone == DropEffects.Move,
+                $"the drag's outcome is the move the target says it did, not the nothing it reported: {movedDone}, dropped {foreign.Dropped}");
         }
         finally
         {
@@ -350,7 +367,10 @@ internal sealed partial class WindowScript
     {
         public List<uint> Offered { get; } = [];
 
-        public bool Dropped { get; private set; }
+        public bool Dropped { get; set; }
+
+        /// <summary>Whether a drop is an optimized move: the move put on the data object, and no effect reported.</summary>
+        public bool OptimizedMove { get; set; }
 
         public int DragEnter(IDataObject* dataObject, uint keyState, POINTL point, uint* effect)
         {
@@ -373,6 +393,11 @@ internal sealed partial class WindowScript
         {
             Offered.Add(*effect);
             *effect = (*effect & DROPEFFECT_MOVE) != 0 ? DROPEFFECT_MOVE : *effect & DROPEFFECT_COPY;
+            if (OptimizedMove && *effect == DROPEFFECT_MOVE)
+            {
+                DataObjectWriter.Set(dataObject, DataFormats.Register(WinDragSession.LogicalPerformedFormat), BitConverter.GetBytes(DROPEFFECT_MOVE));
+                *effect = DROPEFFECT_NONE;
+            }
             Dropped = true;
             return NOERROR;
         }
