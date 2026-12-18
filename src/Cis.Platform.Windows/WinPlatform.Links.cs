@@ -85,7 +85,8 @@ public sealed partial class WinPlatform
             if (arguments.Count == 2 && WinDocumentTypes.FileOf(arguments[1]) is { } file) files = [file];
             return true;
         }
-        // An entry of a jump list no run answered for (HandOverToRunningApp): the system's run, opening nothing.
-        return arguments[0] == WinSystemRun.TileCommandSwitch;
+        // An entry of a jump list no run answered for (HandOverToRunningApp), or the run COM started for a toast's
+        // response (which comes from COM): the system's run, opening nothing.
+        return arguments[0] is WinSystemRun.TileCommandSwitch or WinNotificationRegistration.ActivatorSwitch;
     }
 }

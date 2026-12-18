@@ -200,6 +200,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         await GlobalShortcuts();
         await TaskbarButton();
         await NotificationIcon();
+        await ToastNotifications();
         Drops(view);
         await DragOut(view);
         // Last before closing: a dialog takes the keyboard automation held.
@@ -1107,9 +1108,8 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     {
     }
 
-    public void OnNotificationResponse(NotificationResponse response)
-    {
-    }
+    public void OnNotificationResponse(NotificationResponse response) =>
+        _notificationResponses.Add((response, Environment.CurrentManagedThreadId == mainThread));
 
     public void OnOpenFiles(IReadOnlyList<PickedFile> files)
     {
@@ -1203,6 +1203,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         Check(Thread.CurrentThread.GetApartmentState() == before, $"after the run the main thread is a {before} apartment again: {Thread.CurrentThread.GetApartmentState()}");
         CheckJumpListGone();
         CheckStatusItemGone();
+        CheckToastsGone();
     }
 
     public int Report()

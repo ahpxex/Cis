@@ -173,6 +173,7 @@ public sealed partial class WinPlatform : IPlatform
             StartSystemRuns();
             StartTaskbar();
             StartNotificationArea();
+            StartNotifications();
             _dispatcher.Post(OnLaunched);
             try
             {
@@ -193,6 +194,7 @@ public sealed partial class WinPlatform : IPlatform
                 // What the app set on its taskbar button goes while the windows are there to take it off.
                 StopTaskbar();
                 StopNotificationArea();
+                StopNotifications();
                 foreach (var view in _views.ToArray()) view.Dispose();
                 // A drag automation's mouse had is given up with the app.
                 InAppDrag?.Cancel();
@@ -235,6 +237,7 @@ public sealed partial class WinPlatform : IPlatform
         _launched = true;
         _application.OnLaunched(this);
         TellSystemRun();
+        TellLaunchResponses();
         if (!Failed && _views.Count == 0 && _quitsWithLastView) Stop();
     }
 
@@ -448,8 +451,6 @@ public sealed partial class WinPlatform : IPlatform
     /// never open the window's system menu for them (<c>SC_KEYMENU</c> without a key is dropped).
     /// </remarks>
     public bool MenuBarInWindows => true;
-
-    public INotifications? Notifications => null;
 
     /// <inheritdoc/>
     /// <remarks>The user's Credential Manager (<see cref="WinSecretStore"/>).</remarks>
