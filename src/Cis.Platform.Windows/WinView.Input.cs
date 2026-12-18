@@ -30,6 +30,8 @@ internal sealed unsafe partial class WinView
     private bool _dropCharacters;
     // The first half of a surrogate pair typed, waiting for its second.
     private char _highSurrogate;
+    // The virtual key of each key the handler was told went down and not yet up, by physical key; 0 for keys that are up.
+    private readonly int[] _keysDown = new int[Enum.GetValues<Key>().Length];
     // Whether WM_MOUSELEAVE is asked for: the pointer is inside the window as far as it knows.
     private bool _trackingLeave;
     // Whether the mouse leaving the title bar's strip is tracked: the strip's moves are delivered too (WinView.Frame.cs).
@@ -92,6 +94,7 @@ internal sealed unsafe partial class WinView
                     _dropCharacters = false;
                     if ((int)wParam is VK_PROCESSKEY or VK_PACKET) return false;
                     var e = KeyEventOf(KeyEventKind.Up, wParam, lParam);
+                    _keysDown[(int)e.PhysicalKey] = 0;
                     // A key up nothing uses goes on to the system (Alt's release opens the window menu otherwise).
                     return _handler.OnKey(e) || message == WM_KEYUP;
                 }
@@ -218,10 +221,29 @@ internal sealed unsafe partial class WinView
         // automation; VK_PACKET): it is not the app's, and its characters are text.
         if ((int)wParam is VK_PROCESSKEY or VK_PACKET) return false;
         var e = KeyEventOf(KeyEventKind.Down, wParam, lParam);
+        if (e.PhysicalKey != Key.Unidentified) _keysDown[(int)e.PhysicalKey] = (int)wParam;
         var used = _handler.OnKey(e) || (!_closed && PerformBinding(e));
         _dropCharacters = used;
         // A key with Alt nothing used goes on to the system: Alt+F4 closes, Alt+Space opens the window menu.
         return used || message == WM_KEYDOWN;
+    }
+
+    /// <summary>
+    /// Tells the handler of the keys it was told went down that were let go while their release came to something else:
+    /// the system's modal loops (its window menu, which Alt and Space open, and moving or resizing the window) take the
+    /// keys pressed and let go meanwhile, and another window has them while the view hasn't the keyboard. Asked as such
+    /// a loop ends and as the view gets the keyboard back; a key the thread's key state says is still down stays down.
+    /// </summary>
+    private void ReleaseKeysLetGo()
+    {
+        for (var key = 0; key < _keysDown.Length; key++)
+        {
+            var virtualKey = _keysDown[key];
+            if (virtualKey == 0 || GetKeyState(virtualKey) < 0) continue;
+            _keysDown[key] = 0;
+            _handler.OnKey(new KeyEvent(KeyEventKind.Up, (Key)key, (Key)key, KeyCodes.Modifiers(), false, MessageTime));
+            if (_closed) return;
+        }
     }
 
     /// <summary>

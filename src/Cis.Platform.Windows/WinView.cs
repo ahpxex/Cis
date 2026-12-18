@@ -755,9 +755,15 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
                 return 0;
             case WM_EXITSIZEMOVE:
                 _sizing = false;
+                ReleaseKeysLetGo();
+                return 0;
+            case WM_EXITMENULOOP:
+                // The window menu (Alt and Space) took the keys while it was open: Alt's release among them.
+                ReleaseKeysLetGo();
                 return 0;
             case WM_SETFOCUS:
                 OnKeyboard(true);
+                if (!_closed) ReleaseKeysLetGo();
                 return 0;
             case WM_KILLFOCUS:
                 OnKeyboard(false);
