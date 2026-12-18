@@ -430,7 +430,11 @@ public sealed partial class WinPlatform : IPlatform
 
     public INotifications? Notifications => null;
 
-    public ISecretStore? Secrets => null;
+    /// <inheritdoc/>
+    /// <remarks>The user's Credential Manager (<see cref="WinSecretStore"/>).</remarks>
+    public ISecretStore Secrets { get; } = new WinSecretStore();
+
+    ISecretStore? IPlatform.Secrets => Secrets;
 
     public bool SupportsPopupWindows => false;
 

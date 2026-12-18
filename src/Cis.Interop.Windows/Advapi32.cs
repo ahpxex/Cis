@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Cis.Interop.Windows;
 
-/// <summary>The few security and registry functions the Windows code needs: who owns a file, and hearing that a setting changed.</summary>
+/// <summary>The few security and registry functions the Windows code needs: who owns a file, hearing that a setting changed, and the user's credentials.</summary>
 internal static unsafe partial class Advapi32
 {
     /// <summary>A file or folder, as the object <see cref="GetNamedSecurityInfoW"/> names (SE_FILE_OBJECT).</summary>
@@ -47,4 +47,59 @@ internal static unsafe partial class Advapi32
 
     [LibraryImport("advapi32.dll")]
     public static partial int RegCloseKey(nint key);
+
+    /// <summary>
+    /// A credential of the user's, as Credential Manager keeps it (<c>CREDENTIALW</c>): here a generic one, found by its
+    /// target name, its secret the blob.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct CREDENTIALW
+    {
+        public uint Flags;
+        public uint Type;
+        public char* TargetName;
+        public char* Comment;
+        public uint LastWrittenLow;
+        public uint LastWrittenHigh;
+        public uint CredentialBlobSize;
+        public byte* CredentialBlob;
+        public uint Persist;
+        public uint AttributeCount;
+        public void* Attributes;
+        public char* TargetAlias;
+        public char* UserName;
+    }
+
+    /// <summary>A credential no Windows component uses itself, an app's own (<c>CRED_TYPE_GENERIC</c>).</summary>
+    public const uint CRED_TYPE_GENERIC = 1;
+
+    /// <summary>Kept for the user on this computer, across logons, not roaming with the profile (<c>CRED_PERSIST_LOCAL_MACHINE</c>).</summary>
+    public const uint CRED_PERSIST_LOCAL_MACHINE = 2;
+
+    /// <summary>The most bytes a credential's blob holds (<c>CRED_MAX_CREDENTIAL_BLOB_SIZE</c>).</summary>
+    public const int CRED_MAX_CREDENTIAL_BLOB_SIZE = 5 * 512;
+
+    /// <summary>The longest a generic credential's target name is, in characters (<c>CRED_MAX_GENERIC_TARGET_NAME_LENGTH</c>).</summary>
+    public const int CRED_MAX_GENERIC_TARGET_NAME_LENGTH = 32767;
+
+    /// <summary>No credential has the name (<c>ERROR_NOT_FOUND</c>).</summary>
+    public const int ERROR_NOT_FOUND = 1168;
+
+    /// <summary>The logon session has no credential set: a network logon's, a service's (<c>ERROR_NO_SUCH_LOGON_SESSION</c>).</summary>
+    public const int ERROR_NO_SUCH_LOGON_SESSION = 1312;
+
+    /// <summary>The credential named <paramref name="target"/> of <paramref name="type"/>, which the caller frees with <see cref="CredFree"/>; false with the last error set if there is none.</summary>
+    [LibraryImport("advapi32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int CredReadW(string target, uint type, uint flags, CREDENTIALW** credential);
+
+    /// <summary>Keeps <paramref name="credential"/>, in place of any of its type and target name; false with the last error set if it couldn't.</summary>
+    [LibraryImport("advapi32.dll", SetLastError = true)]
+    public static partial int CredWriteW(CREDENTIALW* credential, uint flags);
+
+    /// <summary>Deletes the credential named <paramref name="target"/> of <paramref name="type"/>; false with the last error set if it couldn't (<see cref="ERROR_NOT_FOUND"/>: there was none).</summary>
+    [LibraryImport("advapi32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int CredDeleteW(string target, uint type, uint flags);
+
+    [LibraryImport("advapi32.dll")]
+    public static partial void CredFree(void* buffer);
 }
