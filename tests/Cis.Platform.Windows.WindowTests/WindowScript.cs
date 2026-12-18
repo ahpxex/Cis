@@ -59,6 +59,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     private readonly List<bool> _focusChanges = [];
     private readonly List<WindowPlacement> _placements = [];
     private readonly List<string> _settingsHeard = [];
+    private readonly List<SystemEvent> _systemEvents = [];
     private readonly List<(EditCommand Command, bool Perform)> _editCommands = [];
     private readonly HashSet<EditCommand> _editCommandsTaken = [];
     private readonly List<string> _calls = [];
@@ -195,6 +196,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         await Dispatching();
         await Clipboard();
         await FilesWithTheSystem();
+        await SystemState();
         Drops(view);
         await DragOut(view);
         // Last before closing: a dialog takes the keyboard automation held.
@@ -1113,9 +1115,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     {
     }
 
-    public void OnSystemEvent(SystemEvent e)
-    {
-    }
+    public void OnSystemEvent(SystemEvent e) => _systemEvents.Add(e);
 
     // Run rethrows the exception, and the host reports it (exit code 2).
     public void OnUnhandledException(Exception exception)
