@@ -277,9 +277,10 @@ public sealed class InspectorTests : IDisposable
         _devTools.Await(() => Inspector.FrameReasons.Peek() is not null);
         Assert.Contains("ProgressBar", Inspector.FrameReasons.Peek(), StringComparison.Ordinal);
 
-        // Unwatched, no more come (once those on their way are in).
+        // Unwatched, no more come once the app says so (those on their way come before its answer).
+        _devTools.Await(() => Inspector.AppTellsFrames.Peek());
         _devTools.OnUi(() => Inspector.WatchFrames(false));
-        _devTools.RunFor(TimeSpan.FromMilliseconds(300));
+        _devTools.Await(() => !Inspector.AppTellsFrames.Peek());
         var count = Inspector.Frames.Count;
         _devTools.RunFor(TimeSpan.FromMilliseconds(300));
         Assert.Equal(count, Inspector.Frames.Count);
