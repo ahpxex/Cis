@@ -7,8 +7,9 @@ namespace Cis.Platform.Windows.WindowTests;
 /// Alt and F10, which on Windows are the keys of the menus an app draws in its windows (the platform's
 /// <see cref="IPlatform.MenuBarInWindows"/>): through the message loop, as the system posts them, a key the handler used
 /// with Alt is never a mnemonic for the system (its <c>WM_SYSCHAR</c> goes no further, so no menu is asked for and
-/// nothing beeps), Alt or F10 alone opens no menu loop of the system's whether the handler uses it or not, and Alt and
-/// Space the handler leaves still asks for the window's system menu.
+/// nothing beeps), Alt or F10 alone opens no menu loop of the system's whether the handler uses it or not, Alt and
+/// Space the handler leaves still asks for the window's system menu, and keys let go inside the system's loop go up for
+/// the handler as it ends.
 /// </summary>
 /// <remarks>
 /// The window's procedure is wrapped for the step, so what the system sends the window on the keys' account is seen
@@ -20,7 +21,6 @@ internal sealed partial class WindowScript
     private const int VK_F10 = 0x79;
     private const int GWLP_WNDPROC = -4;
     private const uint WM_SYSCOMMAND = 0x0112;
-    private const uint WM_ENTERMENULOOP = 0x0211;
     private const nuint SC_KEYMENU = 0xF100;
 
     private static nint s_backendProc;
@@ -82,6 +82,21 @@ internal sealed partial class WindowScript
             Check(seen.Count == 0, $"Alt alone the handler uses goes no further: {Describe(seen)}");
             seen = await Alone(VK_F10, 0x44);
             Check(seen.Count == 0, $"F10 alone the handler uses goes no further: {Describe(seen)}");
+
+            // Alt let go inside the window menu's loop (Alt and Space open it), whose release the loop takes: as the
+            // loop ends the handler is told Alt went up, so nothing holds Alt down for it; a key still down stays down.
+            _keys.Clear();
+            using (Holding(VK_MENU, VK_LMENU, VK_SHIFT, VK_LSHIFT))
+            {
+                SendKey(WM_SYSKEYDOWN, VK_MENU, 0x38);
+                SendKey(WM_KEYDOWN, VK_SHIFT, 0x2A);
+            }
+            using (Holding(VK_SHIFT, VK_LSHIFT)) SendMessageW(Hwnd, WM_EXITMENULOOP, 0, 0);
+            // (Keys earlier steps sent down alone go up with it: they aren't down either.)
+            var ups = _keys.Where(k => k.Kind == KeyEventKind.Up).Select(k => k.Key).ToList();
+            Check(ups.Contains(Key.AltLeft) && !ups.Contains(Key.ShiftLeft),
+                $"Alt let go in the window menu's loop goes up for the handler as the loop ends, Shift still held doesn't: {string.Join(", ", _keys)}");
+            SendKey(WM_KEYUP, VK_SHIFT, 0x2A);
         }
         finally
         {
