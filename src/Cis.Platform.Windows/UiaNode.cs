@@ -32,6 +32,7 @@ internal sealed unsafe partial class UiaNode : IRawElementProviderSimple2, IRawE
         WasSelected = IsSelected(node);
         WasToggled = ToggleStateOf(node);
         WasExpanded = ExpandCollapseStateOf(node);
+        WasNamed = IsNamedByContent(node) ? NameOf(node) : null;
     }
 
     /// <summary>The node, or null once it died.</summary>
@@ -51,6 +52,9 @@ internal sealed unsafe partial class UiaNode : IRawElementProviderSimple2, IRawE
 
     /// <summary>The node's <c>ExpandCollapseState</c> when clients last heard (or when it was made).</summary>
     public int WasExpanded { get; set; }
+
+    /// <summary>The name clients last heard, for a node named by its content (<see cref="NameOf"/>); null for one with a label.</summary>
+    public string? WasNamed { get; set; }
 
     public UiaBridge Bridge => _bridge;
 
@@ -155,7 +159,7 @@ internal sealed unsafe partial class UiaNode : IRawElementProviderSimple2, IRawE
         {
             UIA_ControlTypePropertyId => ComVariant.Create(ControlTypeOf(node)),
             UIA_LocalizedControlTypePropertyId when role == AccessibilityRole.Switch => ComVariant.Create("toggle switch"),
-            UIA_NamePropertyId when node.Label is { } label => ComVariant.Create(label),
+            UIA_NamePropertyId when NameOf(node) is { Length: > 0 } name => ComVariant.Create(name),
             UIA_HelpTextPropertyId when node.Help is { } help => ComVariant.Create(help),
             UIA_IsEnabledPropertyId => ComVariant.Create((states & AccessibilityStates.Disabled) == 0),
             UIA_IsKeyboardFocusablePropertyId => ComVariant.Create((states & AccessibilityStates.Focusable) != 0),
