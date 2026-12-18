@@ -253,7 +253,7 @@ public sealed class UpdateCenterTests
         }
 
         await using var bare = new Run(installer: false);
-        Assert.Equal("This copy of the app can't update itself: it doesn't run from an app bundle.", bare.Center.Refusal);
+        Assert.Equal("This copy of the app can't update itself: it isn't run as the installed app.", bare.Center.Refusal);
         Assert.Equal(UpdateStatus.Available, bare.Check());
         Assert.Equal(UpdateStatus.Failed, bare.Download());
     }
