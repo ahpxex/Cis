@@ -99,6 +99,9 @@ public class UiaTests
     {
         Assert.Equal(UIA_DocumentControlTypeId, UiaNode.ControlTypeOf(new FakeNode(AccessibilityRole.TextArea) { States = AccessibilityStates.ReadOnly }));
         Assert.Equal(UIA_EditControlTypeId, UiaNode.ControlTypeOf(new FakeNode(AccessibilityRole.TextArea)));
+        // A document's text is read through its text pattern, not copied out whole as its value.
+        Assert.False(UiaNode.HasValuePattern(new FakeNode(AccessibilityRole.TextArea) { States = AccessibilityStates.ReadOnly }));
+        Assert.True(UiaNode.HasValuePattern(new FakeNode(AccessibilityRole.TextArea)));
     }
 
     [Fact]
