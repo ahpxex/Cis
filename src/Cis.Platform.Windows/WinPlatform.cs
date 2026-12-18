@@ -11,7 +11,7 @@ namespace Cis.Platform.Windows;
 /// <remarks>
 /// <para>
 /// <see cref="Run"/> runs the message loop, which is also the UI thread's <see cref="Dispatcher"/> loop: posted work
-/// wakes it with a message to a message-only window, so it is delivered inside the system's modal loops too (moving or
+/// wakes it with a message to a hidden window, so it is delivered inside the system's modal loops too (moving or
 /// resizing a window, a menu, a message box), which run their own loops and dispatch only messages sent to windows.
 /// Each window renders on its own render thread.
 /// </para>
@@ -128,9 +128,11 @@ public sealed partial class WinPlatform : IPlatform
         {
             EnablePerMonitorDpi();
             WindowClass.Register();
-            WindowClass.Create(_sink, "Cis messages", 0, 0, 0, 0, 0, 0, HWND_MESSAGE);
+            // Hidden and top-level, not message-only: the system's broadcasts (a setting changed) go to top-level windows.
+            WindowClass.Create(_sink, "Cis messages", WS_POPUP, WS_EX_TOOLWINDOW, 0, 0, 0, 0, 0);
             _dispatcher = new Dispatcher(Wake);
             Dispatcher.InitializeUIThread(_dispatcher);
+            StartSettings();
             _clock = new FrameClock(PostTick);
             // The DWM cloaking and uncloaking this thread's windows (another virtual desktop shown): they are hidden.
             _cloakHook = SetWinEventHook(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, 0, &OnCloakEvent, (uint)Environment.ProcessId,
@@ -154,6 +156,7 @@ public sealed partial class WinPlatform : IPlatform
                 TellFailure();
                 foreach (var view in _views.ToArray()) view.Dispose();
                 _clock.Stop();
+                StopSettings();
                 if (_cloakHook != 0) _ = UnhookWinEvent(_cloakHook);
                 _cloakHook = 0;
                 Dispatcher.ResetUIThread();
@@ -393,8 +396,6 @@ public sealed partial class WinPlatform : IPlatform
         }
     }
 
-    public SystemColors? GetSystemColors(ColorScheme scheme) => null;
-
     public bool IsActive => _active;
 
     public bool IsSessionLocked => false;
@@ -492,10 +493,16 @@ public sealed partial class WinPlatform : IPlatform
         return view;
     }
 
+    /// <summary>The platform's hidden window, which the system's broadcasts reach (for the window tests, which send it one).</summary>
+    internal nint HiddenWindow => _sink.Handle;
+
     /// <summary>The app became the active one, or stopped being it (<c>WM_ACTIVATEAPP</c>, sent to each of its windows).</summary>
     internal void OnActivateApp(bool active) => _active = active;
 
-    /// <summary>The platform's message-only window: posted work, refresh ticks, and stopping from another thread.</summary>
+    /// <summary>
+    /// The platform's hidden window: posted work, refresh ticks, stopping from another thread, and the system's
+    /// broadcasts of a changed setting.
+    /// </summary>
     private sealed class MessageSink(WinPlatform platform) : WindowTarget
     {
         protected internal override nint OnMessage(nint hwnd, uint message, nuint wParam, nint lParam)
@@ -511,6 +518,9 @@ public sealed partial class WinPlatform : IPlatform
                 case StopMessage:
                     platform.Stop();
                     return 0;
+                case WM_SETTINGCHANGE:
+                    platform.OnSettingChange(wParam, lParam);
+                    return DefWindowProcW(hwnd, message, wParam, lParam);
                 default:
                     return DefWindowProcW(hwnd, message, wParam, lParam);
             }
