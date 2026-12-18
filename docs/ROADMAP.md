@@ -1099,14 +1099,27 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 
 最低版本同 .NET 10 支持的 Windows。新系统才有的能力（Mica 背景、合成器时钟、贴靠布局）在旧系统上按契约是 null 或退回。按能逐步检查的顺序做，Windows 版的窗口端到端测试（`tests/Cis.Platform.Windows.WindowTests`，同 macOS 的做法：独立的程序，在自己的 UI 线程上运行平台）从第 1 项起跟着长。
 
-1. **窗口和出帧**：
-   - Win32 窗口；消息循环兼作 Dispatcher 的循环（`MsgWaitForMultipleObjectsEx` 加投递的工作）。
-   - 每个显示器的 DPI（Per-Monitor V2，`WM_DPICHANGED` 按系统建议的矩形改大小）。
-   - 先用 CPU 渲染器把像素贴进窗口，把窗口、DPI、输入和 GPU 的事分开。
-   - 指针用 `WM_POINTER`，鼠标、触摸板、触摸和笔一套。滚轮和触摸板的细粒度滚动。
-   - 键盘：扫描码对应物理键，`ToUnicodeEx` 取逻辑键，`WM_CHAR` 的代理对。
-   - 焦点；可见性（最小化、被 DWM 遮住）；关闭。
-   - CI 的 Windows 机器有没有能收输入的桌面会话，要在 CI 上确认。
+1. **窗口和出帧**（已做，2026-12-18）：
+   - Win32 窗口：一个窗口类、一个静态窗口过程。消息循环兼作 Dispatcher 的循环，投递的工作用发给一个 message-only 窗口的消息唤醒它，不用 `MsgWaitForMultipleObjectsEx`：系统的模态循环（移动和改大小、菜单、消息框）只分发发给窗口的消息，唤醒是窗口消息才能在里面照常运行。UI 线程是 STA；调用的线程是 MTA（.NET 的主线程默认如此）时，`Run` 起一个自己的线程。
+   - 出帧按 `DwmFlush` 的节拍（`FrameClock`），QPC 是唯一的时钟（`WinClock`）。
+   - 每个显示器的 DPI：Per-Monitor V2 在代码里设（`dotnet` 启动的进程没有清单），`WM_DPICHANGED` 按系统建议的矩形改大小。
+   - 先用 CPU 渲染器：画进 DIB，`SetDIBitsToDevice` 只贴画了的部分；改大小时同步出帧。
+   - 指针：
+     - 鼠标用经典的鼠标消息：`SetCapture`，`TrackMouseEvent` 听离开，连击自己数。
+     - 触摸和笔用 `WM_POINTER`：每个手指一个指针。笔与鼠标共用 tracker：悬停、笔尖、笔杆按钮、橡皮、压力。位置由 HIMETRIC 映射到亚像素，时间取输入自己的计数器。
+     - 不用 `EnableMouseInPointer`：它对整个进程生效、不能撤销。
+     - 滚轮按用户设的行数滚；精确式触摸板的细粒度滚动是不满一格的 delta。
+   - 键盘：
+     - 扫描码（含 E0 扩展位）对应物理键，按当前布局取逻辑键。
+     - `WM_CHAR` 合并代理对、丢掉控制字符；被用掉的键不打字。
+     - 按键先给处理器，再按 PC 的绑定给文本输入或编辑菜单。
+   - 焦点。可见性：最小化、隐藏，以及被 DWM 隐去（cloak：在另一个虚拟桌面上），后者经 WinEvent 听到。关闭：用户关和应用关。失败处理同 macOS。
+   - 应用的身份（可执行文件的版本资源）、日志文件夹（`%LOCALAPPDATA%\<名字>\Logs`）、Windows 错误报告自己的崩溃报告（按 `Report.wer` 里写的进程找）、替用户把另一个进程的窗口调到前面；`Cis.Desktop` 经 `Backend` 选 macOS 或 Windows。
+   - 验证：窗口端到端测试（`tests/Cis.Platform.Windows.WindowTests`）在虚拟机的桌面会话里连跑 10 次都通过。合成的笔和触摸由 `InjectSyntheticPointerInput` 送进系统的输入。触摸放在笔之前测：刚离开的笔附近落下的触摸会被系统当作手掌丢掉。
+   - CI：`windows-latest` 有能收输入的桌面会话，窗口测试在那里也跑通。
+   - 没做：
+     - 窗口被别的窗口整个盖住时不停帧：Windows 不告知遮挡。只在请求时出帧，代价小；到第 3 项的交换链再看 `DXGI_STATUS_OCCLUDED`。
+     - 触摸屏上拖动滚动和捏合缩放要由 UI 从 `PointerEvent` 识别（同移动端），还没做。
 2. **系统字体**：
    - 用 DirectWrite 的系统字体集（含用户自己装的字体），只取文件路径、PostScript 名、家族名和命名实例，同 `ISystemFonts` 的契约，字体本身仍由 Text 读。
    - `%WINDIR%\Fonts` 下归 TrustedInstaller 所有的文件不会被原地改写，可以映射，其余按区间读。
