@@ -658,8 +658,55 @@ internal static unsafe partial class User32
     public const uint SPI_GETWHEELSCROLLCHARS = 0x006C;
     public const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
 
+    /// <summary>The fonts of the window frame and of message boxes: <see cref="NONCLIENTMETRICSW"/>, its size given in <c>cbSize</c> and the parameter.</summary>
+    public const uint SPI_GETNONCLIENTMETRICS = 0x0029;
+
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial int SystemParametersInfoW(uint action, uint param, void* value, uint winIni);
+
+    /// <summary>A GDI font: its size, weight, style and face name (LOGFONTW).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct LOGFONTW
+    {
+        public int lfHeight;
+        public int lfWidth;
+        public int lfEscapement;
+        public int lfOrientation;
+        public int lfWeight;
+        public byte lfItalic;
+        public byte lfUnderline;
+        public byte lfStrikeOut;
+        public byte lfCharSet;
+        public byte lfOutPrecision;
+        public byte lfClipPrecision;
+        public byte lfQuality;
+        public byte lfPitchAndFamily;
+        public fixed char lfFaceName[32];
+    }
+
+    /// <summary>The sizes and fonts of the non-client area (NONCLIENTMETRICSW, with the padded border Vista added).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct NONCLIENTMETRICSW
+    {
+        public uint cbSize;
+        public int iBorderWidth;
+        public int iScrollWidth;
+        public int iScrollHeight;
+        public int iCaptionWidth;
+        public int iCaptionHeight;
+        public LOGFONTW lfCaptionFont;
+        public int iSmCaptionWidth;
+        public int iSmCaptionHeight;
+        public LOGFONTW lfSmCaptionFont;
+        public int iMenuWidth;
+        public int iMenuHeight;
+        public LOGFONTW lfMenuFont;
+        public LOGFONTW lfStatusFont;
+
+        /// <summary>The font of message boxes, which is the system's interface font.</summary>
+        public LOGFONTW lfMessageFont;
+        public int iPaddedBorderWidth;
+    }
 
     /// <summary>The low 16 bits of a message parameter, as a signed number (a coordinate).</summary>
     public static int SignedLow(nint value) => (short)(value & 0xFFFF);

@@ -28,5 +28,9 @@ public class StructSizeTests
         Assert.Equal(120, sizeof(User32.POINTER_PEN_INFO));
         Assert.Equal(144, sizeof(User32.POINTER_TOUCH_INFO));
         Assert.Equal(152, sizeof(User32.POINTER_TYPE_INFO));
+        Assert.Equal(92, sizeof(User32.LOGFONTW));
+        Assert.Equal(504, sizeof(User32.NONCLIENTMETRICSW));
+        Assert.Equal(24, sizeof(DWriteFontProperty));
+        Assert.Equal(8, sizeof(DWriteFontAxisValue));
     }
 }

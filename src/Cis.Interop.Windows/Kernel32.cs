@@ -46,4 +46,8 @@ internal static unsafe partial class Kernel32
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     public static partial nuint GlobalSize(nint memory);
+
+    /// <summary>Frees memory the system allocated for the caller with LocalAlloc (security descriptors, SID strings).</summary>
+    [LibraryImport("kernel32.dll")]
+    public static partial nint LocalFree(void* memory);
 }
