@@ -1,9 +1,10 @@
 using Cis.Interop.ObjC;
+using Cis.Rendering.Gpu.Testing;
 
 namespace Cis.Rendering.Metal.Tests;
 
 /// <summary>A display stand-in: an offscreen texture, optionally unavailable.</summary>
-internal sealed unsafe class TestPresenter : IMetalPresenter, IDisposable
+internal sealed unsafe class TestPresenter : IMetalPresenter, ITestDisplay
 {
     private nint _texture;
     private int _width;
