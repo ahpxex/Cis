@@ -29,6 +29,8 @@ internal sealed unsafe partial class WinView : IViewInput
 {
     // Whether the view holds the keyboard for automation without Windows' focus.
     private bool _heldFocus;
+    // Whether automation's primary button went down on the title bar, which the system takes, until it goes up.
+    private bool _automationPressOnTitleBar;
 
     public InputFocus Focus => _closed ? InputFocus.None : _keyboard ? InputFocus.Platform : _heldFocus ? InputFocus.Held : InputFocus.None;
 
@@ -63,6 +65,7 @@ internal sealed unsafe partial class WinView : IViewInput
         var time = WinClock.Now;
         AsCallback(() =>
         {
+            if (TakesAsTitleBar(kind, position, button, clickCount)) return;
             _lastPointer = position;
             switch (kind)
             {
@@ -79,6 +82,32 @@ internal sealed unsafe partial class WinView : IViewInput
                     break;
             }
         });
+    }
+
+    /// <summary>
+    /// Whether the system takes automation's mouse as it takes the user's on the title bar the handler says is there
+    /// (<see cref="IViewHandler.HitTestWindow"/>): a press of the primary button there, and its release, aren't
+    /// delivered, nor are moves between them, as the system would move the window then; a second click there maximizes
+    /// or restores the window, as Windows does.
+    /// </summary>
+    private bool TakesAsTitleBar(PointerEventKind kind, Point position, PointerButtons button, int clickCount)
+    {
+        if (_automationPressOnTitleBar)
+        {
+            if (kind == PointerEventKind.Up && button == PointerButtons.Primary) _automationPressOnTitleBar = false;
+            return kind != PointerEventKind.Down || button == PointerButtons.Primary;
+        }
+        if (kind != PointerEventKind.Down || button != PointerButtons.Primary || !AsksWhereItMoves) return false;
+        var scale = Scale;
+        var point = new POINT { X = (int)MathF.Round(position.X * scale), Y = (int)MathF.Round(position.Y * scale) };
+        _ = ClientToScreen(Handle, &point);
+        if (HitTestAt(point) != HTCAPTION) return false;
+        _automationPressOnTitleBar = true;
+        if (clickCount == 2 && OwnsCaption && (_abilities & (WindowAbilities.Maximize | WindowAbilities.Resize)) == (WindowAbilities.Maximize | WindowAbilities.Resize))
+        {
+            _ = SendMessageW(Handle, WM_SYSCOMMAND, IsZoomed(Handle) != 0 ? SC_RESTORE : SC_MAXIMIZE, 0);
+        }
+        return true;
     }
 
     // ---- scrolling -------------------------------------------------------------------------------------------

@@ -278,6 +278,9 @@ internal sealed partial class MacView : IPlatformView
 
     public ScrollBarStyle ScrollBarStyle => _platform.ScrollBarStyle;
 
+    /// <summary>AppKit draws the window's buttons over an overlaid title bar too.</summary>
+    public bool HandlerDrawsWindowButtons => false;
+
     public bool ReducesMotion => _platform.ReducesMotion;
 
     /// <summary>The <c>NSWindow</c>, for the end-to-end tests that send it events.</summary>

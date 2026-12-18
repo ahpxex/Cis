@@ -32,6 +32,8 @@ internal sealed unsafe partial class WinView
     private char _highSurrogate;
     // Whether WM_MOUSELEAVE is asked for: the pointer is inside the window as far as it knows.
     private bool _trackingLeave;
+    // Whether the mouse leaving the title bar's strip is tracked: the strip's moves are delivered too (WinView.Frame.cs).
+    private bool _trackingNonClientLeave;
     // Where the pointer last was (the mouse's, the pen's or automation's), and where the mouse itself last was.
     private Point _lastPointer;
     private Point _lastMouse;
@@ -72,7 +74,8 @@ internal sealed unsafe partial class WinView
                 return HandlePointer(message, wParam);
             case WM_MOUSELEAVE:
                 _trackingLeave = false;
-                _pointer.Exited(_lastPointer, KeyCodes.Modifiers(), MessageTime);
+                // Into the title bar's strip, where moves are delivered too, the pointer stays over the view.
+                if (!IsOverDeliveredFrame()) _pointer.Exited(_lastPointer, KeyCodes.Modifiers(), MessageTime);
                 return true;
             case WM_CAPTURECHANGED:
                 // Another window took the mouse mid-press (a menu, a drag of the system's): the press is cancelled.
@@ -108,6 +111,8 @@ internal sealed unsafe partial class WinView
 
     private const uint WM_SYSCOMMAND = 0x0112;
     private const nuint SC_KEYMENU = 0xF100;
+    private const nuint SC_MAXIMIZE = 0xF030;
+    private const nuint SC_RESTORE = 0xF120;
 
     private static TimeSpan MessageTime => WinClock.FromMessageTime(GetMessageTime());
 
@@ -125,11 +130,19 @@ internal sealed unsafe partial class WinView
         _ => ((wParam >> 16) & 0xFFFF) == XBUTTON1 ? PointerButtons.Back : PointerButtons.Forward,
     };
 
-    private void TrackLeave()
+    /// <summary>Has Windows say when the mouse leaves the client area, or (<paramref name="nonClient"/>) the frame's parts whose moves are delivered.</summary>
+    private void TrackLeave(bool nonClient = false)
     {
-        if (_trackingLeave) return;
-        var track = new TRACKMOUSEEVENT { cbSize = (uint)sizeof(TRACKMOUSEEVENT), dwFlags = TME_LEAVE, hwndTrack = Handle };
-        _trackingLeave = TrackMouseEvent(&track) != 0;
+        if (nonClient ? _trackingNonClientLeave : _trackingLeave) return;
+        var track = new TRACKMOUSEEVENT
+        {
+            cbSize = (uint)sizeof(TRACKMOUSEEVENT),
+            dwFlags = TME_LEAVE | (nonClient ? TME_NONCLIENT : 0),
+            hwndTrack = Handle,
+        };
+        var tracking = TrackMouseEvent(&track) != 0;
+        if (nonClient) _trackingNonClientLeave = tracking;
+        else _trackingLeave = tracking;
     }
 
     private void OnMouseMove(nint lParam)

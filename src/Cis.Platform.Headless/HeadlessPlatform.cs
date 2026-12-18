@@ -207,6 +207,13 @@ public sealed record HeadlessOptions
     public float OverlayTitleBarHeight { get; init; } = 28;
 
     /// <summary>
+    /// Whether the handler of a view with an overlaid title bar draws the window's buttons
+    /// (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>), as on Windows: false, as at first, for the system's,
+    /// as on macOS. Ignored where views are screens.
+    /// </summary>
+    public bool HandlerDrawsWindowButtons { get; init; }
+
+    /// <summary>
     /// Whether to check every frame's damage: the frame is also drawn in full by a second renderer, and a pixel that
     /// differs from the image drawn with only the damage repainted (something changed outside the damage the handler
     /// reported) fails the frame with an <see cref="InvalidOperationException"/>. It doubles the cost of a frame.
