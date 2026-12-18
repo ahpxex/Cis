@@ -223,7 +223,18 @@ public enum AccessibilitySortDirection : byte
 /// <see cref="AccessibilityRole.Splitter"/>, and
 /// the bounds it lies within (<paramref name="Minimum"/> ≤ <paramref name="Value"/> ≤ <paramref name="Maximum"/>).
 /// </summary>
-public readonly record struct AccessibilityRange(double Value, double Minimum, double Maximum);
+public readonly record struct AccessibilityRange(double Value, double Minimum, double Maximum)
+{
+    /// <summary>
+    /// How far one step moves the number, as <see cref="AccessibilityActions.Increment"/> and the arrow keys do; 0 for
+    /// a number the user doesn't step (a progress indicator's). Assistive technology that sets the number a step on
+    /// (Narrator) steps by it.
+    /// </summary>
+    public double SmallChange { get; init; }
+
+    /// <summary>How far a page moves the number, as Page Up and Page Down do; 0 for none but the small step.</summary>
+    public double LargeChange { get; init; }
+}
 
 /// <summary>The states of an accessible node.</summary>
 [Flags]

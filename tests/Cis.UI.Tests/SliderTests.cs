@@ -241,7 +241,7 @@ public class SliderTests
         Assert.Equal(AccessibilityRole.Slider, node.Role);
         Assert.Equal("Text size", node.Label);
         Assert.Equal(16.ToString(CultureInfo.CurrentCulture), node.Value);
-        Assert.Equal(new AccessibilityRange(16, 10, 30), node.Range);
+        Assert.Equal(new AccessibilityRange(16, 10, 30) { SmallChange = 1, LargeChange = 2 }, node.Range);
         Assert.Equal(AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.SetValue | AccessibilityActions.Focus, node.Actions);
 
         // Stepping is the arrows' step; the harness checks every change below was told.
@@ -250,7 +250,7 @@ public class SliderTests
         ui.Frames();
         Assert.True(node.Perform(AccessibilityActions.Decrement));
         Assert.True(node.Perform(AccessibilityActions.Decrement));
-        Assert.Equal(new AccessibilityRange(15, 10, 30), node.Range);
+        Assert.Equal(new AccessibilityRange(15, 10, 30) { SmallChange = 1, LargeChange = 2 }, node.Range);
         ui.Frames();
         // The app moving it, or its bounds, is told too, and the actions stay the same at an end.
         slider.Value = 10;
@@ -258,7 +258,7 @@ public class SliderTests
         Assert.Equal(AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.SetValue | AccessibilityActions.Focus, node.Actions);
         slider.Maximum = 20;
         ui.Frames();
-        Assert.Equal(new AccessibilityRange(10, 10, 20), node.Range);
+        Assert.Equal(new AccessibilityRange(10, 10, 20) { SmallChange = 1, LargeChange = 1 }, node.Range);
         slider.ValueText = v => $"{v} pt";
         ui.Frames();
         Assert.Equal("10 pt", node.Value);
@@ -286,7 +286,7 @@ public class SliderTests
         Assert.Equal(22, slider.Value);
         ui.Frames();
         Assert.True(node.SetValue(99));
-        Assert.Equal(new AccessibilityRange(30, 10, 30), node.Range);
+        Assert.Equal(new AccessibilityRange(30, 10, 30) { SmallChange = 2, LargeChange = 2 }, node.Range);
         ui.Frames();
         Assert.Equal([22.0, 30.0], changes);
 
