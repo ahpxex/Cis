@@ -30,6 +30,12 @@ internal static unsafe partial class Ole32
     [LibraryImport("ole32.dll")]
     public static partial int DoDragDrop(void* dataObject, void* dropSource, uint okEffects, uint* effect);
 
+    /// <summary>A new object of class <paramref name="clsid"/>, queried for <paramref name="iid"/>, which the caller owns.</summary>
+    [LibraryImport("ole32.dll")]
+    public static partial int CoCreateInstance(Guid* clsid, void* outer, uint context, Guid* iid, void** obj);
+
+    public const uint CLSCTX_INPROC_SERVER = 0x1;
+
     /// <summary>Frees what <paramref name="medium"/> holds, as its owner said (its <c>pUnkForRelease</c>, or by its kind).</summary>
     [LibraryImport("ole32.dll")]
     public static partial void ReleaseStgMedium(STGMEDIUM* medium);

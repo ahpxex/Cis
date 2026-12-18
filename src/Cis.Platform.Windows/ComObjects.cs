@@ -61,3 +61,15 @@ internal unsafe partial interface IDropTarget
     [PreserveSig]
     int Drop(IDataObject* dataObject, uint keyState, POINTL point, uint* effect);
 }
+
+/// <summary>The source of a drag the app started (<c>IDropSource</c>): OLE asks it whether to go on, and which cursor to show.</summary>
+[GeneratedComInterface(ExceptionToUnmanagedMarshaller = typeof(ComCallFailure))]
+[Guid("00000121-0000-0000-C000-000000000046")]
+internal partial interface IDropSource
+{
+    [PreserveSig]
+    int QueryContinueDrag(int escapePressed, uint keyState);
+
+    [PreserveSig]
+    int GiveFeedback(uint effect);
+}

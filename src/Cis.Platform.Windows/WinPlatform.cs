@@ -171,6 +171,8 @@ public sealed partial class WinPlatform : IPlatform
         }
         finally
         {
+            Com.Release(ref _dropHelper);
+            _dropHelperMade = false;
             if (_oleInitialized) Ole32.OleUninitialize();
             _oleInitialized = false;
             Volatile.Write(ref s_current, null);
@@ -435,6 +437,27 @@ public sealed partial class WinPlatform : IPlatform
     }
 
     private readonly HashSet<string> _dataTypes = new(StringComparer.Ordinal);
+
+    private unsafe IDropTargetHelper* _dropHelper;
+    private bool _dropHelperMade;
+
+    /// <summary>
+    /// The shell's drop target helper, which shows a drag's image over the app's windows, made the first time a drag
+    /// comes over one and kept while the app runs; null where the shell has none.
+    /// </summary>
+    internal unsafe IDropTargetHelper* DropHelper
+    {
+        get
+        {
+            if (_dropHelperMade) return _dropHelper;
+            _dropHelperMade = true;
+            var clsid = Shell32.CLSID_DragDropHelper;
+            var iid = IDropTargetHelper.IID;
+            IDropTargetHelper* helper;
+            if (Ole32.CoCreateInstance(&clsid, null, Ole32.CLSCTX_INPROC_SERVER, &iid, (void**)&helper) >= 0) _dropHelper = helper;
+            return _dropHelper;
+        }
+    }
 
     /// <summary>The app's own kinds of data drags onto its windows may carry (<see cref="RegisterDataTypes"/>).</summary>
     internal IReadOnlySet<string> DataTypes => _dataTypes;
