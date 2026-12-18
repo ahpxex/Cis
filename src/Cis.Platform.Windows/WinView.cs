@@ -326,7 +326,9 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     public bool TrySetHidden(bool hidden)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
-        if (hidden == _hidden) return true;
+        // Not hidden by the app, the window may still be hidden by its launcher (the show command a process is started
+        // with, which Windows applies to its first window): shown, it shows.
+        if (hidden == _hidden && (hidden || IsWindowVisible(Handle) != 0)) return true;
         _hidden = hidden;
         _ = ShowWindow(Handle, hidden ? SW_HIDE : SW_SHOWNA);
         ReportVisibility();
