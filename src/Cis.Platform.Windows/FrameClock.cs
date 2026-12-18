@@ -32,6 +32,7 @@ internal sealed unsafe class FrameClock
     private int _tickPending;
     private long _target;
     private long _interval = TimeSpan.FromSeconds(1.0 / 60).Ticks;
+    private long _longestFlush;
 
     /// <param name="tick">Posts a tick to the UI thread; called on the clock's thread, at most once until <see cref="Taken"/>.</param>
     public FrameClock(Action tick)
@@ -65,6 +66,12 @@ internal sealed unsafe class FrameClock
         }
     }
 
+    /// <summary>
+    /// The longest the DWM took to compose (<c>DwmFlush</c> returning) since this was last asked, and starts over: no
+    /// tick can come while it doesn't compose, so a long gap between frames with as long a wait here was the DWM's.
+    /// </summary>
+    public TimeSpan TakeLongestFlush() => TimeSpan.FromTicks(Interlocked.Exchange(ref _longestFlush, 0));
+
     /// <summary>The UI thread took the last tick: the next refresh may post another.</summary>
     public void Taken() => Volatile.Write(ref _tickPending, 0);
 
@@ -81,6 +88,13 @@ internal sealed unsafe class FrameClock
             var before = WinClock.Now;
             var composed = Dwm.DwmFlush() >= 0;
             var waited = WinClock.Now - before;
+            var longest = Interlocked.Read(ref _longestFlush);
+            while (waited.Ticks > longest)
+            {
+                var seen = Interlocked.CompareExchange(ref _longestFlush, waited.Ticks, longest);
+                if (seen == longest) break;
+                longest = seen;
+            }
             ReadTiming();
             // A flush that didn't wait for a composition (no display, the DWM not composing): pace ourselves.
             if (!composed || waited < TimeSpan.FromMilliseconds(0.5)) quickReturns++;

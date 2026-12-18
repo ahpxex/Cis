@@ -249,6 +249,9 @@ public sealed partial class WinPlatform : IPlatform
     /// <summary>The time between refreshes, as the display last said.</summary>
     internal TimeSpan RefreshInterval => _clock?.Interval ?? TimeSpan.FromSeconds(1.0 / 60);
 
+    /// <summary>The longest the DWM took to compose since this was last asked (<see cref="FrameClock.TakeLongestFlush"/>; for the window tests).</summary>
+    internal TimeSpan TakeLongestComposition() => _clock?.TakeLongestFlush() ?? TimeSpan.Zero;
+
     /// <summary>Stops the message loop, from the UI thread.</summary>
     private void Stop()
     {
