@@ -46,6 +46,22 @@ internal unsafe struct IShellLinkW
     public int GetIDList(void** idList) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<IShellLinkW*, void**, int>)Com.Slot(ref this, 4))(Com.This(ref this), idList);
 
+    /// <summary>Sets what it says it does (a tooltip in a jump list).</summary>
+    public int SetDescription(char* description) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IShellLinkW*, char*, int>)Com.Slot(ref this, 7))(Com.This(ref this), description);
+
+    /// <summary>The command-line arguments it starts its program with, in <paramref name="length"/> characters.</summary>
+    public int GetArguments(char* arguments, int length) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IShellLinkW*, char*, int, int>)Com.Slot(ref this, 10))(Com.This(ref this), arguments, length);
+
+    /// <summary>Sets the command-line arguments it starts its program with.</summary>
+    public int SetArguments(char* arguments) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IShellLinkW*, char*, int>)Com.Slot(ref this, 11))(Com.This(ref this), arguments);
+
+    /// <summary>Sets its icon: the one at <paramref name="index"/> in the file at <paramref name="path"/>.</summary>
+    public int SetIconLocation(char* path, int index) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IShellLinkW*, char*, int, int>)Com.Slot(ref this, 17))(Com.This(ref this), path, index);
+
     /// <summary>Points it at the file or folder at <paramref name="path"/>.</summary>
     public int SetPath(char* path) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<IShellLinkW*, char*, int>)Com.Slot(ref this, 20))(Com.This(ref this), path);

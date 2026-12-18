@@ -477,6 +477,9 @@ internal static unsafe partial class User32
     // ---- mouse -------------------------------------------------------------------------------------------
 
     public const int SM_CYCAPTION = 4;
+
+    /// <summary>The width of a small icon (<c>SM_CXSMICON</c>): the taskbar's overlay icon.</summary>
+    public const int SM_CXSMICON = 49;
     public const int SM_CYSIZEFRAME = 33;
     public const int SM_CXPADDEDBORDER = 92;
 
