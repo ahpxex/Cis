@@ -158,7 +158,24 @@ internal sealed unsafe partial class WinView
         // pointer without the mouse (a repeat mid-drag would otherwise pull the drag back to where the mouse rests).
         if (_pointer.IsHovering && position == _lastMouse) return;
         _lastPointer = _lastMouse = position;
-        _pointer.Moved(position, PointerType.Mouse, KeyCodes.Modifiers(), 0, MessageTime);
+        var time = MessageTime;
+        // A move with the primary button held may start a drag (StartDrag).
+        if ((_pointer.Buttons & PointerButtons.Primary) == 0)
+        {
+            _pointer.Moved(position, PointerType.Mouse, KeyCodes.Modifiers(), 0, time);
+            return;
+        }
+        BeginDragFrom(position);
+        var handled = false;
+        try
+        {
+            _pointer.Moved(position, PointerType.Mouse, KeyCodes.Modifiers(), 0, time);
+            handled = true;
+        }
+        finally
+        {
+            EndDragFrom(time, handled);
+        }
     }
 
     private void OnButton(PointerButtons button, bool down, nint lParam)
@@ -172,7 +189,23 @@ internal sealed unsafe partial class WinView
             TrackLeave();
             var count = _presses.Press(button, new POINT { X = SignedLow(lParam), Y = SignedHigh(lParam) }, time, DoubleClickRect(), DoubleClickTime);
             if (_pointer.Buttons == PointerButtons.None) _ = SetCapture(Handle);
-            _pointer.Pressed(button, position, PointerType.Mouse, modifiers, 0, time, count);
+            // A press of the primary button may start a drag (StartDrag).
+            if (button != PointerButtons.Primary)
+            {
+                _pointer.Pressed(button, position, PointerType.Mouse, modifiers, 0, time, count);
+                return;
+            }
+            BeginDragFrom(position);
+            var handled = false;
+            try
+            {
+                _pointer.Pressed(button, position, PointerType.Mouse, modifiers, 0, time, count);
+                handled = true;
+            }
+            finally
+            {
+                EndDragFrom(time, handled);
+            }
         }
         else
         {

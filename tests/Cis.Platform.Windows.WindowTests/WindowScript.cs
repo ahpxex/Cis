@@ -193,6 +193,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         await Dispatching();
         await Clipboard();
         Drops(view);
+        await DragOut(view);
         await Closing();
     }
 
@@ -1011,7 +1012,11 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         return damage;
     }
 
-    public void OnPointer(in PointerEvent e) => _pointers.Add(e);
+    public void OnPointer(in PointerEvent e)
+    {
+        _pointers.Add(e);
+        StartDragIfAsked(e);
+    }
 
     public void OnScroll(in ScrollEvent e) => _scrolls.Add(e);
 
@@ -1285,7 +1290,17 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         {
         }
 
-        public DropEffects OnDrag(in DragEvent e) => DropEffects.None;
+        /// <summary>The drags that came over it.</summary>
+        public List<DragEvent> Drags { get; } = [];
+
+        /// <summary>What it answers a drag.</summary>
+        public DropEffects Answer { get; set; }
+
+        public DropEffects OnDrag(in DragEvent e)
+        {
+            Drags.Add(e);
+            return Answer;
+        }
 
         public bool OnEditCommand(EditCommand command, bool perform) => false;
 

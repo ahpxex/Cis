@@ -109,7 +109,23 @@ internal sealed unsafe partial class WinView
         {
             if ((pressed & button) == 0) continue;
             var count = _presses.Press(button, pointer.ptPixelLocation, time, DoubleClickRect(), DoubleClickTime);
-            _pointer.Pressed(button, position, PointerType.Pen, modifiers, pressure, time, count);
+            if (button != PointerButtons.Primary)
+            {
+                _pointer.Pressed(button, position, PointerType.Pen, modifiers, pressure, time, count);
+                continue;
+            }
+            // The pen's tip pressed may start a drag (StartDrag).
+            BeginDragFrom(position);
+            var pressHandled = false;
+            try
+            {
+                _pointer.Pressed(button, position, PointerType.Pen, modifiers, pressure, time, count);
+                pressHandled = true;
+            }
+            finally
+            {
+                EndDragFrom(time, pressHandled);
+            }
         }
         _penInContact = (_pointer.Buttons & PenButtonMask) != 0;
         // An update out of range is the pen going (a leave follows); one with nothing new is no move.
@@ -118,7 +134,23 @@ internal sealed unsafe partial class WinView
             && (!_pointer.IsHovering || position != _lastPointer || pressure != _penPressure);
         _lastPointer = position;
         _penPressure = pressure;
-        if (moved) _pointer.Moved(position, PointerType.Pen, modifiers, pressure, time);
+        if (!moved) return;
+        if ((_pointer.Buttons & PointerButtons.Primary) == 0)
+        {
+            _pointer.Moved(position, PointerType.Pen, modifiers, pressure, time);
+            return;
+        }
+        BeginDragFrom(position);
+        var handled = false;
+        try
+        {
+            _pointer.Moved(position, PointerType.Pen, modifiers, pressure, time);
+            handled = true;
+        }
+        finally
+        {
+            EndDragFrom(time, handled);
+        }
     }
 
     /// <summary>

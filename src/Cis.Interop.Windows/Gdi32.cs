@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Cis.Interop.Windows;
 
-/// <summary>The GDI functions the CPU renderer's window surface draws its frames with.</summary>
+/// <summary>The GDI functions the CPU renderer's window surface draws its frames with, and the bitmaps a drag's image is.</summary>
 internal static unsafe partial class Gdi32
 {
     public const uint BI_RGB = 0;
@@ -32,4 +32,11 @@ internal static unsafe partial class Gdi32
     [LibraryImport("gdi32.dll")]
     public static partial int SetDIBitsToDevice(nint hdc, int x, int y, uint width, uint height, int sourceX, int sourceY,
         uint startScan, uint lines, void* bits, BITMAPINFOHEADER* info, uint colorUse);
+
+    /// <summary>A bitmap whose pixels are memory the caller writes (<paramref name="bits"/>); freed with <see cref="DeleteObject"/>.</summary>
+    [LibraryImport("gdi32.dll")]
+    public static partial nint CreateDIBSection(nint hdc, BITMAPINFOHEADER* info, uint usage, void** bits, nint section, uint offset);
+
+    [LibraryImport("gdi32.dll")]
+    public static partial int DeleteObject(nint obj);
 }

@@ -443,10 +443,6 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
 
     public bool TryLookUp(LookUpText text) => false;
 
-    public IDragSession StartDrag(DragStart drag) => throw new InvalidOperationException("The Windows backend can't drag out yet (SupportsDragOut).");
-
-    public bool SupportsDragOut => false;
-
     public Task<AlertResult> ShowAlertAsync(AlertOptions options) => throw new NotSupportedException("The Windows backend has no message boxes yet.");
 
     public Task<PrintResult> PrintAsync(PrintRequest request) => throw new NotSupportedException("The Windows backend can't print yet (SupportsPrinting).");

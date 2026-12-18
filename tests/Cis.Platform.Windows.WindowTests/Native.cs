@@ -60,6 +60,71 @@ internal static unsafe partial class Native
     [LibraryImport("user32.dll")]
     public static partial int SetCursorPos(int x, int y);
 
+    public const uint INPUT_MOUSE = 0;
+    public const uint INPUT_KEYBOARD = 1;
+    public const uint MOUSEEVENTF_MOVE = 0x0001;
+    public const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
+    public const uint MOUSEEVENTF_LEFTUP = 0x0004;
+    public const uint MOUSEEVENTF_VIRTUALDESK = 0x4000;
+    public const uint MOUSEEVENTF_ABSOLUTE = 0x8000;
+    public const uint KEYEVENTF_KEYUP = 0x0002;
+    public const int SM_XVIRTUALSCREEN = 76;
+    public const int SM_YVIRTUALSCREEN = 77;
+    public const int SM_CXVIRTUALSCREEN = 78;
+    public const int SM_CYVIRTUALSCREEN = 79;
+
+    /// <summary>One input as <see cref="SendInput"/> takes it, a mouse's or a key's (the union's two members this needs).</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 40)]
+    public struct INPUT
+    {
+        [FieldOffset(0)] public uint type;
+        // MOUSEINPUT: dx, dy, mouseData, dwFlags, time, dwExtraInfo.
+        [FieldOffset(8)] public int dx;
+        [FieldOffset(12)] public int dy;
+        [FieldOffset(20)] public uint mouseFlags;
+        // KEYBDINPUT: wVk, wScan, dwFlags, time, dwExtraInfo.
+        [FieldOffset(8)] public ushort wVk;
+        [FieldOffset(12)] public uint keyFlags;
+    }
+
+    /// <summary>Puts inputs in the system's input stream, as the mouse and keyboard would; how many it took.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial uint SendInput(uint count, INPUT* inputs, int size);
+
+    [LibraryImport("user32.dll")]
+    public static partial int GetSystemMetrics(int index);
+
+    /// <summary>Whether a key (or mouse button) is down now: the high bit.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial short GetAsyncKeyState(int virtualKey);
+
+    /// <summary>A mouse input moving the real pointer to <paramref name="x"/>, <paramref name="y"/> (screen pixels), with <paramref name="flags"/> (a button) too.</summary>
+    public static bool MouseAt(int x, int y, uint flags = 0)
+    {
+        var left = GetSystemMetrics(SM_XVIRTUALSCREEN);
+        var top = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        var width = Math.Max(2, GetSystemMetrics(SM_CXVIRTUALSCREEN));
+        var height = Math.Max(2, GetSystemMetrics(SM_CYVIRTUALSCREEN));
+        var input = new INPUT
+        {
+            type = INPUT_MOUSE,
+            // Absolute coordinates over the virtual desktop are 0 to 65535 from its first pixel to its last.
+            dx = (int)Math.Round((x - left) * 65535.0 / (width - 1)),
+            dy = (int)Math.Round((y - top) * 65535.0 / (height - 1)),
+            mouseFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK | flags,
+        };
+        return SendInput(1, &input, sizeof(INPUT)) == 1;
+    }
+
+    /// <summary>A key pressed and let go, as the keyboard would.</summary>
+    public static bool KeyPress(ushort virtualKey)
+    {
+        var inputs = stackalloc INPUT[2];
+        inputs[0] = new INPUT { type = INPUT_KEYBOARD, wVk = virtualKey };
+        inputs[1] = new INPUT { type = INPUT_KEYBOARD, wVk = virtualKey, keyFlags = KEYEVENTF_KEYUP };
+        return SendInput(2, inputs, sizeof(INPUT)) == 2;
+    }
+
     [LibraryImport("user32.dll")]
     public static partial nint WindowFromPoint(User32Point point);
 

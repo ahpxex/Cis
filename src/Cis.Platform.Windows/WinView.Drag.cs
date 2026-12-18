@@ -14,6 +14,12 @@ namespace Cis.Platform.Windows;
 /// is a leave. A drag of only kinds the app didn't register doesn't come to it at all.
 /// </para>
 /// <para>
+/// A drag this app started (<see cref="WinDragSession"/>, known by the mark on its data object) comes with its local
+/// object and all its kinds, read from the start itself, narrowed to what it allows within the app; what the handler
+/// did is the drag's outcome. Every drag's image (the shell's, which Explorer and Cis put on their data objects) is
+/// shown over the window by the shell's drop target helper.
+/// </para>
+/// <para>
 /// What the source allows is narrowed by the keys held, as Windows' convention has it: Control asks for a copy, Shift
 /// for a move, Control and Shift (or Alt) for a link. The handler chooses among what is left.
 /// </para>
@@ -21,10 +27,14 @@ namespace Cis.Platform.Windows;
 internal sealed unsafe partial class WinView
 {
     private void* _dropTarget;
-    // The drag over the window: its data object, held while it is over it, and what it carries.
+    // The drag over the window: its data object, held while it is over it, what it carries, and the drag this app
+    // started that it is, if it is one.
     private IDataObject* _dragData;
     private DataKinds _dragKinds;
+    private WinDragSession? _dragLocal;
     private Point _dragAt;
+    // Whether the shell's helper was told the drag came over the window (it shows the drag's image over it).
+    private bool _dragImageShown;
 
     /// <summary>Makes the window a target for drags; a failure (OLE not initialized on the thread) leaves it one for none.</summary>
     private void RegisterDropTarget()
@@ -38,6 +48,7 @@ internal sealed unsafe partial class WinView
         if (_dropTarget is null) return;
         _ = RevokeDragDrop(Handle);
         ReleaseDropTarget();
+        HideDragImage();
         EndDrag();
     }
 
@@ -52,6 +63,7 @@ internal sealed unsafe partial class WinView
     {
         Com.Release(ref _dragData);
         _dragKinds = default;
+        _dragLocal = null;
     }
 
     /// <summary>The window's drop target, as OLE holds it (an <c>IDropTarget</c>); null when it isn't one. For the window tests, which drag onto it as OLE would.</summary>
@@ -62,80 +74,118 @@ internal sealed unsafe partial class WinView
     private int OnDragEnter(IDataObject* data, uint keyState, POINTL point, uint* effect)
     {
         EndDrag();
-        if (!TakesDrags || data is null)
+        var sourceEffects = *effect;
+        *effect = DROPEFFECT_NONE;
+        if (TakesDrags && data is not null)
         {
-            *effect = DROPEFFECT_NONE;
-            return NOERROR;
+            var local = LocalDrag(data);
+            var kinds = local is not null
+                ? new DataKinds(local.Start.Content?.Formats ?? ClipboardFormats.None, [.. local.Start.Content?.Data.Keys ?? []])
+                : DataObjectReader.Kinds(data, _platform.DataTypes.Contains);
+            // A drag of nothing the app can take (only kinds it didn't register) doesn't come to it; one it started always does.
+            if (local is not null || kinds.Formats != ClipboardFormats.None || kinds.DataTypes.Length != 0)
+            {
+                _ = ((IUnknown*)data)->AddRef();
+                _dragData = data;
+                _dragKinds = kinds;
+                _dragLocal = local;
+                *effect = Answer(DragEventKind.Over, keyState, point, sourceEffects);
+            }
         }
-        var kinds = DataObjectReader.Kinds(data, _platform.DataTypes.Contains);
-        // A drag of nothing the app can take (only kinds it didn't register) doesn't come to it.
-        if (kinds.Formats == ClipboardFormats.None && kinds.DataTypes.Length == 0)
+        var helper = _platform.DropHelper;
+        if (data is not null && helper is not null)
         {
-            *effect = DROPEFFECT_NONE;
-            return NOERROR;
+            var at = ScreenPoint(point);
+            _dragImageShown = helper->DragEnter(Handle, data, &at, *effect) >= 0;
         }
-        _ = ((IUnknown*)data)->AddRef();
-        _dragData = data;
-        _dragKinds = kinds;
-        return OnDragOver(keyState, point, effect);
+        return NOERROR;
     }
 
     private int OnDragOver(uint keyState, POINTL point, uint* effect)
     {
-        if (!TakesDrags || _dragData is null)
+        *effect = TakesDrags && _dragData is not null ? Answer(DragEventKind.Over, keyState, point, *effect) : DROPEFFECT_NONE;
+        var helper = _platform.DropHelper;
+        if (_dragImageShown && helper is not null)
         {
-            *effect = DROPEFFECT_NONE;
-            return NOERROR;
+            var at = ScreenPoint(point);
+            _ = helper->DragOver(&at, *effect);
         }
-        var e = DragEventOf(DragEventKind.Over, keyState, point, *effect);
-        *effect = Native(_handler.OnDrag(e), e.Allowed);
         return NOERROR;
     }
 
     private int OnDragLeave()
     {
-        if (TakesDrags && _dragData is not null)
-        {
-            _ = _handler.OnDrag(new DragEvent(DragEventKind.Leave, _dragAt, DropEffects.None, KeyModifiers.None, _dragKinds.Formats, _dragKinds.DataTypes));
-        }
+        HideDragImage();
+        if (TakesDrags && _dragData is not null) _ = _handler.OnDrag(Left());
         EndDrag();
         return NOERROR;
     }
 
     private int OnDrop(IDataObject* data, uint keyState, POINTL point, uint* effect)
     {
+        var sourceEffects = *effect;
+        *effect = DROPEFFECT_NONE;
         try
         {
-            if (!TakesDrags || _dragData is null || data is null)
+            if (!TakesDrags || _dragData is null || data is null) return NOERROR;
+            var content = _dragLocal is { } local ? local.Start.Content ?? new ClipboardContent() : DataObjectReader.Read(data, _dragKinds);
+            if (_dragLocal is null && content.IsEmpty)
             {
-                *effect = DROPEFFECT_NONE;
+                _ = _handler.OnDrag(Left());
                 return NOERROR;
             }
-            var content = DataObjectReader.Read(data, _dragKinds);
-            if (content.IsEmpty)
-            {
-                _ = _handler.OnDrag(new DragEvent(DragEventKind.Leave, _dragAt, DropEffects.None, KeyModifiers.None, _dragKinds.Formats, _dragKinds.DataTypes));
-                *effect = DROPEFFECT_NONE;
-                return NOERROR;
-            }
-            var e = DragEventOf(DragEventKind.Drop, keyState, point, *effect, content);
-            *effect = Native(_handler.OnDrag(e), e.Allowed);
+            *effect = Answer(DragEventKind.Drop, keyState, point, sourceEffects, content);
+            _dragLocal?.DroppedWithin(Effects(*effect));
             return NOERROR;
         }
         finally
         {
+            var helper = _platform.DropHelper;
+            if (_dragImageShown && helper is not null && data is not null)
+            {
+                var at = ScreenPoint(point);
+                _ = helper->Drop(data, &at, *effect);
+            }
+            _dragImageShown = false;
             EndDrag();
         }
     }
 
-    private DragEvent DragEventOf(DragEventKind kind, uint keyState, POINTL point, uint sourceEffects, ClipboardContent? content = null)
+    private void HideDragImage()
+    {
+        var helper = _platform.DropHelper;
+        if (_dragImageShown && helper is not null) _ = helper->DragLeave();
+        _dragImageShown = false;
+    }
+
+    /// <summary>The drag this app started that <paramref name="data"/> is (marked as the one under way), or null.</summary>
+    private static WinDragSession? LocalDrag(IDataObject* data) =>
+        WinDragSession.Current is { } current && DataObjectReader.Bytes(data, DataFormats.Register(WinDragSession.LocalFormat)) is { } mark
+            && mark.AsSpan().SequenceEqual(current.Mark)
+            ? current
+            : null;
+
+    /// <summary>Tells the handler where the drag is (or that it was dropped, with <paramref name="content"/>); its answer as OLE's effect.</summary>
+    private uint Answer(DragEventKind kind, uint keyState, POINTL point, uint sourceEffects, ClipboardContent? content = null)
     {
         var at = new User32.POINT { X = point.x, Y = point.y };
         _ = User32.ScreenToClient(Handle, &at);
         var scale = Scale;
         _dragAt = new Point(at.X / scale, at.Y / scale);
-        return new DragEvent(kind, _dragAt, Allowed(sourceEffects, keyState), ModifiersOf(keyState), _dragKinds.Formats, _dragKinds.DataTypes, content);
+        var allowed = Allowed(sourceEffects, keyState);
+        if (_dragLocal is { } local) allowed &= local.Start.AllowedWithin;
+        var e = new DragEvent(kind, _dragAt, allowed, ModifiersOf(keyState), _dragKinds.Formats, _dragKinds.DataTypes, content, _dragLocal?.Start.LocalData);
+        return Native(_handler.OnDrag(e), allowed);
     }
+
+    /// <summary>The drag left, or was dropped carrying nothing readable: where it was last.</summary>
+    private DragEvent Left() =>
+        new(DragEventKind.Leave, _dragAt, DropEffects.None, KeyModifiers.None, _dragKinds.Formats, _dragKinds.DataTypes, null, _dragLocal?.Start.LocalData);
+
+    private static User32.POINT ScreenPoint(POINTL point) => new() { X = point.x, Y = point.y };
+
+    private static DropEffects Effects(uint effect) =>
+        effect == DROPEFFECT_COPY ? DropEffects.Copy : effect == DROPEFFECT_MOVE ? DropEffects.Move : effect == DROPEFFECT_LINK ? DropEffects.Link : DropEffects.None;
 
     /// <summary>What a drop may do: what the source allows (<paramref name="sourceEffects"/>), narrowed by the keys held.</summary>
     internal static DropEffects Allowed(uint sourceEffects, uint keyState)
