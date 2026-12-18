@@ -202,19 +202,97 @@ internal sealed partial class AutomationCommands
     private static IAccessibilityNode FindNode(Window window, JsonElement request)
     {
         var query = Query(request, "find");
-        var found = FindNodes(window, query, out var driver, out var nodes);
+        var found = FindNodes(window, request, query, out var driver, out var nodes);
         if (found.Count == 1) return found[0];
-        var why = driver.DescribeSearch(query, found, nodes);
+        var why = DescribeSearch(driver, request, query, found, nodes);
         throw new AutomationException(found.Count == 0
             ? why
-            : why + "\nTell them apart with role, value, checked, selected, expanded or level, or name one by its element id (\"elements\" lists them).");
+            : why + "\nTell them apart with role, value, checked, selected, expanded or level, with what they are inside (inside.label=… inside.role=…), or name one by its element id (\"elements\" lists them).");
     }
 
-    private static List<IAccessibilityNode> FindNodes(Window window, NodeQuery query, out WindowDriver driver, out List<IAccessibilityNode> nodes)
+    private static List<IAccessibilityNode> FindNodes(Window window, JsonElement request, NodeQuery query, out WindowDriver driver, out List<IAccessibilityNode> nodes)
     {
         driver = new WindowDriver(window);
         nodes = driver.Nodes();
-        return nodes.Where(query.Accepts).ToList();
+        return Seek(request, query, nodes);
+    }
+
+    // What an "inside" object may say: a search of its own, which may be inside another.
+    private static readonly HashSet<string> s_inside = ["label", "match", "role", "value", "checked", "selected", "expanded", "level", "inside"];
+
+    /// <summary>
+    /// The nodes among <paramref name="nodes"/> (the window's, in reading order) that <paramref name="query"/> accepts
+    /// and, when the request has an <c>"inside"</c> object, that lie under one of the nodes it seeks: a search of its own
+    /// (a label, a role, the states), which may have an <c>"inside"</c> too. The info bar's Close button and the window's
+    /// own are both read as "Close"; <c>inside.label=Tip</c> tells them apart, as a locator inside another does.
+    /// </summary>
+    private static List<IAccessibilityNode> Seek(JsonElement request, NodeQuery query, List<IAccessibilityNode> nodes)
+    {
+        var found = nodes.Where(query.Accepts);
+        if (Inside(request) is { } inside)
+        {
+            var scopes = Seek(inside, Query(inside, "find it inside"), nodes);
+            found = found.Where(node => scopes.Any(scope => IsUnder(node, scope)));
+        }
+        return found.ToList();
+    }
+
+    /// <summary>The request's <c>"inside"</c> object, checked to say only what a search says; null if it has none.</summary>
+    private static JsonElement? Inside(JsonElement request)
+    {
+        if (!request.TryGetProperty("inside", out var inside)) return null;
+        if (inside.ValueKind != JsonValueKind.Object)
+            throw new AutomationException("\"inside\" is an object: what the node sought is inside, as a \"label\" (and \"role\") (inside.label=Tip inside.role=Group).");
+        foreach (var property in inside.EnumerateObject())
+        {
+            if (s_inside.Contains(property.Name)) continue;
+            throw new AutomationException($"\"inside\" doesn't take \"{property.Name}\". It takes {string.Join(", ", s_inside.Order(StringComparer.Ordinal))}.");
+        }
+        return inside;
+    }
+
+    /// <summary>
+    /// Refuses an <c>"inside"</c> given beside an element id or a point, which it would not narrow: it narrows a search
+    /// by label or role, and anything given is read, not dropped.
+    /// </summary>
+    private static void CheckInside(JsonElement request)
+    {
+        if (!request.TryGetProperty("inside", out _) || String(request, "label") is not null || String(request, "role") is not null) return;
+        throw new AutomationException("\"inside\" narrows a search by \"label\" or \"role\": give one of them, not an element id or a point.");
+    }
+
+    private static bool IsUnder(IAccessibilityNode node, IAccessibilityNode scope)
+    {
+        for (var each = node.Parent; each is not null; each = each.Parent)
+        {
+            if (ReferenceEquals(each, scope)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>What a request seeks, in words: its query's, then what it is inside (<c>read as "Close", inside read as "Tip"</c>).</summary>
+    private static string Sought(JsonElement request, NodeQuery query) =>
+        Inside(request) is { } inside ? $"{query}, inside {Sought(inside, Query(inside, "find it inside"))}" : query.ToString();
+
+    /// <summary>
+    /// Why a search found <paramref name="found"/> rather than one node: without <c>"inside"</c>, as the driver says
+    /// (<see cref="WindowDriver.DescribeSearch"/>). With it, several are listed; for none, when what it is inside isn't
+    /// there that is what is said (why, as for any search); else the nodes in there close to it, and the window's tree.
+    /// </summary>
+    private static string DescribeSearch(WindowDriver driver, JsonElement request, NodeQuery query, List<IAccessibilityNode> found, List<IAccessibilityNode> nodes)
+    {
+        if (Inside(request) is not { } inside) return driver.DescribeSearch(query, found, nodes);
+        var sought = Sought(request, query);
+        if (found.Count > 0)
+        {
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{found.Count} nodes in the window are {sought}:\n  {string.Join("\n  ", found.Select(WindowDriver.DescribeNode))}");
+        }
+        var insideQuery = Query(inside, "find it inside");
+        var scopes = Seek(inside, insideQuery, nodes);
+        if (scopes.Count == 0) return $"What it is inside isn't there. {DescribeSearch(driver, inside, insideQuery, scopes, nodes)}";
+        var near = query.Near(nodes.Where(node => scopes.Any(scope => IsUnder(node, scope))));
+        return $"Nothing in the window is {sought}.{(near.Count > 0 ? $"\nClose to it:\n  {string.Join("\n  ", near)}" : "")}{driver.DescribeModal()}\nThe window has:\n{driver.DescribeTree()}";
     }
 
     /// <summary>
@@ -249,6 +327,7 @@ internal sealed partial class AutomationCommands
             var element = Revealed(window, target, ElementNamed(window, target));
             return (PointOn(window, element, Bool(target, "reveal") == true), $"{LayoutDescription.NameOf(element)} #{_ids.IdOf(element)}");
         }
+        CheckInside(target);
         if (String(target, "label") is not null || String(target, "role") is not null)
         {
             var node = RevealedNode(window, target);
