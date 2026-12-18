@@ -216,14 +216,16 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
         var socket = Path.Combine(folder, "s");
         var closed = await CloseWindowsAsync(socket).ConfigureAwait(false);
 
-        // Wait for it to end; a process that outlives its windows by a second (a dotnet watch waiting for a change, an
-        // app that doesn't quit with its last window) is killed with what it started.
+        // Wait for it to end. An app quitting with its last window runs its exit hooks (saving what it has, which can
+        // take a while) before it stops serving, the last thing it does: so it is given until then, up to ten seconds,
+        // and a second after; a process still there a second after its app stopped serving (a dotnet watch waiting
+        // for a change) is killed with what it started, as is one that goes on serving without windows.
         var clock = Stopwatch.StartNew();
-        TimeSpan? windowless = closed ? clock.Elapsed : null;
+        TimeSpan? unserved = null;
         while (!process.HasExited && clock.Elapsed < TimeSpan.FromSeconds(10))
         {
-            if (windowless is null && !File.Exists(socket)) windowless = clock.Elapsed;
-            if (windowless is { } since && clock.Elapsed - since > TimeSpan.FromSeconds(1)) break;
+            if (unserved is null && !File.Exists(socket)) unserved = clock.Elapsed;
+            if (unserved is { } since && clock.Elapsed - since > TimeSpan.FromSeconds(1)) break;
             await Task.Delay(100).ConfigureAwait(false);
         }
         if (process.HasExited)
