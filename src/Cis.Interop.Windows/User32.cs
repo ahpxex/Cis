@@ -365,6 +365,20 @@ internal static unsafe partial class User32
 
     public const uint GW_OWNER = 4;
 
+    /// <summary>The first message number of a window class's own messages.</summary>
+    public const uint WM_USER = 0x0400;
+
+    /// <summary>Lets <paramref name="hwnd"/> take the mouse and keyboard, or not (a window under a modal dialog doesn't); nonzero if it was disabled.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial int EnableWindow(nint hwnd, int enable);
+
+    [LibraryImport("user32.dll")]
+    public static partial int IsWindowEnabled(nint hwnd);
+
+    /// <summary>Calls <paramref name="callback"/> with each top-level window of thread <paramref name="threadId"/>, until it answers 0.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial int EnumThreadWindows(uint threadId, delegate* unmanaged<nint, nint, int> callback, nint data);
+
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial nint GetWindow(nint hwnd, uint command);
 

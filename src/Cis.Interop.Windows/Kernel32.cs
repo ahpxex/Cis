@@ -30,6 +30,19 @@ internal static unsafe partial class Kernel32
     [LibraryImport("kernel32.dll")]
     public static partial uint GetCurrentThreadId();
 
+    /// <summary>Loads a library (or counts another use of it, loaded), as the calling thread's activation context resolves its name; 0 if it couldn't.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial nint LoadLibraryW(char* fileName);
+
+    [LibraryImport("kernel32.dll")]
+    private static partial nint GetProcAddress(nint module, byte* name);
+
+    /// <summary>The address of the function <paramref name="name"/> (ASCII, ending in a zero byte) exports from <paramref name="module"/>; 0 if none.</summary>
+    public static nint GetProcAddress(nint module, ReadOnlySpan<byte> name)
+    {
+        fixed (byte* chars = name) return GetProcAddress(module, chars);
+    }
+
     /// <summary>The system's ANSI code page, for MultiByteToWideChar.</summary>
     public const uint CP_ACP = 0;
 
