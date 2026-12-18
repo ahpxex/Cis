@@ -66,6 +66,8 @@ internal sealed class WindowChrome : Element
         if (strip == _strip && band == _band) return;
         _strip = strip;
         _band = band;
+        // Without a strip (in full screen), there are no buttons: neither drawn nor read.
+        Buttons?.HasStrip = strip.Height > 0;
         InvalidateMeasure();
     }
 
