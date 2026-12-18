@@ -255,6 +255,7 @@ internal sealed partial class WindowScript
             _dragSession = null;
             _dragOnPress = new DragStart { Content = content, LocalData = local, ImageBounds = new Rect(40, 40, 60, 40) };
             const uint Contact = POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT | POINTER_FLAG_FIRSTBUTTON;
+            Native.GetCursorPos(out var before);
             if (!await PenAt(device, from, POINTER_FLAG_INRANGE | POINTER_FLAG_UPDATE) || !await PenAt(device, from, Contact | POINTER_FLAG_DOWN)) return;
             await Until(() => _dragSession is not null);
             Check(_dragSession is not null, "touched with a pen's tip, the handler started a drag");
@@ -264,6 +265,20 @@ internal sealed partial class WindowScript
                 if (!await PenAt(device, new POINT { X = from.X + ((to.X - from.X) * i / 8), Y = from.Y + ((to.Y - from.Y) * i / 8) }, Contact | POINTER_FLAG_UPDATE)) return;
             }
             await Until(() => second.Drags.Exists(d => d.Kind == DragEventKind.Over));
+            Native.GetCursorPos(out var cursor);
+            if (!second.Drags.Exists(d => d.Kind == DragEventKind.Over) && cursor.X == before.X && cursor.Y == before.Y
+                && (before.X != to.X || before.Y != to.Y))
+            {
+                // OLE's drag follows the cursor, which a pen moves as the system turns its input into the mouse's
+                // (the pen's messages go on to DefWindowProc for it). Where the cursor stays put, as in CI's runner's
+                // session, which turns none of it (not the move, nor the tip lifting), the pen's drag can't be seen
+                // to move: it is given up, the pen's drag left unchecked (it was checked where the cursor follows).
+                NotChecked($"a drag with a pen: this session's cursor doesn't follow an injected pen, staying at {cursor.X},{cursor.Y} as the pen went from {from.X},{from.Y} to {to.X},{to.Y} ({(session as WinDragSession)?.Describe()})");
+                _ = await PenAt(device, to, POINTER_FLAG_INRANGE | POINTER_FLAG_UP);
+                _ = Native.KeyPress(0x1B);
+                _ = await WithPatience(session.Completion);
+                return;
+            }
             Check(second.Drags.Exists(d => d.Kind == DragEventKind.Over),
                 $"the pen's drag came over the second window: {Describe(second.Drags)} ({(session as WinDragSession)?.Describe()})");
             _ = await PenAt(device, to, POINTER_FLAG_INRANGE | POINTER_FLAG_UP);
