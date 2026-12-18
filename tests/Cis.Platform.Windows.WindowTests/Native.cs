@@ -146,6 +146,79 @@ internal static unsafe partial class Native
         return new string(buffer, 0, Math.Max(0, length));
     }
 
+    [LibraryImport("user32.dll")]
+    private static partial int GetClassNameW(nint hWnd, char* lpClassName, int nMaxCount);
+
+    /// <summary>A window's class name ("#32770" for a dialog).</summary>
+    public static string ClassOf(nint hwnd)
+    {
+        var buffer = stackalloc char[256];
+        var length = GetClassNameW(hwnd, buffer, 256);
+        return new string(buffer, 0, Math.Max(0, length));
+    }
+
+    [LibraryImport("user32.dll")]
+    private static partial int EnumChildWindows(nint hWndParent, delegate* unmanaged<nint, nint, int> lpEnumFunc, nint lParam);
+
+    /// <summary>The windows inside <paramref name="hwnd"/>, at every depth.</summary>
+    public static List<nint> Descendants(nint hwnd)
+    {
+        var found = new List<nint>();
+        var handle = GCHandle.Alloc(found);
+        try
+        {
+            _ = EnumChildWindows(hwnd, &CollectChild, GCHandle.ToIntPtr(handle));
+        }
+        finally
+        {
+            handle.Free();
+        }
+        return found;
+    }
+
+    [UnmanagedCallersOnly]
+    private static int CollectChild(nint hwnd, nint data)
+    {
+        ((List<nint>)GCHandle.FromIntPtr(data).Target!).Add(hwnd);
+        return 1;
+    }
+
+    private const uint CB_GETCOUNT = 0x0146;
+    private const uint CB_GETLBTEXT = 0x0148;
+    private const uint CB_GETLBTEXTLEN = 0x0149;
+
+    /// <summary>The items of the combo box <paramref name="hwnd"/>, as it lists them.</summary>
+    public static List<string> ComboItems(nint hwnd)
+    {
+        var items = new List<string>();
+        var count = (int)Interop.Windows.User32.SendMessageW(hwnd, CB_GETCOUNT, 0, 0);
+        for (var i = 0; i < count; i++)
+        {
+            var length = (int)Interop.Windows.User32.SendMessageW(hwnd, CB_GETLBTEXTLEN, (nuint)i, 0);
+            if (length < 0) continue;
+            var buffer = new char[length + 1];
+            fixed (char* chars = buffer)
+            {
+                var got = (int)Interop.Windows.User32.SendMessageW(hwnd, CB_GETLBTEXT, (nuint)i, (nint)chars);
+                items.Add(new string(chars, 0, Math.Max(0, got)));
+            }
+        }
+        return items;
+    }
+
+    /// <summary>A window's text however long, asked across threads (<c>WM_GETTEXT</c>).</summary>
+    public static string TextOf(nint hwnd)
+    {
+        const uint WM_GETTEXT = 0x000D, WM_GETTEXTLENGTH = 0x000E;
+        var length = (int)Interop.Windows.User32.SendMessageW(hwnd, WM_GETTEXTLENGTH, 0, 0);
+        var buffer = new char[length + 1];
+        fixed (char* chars = buffer)
+        {
+            var got = (int)Interop.Windows.User32.SendMessageW(hwnd, WM_GETTEXT, (nuint)buffer.Length, (nint)chars);
+            return new string(chars, 0, Math.Max(0, got));
+        }
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     public struct STARTUPINFOW
     {
