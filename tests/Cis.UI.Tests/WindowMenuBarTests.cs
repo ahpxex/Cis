@@ -203,6 +203,35 @@ public sealed class WindowMenuBarTests
         ui.Press(Key.ArrowLeft, KeyModifiers.Alt);
         ui.View.SendKey(new KeyEvent(KeyEventKind.Up, Key.AltLeft, Key.AltLeft, KeyModifiers.None, false, ui.Platform.Time));
         Assert.Null(strip.SelectedTitle);
+
+        // Alt+Tab: Alt goes down here, the window loses the keyboard (its release goes to the other app), and coming
+        // back, a release of Alt held since then isn't a tap; the cues Alt down showed went with the keyboard.
+        ui.View.SendKey(new KeyEvent(KeyEventKind.Down, Key.AltLeft, Key.AltLeft, KeyModifiers.Alt, false, ui.Platform.Time));
+        Assert.True(strip.ShowsAccessKeys);
+        ui.Step("switch to another app", () => ui.View.SetFocus(false));
+        Assert.False(strip.ShowsAccessKeys);
+        ui.Step("come back", () => ui.View.SetFocus(true));
+        ui.View.SendKey(new KeyEvent(KeyEventKind.Up, Key.AltLeft, Key.AltLeft, KeyModifiers.None, false, ui.Platform.Time));
+        Assert.Null(strip.SelectedTitle);
+        Assert.False(strip.ShowsAccessKeys);
+        // The keyboard at the bar, or a menu of it open, as the window loses the keyboard: both end.
+        ui.Press(Key.F10);
+        Assert.Equal("File", strip.SelectedTitle?.Text);
+        ui.Step("switch to another app", () => ui.View.SetFocus(false));
+        Assert.Null(strip.SelectedTitle);
+        Assert.False(strip.ShowsAccessKeys);
+        ui.Step("come back", () => ui.View.SetFocus(true));
+        ui.Press(Key.F, KeyModifiers.Alt);
+        ui.Frames();
+        Expect(Item(ui, "New")).ToBeFocused();
+        ui.Step("switch to another app", () => ui.View.SetFocus(false));
+        ui.Frames();
+        Expect(ui.GetByRole(AccessibilityRole.Menu)).ToHaveCount(0);
+        Assert.False(strip.IsActive);
+        ui.Step("come back", () => ui.View.SetFocus(true));
+        ui.Frames();
+        // Focus is back where it was (the window's losing the keyboard told the box it lost focus, and coming back, got it).
+        Expect(box).ToBeFocused();
     }
 
     [Fact]
@@ -364,23 +393,34 @@ public sealed class WindowMenuBarTests
     }
 
     [Fact]
-    public void Each_standard_window_shows_the_bar_and_panels_show_none()
+    public void Each_standard_window_of_its_own_shows_the_bar_and_secondary_windows_show_none()
     {
         var app = new NotesApp();
         using var ui = Launch(app);
         Window? second = null;
         Window? panel = null;
-        ui.Step("open a second window and a panel", () =>
+        Window? owned = null;
+        Window? bare = null;
+        ui.Step("open a second window, a panel, a window of the first's and one without a title bar", () =>
         {
             second = Window("Second", size: new Size(300, 200), content: () => Label("Two"));
             second.Open(app.App);
             panel = Window("Panel", size: new Size(200, 100), kind: WindowKind.Utility, content: () => Label("Tools"));
             panel.Open(app.App);
+            owned = Window("Find", size: new Size(200, 100), content: () => Label("Find"));
+            owned.Owner = ui.Window;
+            owned.Open(app.App);
+            bare = Window("Bare", size: new Size(200, 100), titleBar: TitleBarStyle.None, content: () => Label("Bare"));
+            bare.Open(app.App);
         });
         ui.Frames();
         Assert.NotNull(second!.MenuBarStrip);
-        Assert.Null(panel!.MenuBarStrip);
-        Assert.Equal(0, panel.MenuBarBand);
+        // Secondary windows carry no menus, as on Windows; nor does a window whose app draws all of it.
+        foreach (var window in new[] { panel!, owned!, bare! })
+        {
+            Assert.Null(window.MenuBarStrip);
+            Assert.Equal(0, window.MenuBarBand);
+        }
         // Both bars follow the app's menus.
         app.ViewTitle.Value = "Look";
         ui.Frames();
