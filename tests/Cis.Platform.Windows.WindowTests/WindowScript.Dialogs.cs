@@ -5,10 +5,11 @@ using static Cis.Interop.Windows.User32;
 namespace Cis.Platform.Windows.WindowTests;
 
 /// <summary>
-/// The system's dialogs, as the user would meet them, answered the way the user's clicks answer them but never
-/// accepting a file dialog (nothing is opened or written): each window's own (owned by it, the window disabled
-/// meanwhile, one at a time), what they show of the options, cancelling, a window closing with one up or about to
-/// appear, and the message box's buttons and check box; and the app's message box, which disables every window.
+/// The system's dialogs, as the user would meet them, answered the way the user's clicks and keys answer them: each
+/// window's own (owned by it, the window disabled meanwhile, one at a time), what they show of the options, cancelling,
+/// accepting in a folder of the test's own (names typed into the name box, as the user types them; nothing is opened
+/// or written), a window closing with one up or about to appear, and the message box's buttons and check box; and the
+/// app's message box, which disables every window, the window with the keyboard getting it back as it closes.
 /// </summary>
 internal sealed partial class WindowScript
 {
@@ -17,7 +18,21 @@ internal sealed partial class WindowScript
 
     private async Task Dialogs(WinView view)
     {
+        var folder = Directory.CreateTempSubdirectory("cis-dialogs-").FullName;
+        try
+        {
+            await DialogsIn(view, folder);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private async Task DialogsIn(WinView view, string folder)
+    {
         await OpenDialog(view);
+        await Accepting(view, folder);
         await SaveDialog();
         await FolderDialog(view);
         await GivenUpAsItOpens();
@@ -59,6 +74,74 @@ internal sealed partial class WindowScript
         Check(files is { Count: 0 }, $"the open dialog cancelled gives no files: {(files is null ? "no answer" : string.Join(", ", files))}");
         Check(!view.IsDialogUp, "the view has no dialog up once it was cancelled");
         Check(IsWindowEnabled(Hwnd) != 0, "the window takes input again once its dialog was cancelled");
+    }
+
+    /// <summary>
+    /// Each file dialog accepted as the user accepts one, with names typed into its name box and its Open, Save or Select
+    /// Folder button: files the test made, a name to save as (which the dialog completes with the kind's extension, and
+    /// nothing writes), and a folder the test made.
+    /// </summary>
+    private async Task Accepting(WinView view, string folder)
+    {
+        Step("dialogs: accepted");
+        File.WriteAllText(System.IO.Path.Combine(folder, "a.txt"), "a");
+        File.WriteAllText(System.IO.Path.Combine(folder, "b.txt"), "b");
+        var inner = Directory.CreateDirectory(System.IO.Path.Combine(folder, "inner")).FullName;
+
+        var open = view.OpenFilesAsync(new OpenFileOptions { AllowMultiple = true, StartFolder = folder, FileTypes = [new FileType("Text", ["txt"])] });
+        if (await NameBox(view, "the open dialog") is { } openDialog)
+        {
+            Native.SetText(openDialog.Name, "\"a.txt\" \"b.txt\"");
+            _ = PostMessageW(openDialog.Dialog, WM_COMMAND, IDOK, 0);
+        }
+        var files = await Answer(open);
+        string[] expected = [System.IO.Path.Combine(folder, "a.txt"), System.IO.Path.Combine(folder, "b.txt")];
+        Check(files is not null && files.Select(f => f.Path).Order(StringComparer.OrdinalIgnoreCase).SequenceEqual(expected, StringComparer.OrdinalIgnoreCase),
+            $"the open dialog accepted with two names gives the two files: {(files is null ? "no answer" : string.Join(", ", files))}");
+
+        var save = view.SaveFileAsync(new SaveFileOptions { StartFolder = folder, SuggestedName = "Cis accepted", FileTypes = [new FileType("JSON", ["json"])] });
+        if (await NameBox(view, "the save dialog") is { } saveDialog) _ = PostMessageW(saveDialog.Dialog, WM_COMMAND, IDOK, 0);
+        var destination = await Answer(save);
+        var path = System.IO.Path.Combine(folder, "Cis accepted.json");
+        Check(string.Equals(destination?.Path, path, StringComparison.OrdinalIgnoreCase),
+            $"the save dialog accepted gives the name suggested with the kind's extension, in its folder: {destination}");
+        Check(!File.Exists(path), "and nothing is written there: saving is the app's");
+
+        var pick = view.OpenFolderAsync(new OpenFolderOptions { StartFolder = inner });
+        if (await NameBox(view, "the folder dialog") is { } folderDialog)
+        {
+            Native.SetText(folderDialog.Name, "");
+            _ = PostMessageW(folderDialog.Dialog, WM_COMMAND, IDOK, 0);
+        }
+        var picked = await Answer(pick);
+        Check(string.Equals(picked?.Path.TrimEnd('\\'), inner, StringComparison.OrdinalIgnoreCase),
+            $"the folder dialog accepted in a folder gives that folder: {picked}");
+    }
+
+    private const uint WM_COMMAND = 0x0111;
+    private const nuint IDOK = 1;
+
+    /// <summary>The folder picker's name box: a plain edit, control <c>edt1</c>.</summary>
+    private const int FolderNameBoxId = 0x0480;
+
+    /// <summary>The file dialog up for <paramref name="view"/> and its name box, once it appeared.</summary>
+    private async Task<(nint Dialog, nint Name)?> NameBox(WinView view, string what)
+    {
+        var dialog = await DialogWindow(view);
+        if (dialog == 0)
+        {
+            Fail($"{what} appeared: no dialog window owned by the view's ({DescribeDialogThread(view)})");
+            return null;
+        }
+        var name = (nint)0;
+        // A file's name is typed into a combo box's edit; a folder's into a plain edit.
+        await Until(() => (name = Native.Descendants(dialog).Find(w => Native.ClassOf(w) == "Edit"
+            && (Native.GetDlgCtrlID(w) == FolderNameBoxId
+                || (Native.ClassOf(Native.GetParent(w)) == "ComboBox" && Native.ClassOf(Native.GetParent(Native.GetParent(w))) == "ComboBoxEx32")))) != 0);
+        if (name != 0) return (dialog, name);
+        Fail($"{what} has a name box: {string.Join(", ", Native.Descendants(dialog).Select(w => $"{Native.ClassOf(w)} {Native.GetDlgCtrlID(w)} under {Native.ClassOf(Native.GetParent(w))}"))}");
+        _ = PostMessageW(dialog, WM_CLOSE, 0, 0);
+        return null;
     }
 
     /// <summary>A window closing with its save dialog up: the dialog goes, and the answer is a closed view's.</summary>
@@ -174,6 +257,7 @@ internal sealed partial class WindowScript
     private async Task AppMessageBox(WinView view)
     {
         Step("dialogs: the app's message box");
+        var wasActive = GetForegroundWindow() == Hwnd;
         var asked = _platform!.ShowAlertAsync(new AlertOptions { Title = "Cis test: the app's", Buttons = [new AlertButton("OK"), new AlertButton("Later")] });
         Check(IsWindowEnabled(Hwnd) == 0, "the app's windows are disabled while its message box is up");
         Check(Throws<InvalidOperationException>(() => view.TakeFocus()), "automation can't take the keyboard while the app's message box is up");
@@ -191,6 +275,15 @@ internal sealed partial class WindowScript
         var result = await Answer(asked);
         Check(result == new AlertResult(1, false), $"the app's message box answers the button pressed: {result}");
         Check(IsWindowEnabled(Hwnd) != 0, "the app's windows take input again once its message box was answered");
+        if (!wasActive)
+        {
+            NotChecked("the window active again once the app's message box was answered: it wasn't in front before");
+        }
+        else
+        {
+            await Until(() => GetForegroundWindow() == Hwnd);
+            Check(GetForegroundWindow() == Hwnd, $"the window is active again once the app's message box was answered, not another app's: {Native.TitleOf(GetForegroundWindow())}");
+        }
     }
 
     /// <summary>Another window, with a handler that records nothing, for a dialog the step closes with it.</summary>
