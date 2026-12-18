@@ -4,44 +4,91 @@ using static Cis.Interop.Windows.User32;
 
 namespace Cis.Platform.Windows;
 
-/// <summary>The Windows clipboard: text so far (<c>CF_UNICODETEXT</c>); images, files and the app's own data come with roadmap 2.2's seventh step.</summary>
+/// <summary>The Windows clipboard, in the formats <see cref="DataFormats"/> describes, which drag and drop shares.</summary>
 /// <remarks>
-/// The clipboard is opened for each read or write and closed at once, as another app may be holding it: opening is
-/// tried a few times over a few milliseconds before giving up. Writing needs an owner window, the platform's message
-/// window, which the system asks if content is rendered late (it never is: everything is written at once).
+/// <para>
+/// What is there is told from the formats offered alone (<c>IsClipboardFormatAvailable</c>), never by reading data, so
+/// <see cref="Formats"/> can be asked whenever a Paste command's state is worked out. Content is read through the
+/// clipboard's data object (<c>OleGetClipboard</c>), as a drop's is, so an app that renders a format only when asked
+/// (delayed rendering) is asked, and the system's conversions (ANSI text to wide) are made.
+/// </para>
+/// <para>
+/// Writing opens the clipboard, empties it, and puts every format at once: nothing is rendered later, so the content
+/// stays after the app exits. Everything is rendered before the clipboard is emptied, so a failure leaves what was
+/// there. The clipboard is held by one app at a time: opening it is tried a few times over a few milliseconds before
+/// giving up, and writing needs an owner window, the platform's message window.
+/// </para>
+/// <para>
+/// An image is decoded off the UI thread, as a large screenshot can take a while; its bytes are read on it.
+/// </para>
 /// </remarks>
 internal sealed unsafe class WinClipboard(nint owner) : IClipboard
 {
-    public ClipboardFormats Formats => IsClipboardFormatAvailable(CF_UNICODETEXT) != 0 ? ClipboardFormats.Text : ClipboardFormats.None;
+    public ClipboardFormats Formats
+    {
+        get
+        {
+            var formats = ClipboardFormats.None;
+            foreach (var format in (ReadOnlySpan<ushort>)[DataFormats.CF_UNICODETEXT, DataFormats.CF_TEXT, DataFormats.CF_HDROP, DataFormats.Png,
+                         DataFormats.CF_DIBV5, DataFormats.CF_DIB, DataFormats.Html, DataFormats.Rtf, DataFormats.UrlW, DataFormats.Url])
+            {
+                if (IsClipboardFormatAvailable(format) != 0) formats |= DataObjectReader.KindOf(format);
+            }
+            // A file is a URL too: a link is one only where no file is, as the readers have it.
+            return formats.HasFlag(ClipboardFormats.Files) ? formats & ~ClipboardFormats.Url : formats;
+        }
+    }
 
-    public Task<string?> GetTextAsync() => Task.FromResult(ReadText());
+    public Task<string?> GetTextAsync() => Task.FromResult(Read(DataObjectReader.Text));
 
-    public Task<Bitmap?> GetImageAsync() => Task.FromResult<Bitmap?>(null);
+    public Task<Bitmap?> GetImageAsync()
+    {
+        if (Read(EncodedImage) is not var (format, bytes)) return Task.FromResult<Bitmap?>(null);
+        return Task.Run(() => DataFormats.Image(format, bytes));
+    }
 
-    public Task<IReadOnlyList<PickedFile>> GetFilesAsync() => Task.FromResult<IReadOnlyList<PickedFile>>([]);
+    /// <summary>The bytes of the image <paramref name="data"/> holds, in the first format of those preferred that it has.</summary>
+    private static (ushort Format, byte[] Bytes)? EncodedImage(IDataObject* data)
+    {
+        foreach (var format in (ReadOnlySpan<ushort>)[DataFormats.Png, DataFormats.CF_DIBV5, DataFormats.CF_DIB])
+        {
+            if (DataObjectReader.Bytes(data, format) is { } bytes) return (format, bytes);
+        }
+        return null;
+    }
 
-    public Task<string?> GetHtmlAsync() => Task.FromResult<string?>(null);
+    public Task<IReadOnlyList<PickedFile>> GetFilesAsync()
+    {
+        var paths = Read(data => DataObjectReader.Bytes(data, DataFormats.CF_HDROP) is { } drop ? DataFormats.ReadFileDrop(drop) : null);
+        return Task.FromResult<IReadOnlyList<PickedFile>>(paths is null ? [] : [.. paths.Select(path => new PickedFile(path))]);
+    }
 
-    public Task<string?> GetRtfAsync() => Task.FromResult<string?>(null);
+    public Task<string?> GetHtmlAsync() =>
+        Task.FromResult(Read(data => DataObjectReader.Bytes(data, DataFormats.Html) is { } html ? HtmlClipboard.Decode(html) : null));
 
-    public Task<Uri?> GetUrlAsync() => Task.FromResult<Uri?>(null);
+    public Task<string?> GetRtfAsync() =>
+        Task.FromResult(Read(data => DataObjectReader.Bytes(data, DataFormats.Rtf) is { } rtf ? DataFormats.RtfText(rtf) : null));
+
+    public Task<Uri?> GetUrlAsync() =>
+        Task.FromResult(Formats.HasFlag(ClipboardFormats.Url) ? Read(DataObjectReader.Url) : null);
 
     public bool HasData(string type)
     {
         CheckType(type);
-        return false;
+        return IsClipboardFormatAvailable(DataFormats.Register(type)) != 0;
     }
 
     public Task<byte[]?> GetDataAsync(string type)
     {
         CheckType(type);
-        return Task.FromResult<byte[]?>(null);
+        var format = DataFormats.Register(type);
+        return Task.FromResult(Read(data => DataObjectReader.Bytes(data, format)));
     }
 
     private static void CheckType(string type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        if (!ClipboardContent.IsDataType(type)) throw new ArgumentException($"'{type}' isn't a kind of data an app names: reverse DNS, as 'com.example.note'.", nameof(type));
+        if (!ClipboardContent.IsDataType(type)) throw new ArgumentException($"'{type}' isn't an app's own type of data (reverse-DNS, as com.example.app.kind).", nameof(type));
     }
 
     public void SetText(string text)
@@ -53,57 +100,67 @@ internal sealed unsafe class WinClipboard(nint owner) : IClipboard
     public void Set(ClipboardContent content)
     {
         ArgumentNullException.ThrowIfNull(content);
-        if (!Open()) throw new IOException("The clipboard is held by another app.");
+        content.Validate();
+        var formats = DataFormats.Offer(content, Ole32.DROPEFFECT_COPY);
+        var blocks = new List<(ushort Format, nint Memory)>(formats.Count);
         try
         {
-            _ = EmptyClipboard();
-            if (content.Text is { } text) WriteText(text);
-        }
-        finally
-        {
-            _ = CloseClipboard();
-        }
-    }
-
-    private string? ReadText()
-    {
-        if (IsClipboardFormatAvailable(CF_UNICODETEXT) == 0 || !Open()) return null;
-        try
-        {
-            var data = GetClipboardData(CF_UNICODETEXT);
-            if (data == 0) return null;
-            var chars = (char*)Kernel32.GlobalLock(data);
-            if (chars == null) return null;
+            foreach (var (format, bytes) in formats) blocks.Add((format, DataObjectWriter.Global(bytes)));
+            if (!Open()) throw new IOException("The clipboard is held by another app.");
             try
             {
-                // Up to the terminating null, within the block's size (another app may have left none).
-                var length = (int)Math.Min(Kernel32.GlobalSize(data) / sizeof(char), int.MaxValue);
-                var span = new ReadOnlySpan<char>(chars, length);
-                var end = span.IndexOf('\0');
-                return new string(end >= 0 ? span[..end] : span);
+                if (EmptyClipboard() == 0) throw new IOException("Windows didn't let the clipboard be emptied.");
+                for (var i = 0; i < blocks.Count; i++)
+                {
+                    var (format, memory) = blocks[i];
+                    if (SetClipboardData(format, memory) == 0) throw new IOException($"Windows didn't take the clipboard's {DataFormats.Describe(format)}.");
+                    // The system owns the block once it took it.
+                    blocks[i] = (format, 0);
+                }
             }
             finally
             {
-                _ = Kernel32.GlobalUnlock(data);
+                _ = CloseClipboard();
             }
         }
         finally
         {
-            _ = CloseClipboard();
+            foreach (var (_, memory) in blocks)
+            {
+                if (memory != 0) _ = Kernel32.GlobalFree(memory);
+            }
         }
     }
 
-    private static void WriteText(string text)
+    /// <summary>What <paramref name="read"/> reads from the clipboard's data object; default when the clipboard can't be opened.</summary>
+    private static T? Read<T>(DataReader<T> read)
     {
-        var bytes = (nuint)((text.Length + 1) * sizeof(char));
-        var memory = Kernel32.GlobalAlloc(Kernel32.GMEM_MOVEABLE, bytes);
-        if (memory == 0) throw new IOException("The system had no memory for the clipboard's text.");
-        var chars = (char*)Kernel32.GlobalLock(memory);
-        text.AsSpan().CopyTo(new Span<char>(chars, text.Length));
-        chars[text.Length] = '\0';
-        _ = Kernel32.GlobalUnlock(memory);
-        // The system owns the memory once it took it.
-        if (SetClipboardData(CF_UNICODETEXT, memory) == 0) _ = Kernel32.GlobalFree(memory);
+        var data = DataObject();
+        if (data is null) return default;
+        try
+        {
+            return read(data);
+        }
+        finally
+        {
+            Com.Release(ref data);
+        }
+    }
+
+    private delegate T? DataReader<T>(IDataObject* data);
+
+    /// <summary>The clipboard's data object, trying again for a moment while another app holds the clipboard; null when it can't be had.</summary>
+    private static IDataObject* DataObject()
+    {
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            IDataObject* data;
+            var hr = Ole32.OleGetClipboard(&data);
+            if (hr >= 0) return data;
+            if (hr != Ole32.CLIPBRD_E_CANT_OPEN) return null;
+            Thread.Sleep(2);
+        }
+        return null;
     }
 
     /// <summary>Opens the clipboard, trying again for a moment while another app holds it.</summary>

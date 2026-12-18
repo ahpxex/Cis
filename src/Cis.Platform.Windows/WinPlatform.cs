@@ -121,12 +121,18 @@ public sealed partial class WinPlatform : IPlatform
         _ = thread.TrySetApartmentState(apartment);
     }
 
+    private bool _oleInitialized;
+
     private unsafe void RunOnThisThread()
     {
         if (Interlocked.CompareExchange(ref s_current, this, null) is not null) throw new InvalidOperationException("An application is already running.");
         try
         {
             EnablePerMonitorDpi();
+            // OLE, for drag and drop and the clipboard's data objects; the thread is a single-threaded apartment already.
+            var ole = Ole32.OleInitialize(0);
+            if (ole < 0) throw new InvalidOperationException($"OLE could not be initialized on the UI thread: 0x{ole:X8}.");
+            _oleInitialized = true;
             WindowClass.Register();
             // Hidden and top-level, not message-only: the system's broadcasts (a setting changed) go to top-level windows.
             WindowClass.Create(_sink, "Cis messages", WS_POPUP, WS_EX_TOOLWINDOW, 0, 0, 0, 0, 0);
@@ -165,6 +171,8 @@ public sealed partial class WinPlatform : IPlatform
         }
         finally
         {
+            if (_oleInitialized) Ole32.OleUninitialize();
+            _oleInitialized = false;
             Volatile.Write(ref s_current, null);
         }
     }
@@ -423,7 +431,13 @@ public sealed partial class WinPlatform : IPlatform
         {
             if (!ClipboardContent.IsDataType(type)) throw new ArgumentException($"'{type}' isn't a kind of data an app names: reverse DNS, as 'com.example.note'.", nameof(types));
         }
+        foreach (var type in types) _dataTypes.Add(type);
     }
+
+    private readonly HashSet<string> _dataTypes = new(StringComparer.Ordinal);
+
+    /// <summary>The app's own kinds of data drags onto its windows may carry (<see cref="RegisterDataTypes"/>).</summary>
+    internal IReadOnlySet<string> DataTypes => _dataTypes;
 
     public ActivationPolicy ActivationPolicy => ActivationPolicy.Regular;
 

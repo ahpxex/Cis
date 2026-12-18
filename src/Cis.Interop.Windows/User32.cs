@@ -693,6 +693,14 @@ internal static unsafe partial class User32
     [LibraryImport("user32.dll")]
     public static partial int IsClipboardFormatAvailable(uint format);
 
+    /// <summary>The clipboard format registered under <paramref name="name"/> (0xC000 to 0xFFFF), the same in every app of the session; 0 on failure.</summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial uint RegisterClipboardFormatW(char* name);
+
+    /// <summary>Writes the name a registered format has into <paramref name="name"/>; its length, 0 for a predefined format.</summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int GetClipboardFormatNameW(uint format, char* name, int capacity);
+
     // ---- system ------------------------------------------------------------------------------------------
 
     public const uint MB_OK = 0x00000000;

@@ -14,7 +14,7 @@ namespace Cis.Platform.Windows.WindowTests;
 /// sent to the window, and keys posted through the message loop, which makes their characters), resizing with a frame
 /// drawn before it returns, sizes kept to limits, moving, maximizing, minimizing, hiding and cloaking, a window whose
 /// content reaches into its title bar, the user's settings, pens and touch (injected as a digitizer would), input sent by automation (with
-/// the keyboard held while another window has it), the dispatcher, the clipboard, and closing, as the user asks and as
+/// the keyboard held while another window has it), the dispatcher, the clipboard, drops, and closing, as the user asks and as
 /// the app does.
 /// </summary>
 /// <remarks>
@@ -192,6 +192,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         UserSettings(view);
         await Dispatching();
         await Clipboard();
+        Drops(view);
         await Closing();
     }
 
@@ -836,6 +837,100 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         clipboard.SetText(Text);
         Check(clipboard.Formats.HasFlag(ClipboardFormats.Text), $"the clipboard holds text: {clipboard.Formats}");
         Check(await clipboard.GetTextAsync() == Text, "the text written is read back as it was");
+        Check(ReadAnsiText() is { } ansi && ansi.StartsWith("Cis on Windows", StringComparison.Ordinal),
+            $"and an app reading ANSI text (CF_TEXT, which the system makes from it) reads it: {ReadAnsiText()}");
+
+        var folder = Directory.CreateTempSubdirectory("cis-clipboard-");
+        try
+        {
+            var file = System.IO.Path.Combine(folder.FullName, "copied é.txt");
+            File.WriteAllText(file, "copied");
+            var image = Bitmap.FromStraightRgba(2, 2, [255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 255, 0, 255, 255, 255, 255]);
+            var content = new ClipboardContent
+            {
+                Text = "several kinds",
+                Image = image,
+                Files = [file],
+                Html = "<p>copied <i>HTML</i> 中文</p>",
+                Rtf = @"{\rtf1\ansi caf\'e9}",
+                Data = new Dictionary<string, byte[]> { ["com.example.cis-tests.note"] = [5, 6, 7, 8], ["com.example.cis-tests.odd"] = [.. Enumerable.Range(0, 4099).Select(i => (byte)i)] },
+            };
+            clipboard.Set(content);
+            const ClipboardFormats Written = ClipboardFormats.Text | ClipboardFormats.Image | ClipboardFormats.Files | ClipboardFormats.Html | ClipboardFormats.Rtf;
+            Check(clipboard.Formats == Written, $"the clipboard holds each kind written: {clipboard.Formats}");
+            Check(await clipboard.GetTextAsync() == content.Text, "its text");
+            Check((await clipboard.GetFilesAsync()).Select(f => f.Path).SequenceEqual([file]), "its files");
+            Check(await clipboard.GetHtmlAsync() == content.Html, $"its HTML: {await clipboard.GetHtmlAsync()}");
+            Check(await clipboard.GetRtfAsync() == content.Rtf, $"its RTF: {await clipboard.GetRtfAsync()}");
+            var read = await clipboard.GetImageAsync();
+            Check(read is { Width: 2, Height: 2 } && Enumerable.Range(0, 4).All(i => read.GetPixel(i % 2, i / 2) == image.GetPixel(i % 2, i / 2)),
+                $"its image, alpha and all (the PNG): {(read is null ? "none" : string.Join(", ", Enumerable.Range(0, 4).Select(i => read.GetPixel(i % 2, i / 2))))}");
+            Check(clipboard.HasData("com.example.cis-tests.note") && (await clipboard.GetDataAsync("com.example.cis-tests.note"))?.SequenceEqual(content.Data["com.example.cis-tests.note"]) == true,
+                "the app's own kind, as it was");
+            // The block's size is where the data ends: exactly, for a size no allocator rounds to.
+            Check((await clipboard.GetDataAsync("com.example.cis-tests.odd"))?.SequenceEqual(content.Data["com.example.cis-tests.odd"]) == true,
+                $"one of an odd size, to its last byte: {(await clipboard.GetDataAsync("com.example.cis-tests.odd"))?.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"} bytes");
+            Check(!clipboard.HasData("com.example.cis-tests.absent") && await clipboard.GetDataAsync("com.example.cis-tests.absent") is null, "a kind not there isn't");
+            Check(DibOnClipboard() is { } dib && Dib.Decode(dib) is { Width: 2, Height: 2 } plain && plain.GetPixel(0, 0) == image.GetPixel(0, 0) && plain.GetPixel(0, 1).A == 1,
+                "an app reading a plain bitmap (CF_DIB) reads the image too, opaque");
+
+            clipboard.Set(new ClipboardContent { Url = new Uri("https://example.com/a?b=c") });
+            Check(clipboard.Formats == (ClipboardFormats.Url | ClipboardFormats.Text) && await clipboard.GetUrlAsync() == new Uri("https://example.com/a?b=c")
+                    && await clipboard.GetTextAsync() == "https://example.com/a?b=c",
+                $"a URL is one, and text too: {clipboard.Formats}, {await clipboard.GetUrlAsync()}, {await clipboard.GetTextAsync()}");
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>The clipboard's text as an app reading ANSI text reads it.</summary>
+    private unsafe string? ReadAnsiText()
+    {
+        if (OpenClipboard(Hwnd) == 0) return null;
+        try
+        {
+            var memory = GetClipboardData(DataFormats.CF_TEXT);
+            if (memory == 0) return null;
+            var bytes = (byte*)Kernel32.GlobalLock(memory);
+            try
+            {
+                return bytes is null ? null : DataFormats.AnsiText(new ReadOnlySpan<byte>(bytes, (int)Kernel32.GlobalSize(memory)));
+            }
+            finally
+            {
+                _ = Kernel32.GlobalUnlock(memory);
+            }
+        }
+        finally
+        {
+            _ = CloseClipboard();
+        }
+    }
+
+    /// <summary>The clipboard's <c>CF_DIB</c>, as an app reading a plain bitmap gets it.</summary>
+    private unsafe byte[]? DibOnClipboard()
+    {
+        if (OpenClipboard(Hwnd) == 0) return null;
+        try
+        {
+            var memory = GetClipboardData(DataFormats.CF_DIB);
+            if (memory == 0) return null;
+            var bytes = (byte*)Kernel32.GlobalLock(memory);
+            try
+            {
+                return bytes is null ? null : new ReadOnlySpan<byte>(bytes, (int)Kernel32.GlobalSize(memory)).ToArray();
+            }
+            finally
+            {
+                _ = Kernel32.GlobalUnlock(memory);
+            }
+        }
+        finally
+        {
+            _ = CloseClipboard();
+        }
     }
 
     private async Task Closing()
@@ -923,8 +1018,6 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     public void OnGesture(in GestureEvent e)
     {
     }
-
-    public DropEffects OnDrag(in DragEvent e) => DropEffects.None;
 
     public bool OnEditCommand(EditCommand command, bool perform)
     {
