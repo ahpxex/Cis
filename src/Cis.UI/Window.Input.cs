@@ -842,12 +842,12 @@ public partial class Window
         popup.FocusBefore = from.HostPopup is { TakesFocus: false, FocusBefore: { } earlier } ? earlier : previous;
     }
 
-    /// <summary>The anchor that holds focus for <paramref name="element"/>, in an open popup that holds its anchor's focus; null if none does.</summary>
+    /// <summary>The element that holds focus for <paramref name="element"/>, in an open popup that keeps another's focus (<see cref="Popup.FocusKeeper"/>); null if none does.</summary>
     private static Element? FocusHolderOf(Element element)
     {
         var root = element;
         while (root.Parent is { } parent) root = parent;
-        return root.HostPopup is { HoldsAnchorFocus: true, IsOpen: true } popup ? popup.Anchor : null;
+        return root.HostPopup is { IsOpen: true, FocusKeeper: { } keeper } ? keeper : null;
     }
 
     /// <summary>
