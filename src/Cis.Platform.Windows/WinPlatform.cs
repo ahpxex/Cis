@@ -569,15 +569,28 @@ public sealed partial class WinPlatform : IPlatform
         Dispatcher.VerifyAccess();
         if (_alert is not null) throw new InvalidOperationException("The app's message box is up already.");
         var caption = Identity.Name;
-        var disabled = _views.ToArray();
+        var views = _views.ToArray();
         (_alert, var answer) = WinDialog.Start(this, 0, "Cis message box", Comctl32.TDM_CLICK_BUTTON, (nuint)WinAlert.ButtonId(options.Buttons, 0),
-            dialog => WinAlert.Show(dialog, options, caption), new AlertResult(-1, false), () =>
+            dialog => WinAlert.Show(dialog, options, caption, closing: () => EnableAsAlertCloses(views)), new AlertResult(-1, false), () =>
             {
                 _alert = null;
-                foreach (var view in disabled) view.EnableInput(true);
+                foreach (var view in _views.ToArray()) view.UpdateEnabled();
             });
-        foreach (var view in disabled) view.EnableInput(false);
+        foreach (var view in views) view.UpdateEnabled();
         return answer;
+    }
+
+    /// <summary>
+    /// Gives the windows their input back as the app's message box closes, from its thread before its window goes:
+    /// Windows activates a window as an active one is destroyed, and passes over disabled ones, so enabled only after,
+    /// the user's answer would bring another app forward. A window with a dialog of its own up stays disabled.
+    /// </summary>
+    private static void EnableAsAlertCloses(WinView[] views)
+    {
+        foreach (var view in views)
+        {
+            if (!view.HasOwnDialog) _ = EnableWindow(view.Handle, 1);
+        }
     }
 
     /// <inheritdoc/>
@@ -597,6 +610,8 @@ public sealed partial class WinPlatform : IPlatform
         if (options.Kind == WindowKind.Popup) throw new NotSupportedException("The Windows backend has no popup windows yet (SupportsPopupWindows).");
         var view = new WinView(this, options, handler);
         _views.Add(view);
+        // A window opened under the app's message box takes no input either until it is answered.
+        if (IsAlertUp) view.UpdateEnabled();
         return view;
     }
 

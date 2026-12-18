@@ -64,13 +64,14 @@ internal static unsafe class WinAlert
     /// owner (none for the app's), until the user answers.
     /// </summary>
     /// <exception cref="InvalidOperationException">The common controls loaded have no task dialog (version 6 isn't asked for).</exception>
-    public static AlertResult Show(WinDialog dialog, AlertOptions options, string caption)
+    /// <param name="closing">Runs on the dialog's thread as a button is pressed, before the dialog's window goes.</param>
+    public static AlertResult Show(WinDialog dialog, AlertOptions options, string caption, Action? closing = null)
     {
         var show = TaskDialogIndirect();
         if (show is null) throw new InvalidOperationException("The common controls loaded are older than version 6, which has the task dialog: the app's manifest asks for none.");
         var buttons = options.Buttons;
         var strings = new List<nint>(buttons.Count + 4);
-        var state = GCHandle.Alloc(new Shown(dialog, ButtonId(buttons, 0)));
+        var state = GCHandle.Alloc(new Shown(dialog, ButtonId(buttons, 0), closing));
         try
         {
             var specs = stackalloc TASKDIALOG_BUTTON[buttons.Count];
@@ -118,19 +119,24 @@ internal static unsafe class WinAlert
         return (char*)chars;
     }
 
-    /// <summary>What the dialog's callback needs: the dialog it is, and the button that gives it up.</summary>
-    private sealed record Shown(WinDialog Dialog, int CloseButton);
+    /// <summary>What the dialog's callback needs: the dialog it is, the button that gives it up, and what runs as it closes.</summary>
+    private sealed record Shown(WinDialog Dialog, int CloseButton, Action? Closing);
 
     [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
     private static int Callback(nint window, uint notification, nuint wParam, nint lParam, nint data)
     {
         try
         {
+            var shown = (Shown)GCHandle.FromIntPtr(data).Target!;
             if (notification == TDN_CREATED)
             {
-                var shown = (Shown)GCHandle.FromIntPtr(data).Target!;
                 shown.Dialog.Appeared(window);
                 if (shown.Dialog.Abandoned) _ = User32.PostMessageW(window, TDM_CLICK_BUTTON, (nuint)shown.CloseButton, 0);
+            }
+            // Pressed, by the user or for them: the dialog closes after this returns.
+            else if (notification == TDN_BUTTON_CLICKED)
+            {
+                shown.Closing?.Invoke();
             }
         }
         catch (Exception ex)
