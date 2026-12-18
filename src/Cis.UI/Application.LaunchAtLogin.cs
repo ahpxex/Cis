@@ -26,7 +26,7 @@ public partial class Application
     /// </exception>
     public LaunchAtLoginStatus SetLaunchAtLogin(bool on)
     {
-        if (_platform?.LaunchAtLogin is not { } login) throw new InvalidOperationException("The app can't ask to be opened at login here: it runs outside its app bundle.");
+        if (_platform?.LaunchAtLogin is not { } login) throw new InvalidOperationException("The app can't ask to be opened at login here: it isn't run as the installed app (its bundle on macOS, its own executable on Windows).");
         Dispatcher.VerifyAccess();
         try
         {
