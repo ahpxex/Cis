@@ -180,7 +180,7 @@ public sealed class LibraryTests : IDisposable
         Assert.Equal((2, 3), (ui.Platform.Clipboard.Image!.Width, ui.Platform.Clipboard.Image.Height));
 
         book.RightClick();
-        ui.GetByRole(AccessibilityRole.MenuItem, "Show in Finder").Click();
+        ui.GetByRole(AccessibilityRole.MenuItem, "Show in File Explorer").Click();
         Assert.Single(ui.Platform.RevealedFiles);
 
         book.RightClick();

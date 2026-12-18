@@ -119,7 +119,7 @@ public class WindowsPageTests
         ui.GetByRole(AccessibilityRole.Button, "Play the Alert Sound").Click();
         Assert.Equal(1, ui.Platform.Beeps);
 
-        ui.GetByRole(AccessibilityRole.RadioButton, "Menu bar only").Click();
+        ui.GetByRole(AccessibilityRole.RadioButton, "Notification area only").Click();
         Assert.Equal(ActivationPolicy.Accessory, ui.Platform.ActivationPolicy);
 
         ui.Platform.SetActive(false);

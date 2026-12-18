@@ -105,7 +105,7 @@ public sealed class CrashReportTests : IDisposable
         using var harness = new TodoHarness(crashReporter: reporter);
         var ui = harness.Ui;
 
-        Expect(ui.GetByText("It was ended from outside (force-quit or killed), or crashed outside its own code. The report stays on this Mac.")).ToBeVisible();
+        Expect(ui.GetByText("It was ended from outside (by the user, another app or the system), or crashed outside its own code. The report stays on this PC.")).ToBeVisible();
         ui.Press(Key.Escape);
         Expect(Question(ui)).Not.ToBeVisible();
         Assert.Empty(harness.App.CrashReports);
