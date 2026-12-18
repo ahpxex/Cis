@@ -1,4 +1,7 @@
+using System.Runtime.InteropServices.Marshalling;
 using Cis.Graphics;
+using Cis.Interop.Windows;
+using static Cis.Interop.Windows.Ole32;
 using static Cis.Interop.Windows.User32;
 
 namespace Cis.Platform.Windows.WindowTests;
@@ -8,8 +11,11 @@ namespace Cis.Platform.Windows.WindowTests;
 /// the handler starts a drag; the press is let go for the handler; the mouse moves onto a second window of the app,
 /// which hears the drag with its local object, all its kinds and what it allows within the app, and lets go there;
 /// the drop's effect is the drag's outcome. Another drag, given up with Escape over the second window, is a leave
-/// there and no effect. The windows go on drawing meanwhile (the drag's loop runs the thread's messages). Where the
-/// real mouse can't reach the window (another window on top, a desktop without input), it isn't checked.
+/// there and no effect. The windows go on drawing meanwhile (the drag's loop runs the thread's messages). The cursor
+/// over the app's window is OLE's own for what it does, a move within the app included where only copies were offered
+/// to OLE. A drag with a pen (injected as a digitizer's) drops where the tip lifts. Another app's target (a drop
+/// target of the test's own in place of the second window's) is offered only what the app allows outside it. Where
+/// the real mouse can't reach the window (another window on top, a desktop without input), it isn't checked.
 /// </summary>
 internal sealed partial class WindowScript
 {
@@ -52,6 +58,9 @@ internal sealed partial class WindowScript
             var local = new object();
             var image = Bitmap.FromStraightRgba(2, 2, [255, 0, 0, 200, 255, 0, 0, 200, 255, 0, 0, 200, 255, 0, 0, 200]);
             var content = new ClipboardContent { Text = "dragged out", Data = new Dictionary<string, byte[]> { ["com.example.cis-tests.unregistered-here"] = [4, 2] } };
+            var moveCursor = await DefaultCursors(from, to, second, content);
+            second.Answer = DropEffects.Copy | DropEffects.Move;
+            second.Drags.Clear();
             _dragOnPress = new DragStart
             {
                 Content = content,
@@ -81,6 +90,8 @@ internal sealed partial class WindowScript
                         && ReferenceEquals(over.LocalData, local) && over.DataTypes.SequenceEqual(content.Data.Keys),
                     $"the app's other window hears the drag: its local object, all its kinds (unregistered ones too), and only what it allows within the app: {Describe(second.Drags)}");
                 Check(_frames > framesBefore, $"the window went on drawing while the drag ran: {_frames - framesBefore} frames");
+                Check(moveCursor == 0 || Native.GetCursor() == moveCursor,
+                    $"the cursor shows the move it does there, OLE's own move cursor, though OLE was offered only copies: {Native.GetCursor()}, not {moveCursor}");
 
                 await RealMouse(to, Native.MOUSEEVENTF_LEFTUP);
                 var done = await WithPatience(session.Completion);
@@ -106,6 +117,9 @@ internal sealed partial class WindowScript
                 await RealMouse(to, Native.MOUSEEVENTF_LEFTUP);
                 Check(cancelled == DropEffects.None && second.Drags.Count > 0 && second.Drags[^1].Kind == DragEventKind.Leave && !second.Drags.Exists(d => d.Kind == DragEventKind.Drop),
                     $"given up with Escape, it did nothing, and left the window it was over: {cancelled}, {Describe(second.Drags)}");
+
+                await PenDrag(from, to, second, content, local);
+                await ToAnotherApp(from, to, other);
             }
             finally
             {
@@ -121,6 +135,183 @@ internal sealed partial class WindowScript
             view.TrySetTopmost(false);
             second.Allow = true;
             other.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// The cursors OLE itself shows over the second window answering a move, a copy and a link, offered each: each the
+    /// one the drag's source shows for it where OLE was given a stand-in. Returns the move's (0 if it couldn't be seen).
+    /// </summary>
+    private async Task<nint> DefaultCursors(POINT from, POINT to, SecondWindow second, ClipboardContent content)
+    {
+        Step("dragging out: the cursors");
+        const DropEffects All = DropEffects.Copy | DropEffects.Move | DropEffects.Link;
+        second.Answer = DropEffects.Move;
+        second.Drags.Clear();
+        _dragSession = null;
+        _dragOnPress = new DragStart { Content = content, Allowed = All, AllowedWithin = All, ImageBounds = new Rect(40, 40, 60, 40) };
+        await RealMouse(from, Native.MOUSEEVENTF_LEFTDOWN);
+        await Until(() => _dragSession is not null);
+        if (_dragSession is not { } session) return 0;
+        for (var i = 1; i <= 4; i++) await RealMouse(new POINT { X = from.X + ((to.X - from.X) * i / 4), Y = from.Y + ((to.Y - from.Y) * i / 4) });
+        await Until(() => second.Drags.Exists(d => d.Kind == DragEventKind.Over));
+        nint move = 0;
+        var nudge = 0;
+        foreach (var effect in new[] { DropEffects.Move, DropEffects.Copy, DropEffects.Link })
+        {
+            second.Answer = effect;
+            // A move of the mouse has OLE ask the target again, and the source for the cursor.
+            await RealMouse(new POINT { X = to.X + (++nudge % 2), Y = to.Y });
+            await Delay(TimeSpan.FromMilliseconds(100));
+            var shown = Native.GetCursor();
+            var ours = WinDragSession.DragCursor(WinDragSession.Mask(effect));
+            Check(shown != 0 && shown == ours, $"OLE's own cursor for a {effect} is the one the source shows for it: {shown}, the source's {ours}");
+            if (effect == DropEffects.Move) move = shown;
+        }
+        await RealMouse(to, Native.MOUSEEVENTF_LEFTUP);
+        var done = await WithPatience(session.Completion);
+        Check(done == DropEffects.Link, $"let go, the drop did what the window answered last, a link: {done}");
+        _dragSession = null;
+        return move;
+    }
+
+    /// <summary>A drag started by a pen's tip, injected as a digitizer's, which moves onto the second window and lifts there.</summary>
+    private async Task PenDrag(POINT from, POINT to, SecondWindow second, ClipboardContent content, object local)
+    {
+        Step("dragging out with a pen");
+        var device = CreateSyntheticPointerDevice(PT_PEN, 1, POINTER_FEEDBACK_NONE);
+        if (device == 0)
+        {
+            NotChecked($"a drag with a pen: Windows made no synthetic pen (error {System.Runtime.InteropServices.Marshal.GetLastPInvokeError()})");
+            return;
+        }
+        try
+        {
+            second.Answer = DropEffects.Copy | DropEffects.Move;
+            second.Drags.Clear();
+            _dragSession = null;
+            _dragOnPress = new DragStart { Content = content, LocalData = local, ImageBounds = new Rect(40, 40, 60, 40) };
+            const uint Contact = POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT | POINTER_FLAG_FIRSTBUTTON;
+            if (!await PenAt(device, from, POINTER_FLAG_INRANGE | POINTER_FLAG_UPDATE) || !await PenAt(device, from, Contact | POINTER_FLAG_DOWN)) return;
+            await Until(() => _dragSession is not null);
+            Check(_dragSession is not null, "touched with a pen's tip, the handler started a drag");
+            if (_dragSession is not { } session) return;
+            for (var i = 1; i <= 8; i++)
+            {
+                if (!await PenAt(device, new POINT { X = from.X + ((to.X - from.X) * i / 8), Y = from.Y + ((to.Y - from.Y) * i / 8) }, Contact | POINTER_FLAG_UPDATE)) return;
+            }
+            await Until(() => second.Drags.Exists(d => d.Kind == DragEventKind.Over));
+            Check(second.Drags.Exists(d => d.Kind == DragEventKind.Over), $"the pen's drag came over the second window: {Describe(second.Drags)}");
+            _ = await PenAt(device, to, POINTER_FLAG_INRANGE | POINTER_FLAG_UP);
+            _ = await PenAt(device, to, POINTER_FLAG_UPDATE);
+            var done = await WithPatience(session.Completion);
+            Check(done == DropEffects.Copy && second.Drags.Exists(d => d.Kind == DragEventKind.Drop && ReferenceEquals(d.LocalData, local)),
+                $"the tip lifted there, it was dropped there, a copy (the window's answer, a copy before a move): {done}, {Describe(second.Drags)}");
+        }
+        finally
+        {
+            _dragOnPress = null;
+            _dragSession = null;
+            DestroySyntheticPointerDevice(device);
+        }
+    }
+
+    /// <summary>Injects the pen at <paramref name="at"/> on the screen, then lets the system deliver it; false if Windows refused it.</summary>
+    private async Task<bool> PenAt(nint device, POINT at, uint flags)
+    {
+        var info = new POINTER_TYPE_INFO { type = PT_PEN };
+        info.penInfo.pointerInfo = new POINTER_INFO { pointerType = PT_PEN, pointerFlags = flags, ptPixelLocation = at };
+        info.penInfo.penMask = PEN_MASK_PRESSURE;
+        info.penInfo.pressure = (flags & POINTER_FLAG_INCONTACT) != 0 ? 512u : 0;
+        if (!Inject(device, [info])) return false;
+        await Delay(TimeSpan.FromMilliseconds(40));
+        return true;
+    }
+
+    /// <summary>
+    /// A drag dropped on another app's target (the test's own, put on the second window in place of the app's): it is
+    /// offered what the app allows outside it, only, though the app allows a move within it.
+    /// </summary>
+    private async Task ToAnotherApp(POINT from, POINT to, WinView other)
+    {
+        Step("dragging out to another app");
+        var foreign = new ForeignTarget();
+        var target = TakeDrops(other.Handle, foreign);
+        try
+        {
+            Check(target != 0, "the test's drop target took the second window's place");
+            if (target == 0) return;
+            _dragSession = null;
+            _dragOnPress = new DragStart { Content = new ClipboardContent { Text = "to another app" }, ImageBounds = new Rect(40, 40, 60, 40) };
+            await RealMouse(from, Native.MOUSEEVENTF_LEFTDOWN);
+            await Until(() => _dragSession is not null);
+            if (_dragSession is not { } session) return;
+            for (var i = 1; i <= 4; i++) await RealMouse(new POINT { X = from.X + ((to.X - from.X) * i / 4), Y = from.Y + ((to.Y - from.Y) * i / 4) });
+            await Until(() => foreign.Offered.Count > 0);
+            await RealMouse(to, Native.MOUSEEVENTF_LEFTUP);
+            var done = await WithPatience(session.Completion);
+            Check(foreign.Offered.Count > 0 && foreign.Offered.TrueForAll(o => o == DROPEFFECT_COPY),
+                $"another app is offered only what the app allows outside it, a copy (not the move it allows within): {string.Join(", ", foreign.Offered)}");
+            Check(foreign.Dropped && done == DropEffects.Copy, $"dropped there, the drag's outcome is the copy it did: {done}, dropped {foreign.Dropped}");
+        }
+        finally
+        {
+            GiveBackDrops(other.Handle, target);
+            _dragOnPress = null;
+            _dragSession = null;
+        }
+    }
+
+    /// <summary>Puts <paramref name="target"/> on <paramref name="window"/> in place of its drop target; the interface held for it, or 0 if it couldn't.</summary>
+    private static unsafe nint TakeDrops(nint window, ForeignTarget target)
+    {
+        _ = RevokeDragDrop(window);
+        var held = (IUnknown*)ComObjects.InterfaceOf<IDropTarget>(target);
+        if (RegisterDragDrop(window, held) >= 0) return (nint)held;
+        Com.Release(ref held);
+        return 0;
+    }
+
+    /// <summary>Takes the test's drop target off <paramref name="window"/> and lets go of it.</summary>
+    private static unsafe void GiveBackDrops(nint window, nint target)
+    {
+        if (target == 0) return;
+        _ = RevokeDragDrop(window);
+        var held = (IUnknown*)target;
+        Com.Release(ref held);
+    }
+
+    /// <summary>Another app's drop target: takes whatever it is offered, recording the effects OLE offered it.</summary>
+    [GeneratedComClass]
+    private sealed unsafe partial class ForeignTarget : IDropTarget
+    {
+        public List<uint> Offered { get; } = [];
+
+        public bool Dropped { get; private set; }
+
+        public int DragEnter(IDataObject* dataObject, uint keyState, POINTL point, uint* effect)
+        {
+            Offered.Add(*effect);
+            *effect &= DROPEFFECT_COPY | DROPEFFECT_MOVE;
+            return NOERROR;
+        }
+
+        public int DragOver(uint keyState, POINTL point, uint* effect)
+        {
+            Offered.Add(*effect);
+            // A move where it may, as Explorer does on one volume.
+            *effect = (*effect & DROPEFFECT_MOVE) != 0 ? DROPEFFECT_MOVE : *effect & DROPEFFECT_COPY;
+            return NOERROR;
+        }
+
+        public int DragLeave() => NOERROR;
+
+        public int Drop(IDataObject* dataObject, uint keyState, POINTL point, uint* effect)
+        {
+            Offered.Add(*effect);
+            *effect = (*effect & DROPEFFECT_MOVE) != 0 ? DROPEFFECT_MOVE : *effect & DROPEFFECT_COPY;
+            Dropped = true;
+            return NOERROR;
         }
     }
 

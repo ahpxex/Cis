@@ -15,8 +15,9 @@ namespace Cis.Platform.Windows;
 /// </para>
 /// <para>
 /// A drag this app started (<see cref="WinDragSession"/>, known by the mark on its data object) comes with its local
-/// object and all its kinds, read from the start itself, narrowed to what it allows within the app; what the handler
-/// did is the drag's outcome. Every drag's image (the shell's, which Explorer and Cis put on their data objects) is
+/// object and all its kinds, read from the start itself, allowing what it allows within the app (not what OLE was
+/// offered, which is what other apps may do); what the handler did is the drag's outcome, and OLE is given the
+/// session's stand-in for it where it wasn't offered that (<see cref="WinDragSession.Answered"/>). Every drag's image (the shell's, which Explorer and Cis put on their data objects) is
 /// shown over the window by the shell's drop target helper.
 /// </para>
 /// <para>
@@ -61,6 +62,7 @@ internal sealed unsafe partial class WinView
 
     private void EndDrag()
     {
+        _dragLocal?.Left();
         Com.Release(ref _dragData);
         _dragKinds = default;
         _dragLocal = null;
@@ -75,7 +77,7 @@ internal sealed unsafe partial class WinView
     {
         EndDrag();
         var sourceEffects = *effect;
-        *effect = DROPEFFECT_NONE;
+        var answer = DROPEFFECT_NONE;
         if (TakesDrags && data is not null)
         {
             var local = LocalDrag(data);
@@ -89,26 +91,28 @@ internal sealed unsafe partial class WinView
                 _dragData = data;
                 _dragKinds = kinds;
                 _dragLocal = local;
-                *effect = Answer(DragEventKind.Over, keyState, point, sourceEffects);
+                answer = Answer(DragEventKind.Over, keyState, point, sourceEffects);
             }
         }
+        *effect = ForOle(answer);
         var helper = _platform.DropHelper;
         if (data is not null && helper is not null)
         {
             var at = ScreenPoint(point);
-            _dragImageShown = helper->DragEnter(Handle, data, &at, *effect) >= 0;
+            _dragImageShown = helper->DragEnter(Handle, data, &at, answer) >= 0;
         }
         return NOERROR;
     }
 
     private int OnDragOver(uint keyState, POINTL point, uint* effect)
     {
-        *effect = TakesDrags && _dragData is not null ? Answer(DragEventKind.Over, keyState, point, *effect) : DROPEFFECT_NONE;
+        var answer = TakesDrags && _dragData is not null ? Answer(DragEventKind.Over, keyState, point, *effect) : DROPEFFECT_NONE;
+        *effect = ForOle(answer);
         var helper = _platform.DropHelper;
         if (_dragImageShown && helper is not null)
         {
             var at = ScreenPoint(point);
-            _ = helper->DragOver(&at, *effect);
+            _ = helper->DragOver(&at, answer);
         }
         return NOERROR;
     }
@@ -125,6 +129,7 @@ internal sealed unsafe partial class WinView
     {
         var sourceEffects = *effect;
         *effect = DROPEFFECT_NONE;
+        var answer = DROPEFFECT_NONE;
         try
         {
             if (!TakesDrags || _dragData is null || data is null) return NOERROR;
@@ -134,8 +139,9 @@ internal sealed unsafe partial class WinView
                 _ = _handler.OnDrag(Left());
                 return NOERROR;
             }
-            *effect = Answer(DragEventKind.Drop, keyState, point, sourceEffects, content);
-            _dragLocal?.DroppedWithin(Effects(*effect));
+            answer = Answer(DragEventKind.Drop, keyState, point, sourceEffects, content);
+            _dragLocal?.DroppedWithin(Effects(answer));
+            *effect = ForOle(answer);
             return NOERROR;
         }
         finally
@@ -144,7 +150,7 @@ internal sealed unsafe partial class WinView
             if (_dragImageShown && helper is not null && data is not null)
             {
                 var at = ScreenPoint(point);
-                _ = helper->Drop(data, &at, *effect);
+                _ = helper->Drop(data, &at, answer);
             }
             _dragImageShown = false;
             EndDrag();
@@ -172,11 +178,14 @@ internal sealed unsafe partial class WinView
         _ = User32.ScreenToClient(Handle, &at);
         var scale = Scale;
         _dragAt = new Point(at.X / scale, at.Y / scale);
-        var allowed = Allowed(sourceEffects, keyState);
-        if (_dragLocal is { } local) allowed &= local.Start.AllowedWithin;
+        // A drag this app started allows what it allows within the app, which OLE wasn't necessarily offered.
+        var allowed = Allowed(_dragLocal is { } local ? WinDragSession.Mask(local.Start.AllowedWithin) : sourceEffects, keyState);
         var e = new DragEvent(kind, _dragAt, allowed, ModifiersOf(keyState), _dragKinds.Formats, _dragKinds.DataTypes, content, _dragLocal?.Start.LocalData);
         return Native(_handler.OnDrag(e), allowed);
     }
+
+    /// <summary>What OLE is given for the handler's <paramref name="answer"/>: it, or for a drag this app started, the session's stand-in where OLE wasn't offered it.</summary>
+    private uint ForOle(uint answer) => _dragLocal is { } local ? local.Answered(answer) : answer;
 
     /// <summary>The drag left, or was dropped carrying nothing readable: where it was last.</summary>
     private DragEvent Left() =>
