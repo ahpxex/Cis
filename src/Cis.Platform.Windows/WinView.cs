@@ -580,7 +580,24 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
 
     /// <summary>Whether anything of the window can be seen: shown and not minimized.</summary>
     /// <remarks>A window wholly covered by others isn't told apart: Windows says nothing of it (it keeps getting frames).</remarks>
-    private bool Visible => !_hidden && !_minimized && IsWindowVisible(Handle) != 0;
+    private bool Visible => !_hidden && !_minimized && !_cloaked && IsWindowVisible(Handle) != 0;
+
+    // Whether the DWM cloaks the window: shown, but none of it drawn (on another virtual desktop).
+    private bool _cloaked;
+
+    /// <summary>The DWM cloaked or uncloaked the window (<c>EVENT_OBJECT_CLOAKED</c>): what it says now is read.</summary>
+    internal void OnCloakChanged()
+    {
+        if (_closed) return;
+        _cloaked = IsCloaked();
+        ReportVisibility();
+    }
+
+    private bool IsCloaked()
+    {
+        uint cloaked = 0;
+        return Dwm.DwmGetWindowAttribute(Handle, Dwm.DWMWA_CLOAKED, &cloaked, sizeof(uint)) >= 0 && cloaked != 0;
+    }
 
     /// <summary>
     /// What the view and the system say of the window now, for diagnostics: hidden by the app or minimized, and what
@@ -592,7 +609,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         _ = GetWindowPlacement(Handle, &placement);
         uint cloaked = 0;
         _ = Dwm.DwmGetWindowAttribute(Handle, Dwm.DWMWA_CLOAKED, &cloaked, sizeof(uint));
-        return $"{(Visible ? "visible" : "hidden")}: {(_hidden ? "hidden by the app" : "not hidden by the app")}, {(_minimized ? "minimized" : "not minimized")}; " +
+        return $"{(Visible ? "visible" : "hidden")}: {(_hidden ? "hidden by the app" : "not hidden by the app")}, {(_minimized ? "minimized" : "not minimized")}, {(_cloaked ? "cloaked" : "not cloaked")}; " +
             $"Windows: IsWindowVisible {IsWindowVisible(Handle)}, IsIconic {IsIconic(Handle)}, showCmd {placement.showCmd}, cloaked {cloaked}";
     }
 
@@ -619,6 +636,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     private void SyncState()
     {
         if (_closed) return;
+        _cloaked = IsCloaked();
         ReportVisibility();
         UpdateFocus(GetFocus() == Handle);
     }

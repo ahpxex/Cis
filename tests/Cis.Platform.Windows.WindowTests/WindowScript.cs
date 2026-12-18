@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Cis.Graphics;
+using Cis.Interop.Windows;
 using static Cis.Interop.Windows.User32;
 
 namespace Cis.Platform.Windows.WindowTests;
@@ -9,8 +10,8 @@ namespace Cis.Platform.Windows.WindowTests;
 /// Opens a window and checks the backend in it: frames paced by the display and drawn into the window (read back from
 /// its pixels, a partial frame and the system's own repainting included), input as the system delivers it (messages
 /// sent to the window, and keys posted through the message loop, which makes their characters), resizing with a frame
-/// drawn before it returns, sizes kept to limits, moving, maximizing, minimizing and hiding, the dispatcher, the
-/// clipboard, and closing, as the user asks and as the app does.
+/// drawn before it returns, sizes kept to limits, moving, maximizing, minimizing, hiding and cloaking, the dispatcher,
+/// the clipboard, and closing, as the user asks and as the app does.
 /// </summary>
 /// <remarks>
 /// A watchdog (<see cref="CheckProgress"/>) ends the process when the script stops making progress for
@@ -146,6 +147,7 @@ internal sealed partial class WindowScript(int mainThread) : IApplication, IView
         Limits(view);
         Moving(view);
         await States(view);
+        await Cloaking(view);
         await Dispatching();
         await Clipboard();
         await Closing();
@@ -638,6 +640,44 @@ internal sealed partial class WindowScript(int mainThread) : IApplication, IView
         _hiddenOnPurpose = false;
         _continuous = true;
         await Frames(2);
+    }
+
+    /// <summary>
+    /// The DWM cloaking the window (as it does for another virtual desktop; an app may cloak its own) hides the view,
+    /// with no frames meanwhile, and uncloaking shows it again.
+    /// </summary>
+    private async Task Cloaking(WinView view)
+    {
+        Step("cloaked");
+        _hiddenOnPurpose = true;
+        _visibility.Clear();
+        _continuous = false;
+        if (!SetCloak(true))
+        {
+            NotChecked("cloaking: the DWM refused to cloak the window");
+            _hiddenOnPurpose = false;
+            _continuous = true;
+            return;
+        }
+        await Until(() => _visibility.Contains(false));
+        Check(_visibility.SequenceEqual([false]), $"cloaked, the view is hidden: {string.Join(", ", _visibility)}; {view.DescribeVisibility()}");
+        var count = _frames;
+        view.RequestFrame();
+        await Delay(TimeSpan.FromMilliseconds(300));
+        Check(_frames == count, $"no frames while cloaked: {_frames - count}");
+        _ = SetCloak(false);
+        await Until(() => _visibility.Contains(true) && _frames > count);
+        Check(_visibility.SequenceEqual([false, true]) && _frames > count,
+            $"uncloaked, it shows again with the frame asked for: {string.Join(", ", _visibility)}, {_frames - count} frames");
+        _hiddenOnPurpose = false;
+        _continuous = true;
+        await Frames(2);
+    }
+
+    private unsafe bool SetCloak(bool cloak)
+    {
+        var value = cloak ? 1 : 0;
+        return Dwm.DwmSetWindowAttribute(Hwnd, Dwm.DWMWA_CLOAK, &value, sizeof(int)) >= 0;
     }
 
     // ---- the rest ------------------------------------------------------------------------------------------
