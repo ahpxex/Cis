@@ -32,8 +32,49 @@ internal sealed partial class WindowScript
         await Owned(view);
         Step("popup windows");
         await PopupWindows(view);
+        Step("app activation");
+        await AppActivation(view);
         _ = SetForegroundWindow(view.Handle);
         await Frames(2);
+    }
+
+    /// <summary>
+    /// The app's activation (<see cref="IPlatform.TryActivate"/>) brings forward its window last active, or another it
+    /// shows when the app hid that one; the app can't be hidden, nor leave the taskbar.
+    /// </summary>
+    private async Task AppActivation(WinView view)
+    {
+        Check(!_platform!.TryHide(true) && !_platform.IsHidden, "the app can't be hidden");
+        Check(!_platform.TrySetActivationPolicy(ActivationPolicy.Accessory) && _platform.ActivationPolicy == ActivationPolicy.Regular,
+            "nor leave the taskbar");
+        Shape(new ViewOptions { Title = "Cis window tests (second to activate)", Size = new Size(200, 120) }, out var second, s_shapeGreen);
+        using var other = new OtherThreadWindow();
+        try
+        {
+            Check(second.TryActivate(), "a second window is activated");
+            await Until(() => GetForegroundWindow() == second.Handle);
+            if (!await other.Activate(this))
+            {
+                NotChecked("the app's activation: another thread's window couldn't be brought forward");
+                return;
+            }
+            await Until(() => !_platform.IsActive);
+            Check(_platform.TryActivate(), "the app is activated");
+            await Until(() => GetForegroundWindow() == second.Handle && _platform.IsActive);
+            Check(GetForegroundWindow() == second.Handle && _platform.IsActive, $"its window last active comes forward: the foreground {GetForegroundWindow():X}");
+
+            // The app hides that window: another of its windows comes forward.
+            Check(second.TrySetHidden(true), "the app hides that window");
+            Check(await other.Activate(this), "another thread's window is in front");
+            Check(_platform.TryActivate(), "the app is activated again");
+            await Until(() => GetForegroundWindow() == view.Handle && _platform.IsActive);
+            Check(GetForegroundWindow() == view.Handle, $"its other window comes forward: the foreground {GetForegroundWindow():X}");
+            Check(IsWindowVisible(second.Handle) == 0, "the window the app hid stays hidden");
+        }
+        finally
+        {
+            second.Dispose();
+        }
     }
 
     /// <summary>A window drawing <paramref name="fill"/> on its left half, or all of it, with nothing on the rest.</summary>
