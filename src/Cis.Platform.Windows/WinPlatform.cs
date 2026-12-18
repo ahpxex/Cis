@@ -16,10 +16,13 @@ namespace Cis.Platform.Windows;
 /// Each window renders on its own render thread.
 /// </para>
 /// <para>
-/// The UI thread is a single-threaded COM apartment, as OLE drag and drop, the clipboard, the file dialogs and the text
-/// services need. .NET makes an app's main thread a multithreaded one unless <c>Main</c> says
-/// <c>[STAThread]</c>, which can't be changed once it is, so where the calling thread isn't one <see cref="Run"/>
-/// runs the loop on a thread of its own that is, and waits for it.
+/// The UI thread is the thread that calls <see cref="Run"/>, as on every platform: the app's state, made before it
+/// runs (its signals among it), belongs to that thread. It must also be a single-threaded COM apartment, as OLE drag
+/// and drop, the clipboard, the file dialogs and the text services need, and .NET makes a program's main thread a
+/// multithreaded one unless <c>Main</c> says <c>[STAThread]</c>, which top-level statements can't. The runtime lets
+/// go of that apartment when asked, so <see cref="Run"/> makes the thread a single-threaded one for the run and puts it
+/// back after; a thread whose apartment something else chose (native code that initialized COM on it) can't be
+/// changed, and <see cref="Run"/> says so rather than running the app elsewhere.
 /// </para>
 /// <para>
 /// Exceptions never cross into the system. One thrown by the application into the platform (from a window's message,
@@ -68,10 +71,13 @@ public sealed partial class WinPlatform : IPlatform
     public static ISystemFonts InstalledFonts { get; } = new WinSystemFonts();
 
     /// <summary>
-    /// Runs <paramref name="application"/> until its last view closed (the user closed the windows, or the
-    /// application disposed them), on the calling thread if it is a single-threaded COM apartment and otherwise on a
-    /// thread of its own that is (see the remarks), which this waits for. Once it returned, it may be called again.
+    /// Runs <paramref name="application"/> on the calling thread until its last view closed (the user closed the
+    /// windows, or the application disposed them), the thread a single-threaded COM apartment meanwhile (see the
+    /// remarks). Once it returned, it may be called again.
     /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// An application is already running, or the calling thread is a multithreaded apartment that can't be changed.
+    /// </exception>
     /// <exception cref="Exception">
     /// The first exception the application threw into the platform, rethrown with its stack trace (see
     /// <see cref="IApplication.OnUnhandledException"/>). Its render threads have stopped and its views are closed.
@@ -80,35 +86,33 @@ public sealed partial class WinPlatform : IPlatform
     {
         ArgumentNullException.ThrowIfNull(application);
         if (Volatile.Read(ref s_current) is not null) throw new InvalidOperationException("An application is already running.");
+        var thread = Thread.CurrentThread;
+        var apartment = thread.GetApartmentState();
+        if (apartment != ApartmentState.STA && !(thread.TrySetApartmentState(ApartmentState.Unknown) && thread.TrySetApartmentState(ApartmentState.STA)))
+        {
+            Restore(thread, apartment);
+            throw new InvalidOperationException(
+                $"Windows runs an app's UI on a single-threaded COM apartment, and the thread calling Run is a {apartment} apartment that can't be changed "
+                + "(something else initialized COM on it). Call Run from the program's main thread, or mark Main [STAThread].");
+        }
         var platform = new WinPlatform(application);
-        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
+        try
         {
             platform.RunOnThisThread();
         }
-        else
+        finally
         {
-            Exception? escaped = null;
-            var thread = new Thread(() =>
-            {
-                try
-                {
-                    platform.RunOnThisThread();
-                }
-                catch (Exception ex)
-                {
-                    // Only the platform's own failures to start get here; the application's are in _failure.
-                    escaped = ex;
-                }
-            })
-            {
-                Name = "Cis UI",
-            };
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
-            if (escaped is not null) ExceptionDispatchInfo.Throw(escaped);
+            // Back to the apartment the thread had, for what the program does after the run.
+            Restore(thread, apartment);
         }
         platform._failure?.Throw();
+    }
+
+    /// <summary>Puts the thread back in the apartment it was in before <see cref="Run"/>, if it was changed.</summary>
+    private static void Restore(Thread thread, ApartmentState apartment)
+    {
+        if (thread.GetApartmentState() == apartment || !thread.TrySetApartmentState(ApartmentState.Unknown) || apartment == ApartmentState.Unknown) return;
+        _ = thread.TrySetApartmentState(apartment);
     }
 
     private unsafe void RunOnThisThread()

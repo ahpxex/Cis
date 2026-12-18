@@ -12,6 +12,15 @@ internal static unsafe partial class Native
     /// <summary>A raster operation that fills with black.</summary>
     public const uint BLACKNESS = 0x00000042;
 
+    /// <summary>A multithreaded COM apartment (COINIT_MULTITHREADED).</summary>
+    public const uint COINIT_MULTITHREADED = 0x0;
+
+    [LibraryImport("ole32.dll")]
+    public static partial int CoInitializeEx(nint reserved, uint flags);
+
+    [LibraryImport("ole32.dll")]
+    public static partial void CoUninitialize();
+
     [LibraryImport("gdi32.dll")]
     public static partial uint GetPixel(nint hdc, int x, int y);
 

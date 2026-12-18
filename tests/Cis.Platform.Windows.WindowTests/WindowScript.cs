@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Cis.Graphics;
 using Cis.Interop.Windows;
+using Cis.Reactive;
 using static Cis.Interop.Windows.User32;
 
 namespace Cis.Platform.Windows.WindowTests;
@@ -52,6 +53,10 @@ internal sealed partial class WindowScript(int mainThread) : IApplication, IView
     private readonly HashSet<EditCommand> _editCommandsTaken = [];
     private readonly List<string> _calls = [];
     private readonly DrawingContext _context = new();
+    // Made on the main thread before the run, as an app's state is (its own signals, the app object's): the UI thread
+    // must be able to use it.
+    private readonly Signal<int> _madeBeforeRun = new(0);
+    private string? _stateFromBeforeRun;
     private IPlatform? _platform;
     private WinView? _view;
     private TaskCompletionSource? _frame;
@@ -85,6 +90,15 @@ internal sealed partial class WindowScript(int mainThread) : IApplication, IView
         _platform = platform;
         _uiThread = Environment.CurrentManagedThreadId;
         _uiApartment = Thread.CurrentThread.GetApartmentState();
+        try
+        {
+            _madeBeforeRun.Value++;
+            _stateFromBeforeRun = _madeBeforeRun.Value == 1 ? null : $"the signal read {_madeBeforeRun.Value} after it was set to 1";
+        }
+        catch (InvalidOperationException ex)
+        {
+            _stateFromBeforeRun = ex.Message;
+        }
         _view = (WinView)platform.CreateView(new ViewOptions { Title = "Cis window tests", Size = new Size(400, 300) }, this);
         _ = RunAsync();
     }
@@ -117,7 +131,8 @@ internal sealed partial class WindowScript(int mainThread) : IApplication, IView
         Step("first frames");
         await Frames(3);
         Check(_uiApartment == ApartmentState.STA, $"the UI thread is a single-threaded apartment: {_uiApartment}");
-        Check(_uiThread != mainThread, "the UI thread is one of the platform's own, as the main thread is a multithreaded apartment");
+        Check(_uiThread == mainThread, "the UI thread is the thread that called Run, the main thread, though .NET made it a multithreaded apartment");
+        Check(_stateFromBeforeRun is null, $"the app's state made on the main thread before the run is the UI thread's: {_stateFromBeforeRun}");
         Check(AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(Hwnd), DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) != 0,
             "the window is aware of each monitor's DPI (Per-Monitor V2), though the process (dotnet) has no manifest saying so");
         var dpi = GetDpiForWindow(Hwnd);
@@ -936,6 +951,10 @@ internal sealed partial class WindowScript(int mainThread) : IApplication, IView
     {
         lock (_failures) _failures.Add(what);
     }
+
+    /// <summary>Checks the thread that ran the platform once the run returned: its apartment is the one it had before.</summary>
+    public void CheckAfterRun(ApartmentState before) =>
+        Check(Thread.CurrentThread.GetApartmentState() == before, $"after the run the main thread is a {before} apartment again: {Thread.CurrentThread.GetApartmentState()}");
 
     public int Report()
     {

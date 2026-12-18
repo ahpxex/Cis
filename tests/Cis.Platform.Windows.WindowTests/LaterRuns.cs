@@ -35,13 +35,10 @@ internal sealed class LaterRuns
         });
 
         // Run from a thread that is a single-threaded apartment already, as from an app's [STAThread] Main.
-        var caller = 0;
-        RunOnThread("a run from a single-threaded apartment", ApartmentState.STA, () => caller = Environment.CurrentManagedThreadId,
-            app => Dispatcher.UIThread.Post(() => app.View!.Dispose()), (app, thrown) =>
-            {
-                Check(thrown is null, $"the run returned: {thrown}");
-                Check(app.LaunchThread == caller, "the platform ran on the calling thread, a single-threaded apartment already");
-            });
+        RunOnThread("a run from a single-threaded apartment", ApartmentState.STA, app => Dispatcher.UIThread.Post(() => app.View!.Dispose()), (app, thrown) =>
+            Check(thrown is null, $"the run returned: {thrown}"));
+
+        CannotRunWhereCOMIsSomeoneElses();
 
         Run("the user closing the window", app => Dispatcher.UIThread.Post(() => PostMessageW(((WinView)app.View!).Handle, WM_CLOSE, 0, 0)), (app, thrown) =>
         {
@@ -183,22 +180,61 @@ internal sealed class LaterRuns
     }
 
     private void Run(string name, Action<RecordingApp> launched, Action<RecordingApp, Exception?> check) =>
-        RunOnThread(name, ApartmentState.MTA, null, launched, check);
+        RunOnThread(name, ApartmentState.MTA, launched, check);
+
+    /// <summary>
+    /// A thread native code made a multithreaded apartment can't become a single-threaded one: the run refuses to start,
+    /// saying what to do, rather than running the app on another thread than the one its state belongs to.
+    /// </summary>
+    private void CannotRunWhereCOMIsSomeoneElses()
+    {
+        var app = new RecordingApp(_ => { });
+        Exception? thrown = null;
+        var initialized = 0;
+        var after = ApartmentState.Unknown;
+        var thread = new Thread(() =>
+        {
+            initialized = Native.CoInitializeEx(0, Native.COINIT_MULTITHREADED);
+            try
+            {
+                WinPlatform.Run(app);
+            }
+            catch (Exception ex)
+            {
+                thrown = ex;
+            }
+            after = Thread.CurrentThread.GetApartmentState();
+            if (initialized >= 0) Native.CoUninitialize();
+        })
+        {
+            Name = "a run where native code chose the apartment",
+        };
+        thread.Start();
+        thread.Join();
+        // S_FALSE: .NET had made the thread one already, and native code now holds it there too.
+        Check(initialized is 0 or 1, $"native code holds the thread in a multithreaded apartment: 0x{initialized:X8}");
+        Check(thrown is InvalidOperationException { Message: var message } && message.Contains("[STAThread]", StringComparison.Ordinal),
+            $"a run on a thread whose apartment native code chose says it can't change it: {thrown}");
+        Check(app.Count("launched") == 0, $"the application never launched: {app.Describe()}");
+        Check(after == ApartmentState.MTA, $"the thread is still a multithreaded apartment: {after}");
+    }
 
     /// <summary>
     /// Runs a <see cref="RecordingApp"/> that calls <paramref name="launched"/> once its view is created, from a new
     /// thread of the apartment given, then checks it with what <see cref="WinPlatform.Run"/> threw, if anything.
     /// </summary>
-    private void RunOnThread(string name, ApartmentState apartment, Action? starting, Action<RecordingApp> launched, Action<RecordingApp, Exception?> check)
+    private void RunOnThread(string name, ApartmentState apartment, Action<RecordingApp> launched, Action<RecordingApp, Exception?> check)
     {
         var app = new RecordingApp(launched);
         Exception? thrown = null;
+        var caller = 0;
+        var after = ApartmentState.Unknown;
         var before = _failures.Count;
         using (new Timer(_ => Stalled(name), null, s_limit, Timeout.InfiniteTimeSpan))
         {
             var thread = new Thread(() =>
             {
-                starting?.Invoke();
+                caller = Environment.CurrentManagedThreadId;
                 try
                 {
                     WinPlatform.Run(app);
@@ -207,6 +243,7 @@ internal sealed class LaterRuns
                 {
                     thrown = ex;
                 }
+                after = Thread.CurrentThread.GetApartmentState();
             })
             {
                 Name = name,
@@ -216,6 +253,8 @@ internal sealed class LaterRuns
             thread.Join();
         }
         Check(app.Count("launched") == 1, $"the application launched once: {app.Describe()}");
+        Check(app.LaunchThread == caller, $"the platform ran on the calling thread, a {apartment} apartment before");
+        Check(after == apartment, $"after the run the calling thread is a {apartment} apartment again: {after}");
         check(app, thrown);
         for (var i = before; i < _failures.Count; i++) _failures[i] = $"{name}: {_failures[i]}";
     }
