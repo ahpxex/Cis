@@ -66,7 +66,8 @@ public sealed record ClipboardContent
     /// <summary>
     /// The app's own kinds of data, each its bytes by its type identifier (<see cref="IsDataType"/>: reverse-DNS, as
     /// <c>com.example.todo.reminder</c>): what only apps that know the type read, beside the kinds others do. Empty for
-    /// none.
+    /// none. Each holds at least one byte: Windows' clipboard takes no empty block, so an empty one couldn't be told
+    /// from none there.
     /// </summary>
     public IReadOnlyDictionary<string, byte[]> Data { get; init; } = s_emptyData;
 
@@ -107,7 +108,8 @@ public sealed record ClipboardContent
 
     /// <summary>
     /// Checks the content can be put on a clipboard or carried by a drag: something to put, files named by full paths,
-    /// a URL that is absolute and not a file's, the app's own kinds named as <see cref="IsDataType"/> says.
+    /// a URL that is absolute and not a file's, the app's own kinds named as <see cref="IsDataType"/> says, each holding
+    /// some bytes.
     /// </summary>
     /// <exception cref="ArgumentException">It holds nothing, or one of its parts isn't as said.</exception>
     public void Validate()
@@ -124,6 +126,7 @@ public sealed record ClipboardContent
         {
             if (!IsDataType(type)) throw new ArgumentException($"'{type}' isn't an app's own type of data: name it in reverse-DNS, as com.example.app.kind.");
             ArgumentNullException.ThrowIfNull(bytes, $"Data[{type}]");
+            if (bytes.Length == 0) throw new ArgumentException($"The app's own data '{type}' holds no bytes: put at least one (an empty block is no data on Windows' clipboard).");
         }
     }
 }
