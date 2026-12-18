@@ -21,19 +21,19 @@ internal sealed partial class AutomationCommands
         {
             await SettleAsync(window, timeout - clock.Elapsed, reply, cancellation).ConfigureAwait(false);
             var found = await Ui(() => window.IsOpen
-                    ? new WindowDriver(Current(window)).FindAll().Where(query.Accepts).Select(WindowDriver.DescribeNode).ToList()
+                    ? Seek(request, query, new WindowDriver(Current(window)).Nodes()).Select(WindowDriver.DescribeNode).ToList()
                     : [],
                 cancellation).ConfigureAwait(false);
             if (gone ? found.Count == 0 : found.Count > 0)
             {
-                reply.Text = gone ? $"Nothing is {query}." : string.Join("\n", found);
+                reply.Text = gone ? $"Nothing is {Sought(request, query)}." : string.Join("\n", found);
                 return;
             }
             if (clock.Elapsed >= timeout)
             {
                 var tree = await Ui(() => window.IsOpen ? new WindowDriver(Current(window)).DescribeTree() : "(the window closed)", cancellation).ConfigureAwait(false);
                 throw new AutomationException(string.Create(CultureInfo.InvariantCulture,
-                    $"After {timeout.TotalSeconds:0.#} s, {(gone ? "something is still" : "nothing is")} {query}. The window has:\n{tree}"));
+                    $"After {timeout.TotalSeconds:0.#} s, {(gone ? "something is still" : "nothing is")} {Sought(request, query)}. The window has:\n{tree}"));
             }
             await Task.Delay(50, cancellation).ConfigureAwait(false);
         }

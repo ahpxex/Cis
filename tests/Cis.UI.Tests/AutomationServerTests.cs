@@ -91,6 +91,63 @@ public sealed class AutomationServerTests : IDisposable
     }
 
     [Fact]
+    public void A_node_is_sought_inside_another_when_its_label_alone_names_several()
+    {
+        var closed = new List<string>();
+        var inTip = new Button("Close");
+        inTip.Click += () => closed.Add("tip");
+        var outside = new Button("Close");
+        outside.Click += () => closed.Add("window");
+        var tip = new StackPanel { new Label("A tip"), inTip };
+        tip.AccessibilityRole = AccessibilityRole.Group;
+        tip.AccessibilityLabel = "Tip";
+        var page = new StackPanel { tip, outside };
+        page.AccessibilityRole = AccessibilityRole.Group;
+        page.AccessibilityLabel = "Page";
+        _window.Content = page;
+        _platform.RenderFrames();
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Connect();
+
+        // Read as "Close" alone, there are two, and the refusal says how to tell them apart.
+        var both = Send(client, """{"command": "click", "label": "Close", "role": "Button"}""").GetProperty("error").GetString()!;
+        Assert.StartsWith("2 nodes in the window are read as \"Close\" with role Button:", both, StringComparison.Ordinal);
+        Assert.Contains("inside.label=", both, StringComparison.Ordinal);
+        Assert.Empty(closed);
+
+        // Inside the tip, there is one: the tip's.
+        var click = Send(client, """{"command": "click", "label": "Close", "role": "Button", "inside": {"label": "Tip", "role": "Group"}}""");
+        Assert.StartsWith("Clicked Button \"Close\"", Text(click), StringComparison.Ordinal);
+        Assert.Equal(["tip"], closed);
+        Assert.Equal(1, Send(client, """{"command": "find", "label": "Close", "inside": {"label": "Tip"}}""").GetProperty("count").GetInt32());
+        // What it is inside may itself be inside something.
+        Assert.Equal(2, Send(client, """{"command": "find", "label": "Close", "inside": {"label": "Page"}}""").GetProperty("count").GetInt32());
+        Assert.Equal(1, Send(client, """{"command": "find", "label": "Close", "inside": {"role": "Group", "inside": {"label": "Page"}}}""").GetProperty("count").GetInt32());
+
+        // Nothing there is said as for any search: the scope missing first, else what is in it that is close.
+        var noScope = Send(client, """{"command": "find", "label": "Close", "inside": {"label": "Hint"}}""").GetProperty("error").GetString()!;
+        Assert.StartsWith("What it is inside isn't there. Nothing in the window is read as \"Hint\".", noScope, StringComparison.Ordinal);
+        var nothingIn = Send(client, """{"command": "find", "label": "close", "inside": {"label": "Tip"}}""").GetProperty("error").GetString()!;
+        Assert.StartsWith("Nothing in the window is read as \"close\", inside read as \"Tip\".\nClose to it:\n  Button \"Close\"", nothingIn, StringComparison.Ordinal);
+        Assert.Contains(": the label but for case\n", nothingIn, StringComparison.Ordinal);
+
+        // Waiting for it to go waits for none inside the tip, the window's own staying.
+        tip.IsVisible = false;
+        _platform.RenderFrames();
+        Assert.Equal("Nothing is read as \"Close\" with role Button, inside read as \"Tip\".",
+            Text(Send(client, """{"command": "wait", "label": "Close", "role": "Button", "gone": true, "inside": {"label": "Tip"}}""")));
+        Assert.StartsWith("Button \"Close\"", Text(Send(client, """{"command": "find", "label": "Close"}""")), StringComparison.Ordinal);
+
+        // It narrows a search, so beside an element id or a point it is refused, as is anything else in it.
+        Assert.Equal("\"inside\" narrows a search by \"label\" or \"role\": give one of them, not an element id or a point.",
+            Send(client, """{"command": "click", "x": 10, "y": 10, "inside": {"label": "Tip"}}""").GetProperty("error").GetString());
+        Assert.StartsWith("\"inside\" doesn't take \"x\". It takes ",
+            Send(client, """{"command": "find", "label": "Close", "inside": {"x": 3}}""").GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith("\"inside\" is an object",
+            Send(client, """{"command": "find", "label": "Close", "inside": "Tip"}""").GetProperty("error").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_elements_of_a_window_list_its_open_popups_each_with_its_anchor()
     {
         using var server = AutomationServer.Start(_app, SocketPath);

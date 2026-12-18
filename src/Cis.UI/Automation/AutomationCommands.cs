@@ -16,7 +16,9 @@ namespace Cis.UI.Automation;
 /// Things in a window are found by what assistive technology reads them as: <c>"label"</c> (exactly, or with
 /// <c>"match"</c> "prefix" or "contains"), and when the label alone is ambiguous (or instead of it) <c>"role"</c>
 /// (<see cref="AccessibilityRole"/>), <c>"value"</c>, <c>"checked"</c>, <c>"selected"</c>, <c>"expanded"</c> (an item of a tree
-/// with items under it, showing them or not) and <c>"level"</c> (how deep an item of a tree lies, 0 at the top); or a point, <c>"x"</c> and <c>"y"</c> in
+/// with items under it, showing them or not), <c>"level"</c> (how deep an item of a tree lies, 0 at the top) and
+/// <c>"inside"</c> (an object seeking a node the one sought lies under, in the same words, itself perhaps inside another:
+/// <c>{"label": "Close", "inside": {"label": "Tip", "role": "Group"}}</c>); or a point, <c>"x"</c> and <c>"y"</c> in
 /// logical units from the window's top left; or an element, <c>"element"</c>, by the id <c>elements</c> and <c>element</c>
 /// gave it (ids are the channel's own: an element gets one when first reported and keeps it while it lives, and ids are
 /// never used again). A node sought that isn't there is refused with those close to it (another case, a role
@@ -134,7 +136,7 @@ internal sealed partial class AutomationCommands : IDisposable
     }
 
     // What names a node (and, with x and y, a point or an element): the arguments of every command that aims at one.
-    private static readonly string[] s_target = ["label", "match", "role", "value", "checked", "selected", "expanded", "level", "element", "x", "y"];
+    private static readonly string[] s_target = ["label", "match", "role", "value", "checked", "selected", "expanded", "level", "inside", "element", "x", "y"];
 
     /// <summary>
     /// The arguments each command reads, beside <c>command</c>, <c>id</c>, <c>window</c>, <c>windowId</c> and
@@ -165,7 +167,7 @@ internal sealed partial class AutomationCommands : IDisposable
         ["type"] = ["text", "settle"],
         ["perform"] = [.. s_target, "action", "settle"],
         ["resize"] = ["width", "height", "settle"],
-        ["screenshot"] = ["path", "overlay", "settle", "label", "match", "role", "value", "checked", "selected", "expanded", "level", "element", "reveal", "pad", "zoom"],
+        ["screenshot"] = ["path", "overlay", "settle", "label", "match", "role", "value", "checked", "selected", "expanded", "level", "inside", "element", "reveal", "pad", "zoom"],
         ["wait"] = [.. s_target, "gone", "timeout"],
         ["settle"] = ["timeout"],
         ["frames"] = [],
@@ -183,6 +185,7 @@ internal sealed partial class AutomationCommands : IDisposable
             var takes = known.Count == 0 ? "only which window (\"window\" or \"windowId\")" : string.Join(", ", known.Order(StringComparer.Ordinal));
             throw new AutomationException($"\"{command}\" doesn't take \"{name}\". It takes {takes}.");
         }
+        CheckInside(request);
     }
 
     private async Task RunAsync(string command, JsonElement request, AutomationConnection connection, Reply reply, CancellationToken cancellation)
@@ -355,7 +358,7 @@ internal sealed partial class AutomationCommands : IDisposable
                     {
                         var current = Current(window);
                         var query = Query(request, "find");
-                        var found = FindNodes(current, query, out _, out _);
+                        var found = FindNodes(current, request, query, out _, out _);
                         if (found.Count == 0) FindNode(current, request);
                         return (string.Join("\n", found.Select(WindowDriver.DescribeNode)), found.Count);
                     }, cancellation).ConfigureAwait(false);

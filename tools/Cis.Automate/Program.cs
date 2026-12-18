@@ -36,6 +36,7 @@ using Cis.UI.Automation;
 //   wait label=Saved timeout=5              wait label=Loading gone=true
 //   wait label=Name value="Ada Lovelace"    wait label=Volume value=40   wait label=Notify checked=true
 //   click label=Autumn: match=prefix       click label=Title role=TextField value="Buy milk"
+//   click label=Close role=Button inside.label=Tip inside.role=Group (the one inside the tip, when the window has others)
 //   screenshot path=/tmp/window.png         resize width=800 height=600  close
 //   elements depth=2 (the element tree as JSON, with ids)              element element=12 (one in detail)
 //   element x=40 y=120 (what is drawn there)  click element=12
