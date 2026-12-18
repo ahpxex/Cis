@@ -33,6 +33,7 @@ using Cis.UI.Automation;
 //   click label=Save role=Button            click x=40 y=120 count=2     move label=Books
 //   press key=Shortcut+N                    type "text=Buy milk"         scroll label=Books dy=600
 //   drag from.label=Volume to.x=300 to.y=80 perform label=Volume action=Increment
+//   perform label=Volume action=SetValue to=40  perform label=Name action=SetValue "to=Ada Lovelace"
 //   wait label=Saved timeout=5              wait label=Loading gone=true
 //   wait label=Name value="Ada Lovelace"    wait label=Volume value=40   wait label=Notify checked=true
 //   click label=Autumn: match=prefix       click label=Title role=TextField value="Buy milk"

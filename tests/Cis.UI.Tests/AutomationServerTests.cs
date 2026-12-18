@@ -817,6 +817,20 @@ public sealed class AutomationServerTests : IDisposable
         Assert.EndsWith("doesn't take Press.", Send(client, """{"command": "perform", "label": "Volume", "action": "Press"}""").GetProperty("error").GetString(),
             StringComparison.Ordinal);
 
+        // Setting a value: a slider's number (as a number, or a string), a field's text (a number as written).
+        Assert.StartsWith("Did SetValue on Slider \"Volume\"", Text(Send(client, """{"command": "perform", "label": "Volume", "action": "SetValue", "to": 7.4}""")), StringComparison.Ordinal);
+        Assert.Equal(7, _volume.Value);
+        Send(client, """{"command": "perform", "label": "Volume", "action": "SetValue", "to": "4"}""");
+        Assert.Equal(4, _volume.Value);
+        Send(client, """{"command": "perform", "label": "Name", "action": "SetValue", "to": 1815}""");
+        Assert.Equal("1815", _name.Text);
+        Send(client, """{"command": "perform", "label": "Name", "action": "SetValue", "to": "Ada"}""");
+        Assert.Equal("Ada", _name.Text);
+        Assert.StartsWith("Say what to set it to", Send(client, """{"command": "perform", "label": "Name", "action": "SetValue"}""").GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith("\"to\" goes with SetValue only", Send(client, """{"command": "perform", "label": "Volume", "action": "Increment", "to": 2}""").GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.EndsWith("is set to a number: \"to\" is \"loud\".", Send(client, """{"command": "perform", "label": "Volume", "action": "SetValue", "to": "loud"}""").GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.Equal(4, _volume.Value);
+
         // Something that appears later, when work on another thread finishes and posts its result.
         _ = Task.Run(async () =>
         {

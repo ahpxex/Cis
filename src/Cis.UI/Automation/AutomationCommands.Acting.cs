@@ -133,15 +133,20 @@ internal sealed partial class AutomationCommands
         {
             throw new AutomationException($"There is no action \"{name}\": {string.Join(", ", Enum.GetNames<AccessibilityActions>().Skip(1))}.");
         }
+        var hasTo = request.TryGetProperty("to", out var to);
+        if (action == AccessibilityActions.SetValue && !hasTo) throw new AutomationException("Say what to set it to: \"to\", a field's text or a slider's number.");
+        if (action != AccessibilityActions.SetValue && hasTo) throw new AutomationException($"\"to\" goes with SetValue only, not {action}.");
         var result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         _app.Dispatcher.Post(() =>
         {
             IAccessibilityNode node;
+            Func<IAccessibilityNode, bool> act;
             try
             {
                 node = FindNode(Current(window), request);
                 if ((node.Actions & action) == 0)
                     throw new AutomationException($"{WindowDriver.DescribeNode(node)} doesn't take {action}.");
+                act = action == AccessibilityActions.SetValue ? Setting(node, to) : n => n.Perform(action);
             }
             catch (Exception ex)
             {
@@ -151,7 +156,7 @@ internal sealed partial class AutomationCommands
             bool done;
             try
             {
-                done = node.Perform(action);
+                done = act(node);
             }
             catch (Exception ex)
             {
@@ -162,6 +167,31 @@ internal sealed partial class AutomationCommands
             result.TrySetResult(done ? $"Did {action} on {WindowDriver.DescribeNode(node)}." : $"{action} did nothing on {WindowDriver.DescribeNode(node)}.");
         });
         return result.Task.WaitAsync(s_uiPatience, cancellation);
+    }
+
+    /// <summary>
+    /// What setting <paramref name="node"/> to <paramref name="to"/> does: a slider's or splitter's number (a JSON number,
+    /// or a string written as numbers are in JSON), anything else's text (a string, or a number as written).
+    /// </summary>
+    private static Func<IAccessibilityNode, bool> Setting(IAccessibilityNode node, JsonElement to)
+    {
+        if (node.Role is AccessibilityRole.Slider or AccessibilityRole.Splitter)
+        {
+            var number = to.ValueKind switch
+            {
+                JsonValueKind.Number => to.GetDouble(),
+                JsonValueKind.String when double.TryParse(to.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) => parsed,
+                _ => throw new AutomationException($"{WindowDriver.DescribeNode(node)} is set to a number: \"to\" is {to.GetRawText()}."),
+            };
+            return n => n.SetValue(number);
+        }
+        var text = to.ValueKind switch
+        {
+            JsonValueKind.String => to.GetString()!,
+            JsonValueKind.Number => to.GetRawText(),
+            _ => throw new AutomationException($"{WindowDriver.DescribeNode(node)} is set to text: \"to\" is {to.GetRawText()}."),
+        };
+        return n => n.SetValue(text);
     }
 
     private static InputFocus TakeKeyboard(Window window) =>

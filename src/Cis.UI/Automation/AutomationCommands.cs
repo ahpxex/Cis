@@ -49,7 +49,7 @@ namespace Cis.UI.Automation;
 /// <item><term>focus</term><description>Gives the window the keyboard (<see cref="IViewInput.TakeFocus"/>); <c>press</c> and <c>type</c> do it themselves. Naming a node, an element or a point also moves focus there (to the nearest that takes it) as the keyboard does: its focus ring shows, as after Tab.</description></item>
 /// <item><term>press</term><description>Presses and releases <c>key</c>, with modifiers before it: "Enter", "Shift+Tab", "Shortcut+N" (Shortcut is Command on the Mac, Control elsewhere).</description></item>
 /// <item><term>type</term><description>Commits <c>text</c> to what has focus, as an input method does.</description></item>
-/// <item><term>perform</term><description>Does <c>action</c> (<see cref="AccessibilityActions"/>: Press, Focus, Increment…) on a node, as assistive technology does.</description></item>
+/// <item><term>perform</term><description>Does <c>action</c> (<see cref="AccessibilityActions"/>: Press, Focus, Increment…) on a node, as assistive technology does; SetValue sets it <c>to</c> a value (a field's text, a slider's or splitter's number).</description></item>
 /// <item><term>resize</term><description>Gives the window's content <c>width</c> by <c>height</c> logical units.</description></item>
 /// <item><term>screenshot</term><description>Writes what the window's renderer drew to the PNG file at <c>path</c> (absolute, its folder made if need be); covered or hidden windows too. Popups on windows of their own are drawn over it where they are, the image reaching as far as they do (transparent around the window there). A highlight or flashing drawn over the window is left out, unless <c>overlay</c> is true. Naming an element (<c>element</c>, <c>label</c>, <c>role</c>) takes only it and <c>pad</c> logical units around it (8), each pixel made <c>zoom</c> by <c>zoom</c> (1 to 8; kept under 2000 pixels a side).</description></item>
 /// <item><term>wait</term><description>Waits until a node is there as sought (<c>value</c>: its text, or a slider's number as the tree writes it; <c>checked</c>: true or false), or with <c>gone</c> true until none is; for up to <c>timeout</c> seconds (10). Scripts check what input did with it.</description></item>
@@ -165,7 +165,7 @@ internal sealed partial class AutomationCommands : IDisposable
         ["focus"] = [.. s_target, "reveal", "settle"],
         ["press"] = ["key", "settle"],
         ["type"] = ["text", "settle"],
-        ["perform"] = [.. s_target, "action", "settle"],
+        ["perform"] = [.. s_target, "action", "to", "settle"],
         ["resize"] = ["width", "height", "settle"],
         ["screenshot"] = ["path", "overlay", "settle", "label", "match", "role", "value", "checked", "selected", "expanded", "level", "inside", "element", "reveal", "pad", "zoom"],
         ["wait"] = [.. s_target, "gone", "timeout"],
