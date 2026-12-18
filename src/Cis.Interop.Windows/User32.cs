@@ -33,6 +33,7 @@ internal static unsafe partial class User32
     public const uint WM_SETTINGCHANGE = 0x001A;
     public const uint WM_ACTIVATEAPP = 0x001C;
     public const uint WM_SETCURSOR = 0x0020;
+    public const uint WM_GETOBJECT = 0x003D;
     public const uint WM_GETMINMAXINFO = 0x0024;
     public const uint WM_WINDOWPOSCHANGED = 0x0047;
     public const uint WM_NCCREATE = 0x0081;
@@ -414,6 +415,16 @@ internal static unsafe partial class User32
 
     [LibraryImport("user32.dll")]
     public static partial nint SendMessageW(nint hwnd, uint message, nuint wParam, nint lParam);
+
+    // SendMessageTimeoutW's flags.
+    public const uint SMTO_ABORTIFHUNG = 0x0002;
+
+    /// <summary>
+    /// Sends a message to a window of another thread and waits for its answer up to <paramref name="timeout"/>
+    /// milliseconds (not at all while that thread seems hung); 0 when it timed out or the window is gone.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial nint SendMessageTimeoutW(nint hwnd, uint message, nuint wParam, nint lParam, uint flags, uint timeout, nuint* result);
 
     [LibraryImport("user32.dll")]
     public static partial void PostQuitMessage(int exitCode);
