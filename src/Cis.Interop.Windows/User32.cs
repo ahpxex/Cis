@@ -37,7 +37,13 @@ internal static unsafe partial class User32
     public const uint WM_WINDOWPOSCHANGED = 0x0047;
     public const uint WM_NCCREATE = 0x0081;
     public const uint WM_NCDESTROY = 0x0082;
+    public const uint WM_NCCALCSIZE = 0x0083;
     public const uint WM_NCHITTEST = 0x0084;
+    public const uint WM_NCMOUSEMOVE = 0x00A0;
+    public const uint WM_NCLBUTTONDOWN = 0x00A1;
+    public const uint WM_NCLBUTTONUP = 0x00A2;
+    public const uint WM_NCLBUTTONDBLCLK = 0x00A3;
+    public const uint WM_NCMOUSELEAVE = 0x02A2;
     public const uint WM_KEYDOWN = 0x0100;
     public const uint WM_KEYUP = 0x0101;
     public const uint WM_CHAR = 0x0102;
@@ -81,6 +87,25 @@ internal static unsafe partial class User32
 
     // WM_NCHITTEST's answers
     public const int HTCLIENT = 1;
+    public const int HTCAPTION = 2;
+    public const int HTMINBUTTON = 8;
+    public const int HTMAXBUTTON = 9;
+    public const int HTTOP = 12;
+    public const int HTTOPLEFT = 13;
+    public const int HTTOPRIGHT = 14;
+    public const int HTCLOSE = 20;
+
+    /// <summary>
+    /// <c>WM_NCCALCSIZE</c>'s parameters when its wParam is true: the window's proposed new rectangle first, which the
+    /// window replaces with its client area's, then the old window and client rectangles.
+    /// </summary>
+    public struct NCCALCSIZE_PARAMS
+    {
+        public RECT rgrc0;
+        public RECT rgrc1;
+        public RECT rgrc2;
+        public nint lppos;
+    }
 
     // ---- window classes and windows ---------------------------------------------------------------------
 
@@ -417,11 +442,16 @@ internal static unsafe partial class User32
 
     // ---- mouse -------------------------------------------------------------------------------------------
 
+    public const int SM_CYCAPTION = 4;
+    public const int SM_CYSIZEFRAME = 33;
+    public const int SM_CXPADDEDBORDER = 92;
+
     public const int SM_CXDOUBLECLK = 36;
     public const int SM_CYDOUBLECLK = 37;
     public const int SM_SWAPBUTTON = 23;
 
     public const uint TME_LEAVE = 0x00000002;
+    public const uint TME_NONCLIENT = 0x00000010;
     public const uint TME_CANCEL = 0x80000000;
 
     // The low word of a mouse message's wParam: the buttons and modifiers down.
@@ -462,6 +492,10 @@ internal static unsafe partial class User32
 
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial int GetCursorPos(POINT* point);
+
+    /// <summary>The window at a point of the screen.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial nint WindowFromPoint(POINT point);
 
     [LibraryImport("user32.dll")]
     public static partial uint GetDoubleClickTime();

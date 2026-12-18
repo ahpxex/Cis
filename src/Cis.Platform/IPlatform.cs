@@ -679,10 +679,11 @@ public enum TitleBarStyle : byte
     Standard,
 
     /// <summary>
-    /// None drawn: the view fills the window, and the window's buttons (on macOS, at the top left) sit over it. The
-    /// strip they are in is covered by the view's top safe-area inset, so content kept inside the safe area stays clear
-    /// of it; a press there moves the window where the handler says nothing of its content uses it
-    /// (<see cref="IViewHandler.HitTestWindow"/>).
+    /// None drawn: the view fills the window, and the window's buttons sit over it: on macOS the system's, at the top
+    /// left; on Windows, where the system draws none over the view, the handler's, at the top right
+    /// (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>). The strip they are in is covered by the view's top
+    /// safe-area inset, so content kept inside the safe area stays clear of it; a press there moves the window where
+    /// the handler says nothing of its content uses it (<see cref="IViewHandler.HitTestWindow"/>).
     /// </summary>
     Overlay,
 

@@ -12,9 +12,10 @@ namespace Cis.Platform.Windows.WindowTests;
 /// GDI copies, else Direct3D 11's swap chain): frames paced by the display and drawn into the window (read back from
 /// it, a partial frame and the system's own repainting included), input as the system delivers it (messages
 /// sent to the window, and keys posted through the message loop, which makes their characters), resizing with a frame
-/// drawn before it returns, sizes kept to limits, moving, maximizing, minimizing, hiding and cloaking, pens and touch
-/// (injected as a digitizer would), input sent by automation (with the keyboard held while another window has it), the
-/// dispatcher, the clipboard, and closing, as the user asks and as the app does.
+/// drawn before it returns, sizes kept to limits, moving, maximizing, minimizing, hiding and cloaking, a window whose
+/// content reaches into its title bar, pens and touch (injected as a digitizer would), input sent by automation (with
+/// the keyboard held while another window has it), the dispatcher, the clipboard, and closing, as the user asks and as
+/// the app does.
 /// </summary>
 /// <remarks>
 /// A watchdog (<see cref="CheckProgress"/>) ends the process when the script stops making progress for
@@ -184,6 +185,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         Moving(view);
         await States(view);
         await Cloaking(view);
+        await OverlaidTitleBar(view);
         await Dispatching();
         await Clipboard();
         await Closing();

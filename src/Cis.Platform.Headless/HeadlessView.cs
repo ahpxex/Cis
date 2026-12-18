@@ -514,6 +514,8 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
 
     public ScrollBarStyle ScrollBarStyle { get; private set; }
 
+    public bool HandlerDrawsWindowButtons => _overlaidTitleBar && _platform.Options.HandlerDrawsWindowButtons;
+
     /// <summary>Switches how the system shows scroll bars, as the user does in the system's settings, and tells the handler.</summary>
     public void SetScrollBarStyle(ScrollBarStyle style)
     {
@@ -759,7 +761,12 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         }
         if ((_overlaidTitleBar || _movesFromAnywhere) && e.ChangedButton == PointerButtons.Primary && e.Kind == PointerEventKind.Down)
         {
-            _pressOnTitleBar = _handler.HitTestWindow(e.Position) == WindowRegion.TitleBar;
+            var region = _handler.HitTestWindow(e.Position);
+            if (region is WindowRegion.MinimizeButton or WindowRegion.MaximizeButton or WindowRegion.CloseButton && !HandlerDrawsWindowButtons)
+            {
+                throw new InvalidOperationException($"The handler answered {region} at {e.Position}, but the window's buttons are the system's to draw here.");
+            }
+            _pressOnTitleBar = region == WindowRegion.TitleBar;
             if (_pressOnTitleBar)
             {
                 TitleBarPresses++;

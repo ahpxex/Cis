@@ -75,6 +75,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         _title = options.Title;
         _abilities = options.Abilities;
         _borderless = options.Borderless;
+        _titleBar = options.Borderless ? TitleBarStyle.Standard : options.TitleBar;
         _hidden = options.Hidden;
         CheckMinSize(options.MinSize, nameof(options));
         CheckMaxSize(options.MaxSize, nameof(options));
@@ -142,6 +143,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     {
         var rect = new RECT { Right = client.Width, Bottom = client.Height };
         _ = AdjustWindowRectExForDpi(&rect, Style, 0, ExStyle, dpi);
+        // The content starts at the window's top in place of the caption (WinView.Frame.cs).
+        if (OwnsCaption) rect.Top = 0;
         return rect;
     }
 
@@ -181,6 +184,9 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     }
 
     public ScrollBarStyle ScrollBarStyle => ScrollBarStyle.Always;
+
+    /// <summary>The DWM's buttons are drawn under the client area, which covers them over an overlaid title bar (WinView.Frame.cs).</summary>
+    public bool HandlerDrawsWindowButtons => _titleBar == TitleBarStyle.Overlay;
 
     public bool ReducesMotion => false;
 
@@ -553,7 +559,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         RECT client;
         _ = GetClientRect(Handle, &client);
         var scale = Scale;
-        return new ViewMetrics(new Size(client.Width / scale, client.Height / scale), scale, default, default);
+        var safeArea = _titleBar == TitleBarStyle.Overlay ? new Thickness(0, CaptionStrip / scale, 0, 0) : default;
+        return new ViewMetrics(new Size(client.Width / scale, client.Height / scale), scale, safeArea, default);
     }
 
     /// <summary>Where the content is on the desktop, in logical units, by the monitor it is on.</summary>
@@ -690,6 +697,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
 
     protected internal override nint OnMessage(nint hwnd, uint message, nuint wParam, nint lParam)
     {
+        if (HandleFrame(message, wParam, lParam, out var frameResult)) return frameResult;
         switch (message)
         {
             case WM_PAINT:

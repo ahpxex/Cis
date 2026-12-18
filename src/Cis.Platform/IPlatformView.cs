@@ -99,6 +99,18 @@ public interface IPlatformView : IDisposable
     ScrollBarStyle ScrollBarStyle { get; }
 
     /// <summary>
+    /// Whether the handler draws the window's minimize, maximize and close buttons, as the system draws none over a view
+    /// whose title bar is overlaid (<see cref="TitleBarStyle.Overlay"/>) on Windows: they go at the trailing end of
+    /// the strip the top safe-area inset covers, and the handler says where they are
+    /// (<see cref="IViewHandler.HitTestWindow"/>), so the system treats them as its own buttons (on Windows 11, the
+    /// maximize button shows the snap layouts when hovered). Presses on them are delivered as on content; doing what
+    /// they do is the handler's (<see cref="TrySetMinimized"/>, <see cref="TrySetMaximized"/>, closing as the user
+    /// does). False where the system draws them (macOS), or the window has no title bar to put them in. It doesn't
+    /// change while the view is open.
+    /// </summary>
+    bool HandlerDrawsWindowButtons { get; }
+
+    /// <summary>
     /// Whether the user asked for less motion (on macOS, Reduce motion in the Accessibility settings): what moves across
     /// the screen (pages sliding in, a part flying to its place) goes straight to where it ends; a fade may stay.
     /// Changes arrive through <see cref="IViewHandler.OnReducesMotionChanged"/>.
@@ -494,6 +506,19 @@ public enum WindowRegion : byte
 
     /// <summary>The window's title bar, or where the app moves a window without one from: a press there moves the window.</summary>
     TitleBar,
+
+    /// <summary>The window's minimize button, which the handler draws (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>): presses there are delivered.</summary>
+    MinimizeButton,
+
+    /// <summary>
+    /// The window's maximize (or, maximized, restore) button, which the handler draws
+    /// (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>): presses there are delivered, and on Windows 11 the snap
+    /// layouts show while it is hovered.
+    /// </summary>
+    MaximizeButton,
+
+    /// <summary>The window's close button, which the handler draws (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>): presses there are delivered.</summary>
+    CloseButton,
 }
 
 /// <summary>Receives a view's events. Implemented by the UI layer; every call arrives on the UI thread.</summary>
@@ -534,12 +559,14 @@ public interface IViewHandler
     /// <summary>
     /// What a press at <paramref name="position"/> lands on: the handler's content, or the window's title bar, which
     /// moves the window when dragged and, double clicked, does what the system does then (on macOS, zoom or minimize
-    /// as the user chose). Asked only of a view whose title bar is overlaid (<see cref="TitleBarStyle.Overlay"/>), for
-    /// a press in the strip of its buttons (the top safe-area inset), or not drawn at all (<see cref="TitleBarStyle.None"/>,
-    /// <see cref="ViewOptions.Borderless"/>), for every press, before a press of the primary button is delivered; a
-    /// press on the title bar isn't delivered, nor is its release. Return <see cref="WindowRegion.TitleBar"/> only where
-    /// nothing of the content uses the press (and, where there is no title bar, where the app means the window to be
-    /// moved from).
+    /// as the user chose; on Windows, maximize or restore). Asked only of a view whose title bar is overlaid
+    /// (<see cref="TitleBarStyle.Overlay"/>), for a press in the strip of its buttons (the top safe-area inset), or not
+    /// drawn at all (<see cref="TitleBarStyle.None"/>, <see cref="ViewOptions.Borderless"/>), for every press, before a
+    /// press of the primary button is delivered; a press on the title bar isn't delivered, nor is its release. Return
+    /// <see cref="WindowRegion.TitleBar"/> only where nothing of the content uses the press (and, where there is no
+    /// title bar, where the app means the window to be moved from), and, where the handler draws the window's buttons
+    /// (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>), the button's region over each. Windows asks it as the
+    /// pointer moves over those places too, not only when pressed, so it must be cheap and change nothing.
     /// </summary>
     WindowRegion HitTestWindow(Point position);
 
