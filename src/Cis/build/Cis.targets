@@ -71,6 +71,9 @@
     The manifest makes the app aware of each monitor's DPI (PerMonitorV2: the framework scales itself), aware of long
     paths, UTF-8 in the system's ANSI functions, and gives it version 6 of the common controls (the system's task
     dialogs). An app with a manifest of its own (ApplicationManifest) keeps it; one with ApplicationIcon set keeps that.
+    CisAppName, when given, is the product name and the description in the executable's version resource, which name
+    the app on Windows: message boxes' caption, Task Manager's list, its logs' folder, its keys in the registry
+    (opened at login, its URL schemes).
   -->
 
   <PropertyGroup>
@@ -79,6 +82,9 @@
   <PropertyGroup Condition="'$(_CisForWindows)' == 'true' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe')">
     <ApplicationIcon Condition="'$(ApplicationIcon)' == '' and '$(CisWindowsIcon)' != ''">$(CisWindowsIcon)</ApplicationIcon>
     <ApplicationManifest Condition="'$(ApplicationManifest)' == '' and '$(NoWin32Manifest)' != 'true'">$(MSBuildThisFileDirectory)Cis.app.manifest</ApplicationManifest>
+    <!-- The version resource's product name and description, which name the app on Windows (see above). -->
+    <Product Condition="'$(CisAppName)' != ''">$(CisAppName)</Product>
+    <AssemblyTitle Condition="'$(CisAppName)' != ''">$(CisAppName)</AssemblyTitle>
   </PropertyGroup>
 
   <!--
