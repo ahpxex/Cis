@@ -9,10 +9,13 @@ public partial class Window
 
     /// <summary>
     /// Whether the window shows the app's menu bar where the platform puts it in the windows (<see cref="IPlatform.MenuBarInWindows"/>):
-    /// a standard window of the app with a frame of the system's. Panels, windows over other apps, popups and borderless
-    /// windows show none.
+    /// a standard window of the app of its own, with a title bar of the system's (overlaid or not), as Windows apps carry
+    /// their menus in their main windows. Windows that belong to another (<see cref="Owner"/>: a dialog, a palette, an
+    /// inspector), panels, windows over other apps, popups, borderless windows and windows without a title bar
+    /// (<see cref="TitleBarStyle.None"/>, whose app draws all of it) show none.
     /// </summary>
-    private bool MayShowMenuBar => _platform is { MenuBarInWindows: true } && Kind == WindowKind.Standard && !Borderless && Application is not null;
+    private bool MayShowMenuBar => _platform is { MenuBarInWindows: true } && Kind == WindowKind.Standard && Owner is null && !Borderless
+        && TitleBar != TitleBarStyle.None && Application is not null;
 
     /// <summary>The app's menu bar as the window draws it, while it shows one.</summary>
     internal MenuBarStrip? MenuBarStrip => _chrome?.MenuBar;
