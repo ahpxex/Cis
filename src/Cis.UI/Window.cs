@@ -179,17 +179,20 @@ public partial class Window : IViewHandler
             if (_abilities == value) return;
             _abilities = value;
             _ = _view?.TrySetAbilities(value);
-            _windowButtons?.Update();
+            _chrome?.Buttons?.Update();
         }
     }
 
     private WindowAbilities _abilities = WindowAbilities.All;
 
-    // The window's buttons, where the window draws them (IPlatformView.HandlerDrawsWindowButtons): while it is open.
-    private WindowButtons? _windowButtons;
+    // What the window draws of itself (its buttons, where the system draws none): while it is open, where it draws any.
+    private WindowChrome? _chrome;
+
+    /// <summary>What the window draws of itself rather than the system, while it is open: a root of its own, over the content and the popups.</summary>
+    internal WindowChrome? Chrome => _chrome;
 
     /// <summary>The window's minimize, maximize and close buttons, where the window draws them rather than the system (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>).</summary>
-    internal WindowButtons? WindowButtons => _windowButtons;
+    internal WindowButtons? WindowButtons => _chrome?.Buttons;
 
     /// <summary>
     /// Whether the app hid the window (<see cref="IPlatformView.TrySetHidden"/>): off screen and out of the window list,
@@ -586,7 +589,7 @@ public partial class Window : IViewHandler
         if (ReferenceEquals(_theme.Peek(), theme)) return;
         _theme.Value = theme;
         _content?.InvalidateTheme();
-        _windowButtons?.InvalidateTheme();
+        _chrome?.InvalidateTheme();
         // The popups on the window take its theme; the others follow their anchors.
         foreach (var popup in _popups)
         {
@@ -632,7 +635,7 @@ public partial class Window : IViewHandler
     {
         _placement.Value = placement;
         // Maximize turns to restore, and back.
-        _windowButtons?.Update();
+        _chrome?.Buttons?.Update();
     }
 
     /// <summary><see cref="IsMaximized"/>, untracked.</summary>
@@ -769,8 +772,8 @@ public partial class Window : IViewHandler
         _placement.Value = _view.Placement;
         if (_view.HandlerDrawsWindowButtons)
         {
-            _windowButtons = new WindowButtons(this);
-            _windowButtons.Attach(this);
+            _chrome = new WindowChrome(this, drawsButtons: true);
+            _chrome.Attach(this);
         }
         if (_opensFullScreen && InitialPlacement is null) _ = _view.TrySetFullScreen(true);
         _safeArea.Value = _metrics.SafeArea;
@@ -806,11 +809,11 @@ public partial class Window : IViewHandler
         if (size != _metrics.Size) _ = _view!.TryResize(size);
     }
 
-    /// <summary>Arranges each root (the content, the popups' elements, the window's buttons) again: the area they are laid out in changed.</summary>
+    /// <summary>Arranges each root (the content, the popups' elements, what the window draws of itself) again: the area they are laid out in changed.</summary>
     private void InvalidateRootsArrange()
     {
         _content?.InvalidateArrange();
-        _windowButtons?.InvalidateMeasure();
+        _chrome?.InvalidateMeasure();
         foreach (var popup in _popups) popup.Content.InvalidateArrange();
     }
 
@@ -1087,7 +1090,7 @@ public partial class Window : IViewHandler
         if (rescaled)
         {
             _content?.InvalidateLayoutTree();
-            _windowButtons?.InvalidateLayoutTree();
+            _chrome?.InvalidateLayoutTree();
             foreach (var popup in _popups) popup.Content.InvalidateLayoutTree();
         }
         else
@@ -1127,11 +1130,11 @@ public partial class Window : IViewHandler
         CloseKeptSurfaces();
         ReleaseToolTips();
         ResetInput();
-        if (_windowButtons is { } buttons)
+        if (_chrome is { } chrome)
         {
-            _windowButtons = null;
-            buttons.Detach();
-            buttons.Dispose();
+            _chrome = null;
+            chrome.Detach();
+            chrome.Dispose();
         }
         var content = _content;
         Content = null;
@@ -1322,7 +1325,7 @@ public partial class Window : IViewHandler
 
     private void UpdateLayout()
     {
-        if (_content is null && _popups.Count == 0 && _windowButtons is null) return;
+        if (_content is null && _popups.Count == 0 && _chrome is null) return;
         var area = ContentArea;
         for (var pass = 0; pass < MaxLayoutPasses; pass++)
         {
@@ -1333,12 +1336,12 @@ public partial class Window : IViewHandler
             }
             // The popups go where the content's layout put their anchors.
             if (_popups.Count > 0) LayOutPopups(area);
-            // The window's buttons at the right end of the title bar's strip, whatever the content's area is.
-            if (_windowButtons is { } buttons)
+            // What the window draws of itself across the title bar's strip, whatever the content's area is.
+            if (_chrome is { } chrome)
             {
-                buttons.Measure(new Size(float.PositiveInfinity, _metrics.SafeArea.Top));
-                var width = buttons.DesiredSize.Width;
-                buttons.Arrange(new Rect(_metrics.Size.Width - width, 0, width, _metrics.SafeArea.Top));
+                var strip = new Size(_metrics.Size.Width, _metrics.SafeArea.Top);
+                chrome.Measure(strip);
+                chrome.Arrange(new Rect(Point.Zero, strip));
             }
             if (!IsLayoutDirty) return;
         }
@@ -1373,8 +1376,8 @@ public partial class Window : IViewHandler
         {
             if (_popups[i].Surface is null) _ = _main.Compose(_popups[i].Content, 0, 0, view, 1);
         }
-        // The window's buttons over everything, as the system's are.
-        if (_windowButtons is { } buttons) _ = _main.Compose(buttons, 0, 0, view, 1);
+        // What the window draws of itself over everything, as the system's buttons are.
+        if (_chrome is { } chrome) _ = _main.Compose(chrome, 0, 0, view, 1);
         _main.LeaveUndrawn();
         if (_overlay is { } overlay) ComposeOverlay(overlay, view);
         return _main.Finish(target, background);

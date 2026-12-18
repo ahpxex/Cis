@@ -112,8 +112,8 @@ internal static class ElementInspector
     /// </summary>
     public static Element? ElementAt(Window window, Point point)
     {
-        // The window's buttons are over everything; the popups over the content, the last opened on top.
-        if (window.WindowButtons is { } buttons && At(buttons, point) is { } button) return button;
+        // What the window draws of itself is over everything; the popups over the content, the last opened on top.
+        if (window.Chrome is { } chrome && At(chrome, point) is { } own) return own;
         for (var i = window.Popups.Count - 1; i >= 0; i--)
         {
             if (At(window.Popups[i].Content, point) is { } inPopup) return inPopup;

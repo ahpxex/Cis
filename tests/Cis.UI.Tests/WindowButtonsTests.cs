@@ -56,7 +56,7 @@ public class WindowButtonsTests
         Assert.Equal(WindowRegion.TitleBar, handler.HitTestWindow(new Point(100, 10)));
         Assert.Equal(WindowRegion.Content, handler.HitTestWindow(new Point(100, 100)));
         Assert.Empty(window.AuditLayout());
-        Assert.Contains("The window's buttons, drawn by the window:", window.DescribeLayout(), StringComparison.Ordinal);
+        Assert.Contains("Drawn by the window itself:", window.DescribeLayout(), StringComparison.Ordinal);
     }
 
     [Fact]

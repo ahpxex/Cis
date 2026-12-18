@@ -246,8 +246,8 @@ public partial class Window
             {
                 if (popup.Content != root && IsRead(popup, modal)) popup.Content.CollectAccessible(children);
             }
-            // The window's buttons last, read with a modal shown too, as the system's are.
-            window._windowButtons?.CollectAccessible(children);
+            // What the window draws of itself last: its buttons are read with a modal shown too, as the system's are.
+            window._chrome?.CollectAccessible(children);
         }
 
         /// <summary>
@@ -262,8 +262,8 @@ public partial class Window
             window._accessibilityActive = true;
             var modal = window._modals.Count > 0 ? window.ActiveModal : null;
             var root = modal ?? window._content;
-            // The window's buttons are over everything.
-            var element = window._windowButtons is { } buttons ? AccessibleAt(buttons, point, Rect.Infinite) : null;
+            // What the window draws of itself is over everything.
+            var element = window._chrome is { } chrome ? AccessibleAt(chrome, point, Rect.Infinite) : null;
             var covered = false;
             // The popups are over the content, the last opened on top.
             for (var i = window._popups.Count - 1; i >= 0 && element is null && !covered; i--)
