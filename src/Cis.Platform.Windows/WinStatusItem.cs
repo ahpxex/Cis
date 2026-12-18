@@ -236,12 +236,11 @@ internal sealed unsafe class WinStatusItem : IStatusItem
         {
             if (bitmap == 0 || mask == 0) return 0;
             var pixels = new Span<uint>(bits, size * size);
+            // Straight alpha, as the system reads an icon's pixels: the color wherever the template covers.
             for (var i = 0; i < pixels.Length; i++)
             {
                 uint alpha = coverage[i];
-                var channel = (color * alpha) + 127;
-                channel /= 255;
-                pixels[i] = channel | (channel << 8) | (channel << 16) | (alpha << 24);
+                pixels[i] = alpha == 0 ? 0 : color | (color << 8) | (color << 16) | (alpha << 24);
             }
             var info = new ICONINFO { fIcon = 1, hbmMask = mask, hbmColor = bitmap };
             return CreateIconIndirect(&info);

@@ -61,6 +61,21 @@ public sealed class NotificationAreaTests
         }
     }
 
+    [Fact]
+    public void A_partly_covered_template_pixel_draws_in_the_taskbars_color_at_its_coverage()
+    {
+        // White for a dark taskbar: half covered, mid gray over black, not the quarter a premultiplied pixel gives.
+        var icon = WinStatusItem.TemplateIcon(Square(4, 4, 128), 4, lightTaskbar: false);
+        try
+        {
+            Assert.InRange(IconDrawing.DrawOverBlack(icon, 4) & 0xFFu, 126u, 130u);
+        }
+        finally
+        {
+            _ = Taskbar.DestroyIcon(icon);
+        }
+    }
+
     private static Bitmap Square(int width, int height, byte alpha) =>
         Bitmap.Create(width, height, alpha, static (pixels, a) =>
         {
