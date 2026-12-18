@@ -103,6 +103,8 @@ internal sealed partial class WindowScript
         var heardThere = other.GetValueOrDefault("heard") ?? "";
         Check(heardThere.Contains($"property {UIA_NamePropertyId} of Font size: Font size", StringComparison.Ordinal),
             $"a name changing is heard there: {heardThere}");
+        Check(heardThere.Contains($"property {UIA_NamePropertyId} of a2.txt: a2.txt", StringComparison.Ordinal),
+            $"an item named by the text in it is renamed with the text: {heardThere}");
         Check(heardThere.Contains($"property {UIA_IsEnabledPropertyId} of Bold: False", StringComparison.Ordinal),
             $"the check box disabled is heard there: {heardThere}");
         Check(!heardThere.Contains($"property {UIA_ToggleToggleStatePropertyId} ", StringComparison.Ordinal),
@@ -290,7 +292,8 @@ internal sealed partial class WindowScript
 
     /// <summary>
     /// Runs this program as a UI Automation client of <paramref name="view"/>'s window in a process of its own
-    /// (<see cref="UiaChild"/>) and gathers what it says; when it listens, disables the check box and renames the slider.
+    /// (<see cref="UiaChild"/>) and gathers what it says; when it listens, disables the check box and renames the slider
+    /// and the first file's text.
     /// </summary>
     private static async Task<Dictionary<string, string>> FromAnotherProcess(WinView view, ScriptTree tree)
     {
@@ -324,6 +327,8 @@ internal sealed partial class WindowScript
                     view.NotifyAccessibilityChanged(tree.Bold, AccessibilityChanges.States);
                     tree.Size.Label = "Font size";
                     view.NotifyAccessibilityChanged(tree.Size, AccessibilityChanges.Label);
+                    tree.FileAText.Label = "a2.txt";
+                    view.NotifyAccessibilityChanged(tree.FileAText, AccessibilityChanges.Label);
                     await process.StandardInput.WriteLineAsync("told");
                     await process.StandardInput.FlushAsync();
                     continue;
@@ -402,7 +407,9 @@ internal sealed partial class WindowScript
                 TextValue = "Hello brave world",
             };
             Files = new ScriptNode(null, AccessibilityRole.List, "Files", new Rect(10, 130, 200, 60)) { ItemCount = 2 };
-            FileA = Files.Add(new ScriptNode(Files, AccessibilityRole.ListItem, "a.txt", new Rect(10, 130, 200, 30)) { ItemIndex = 0, Actions = AccessibilityActions.Press });
+            // An item with no label of its own, as a list's row of a picture and a text is: its name is the text's.
+            FileA = Files.Add(new ScriptNode(Files, AccessibilityRole.ListItem, null, new Rect(10, 130, 200, 30)) { ItemIndex = 0, Actions = AccessibilityActions.Press });
+            FileAText = FileA.Add(new ScriptNode(FileA, AccessibilityRole.Text, "a.txt", new Rect(40, 135, 100, 20)));
             FileB = Files.Add(new ScriptNode(Files, AccessibilityRole.ListItem, "b.txt", new Rect(10, 160, 200, 30))
             {
                 ItemIndex = 1,
@@ -423,6 +430,8 @@ internal sealed partial class WindowScript
         public ScriptNode Files { get; }
 
         public ScriptNode FileA { get; }
+
+        public ScriptNode FileAText { get; }
 
         public ScriptNode FileB { get; }
 

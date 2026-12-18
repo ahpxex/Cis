@@ -112,7 +112,7 @@ internal static unsafe class UiaChild
             // The script changes its tree and answers.
             _ = Console.ReadLine();
             var waited = System.Diagnostics.Stopwatch.StartNew();
-            while (events.Heard.Count < 2 && waited.Elapsed < TimeSpan.FromSeconds(10)) Thread.Sleep(20);
+            while (events.Heard.Count < 3 && waited.Elapsed < TimeSpan.FromSeconds(10)) Thread.Sleep(20);
             // A while longer, for an event that shouldn't come.
             Thread.Sleep(500);
             Write("heard", string.Join(" ; ", events.Heard));
@@ -170,6 +170,8 @@ internal static unsafe class UiaChild
     {
         if (++count > 5000) return;
         output.Append(' ', depth * 2).Append(UiaClient.ControlType(element)).Append(" \"").Append(UiaClient.Name(element)).Append('"');
+        var bounds = UiaClient.Bounds(element);
+        output.Append(CultureInfo.InvariantCulture, $" @{bounds.Left},{bounds.Top} {bounds.Width}x{bounds.Height}");
         if (StringOf(element, UIA_LocalizedControlTypePropertyId) is { Length: > 0 } localized) output.Append(" (").Append(localized).Append(')');
         if (StringOf(element, UIA_ValueValuePropertyId) is { Length: > 0 } value) output.Append(" value=\"").Append(value.Length > 60 ? value[..60] + "…" : value).Append('"');
         var patterns = s_patterns.Where(p => BoolOf(element, p.Property)).Select(p => p.Name).ToList();
