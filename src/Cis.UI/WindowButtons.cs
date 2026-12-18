@@ -68,6 +68,13 @@ internal sealed class WindowButtons : Element
         _close.InvalidateVisual();
     }
 
+    /// <summary>Whether the window has a title bar's strip to put the buttons in: none in full screen, where they hide.</summary>
+    public bool HasStrip
+    {
+        get => !HidesItself;
+        set => HidesItself = !value;
+    }
+
     /// <summary>Which button is at <paramref name="point"/>, in the window's coordinates, if any is.</summary>
     public WindowRegion? RegionAt(Point point)
     {

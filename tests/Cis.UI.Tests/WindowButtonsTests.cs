@@ -114,6 +114,28 @@ public class WindowButtonsTests
     }
 
     [Fact]
+    public void In_full_screen_there_is_no_strip_and_no_buttons_until_it_leaves()
+    {
+        var window = Make();
+        using var ui = new UIHarness(window, s_drawsButtons);
+        window.SetFullScreen(true);
+        ui.Frames();
+        Assert.True(window.IsFullScreen);
+        Assert.Equal(0, window.SafeArea.Top);
+        Assert.Null(ui.Driver.TryFind("Minimize", AccessibilityRole.Button));
+        Assert.Null(ui.Driver.TryFind("Close", AccessibilityRole.Button));
+        IViewHandler handler = window;
+        Assert.Equal(WindowRegion.Content, handler.HitTestWindow(new Point(ui.View.Metrics.Size.Width - 10, 2)));
+        Assert.Empty(window.AuditLayout());
+
+        window.SetFullScreen(false);
+        ui.Frames();
+        Assert.False(window.IsFullScreen);
+        Assert.Equal(new Rect(400 - 46, 0, 46, 32), ui.Driver.Find("Close", AccessibilityRole.Button).Bounds);
+        Assert.Equal(WindowRegion.CloseButton, handler.HitTestWindow(new Point(400 - 10, 2)));
+    }
+
+    [Fact]
     public void Pressing_a_button_leaves_the_keyboard_where_it_was()
     {
         var box = new TextBox("text");
