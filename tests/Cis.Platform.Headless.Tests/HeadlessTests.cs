@@ -795,6 +795,8 @@ public partial class HeadlessTests
         Assert.Throws<ArgumentException>(() => shared.HasData("public.html"));
         Assert.Throws<ArgumentException>(() => shared.HasData("reminder"));
         Assert.Throws<ArgumentException>(() => shared.Set(new ClipboardContent { Data = new Dictionary<string, byte[]> { ["com.apple.note"] = [1] } }));
+        // Nor is no bytes: Windows' clipboard takes no empty block.
+        Assert.Throws<ArgumentException>(() => shared.Set(new ClipboardContent { Data = new Dictionary<string, byte[]> { ["com.example.todo.reminder"] = [] } }));
         Assert.Throws<ArgumentException>(() => shared.Set(new ClipboardContent { Url = new Uri("file:///tmp/a.epub") }));
         Assert.Throws<ArgumentException>(() => shared.Set(new ClipboardContent { Url = new Uri("milk", UriKind.Relative) }));
         Assert.Equal("Milk", await shared.GetTextAsync());
