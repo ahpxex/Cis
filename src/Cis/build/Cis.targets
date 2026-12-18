@@ -27,7 +27,12 @@
                        ConformsTo="public.data;public.composite-content" Extensions="epub" MimeTypes="application/epub+zip" />
 
     Role is Viewer (the default), Editor or None; Rank, when given, is Owner, Default, Alternate or None (Alternate: the
-    app is offered in Open With without becoming the type's default app).
+    app is offered in Open With without becoming the type's default app). Windows knows files by their extensions: a
+    type's are its imported types' Extensions, and its own Extensions (for a type the system declares, which the app
+    doesn't import: Extensions="txt;text"). There the app's executable registers its types for the user as it starts:
+    in each extension's Open with, and as the extension's app where it has none and the rank is Owner or Default (or
+    not given); the system starts a run of the app for each file, whose arguments are then the system's (an app that
+    reads its arguments reads DesktopApp.AppArguments(args)).
 
     The URL schemes whose links the system sends the app (Application.UrlsOpened), as another app or a web page opens
     todo://show/today:
@@ -127,6 +132,30 @@
     <Error Condition="'$(_CisDevToolsPath)' == ''" Text="CisDevToolsProject '$(CisDevToolsProject)' built nothing to open as DevTools." />
     <ItemGroup>
       <RuntimeHostConfigurationOption Include="Cis.DevTools" Value="$(_CisDevToolsPath)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    The document types the app declares, as the runtime options Cis.DocumentTypes and Cis.ImportedTypes, for a platform
+    that reads them as the app runs: Windows has no bundle and knows files by their extensions, so the app writes a
+    program id for each type with extensions (its own Extensions, and those of the CisImportedType items of its content
+    types) into the user's classes as it starts, in each extension's Open with list, and as the extension's own where it
+    has none and the type's rank is Owner or Default.
+  -->
+  <Target Name="CisDocumentTypesOption" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" Condition="'@(CisDocumentType)' != ''">
+    <Error Condition="'%(CisDocumentType.Extensions)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(CisDocumentType.Extensions)', '^\s*[A-Za-z0-9_-]+\s*(;\s*[A-Za-z0-9_-]+\s*)*;?\s*$'))"
+           Text="CisDocumentType '%(CisDocumentType.Identity)' has Extensions '%(CisDocumentType.Extensions)': extensions without their dot, separated by semicolons." />
+    <ItemGroup>
+      <_CisDocumentTypeOption Include="@(CisDocumentType)" />
+      <_CisDocumentTypeOption>
+        <Value>$([System.Text.RegularExpressions.Regex]::Replace('%(_CisDocumentTypeOption.ContentTypes)', '\s*;\s*', ',').Trim().Trim(','))|$([System.Text.RegularExpressions.Regex]::Replace('%(_CisDocumentTypeOption.Extensions)', '\s*;\s*', ',').Trim().Trim(','))|%(_CisDocumentTypeOption.Role)|%(_CisDocumentTypeOption.Rank)|%(_CisDocumentTypeOption.Identity)</Value>
+      </_CisDocumentTypeOption>
+      <_CisImportedTypeOption Include="@(CisImportedType)" Condition="'%(CisImportedType.Extensions)' != ''" />
+      <_CisImportedTypeOption>
+        <Value>%(_CisImportedTypeOption.Identity)|$([System.Text.RegularExpressions.Regex]::Replace('%(_CisImportedTypeOption.Extensions)', '\s*;\s*', ',').Trim().Trim(','))</Value>
+      </_CisImportedTypeOption>
+      <RuntimeHostConfigurationOption Include="Cis.DocumentTypes" Value="@(_CisDocumentTypeOption->'%(Value)')" />
+      <RuntimeHostConfigurationOption Include="Cis.ImportedTypes" Value="@(_CisImportedTypeOption->'%(Value)')" Condition="'@(_CisImportedTypeOption)' != ''" />
     </ItemGroup>
   </Target>
 

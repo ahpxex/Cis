@@ -82,12 +82,14 @@ public interface IApplication
 
     /// <summary>
     /// The system asked the app to open <paramref name="files"/>: on macOS, the user opened documents of a type the app
-    /// declares (double-clicked them in the Finder, chose the app in Open With) or dropped them on its Dock icon. On the
-    /// UI thread, after <see cref="OnLaunched"/>: files that launched the app come once it has launched, in the order
-    /// the system gave them. Never empty.
+    /// declares (double-clicked them in the Finder, chose the app in Open With) or dropped them on its Dock icon; on
+    /// Windows, the same in Explorer, which starts a run of the app for each file (with a single instance, that run hands
+    /// it over to this one). On the UI thread, after <see cref="OnLaunched"/>: files that launched the app come once it
+    /// has launched, in the order the system gave them. Never empty.
     /// </summary>
     /// <remarks>
-    /// The arguments the process was started with are the app's own to read: none of them comes here.
+    /// The arguments the process was started with are the app's own to read: none of them comes here (on Windows, a run
+    /// the system started has none of the app's).
     /// </remarks>
     void OnOpenFiles(IReadOnlyList<PickedFile> files);
 

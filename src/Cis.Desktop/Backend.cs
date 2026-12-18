@@ -42,17 +42,23 @@ internal abstract class Backend
     public abstract string? FindCrashLog(string executable, DateTimeOffset started);
 
     /// <summary>
-    /// When the system started this process to open a link (Windows starts a run of the app for each), the arguments
-    /// that say so, written cleanly; null for a run started any other way, and where the system hands links to the
-    /// running app itself (macOS).
+    /// When the system started this process to open a link or a document (Windows starts a run of the app for each),
+    /// the arguments that say so, written cleanly; null for a run started any other way, and where the system hands
+    /// them to the running app itself (macOS).
     /// </summary>
     public virtual IReadOnlyList<string>? SystemRunArguments => null;
 
     /// <summary>
-    /// The links <paramref name="arguments"/> a run handed over ask the app to open as the system's (see
-    /// <see cref="SystemRunArguments"/>): null when they aren't a system run's, else those it opens, maybe none.
+    /// What <paramref name="arguments"/> a run handed over ask the app to open as the system's (see
+    /// <see cref="SystemRunArguments"/>): false when they aren't a system run's, else true with the files and links it
+    /// opens, maybe none.
     /// </summary>
-    public virtual IReadOnlyList<Uri>? LinksIn(IReadOnlyList<string> arguments) => null;
+    public virtual bool OpenedBySystem(IReadOnlyList<string> arguments, out IReadOnlyList<PickedFile> files, out IReadOnlyList<Uri> links)
+    {
+        files = [];
+        links = [];
+        return false;
+    }
 
     [SupportedOSPlatform("macos")]
     private sealed class MacBackend : Backend
@@ -75,6 +81,7 @@ internal abstract class Backend
         public override string LogsFolder(string appName) => WinPlatform.LogsFolder(appName);
         public override string? FindCrashLog(string executable, DateTimeOffset started) => WinPlatform.FindCrashLog(executable, started);
         public override IReadOnlyList<string>? SystemRunArguments => WinPlatform.SystemRunArguments;
-        public override IReadOnlyList<Uri>? LinksIn(IReadOnlyList<string> arguments) => WinPlatform.LinksIn(arguments);
+        public override bool OpenedBySystem(IReadOnlyList<string> arguments, out IReadOnlyList<PickedFile> files, out IReadOnlyList<Uri> links) =>
+            WinPlatform.OpenedBySystem(arguments, out files, out links);
     }
 }

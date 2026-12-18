@@ -4,13 +4,17 @@ namespace Cis.Desktop;
 
 /// <summary>
 /// The app as the one run for its id (<see cref="SingleInstance"/>): told of each later run on the UI thread once it
-/// has launched, and letting go of the id as it exits. A run the system started to open a link (on Windows, one for
-/// each) is the system's, not another of the app's: its link comes to <see cref="IApplication.OnOpenUrls"/>, and a
-/// link the app doesn't open to nothing.
+/// has launched, and letting go of the id as it exits. A run the system started to open a document or a link (on
+/// Windows, one for each) is the system's, not another of the app's: what it opens comes to
+/// <see cref="IApplication.OnOpenFiles"/> or <see cref="IApplication.OnOpenUrls"/>, and what the app doesn't open to
+/// nothing.
 /// </summary>
-/// <param name="linksIn">The links the arguments of a run ask the app to open as the system's; null for a run of the app's own (<see cref="Backend.LinksIn"/>).</param>
-internal sealed class SingleInstanceApplication(IApplication app, SingleInstance held, Func<IReadOnlyList<string>, IReadOnlyList<Uri>?> linksIn) : IApplication, IDisposable
+/// <param name="openedBySystem">What the arguments of a run ask the app to open as the system's; false for a run of the app's own (<see cref="Backend.OpenedBySystem"/>).</param>
+internal sealed class SingleInstanceApplication(IApplication app, SingleInstance held, SingleInstanceApplication.SystemOpens openedBySystem) : IApplication, IDisposable
 {
+    /// <summary>What <paramref name="arguments"/> of a run ask the app to open as the system's (<see cref="Backend.OpenedBySystem"/>).</summary>
+    public delegate bool SystemOpens(IReadOnlyList<string> arguments, out IReadOnlyList<PickedFile> files, out IReadOnlyList<Uri> links);
+
     public void OnLaunched(IPlatform platform)
     {
         app.OnLaunched(platform);
@@ -20,8 +24,13 @@ internal sealed class SingleInstanceApplication(IApplication app, SingleInstance
 
     private void Tell(SecondInstance instance)
     {
-        if (linksIn(instance.Arguments) is not { } links) app.OnSecondInstance(instance);
-        else if (links.Count > 0) app.OnOpenUrls(links);
+        if (!openedBySystem(instance.Arguments, out var files, out var links))
+        {
+            app.OnSecondInstance(instance);
+            return;
+        }
+        if (files.Count > 0) app.OnOpenFiles(files);
+        if (links.Count > 0) app.OnOpenUrls(links);
     }
 
     public void OnSuspended() => app.OnSuspended();
