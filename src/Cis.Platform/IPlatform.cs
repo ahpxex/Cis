@@ -162,6 +162,12 @@ public interface IPlatform
     KeyBindingStyle KeyBindings { get; }
 
     /// <summary>
+    /// What the system and the places in it are called here, for what the app writes to the user about them: its file
+    /// manager's “Show in Finder”, “this Mac” (see <see cref="Cis.Platform.SystemNames"/>).
+    /// </summary>
+    SystemNames SystemNames { get; }
+
+    /// <summary>
     /// The UI thread's work queue: post work to it from any thread, and run timers on it
     /// (<see cref="Dispatcher.PostDelayed"/>, <see cref="Dispatcher.StartTimer"/>). On a test platform its timers run on
     /// the platform's clock.

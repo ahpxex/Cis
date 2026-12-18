@@ -269,6 +269,12 @@ public sealed record HeadlessOptions
     public KeyBindingStyle KeyBindings { get; init; } = KeyBindingStyle.Pc;
 
     /// <summary>
+    /// What the platform says the system and its places are called (<see cref="IPlatform.SystemNames"/>): Windows' by
+    /// default, alongside its PC key conventions, whatever system the tests run on, so they read the same everywhere.
+    /// </summary>
+    public SystemNames SystemNames { get; init; } = SystemNames.Windows;
+
+    /// <summary>
     /// The wall-clock time the platform's clock starts at, as its dispatcher's <see cref="Dispatcher.Time"/> reports
     /// it (whose local time zone is UTC, so a test's days don't depend on the machine's zone): 2026-01-01 unless given.
     /// </summary>
@@ -385,6 +391,8 @@ public sealed partial class HeadlessPlatform : IPlatform
     public bool SupportsPopupWindows => Options.SupportsPopupWindows && Options.SupportsMultipleViews;
 
     public KeyBindingStyle KeyBindings => Options.KeyBindings;
+
+    public SystemNames SystemNames => Options.SystemNames;
 
     public bool HasInstalledIcon => Options.HasInstalledIcon;
 

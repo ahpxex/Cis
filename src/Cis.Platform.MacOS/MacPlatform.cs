@@ -176,6 +176,8 @@ public sealed partial class MacPlatform : IPlatform
 
     public KeyBindingStyle KeyBindings => KeyBindingStyle.Apple;
 
+    public SystemNames SystemNames => SystemNames.MacOS;
+
     public IClipboard Clipboard => _clipboard ??= MacClipboard.General();
 
     public ISystemFonts Fonts => InstalledFonts;

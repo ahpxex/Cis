@@ -45,6 +45,7 @@ public partial class Window : IViewHandler
     private readonly Signal<WindowPlacement?> _placement = new(null);
     private bool _extendsIntoSafeArea;
     private Dispatcher? _dispatcher;
+    private SystemNames? _systemNames;
     // What waits for the window to open to know its dispatcher (data a block loads), in the order it came.
     private List<Action<Dispatcher>>? _whenOpened;
     private bool _themeFollowsSystem = true;
@@ -115,6 +116,15 @@ public partial class Window : IViewHandler
     /// (see <see cref="KeyEventArgs.IsShortcut"/>).
     /// </summary>
     public KeyBindingStyle KeyBindings { get; private set; }
+
+    /// <summary>
+    /// What the system the window's platform runs on, and the places in it, are called (<see cref="IPlatform.SystemNames"/>),
+    /// for what the window tells its user about them: “Show in Finder”, “this Mac”. Known once the window opens, so it is
+    /// read where it is said (a toast, a handler), not as the window's content is built before that; an app's own code
+    /// that builds the content has it from its platform (<see cref="Application.Platform"/>).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The window hasn't opened.</exception>
+    public SystemNames SystemNames => _systemNames ?? throw new InvalidOperationException("The window hasn't opened: what the system is called is its platform's.");
 
     /// <summary>
     /// The size of the window's content in logical units, asked of the platform when it opens; across what
@@ -744,6 +754,7 @@ public partial class Window : IViewHandler
         Application = application;
         Clipboard = platform.Clipboard;
         KeyBindings = platform.KeyBindings;
+        _systemNames = platform.SystemNames;
         _dispatcher = platform.Dispatcher;
         // A modal in the tree before the window opened is settled now that there is a dispatcher to settle it on.
         if (HasModals) OnModalsChanged();
