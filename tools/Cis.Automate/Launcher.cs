@@ -231,6 +231,9 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
             output.WriteLine($"Stopped {name} (pid {record.Pid}): its windows closed and it exited.");
             return 0;
         }
+        // Whether it still serves automation, though its windows closed: an app that ends its server with them but
+        // doesn't exit, or one that goes on serving.
+        var serving = File.Exists(socket);
         try
         {
             process.Kill(entireProcessTree: true);
@@ -245,7 +248,7 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
             return 1;
         }
         File.Delete(socket);
-        output.WriteLine($"Stopped {name} (pid {record.Pid}): {(closed ? "it outlived its windows, so it was killed" : "it didn't answer to close its windows, so it was killed")}, with what it started.");
+        output.WriteLine($"Stopped {name} (pid {record.Pid}): {(closed ? $"it outlived its windows{(serving ? ", still serving automation" : "")}, so it was killed" : "it didn't answer to close its windows, so it was killed")}, with what it started.");
         return 0;
     }
 
