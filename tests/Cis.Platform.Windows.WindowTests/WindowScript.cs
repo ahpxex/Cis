@@ -182,6 +182,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         await PensAndTouch(view);
         // After pens: the pointer automation moves stays in the window, as a real one left there would.
         await Automation(view);
+        await UiAutomation(view);
         await Resizing(view);
         await DpiChanges(view);
         await FrameAtATime(view);
@@ -1077,7 +1078,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         _closed = true;
     }
 
-    public IAccessibilityTree? Accessibility => null;
+    public IAccessibilityTree? Accessibility => _tree;
 
     public void OnSuspended()
     {
