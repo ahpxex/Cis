@@ -508,7 +508,13 @@ public sealed partial class WinPlatform : IPlatform
 
     ISecretStore? IPlatform.Secrets => Secrets;
 
-    public bool SupportsPopupWindows => false;
+    /// <inheritdoc/>
+    /// <remarks>
+    /// True: a popup window is an owned pop-up window that doesn't activate (see <see cref="WindowKind.Popup"/>). Cis.UI
+    /// shows one only where it is see-through, so where the desktop can't compose (<see cref="CanCompose"/>) its popups
+    /// stay in their windows.
+    /// </remarks>
+    public bool SupportsPopupWindows => true;
 
     /// <inheritdoc/>
     /// <remarks>False: Windows shows no file with a window, nor a mark for its unsaved changes; its apps put them in their titles.</remarks>
