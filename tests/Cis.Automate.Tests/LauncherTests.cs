@@ -51,7 +51,7 @@ public sealed class LauncherTests : IDisposable
         string[] command = OperatingSystem.IsWindows()
             ? ["cmd", "/c", "echo cannot open the library 1>&2 & exit 3"]
             : ["/bin/sh", "-c", "echo 'cannot open the library' >&2; exit 3"];
-        var code = await _launcher.LaunchAsync("early", TimeSpan.FromSeconds(20), command);
+        var code = await _launcher.LaunchAsync("early", HeadlessPlatform.ScaledWait(TimeSpan.FromSeconds(20)), command);
         Assert.Equal(1, code);
         Assert.Contains("early (pid ", _error.ToString(), StringComparison.Ordinal);
         Assert.Contains("exited before it served automation", _error.ToString(), StringComparison.Ordinal);
@@ -124,7 +124,7 @@ public sealed class LauncherTests : IDisposable
                 "while (Test-Path -LiteralPath $env:CIS_AUTOMATION) { Start-Sleep -Milliseconds 50 }; New-Item -ItemType File -Path (Join-Path $here 'saw-ended') | Out-Null"]
             : ["/bin/sh", "-c", "here=$(dirname \"$CIS_AUTOMATION\"); touch \"$here/started\"; while [ ! -S \"$CIS_AUTOMATION\" ]; do sleep 0.05; done; touch \"$here/saw-served\"; " +
                 "while [ -S \"$CIS_AUTOMATION\" ]; do sleep 0.05; done; touch \"$here/saw-ended\""];
-        var launch = Task.Run(() => _launcher.LaunchAsync("served", TimeSpan.FromSeconds(20), command), TestContext.Current.CancellationToken);
+        var launch = Task.Run(() => _launcher.LaunchAsync("served", HeadlessPlatform.ScaledWait(TimeSpan.FromSeconds(20)), command), TestContext.Current.CancellationToken);
         Wait(platform, () => File.Exists(started) || launch.IsCompleted);
         server = AutomationServer.Start(app, socket);
         Wait(platform, () => launch.IsCompleted);
