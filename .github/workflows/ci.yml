@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    # Scratch, to be removed before merging: the Windows backend's branch runs here too, so its window tests are seen
+    # on CI's Windows runner (whether it has a desktop to show them on) and the macOS side it moved is checked as well.
+    branches: [master, windows-backend]
   pull_request:
 
 permissions:
