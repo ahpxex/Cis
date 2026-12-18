@@ -1167,11 +1167,15 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 窗口测试加了 1 步：经窗口自己的 TSF 发起编辑会话（同输入法那样）：在选区插入的文字提交、光标在后面；开始组合、改组合的文字（假名再到汉字）、把组合的起点后移（前面一个字提交）、结束组合；重新转换选区；文字在屏幕上的位置；只读的不收组合也不收文字；密码框的窗口在禁用文档上（隔间读回 1）、存储拒绝组合；普通的文本框换回存储的文档，没有文本框时是空文档。
    - 虚拟机上用真的微软拼音（`keybd_event` 经系统的输入队列打 nihao 加空格）在 Gallery 里试过：搜索框里 `ni'hao` 带下划线就地组合，候选框在文字下面，空格提交“你好”、搜索照常运行；输入页的名字框得到“你好”，标签跟着显示；密码框六个键六个点。截图都看过。
    - 还要在真机上手动查：日文输入法（变换、文节的移动）。
-6. **无障碍**：
-   - UI Automation 提供者：`WM_GETOBJECT` 回答根，片段树对应 `IAccessibilityTree` 的节点。
-   - 角色对应控件类型，动作和状态对应模式（Invoke、Toggle、Value、RangeValue、ExpandCollapse、SelectionItem、Grid 和 Table、Text），已有的通知对应 UIA 的事件。
-   - 没人读之前不建节点。
-   - 讲述人和 NVDA 手动检查。
+6. **无障碍**（已做，2026-12-19）：
+   - UI Automation 提供者：窗口回答 `WM_GETOBJECT` 时才建桥（`UiaBridge`），根（`UiaRoot`）的宿主是窗口自己（`UiaHostProviderFromHwnd`，系统的标题栏照旧由系统给），子元素是处理器的顶层节点。每个节点一个提供者（`UiaNode`，COM 源生成器生成，一个类实现全部模式，`GetPatternProvider` 只给节点支持的），UIA 碰到节点时才建，节点删除时断开（`UiaDisconnectProvider`），之后的调用回答 `ELEMENTNOTAVAILABLE`；运行时 id 是 `UiaAppendRuntimeId` 加不复用的序号。树是平的：树的项按层级（`Level`）读，不按嵌套，同 `IAccessibilityTree`。没人读之前不建也不通知（有客户端在听时才发事件）。
+   - 线程：提供者声明 `ServerSideProvider | UseComThreading`，在 Windows 11 上实测 UIA 对本进程和别的进程的客户端都在 UI 线程（STA）上调用提供者；直接从别的线程调用时，调用经 `SendMessageTimeout` 带到 UI 线程（5 秒上限，界面挂住时放弃、返回错误），窗口测试直接测了这条路。Invoke 投递到 UI 线程再按，所以它打开的对话框不会把客户端挂在调用里。
+   - 角色对应控件类型（照系统自己的那类控件：分隔条读作 Thumb，同 WPF 的 GridSplitter；开关是带 Toggle 的按钮，本地化的类型名是 toggle switch；弹出按钮是 ComboBox；表格的行和单元格是 DataItem、列头是 HeaderItem；只读的多行文本是 Document），动作和状态对应模式：Invoke、Toggle、Value、RangeValue（步长取控件自己的：`AccessibilityRange` 加了 `SmallChange`、`LargeChange`，滑块和分隔条给出，三个平台的契约一起改）、ExpandCollapse、Selection 和 SelectionItem、ScrollItem、Grid 和 Table、GridItem 和 TableItem、Text。没有 Scroll 模式：滚动区域的滚动由里面的 ScrollItem 带。
+   - 名称：节点自己的标签；没有标签、角色的名称来自内容的（项、树的项、表格的行和单元格、按钮、标签页）按 ARIA 的 name from content 由里面的名称拼成（有深度和个数上限），里面的变了一起改名、发事件。AppKit 自己从子元素读行的描述，UIA 的客户端只读 Name，Gallery 的文件表格和文件夹原来读作空。
+   - 文字（`ITextProvider`、`UiaTextRange`）：单位是代码点、词（Unicode 词边界加后面的空格）、排版的行、到换行为止的段落、整篇；按单位移动、扩展、比较端点、找文字、取每行的矩形、选中、滚到可见、链接是范围的子元素。找单位时只读附近的一块文字（每次 256 个字符），不读全文：读屏在一章书里按一个键只读几百个字符。只读的文本（阅读器的章）没有 Value 模式，内容只经 Text 读。
+   - 通知对应事件：焦点（窗口有键盘时）、名称和帮助、数值、勾选和展开（只在真的变了时，选中树的项、禁用复选框不会再报一次“收起”“勾选”）、启用、选中、文字和选区的变化、子元素（列表、树、表格另发 LayoutInvalidated）；读屏的通知是 UIA 的 notification（Windows 10 1709 起有，之前没有）。
+   - 窗口测试加了 5 步：线程池上的客户端读窗口（顺序、控件类型、边界、某点处的元素、列表的项和选中、项的位置）；模式（按下、勾选、按控件的步长设滑块、按词读文字、比较和移动端点、选中词、设文字）；事件（焦点、名称、数值、选中、通知）；同一个程序以 `--uia-client` 在另一个进程里当客户端，读、按、听事件（同讲述人那样跨进程），并检查没变的勾选状态不再报；删掉的节点、提供者都在 UI 线程上被调用。`--uia-dump <窗口>` 把任何窗口的 UIA 树写出来，在虚拟机上用它看过 Gallery 的各页（文本框、下拉框、表格、树、阅读器）。`UiaTests` 测不需要窗口的部分（单位、角色、模式、名称）。CI 的 Windows runner 上也全过。
+   - 还要在真机上手动查：讲述人和 NVDA 实际读出来的样子（扫读、表格导航、文字里的光标）。
 7. **剪贴板和拖放**（已做，2026-12-18）：
    - 格式（`DataFormats`，剪贴板和拖放共用）：文字 `CF_UNICODETEXT`（只有 `CF_TEXT` 时按系统代码页读）；文件 `CF_HDROP`（拖出和复制时加 `Preferred DropEffect`）；HTML 是 `HTML Format`（UTF-8，头里的偏移按字节，读的是片段：复制的那部分，不含浏览器为上下文包的文档）；RTF 是 `Rich Text Format`（每字节一个字符，同 macOS）；链接是 `UniformResourceLocatorW` 和 ANSI 的那个，有文件时不算链接；图片给 PNG（精确、带 alpha）、`CF_DIBV5`（直通 alpha）和 `CF_DIB`（所有应用都读，不透明），读时先 PNG，再两种位图（1 到 32 位、调色板、自上而下的都读）。应用自己的数据是以类型名注册的剪贴板格式，块的大小就是数据的长度（虚拟机上 4099 字节逐字节读回）；Windows 的剪贴板不收空块，所以契约改成每项至少一个字节（`ClipboardContent.Validate`，三个平台一样）。别的应用写的都当不可信的读：偏移和长度按块检查，不超过 `MaxReadBytes`，图片不超过解码器的上限。
    - 剪贴板（`WinClipboard`）：有什么只看格式（`IsClipboardFormatAvailable`），不读数据；内容经剪贴板的数据对象（`OleGetClipboard`）读，延迟渲染的应用会被问到，系统的转换照做；写时先把每种格式都渲染好再清空、一次放进去（退出后内容还在，失败时原来的还在）；图片在 UI 线程外解码。
