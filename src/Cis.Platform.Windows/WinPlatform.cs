@@ -162,6 +162,7 @@ public sealed partial class WinPlatform : IPlatform
             _dispatcher = new Dispatcher(Wake);
             Dispatcher.InitializeUIThread(_dispatcher);
             StartSettings();
+            StartSystemState();
             _clock = new FrameClock(PostTick);
             // The DWM cloaking and uncloaking this thread's windows (another virtual desktop shown): they are hidden.
             _cloakHook = SetWinEventHook(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, 0, &OnCloakEvent, (uint)Environment.ProcessId,
@@ -190,6 +191,7 @@ public sealed partial class WinPlatform : IPlatform
                 _alert?.Abandon();
                 _alert = null;
                 _clock.Stop();
+                StopSystemState();
                 StopSettings();
                 if (_cloakHook != 0) _ = UnhookWinEvent(_cloakHook);
                 _cloakHook = 0;
@@ -455,12 +457,6 @@ public sealed partial class WinPlatform : IPlatform
 
     public bool IsActive => _active;
 
-    public bool IsSessionLocked => false;
-
-    public PowerState Power => new(PowerSource.Unknown, null, false);
-
-    public IDisposable? PreventSleep(SleepPrevention what, string reason) => null;
-
     public void Beep() => _ = MessageBeep(MB_OK);
 
     public void RegisterDataTypes(IReadOnlyList<string> types)
@@ -632,7 +628,7 @@ public sealed partial class WinPlatform : IPlatform
 
     /// <summary>
     /// The platform's hidden window: posted work, refresh ticks, stopping from another thread, and the system's
-    /// broadcasts of a changed setting.
+    /// broadcasts of a changed setting, of its power and of the session.
     /// </summary>
     private sealed class MessageSink(WinPlatform platform) : WindowTarget
     {
@@ -652,6 +648,12 @@ public sealed partial class WinPlatform : IPlatform
                 case WM_SETTINGCHANGE:
                     platform.OnSettingChange(wParam, lParam);
                     return DefWindowProcW(hwnd, message, wParam, lParam);
+                case WM_POWERBROADCAST:
+                    platform.OnPowerBroadcast(wParam, lParam);
+                    return 1;
+                case WM_WTSSESSION_CHANGE:
+                    platform.OnSessionChange();
+                    return 0;
                 default:
                     return DefWindowProcW(hwnd, message, wParam, lParam);
             }
