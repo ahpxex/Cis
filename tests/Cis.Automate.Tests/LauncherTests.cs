@@ -115,8 +115,8 @@ public sealed class LauncherTests : IDisposable
         // the path holds the file naming the pipe, there while it is served).
         string[] command = OperatingSystem.IsWindows()
             ? ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                "while (-not (Test-Path -LiteralPath $env:CIS_AUTOMATION)) { Start-Sleep -Milliseconds 50 }; while (Test-Path -LiteralPath $env:CIS_AUTOMATION) { Start-Sleep -Milliseconds 50 }"]
-            : ["/bin/sh", "-c", "while [ ! -S \"$CIS_AUTOMATION\" ]; do sleep 0.05; done; while [ -S \"$CIS_AUTOMATION\" ]; do sleep 0.05; done"];
+                "while (-not (Test-Path -LiteralPath $env:CIS_AUTOMATION)) { Start-Sleep -Milliseconds 50 }; 'served'; while (Test-Path -LiteralPath $env:CIS_AUTOMATION) { Start-Sleep -Milliseconds 50 }; 'ended at ' + (Get-Date -Format o)"]
+            : ["/bin/sh", "-c", "while [ ! -S \"$CIS_AUTOMATION\" ]; do sleep 0.05; done; echo served; while [ -S \"$CIS_AUTOMATION\" ]; do sleep 0.05; done; echo ended"];
         var launch = Task.Run(() => _launcher.LaunchAsync("served", TimeSpan.FromSeconds(20), command), TestContext.Current.CancellationToken);
         Wait(platform, () => File.Exists(Path.Combine(_root, "served", "pid")) || launch.IsCompleted);
         server = AutomationServer.Start(app, socket);
@@ -135,7 +135,9 @@ public sealed class LauncherTests : IDisposable
         Assert.False(window.IsOpen);
         // Said in full when it fails: killed, the stand-in either never saw the channel end (still serving) or was slow to.
         var stopped = $"Stopped served (pid {pid}): its windows closed and it exited.";
-        Assert.True(_output.ToString().Contains(stopped, StringComparison.Ordinal), $"Expected \"{stopped}\". Output:\n{_output}\nErrors:\n{_error}");
+        var log = Path.Combine(_root, "served", "log");
+        Assert.True(_output.ToString().Contains(stopped, StringComparison.Ordinal),
+            $"Expected \"{stopped}\" (at {DateTime.Now:o}). Output:\n{_output}\nErrors:\n{_error}\nThe stand-in's log:\n{(File.Exists(log) ? File.ReadAllText(log) : "(none)")}");
         Assert.False(Alive(pid));
     }
 
