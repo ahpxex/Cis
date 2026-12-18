@@ -2,6 +2,7 @@ using System.Diagnostics;
 
 namespace Cis.DevTools.Tests;
 
+[Collection(ProcessConsole.Name)]
 public sealed class InspectorTests : IDisposable
 {
     private readonly TargetApp _target = new();

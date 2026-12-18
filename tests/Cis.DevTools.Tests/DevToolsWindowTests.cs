@@ -7,6 +7,7 @@ namespace Cis.DevTools.Tests;
 /// DevTools' window used as its user uses it: rows of the element tree clicked and hovered, the details read, picking,
 /// the app's windows, the frames; each frame of it checked (damage, scene lifetime, accessibility, layout).
 /// </summary>
+[Collection(ProcessConsole.Name)]
 public sealed class DevToolsWindowTests : IDisposable
 {
     private readonly TargetApp _target = new();
@@ -222,7 +223,7 @@ public sealed class DevToolsWindowTests : IDisposable
         _devTools.Await(() => Inspector.Connection.Peek() == ConnectionState.Connected && Inspector.Console.Count > 0);
         Console.WriteLine($"apple {marker}");
         Console.Error.WriteLine($"pear {marker}");
-        _devTools.Await(() => Inspector.Console.Errors > 0);
+        _devTools.Await(() => Inspector.Console.Lines.Peek().Any(l => l.Text == $"pear {marker}"));
         Assert.True(Driver.Has($"pear {marker}"), Driver.DescribeTree());
         Assert.True(Driver.Has($"apple {marker}"));
         Assert.True(Driver.Has("standard error"));
