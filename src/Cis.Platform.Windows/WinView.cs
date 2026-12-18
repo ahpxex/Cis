@@ -765,6 +765,10 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
                     OnGeometryChanged();
                     return 0;
                 }
+            case WM_DISPLAYCHANGE when _fullScreen:
+                // The monitors' resolution or arrangement changed: it covers its monitor as it is now.
+                CoverMonitor(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST));
+                break;
             case WM_GETMINMAXINFO:
                 // In full screen it is its monitor's size, whatever the app's limits.
                 if (_ready && !_fullScreen) LimitTracking((MINMAXINFO*)lParam);

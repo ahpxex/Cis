@@ -81,6 +81,31 @@ internal sealed partial class WindowScript
         Check(view.Placement is { IsFullScreen: false }, "F11 the handler uses is the handler's");
         _useKeys = useKeys;
 
+        Step("opening in full screen");
+        var work = view.Screen!.WorkArea;
+        var kept = new Rect(work.X + 100, work.Y + 120, 420, 260);
+        foreach (var maximizedToo in new[] { false, true })
+        {
+            var opened = new OverlayWindow();
+            var opening = (WinView)_platform!.CreateView(new ViewOptions
+            {
+                Title = "Cis window tests (opened in full screen)",
+                Size = new Size(300, 200),
+                Placement = new WindowPlacement(kept, IsFullScreen: true, IsMaximized: maximizedToo),
+            }, opened);
+            await Until(() => opening.Placement is { IsFullScreen: true });
+            var what = maximizedToo ? "kept maximized and in full screen" : "kept in full screen";
+            Check(opening.DesktopBounds is { } opens && Near(opens, opening.Screen!.Bounds), $"{what}, it opens covering its monitor: {opening.DesktopBounds}");
+            Check(opening.Placement is { IsFullScreen: true, IsMaximized: false } keeps && Near(keeps.Bounds, kept), $"its placement the bounds it was kept with: {opening.Placement}, kept {kept}");
+            opening.TrySetFullScreen(false);
+            await Until(() => opening.Placement is { IsFullScreen: false });
+            Check(IsZoomed(opening.Handle) != 0 == maximizedToo && opening.Placement is { } left && left.IsMaximized == maximizedToo && Near(left.Bounds, kept),
+                $"out of it, {(maximizedToo ? "maximized, restored to" : "at")} the bounds kept: {opening.Placement}, {opening.DesktopBounds}, kept {kept}");
+            if (!maximizedToo) Check(opening.DesktopBounds is { } at && Near(at, kept), $"and there: {opening.DesktopBounds}");
+            _ = PostMessageW(opening.Handle, WM_CLOSE, 0, 0);
+            await Until(() => opened.Closed);
+        }
+
         Step("full screen with an overlaid title bar");
         var handler = new OverlayWindow();
         var overlaid = (WinView)_platform!.CreateView(

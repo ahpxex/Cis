@@ -82,6 +82,7 @@ internal static unsafe partial class User32
     public const uint WM_EXITMENULOOP = 0x0212;
     public const uint WM_MOUSELEAVE = 0x02A3;
     public const uint WM_DPICHANGED = 0x02E0;
+    public const uint WM_DISPLAYCHANGE = 0x007E;
     public const uint WM_THEMECHANGED = 0x031A;
     public const uint WM_DWMCOMPOSITIONCHANGED = 0x031E;
     public const uint WM_APP = 0x8000;
