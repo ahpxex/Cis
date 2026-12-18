@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using Cis.Graphics;
 
-namespace Cis.Platform.MacOS.Tests;
+namespace Cis.Platform.Tests;
 
 /// <summary>The hand-over of scenes between the UI thread and a view's render thread.</summary>
 public class RenderLoopTests

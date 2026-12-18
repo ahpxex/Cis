@@ -1,13 +1,20 @@
-namespace Cis.Platform.MacOS;
+namespace Cis.Platform;
 
 /// <summary>
-/// Turns the mouse's AppKit callbacks into a pointer event stream that keeps the platform's promises: a pointer
-/// enters before it moves or presses, it does not leave while a button is held (AppKit reports leaving the view
+/// Turns a backend's mouse (or pen) callbacks into a pointer event stream that keeps the platform's promises: a pointer
+/// enters before it moves or presses, it does not leave while a button is held (systems report leaving the view
 /// mid-drag; the leave is delivered once the last button is released outside), and Up reports a button that went
 /// Down.
 /// </summary>
+/// <remarks>It follows one pointer at a time, as a desktop has one mouse; touches, several at once, are not its kind.</remarks>
 internal sealed class PointerTracker(IViewHandler handler)
 {
+    /// <summary>The pointer id of the mouse (and trackpad); there is one per system.</summary>
+    public const long MousePointerId = 1;
+
+    /// <summary>The pointer id of a graphics tablet's pen.</summary>
+    public const long PenPointerId = 2;
+
     private PointerButtons _buttons;
     private bool _hovering;
     private bool _leavePending;
@@ -90,7 +97,7 @@ internal sealed class PointerTracker(IViewHandler handler)
         else if (kind == PointerEventKind.Leave) _hovering = false;
         _type = type;
         _position = position;
-        var id = type == PointerType.Pen ? EventTranslation.PenPointerId : EventTranslation.MousePointerId;
+        var id = type == PointerType.Pen ? PenPointerId : MousePointerId;
         var e = new PointerEvent(kind, type, id, position, _buttons, changed, modifiers, pressure, timestamp, clickCount);
         handler.OnPointer(e);
     }

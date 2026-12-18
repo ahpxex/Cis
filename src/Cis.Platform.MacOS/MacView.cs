@@ -1202,8 +1202,11 @@ internal sealed partial class MacView : IPlatformView
     private void OnSkipped() => _platform.Dispatcher.Post(_requestAfterSkip);
 
     /// <summary>Creates the renderer, on the render thread: Metal on a Metal layer when it can, else the CPU fallback.</summary>
-    private IRenderSurface CreateSurface() =>
-        (_metalLayer ? MetalSurface.TryCreate(_layer) : null) ?? (IRenderSurface)new SoftwareSurface(_layer);
+    private IRenderSurface CreateSurface()
+    {
+        using var pool = AutoreleasePool.Push();
+        return (_metalLayer ? MetalSurface.TryCreate(_layer) : null) ?? (IRenderSurface)new SoftwareSurface(_layer);
+    }
 
     // ---- appearance ----------------------------------------------------------------------------------------
 

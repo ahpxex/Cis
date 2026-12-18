@@ -9,12 +9,6 @@ namespace Cis.Platform.MacOS;
 /// </summary>
 internal static class EventTranslation
 {
-    /// <summary>The pointer id of the mouse (and trackpad); there is one per system.</summary>
-    public const long MousePointerId = 1;
-
-    /// <summary>The pointer id of a graphics tablet's pen.</summary>
-    public const long PenPointerId = 2;
-
     public static KeyModifiers Modifiers(nint flags)
     {
         var modifiers = KeyModifiers.None;

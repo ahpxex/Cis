@@ -1,7 +1,6 @@
 using Cis.Graphics;
-using Cis.Interop.ObjC;
 
-namespace Cis.Platform.MacOS;
+namespace Cis.Platform;
 
 /// <summary>
 /// A view's render thread: the UI thread fills a scene and submits it, the render thread draws it while the UI thread
@@ -15,9 +14,9 @@ namespace Cis.Platform.MacOS;
 /// one before) always adds up.
 /// </para>
 /// <para>
-/// A lost GPU device is handled here: the surface is recreated (Metal if possible, else the CPU fallback) and the
-/// frame drawn again in full. Other failures are bugs: the loop stops and reports the exception to the UI thread,
-/// which rethrows it.
+/// A lost GPU device is handled here: the surface is recreated (on the GPU if possible, else the CPU fallback, as the
+/// backend's factory decides) and the frame drawn again in full. Other failures are bugs: the loop stops and reports
+/// the exception to the UI thread, which rethrows it.
 /// </para>
 /// <para>
 /// Steady-state frames allocate nothing: the frame waiting for the render thread is kept in fields, and the threads
@@ -186,7 +185,7 @@ internal sealed class RenderLoop : IDisposable
 
                 if (scene is not null)
                 {
-                    using (AutoreleasePool.Push()) Render(scene, size, scale, damage, synchronous);
+                    Render(scene, size, scale, damage, synchronous);
                     lock (_lock)
                     {
                         _rendering = null;
@@ -241,7 +240,7 @@ internal sealed class RenderLoop : IDisposable
         Exception? failure = null;
         try
         {
-            using (AutoreleasePool.Push()) frame = _surface?.Capture(_scale);
+            frame = _surface?.Capture(_scale);
         }
         catch (Exception ex)
         {

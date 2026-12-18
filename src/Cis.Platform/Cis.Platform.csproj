@@ -6,6 +6,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- What the desktop backends share (the render thread, the mouse's event stream) and its tests. -->
+    <InternalsVisibleTo Include="Cis.Platform.MacOS" />
+    <InternalsVisibleTo Include="Cis.Platform.Windows" />
+    <InternalsVisibleTo Include="Cis.Platform.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../Cis.Graphics/Cis.Graphics.csproj" />
   </ItemGroup>
 
