@@ -161,6 +161,13 @@ public enum AccessibilityRole : byte
     /// </summary>
     Disclosure,
 
+    /// <summary>
+    /// The row of an app's menus along the top of a window, where the app draws them in its windows (Windows): its
+    /// children are the menus' titles, each a <see cref="MenuItem"/> that opens its <see cref="Menu"/>, expanded while it
+    /// is open.
+    /// </summary>
+    MenuBar,
+
     /// <summary>A list of <see cref="MenuItem"/>s to choose one from, open over the window: what a <see cref="PopUpButton"/> opens.</summary>
     Menu,
 

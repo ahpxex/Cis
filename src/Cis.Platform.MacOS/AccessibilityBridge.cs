@@ -414,6 +414,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         // An NSButton that pushes on and off reads so: a check box of the toggle subrole.
         AccessibilityRole.ToggleButton => "NSAccessibilityCheckBoxRole",
         AccessibilityRole.PopUpButton => "NSAccessibilityPopUpButtonRole",
+        AccessibilityRole.MenuBar => "NSAccessibilityMenuBarRole",
         AccessibilityRole.Menu => "NSAccessibilityMenuRole",
         AccessibilityRole.MenuItem => "NSAccessibilityMenuItemRole",
         AccessibilityRole.Table => "NSAccessibilityTableRole",
