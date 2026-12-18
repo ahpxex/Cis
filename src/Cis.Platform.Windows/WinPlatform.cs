@@ -1,5 +1,7 @@
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using Cis.Graphics;
+using Cis.Interop.Windows;
 using Cis.Threading;
 using static Cis.Interop.Windows.User32;
 
@@ -51,6 +53,7 @@ public sealed partial class WinPlatform : IPlatform
     private bool _active;
     private bool _quitsWithLastView = true;
     private int _wakePosted;
+    private nint _cloakHook;
 
     private WinPlatform(IApplication application)
     {
@@ -119,6 +122,9 @@ public sealed partial class WinPlatform : IPlatform
             _dispatcher = new Dispatcher(Wake);
             Dispatcher.InitializeUIThread(_dispatcher);
             _clock = new FrameClock(PostTick);
+            // The DWM cloaking and uncloaking this thread's windows (another virtual desktop shown): they are hidden.
+            _cloakHook = SetWinEventHook(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, 0, &OnCloakEvent, (uint)Environment.ProcessId,
+                Kernel32.GetCurrentThreadId(), WINEVENT_OUTOFCONTEXT);
             _dispatcher.Post(OnLaunched);
             try
             {
@@ -138,6 +144,8 @@ public sealed partial class WinPlatform : IPlatform
                 TellFailure();
                 foreach (var view in _views.ToArray()) view.Dispose();
                 _clock.Stop();
+                if (_cloakHook != 0) _ = UnhookWinEvent(_cloakHook);
+                _cloakHook = 0;
                 Dispatcher.ResetUIThread();
                 if (_sink.Handle != 0) _ = DestroyWindow(_sink.Handle);
             }
@@ -161,6 +169,26 @@ public sealed partial class WinPlatform : IPlatform
         _launched = true;
         _application.OnLaunched(this);
         if (!Failed && _views.Count == 0 && _quitsWithLastView) Stop();
+    }
+
+    /// <summary>A window of this thread was cloaked or uncloaked: its view reads which and tells its handler.</summary>
+    [UnmanagedCallersOnly]
+    private static void OnCloakEvent(nint hook, uint kind, nint hwnd, int objectId, int childId, uint thread, uint time)
+    {
+        try
+        {
+            if (objectId != OBJID_WINDOW || Volatile.Read(ref s_current) is not { } platform) return;
+            foreach (var view in platform._views)
+            {
+                if (view.Handle != hwnd) continue;
+                view.OnCloakChanged();
+                break;
+            }
+        }
+        catch (Exception ex)
+        {
+            ReportFailure(ex);
+        }
     }
 
     /// <summary>Wakes the message loop to run posted work: from any thread, coalesced until the work ran.</summary>
