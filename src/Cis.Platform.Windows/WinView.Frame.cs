@@ -33,7 +33,8 @@ internal sealed unsafe partial class WinView
     private bool OwnsCaption => _titleBar != TitleBarStyle.Standard;
 
     /// <summary>Whether the handler says where the window moves from: a title bar of its own, or none.</summary>
-    private bool AsksWhereItMoves => OwnsCaption || _borderless;
+    /// <remarks>A popup window goes where the app puts it: no press moves it.</remarks>
+    private bool AsksWhereItMoves => (OwnsCaption || _borderless) && _kind != WindowKind.Popup;
 
     /// <summary>The height of the resizing edge, in pixels at the window's DPI.</summary>
     private int ResizeEdge => GetSystemMetricsForDpi(SM_CYSIZEFRAME, _dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, _dpi);

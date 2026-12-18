@@ -105,6 +105,10 @@ internal static unsafe partial class Native
     [LibraryImport("user32.dll")]
     public static partial int GetSystemMetrics(int index);
 
+    /// <summary>Posts a message to a thread's queue, not to a window's.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial int PostThreadMessageW(uint thread, uint message, nuint wParam, nint lParam);
+
     /// <summary>Whether a key (or mouse button) is down now: the high bit.</summary>
     [LibraryImport("user32.dll")]
     public static partial short GetAsyncKeyState(int virtualKey);

@@ -36,7 +36,8 @@ internal sealed unsafe partial class WinView
     {
         ObjectDisposedException.ThrowIf(_closed, this);
         // A window without a frame has no full screen of its own.
-        if (_borderless) return false;
+        // A panel or a window without a frame has no full screen of its own.
+        if (!HasStandardFrame) return false;
         _wantsFullScreen = fullScreen;
         if (!_fullScreenPosted && fullScreen != _fullScreen)
         {
@@ -100,7 +101,7 @@ internal sealed unsafe partial class WinView
     /// </summary>
     private bool ToggleFullScreenByKey(in KeyEvent e)
     {
-        if (e.Key != Key.F11 || e.Modifiers != KeyModifiers.None || e.IsRepeat || _borderless) return false;
+        if (e.Key != Key.F11 || e.Modifiers != KeyModifiers.None || e.IsRepeat || !HasStandardFrame) return false;
         var into = !(_fullScreenPosted ? _wantsFullScreen : _fullScreen);
         const WindowAbilities CanFill = WindowAbilities.Maximize | WindowAbilities.Resize;
         if (into && (_abilities & CanFill) != CanFill) return false;

@@ -60,6 +60,8 @@ public sealed partial class WinPlatform : IPlatform
     private bool _exited;
     private bool _launched;
     private bool _active;
+    // Whether Windows says the app is active (WM_ACTIVATEAPP); IsActive also asks which of its windows is.
+    private bool _foreground;
     private bool _quitsWithLastView = true;
     private int _wakePosted;
     private nint _cloakHook;
@@ -96,6 +98,17 @@ public sealed partial class WinPlatform : IPlatform
 
     /// <summary>Whether windows try the Direct3D 11 renderer first (not when <c>CIS_RENDERER=software</c>).</summary>
     internal bool UsesGpu { get; set; }
+
+    private bool? _canCompose;
+
+    /// <summary>
+    /// Whether see-through windows can be shown (<see cref="WinView.IsComposed"/>): a Direct3D 11 device and a
+    /// composition swap chain can be made in this session. Found out once, when the first window that would need it opens.
+    /// </summary>
+    internal bool CanCompose => _canCompose ??= Rendering.D3D11.CompositionUploader.CanCompose();
+
+    /// <summary>Whether the DWM draws materials under windows (<c>DWMWA_SYSTEMBACKDROP_TYPE</c>): Windows 11 22H2 (build 22621) and later.</summary>
+    internal static bool HasBackdrops => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621);
 
     /// <summary>
     /// Runs <paramref name="application"/> on the calling thread until its last view closed (the user closed the
@@ -326,7 +339,21 @@ public sealed partial class WinPlatform : IPlatform
     {
         _views.Remove(view);
         _ = _taskbarButtons.Remove(view.Handle);
-        if (_views.Count == 0 && _quitsWithLastView && _launched) Stop();
+        // Panels and popup windows don't keep the app running: they close with it.
+        if (_quitsWithLastView && _launched && !HasStandardView) Stop();
+    }
+
+    /// <summary>Whether a standard window is open: the app ends as the last one closes (<see cref="WindowKind"/>).</summary>
+    private bool HasStandardView
+    {
+        get
+        {
+            foreach (var view in _views)
+            {
+                if (view.Kind == WindowKind.Standard) return true;
+            }
+            return false;
+        }
     }
 
     /// <summary>Ends focus automation holds on every view but <paramref name="except"/>: the keyboard is one view's at a time.</summary>
@@ -561,7 +588,7 @@ public sealed partial class WinPlatform : IPlatform
         set
         {
             _quitsWithLastView = value;
-            if (value && _launched && _views.Count == 0) Stop();
+            if (value && _launched && !HasStandardView) Stop();
         }
     }
 
@@ -675,7 +702,6 @@ public sealed partial class WinPlatform : IPlatform
         ArgumentNullException.ThrowIfNull(handler);
         Dispatcher.VerifyAccess();
         if (_stopping) throw new InvalidOperationException("The application is shutting down.");
-        if (options.Kind == WindowKind.Popup) throw new NotSupportedException("The Windows backend has no popup windows yet (SupportsPopupWindows).");
         var view = new WinView(this, options, handler);
         _views.Add(view);
         // A window opened under the app's message box takes no input either until it is answered.
@@ -686,11 +712,39 @@ public sealed partial class WinPlatform : IPlatform
     /// <summary>The platform's hidden window, which the system's broadcasts reach (for the window tests, which send it one).</summary>
     internal nint HiddenWindow => _sink.Handle;
 
-    /// <summary>The app became the active one, or stopped being it (<c>WM_ACTIVATEAPP</c>, sent to each of its windows).</summary>
+    /// <summary>
+    /// Windows made the app the active one, or stopped (<c>WM_ACTIVATEAPP</c>, sent to each of its windows). Whether the
+    /// app is active then depends also on which of its windows was activated (<see cref="UpdateActive"/>).
+    /// </summary>
     internal void OnActivateApp(bool active)
     {
+        _foreground = active;
+        UpdateActive(GetForegroundWindow());
+    }
+
+    /// <summary>One of the app's views was activated (<c>WM_ACTIVATE</c>), which follows <see cref="OnActivateApp"/> as the app becomes active.</summary>
+    internal void OnViewActivated(WinView view) => UpdateActive(view.Handle);
+
+    /// <summary>
+    /// Whether the app is active: Windows says it is, and the window activated isn't a non-activating panel's, which
+    /// takes the keyboard without making the app active, as on macOS. The utility panels hide and come back with it.
+    /// </summary>
+    private void UpdateActive(nint activated)
+    {
+        var active = _foreground && !IsNonActivatingPanel(activated);
+        if (active == _active) return;
         _active = active;
         if (active) _appTile?.OnAppActivated();
+        foreach (var view in _views.ToArray()) view.OnAppActiveChanged(active);
+    }
+
+    private bool IsNonActivatingPanel(nint window)
+    {
+        foreach (var view in _views)
+        {
+            if (view.Handle == window) return view.Kind == WindowKind.NonActivating;
+        }
+        return false;
     }
 
     /// <summary>
