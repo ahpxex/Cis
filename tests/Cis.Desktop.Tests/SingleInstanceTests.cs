@@ -189,7 +189,7 @@ public sealed class SingleInstanceTests : IDisposable
         app.SecondInstanceStarted += instance => heard.Add(instance.Arguments[0]);
         var platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions()));
 
-        platform.Launch(new SingleInstanceApplication(app, held, _ => null));
+        platform.Launch(new SingleInstanceApplication(app, held, NotTheSystems));
         platform.RunUntil(() => heard.Count == 1);
         Assert.Equal(["before"], heard);
         Assert.Null(Claim("app", out _, "after"));
@@ -202,26 +202,41 @@ public sealed class SingleInstanceTests : IDisposable
     }
 
     [Fact]
-    public void A_run_the_system_started_to_open_a_link_hands_the_app_its_link_not_another_run()
+    public void A_run_the_system_started_to_open_a_document_or_a_link_hands_the_app_what_it_opens_not_another_run()
     {
         var held = Claim("app", out _)!;
         var app = new Application(() => new Window { Title = "App" });
         var runs = new List<string>();
-        var links = new List<Uri>();
+        var opened = new List<string>();
         app.SecondInstanceStarted += instance => runs.Add(string.Join(" ", instance.Arguments));
-        app.UrlsOpened += urls => links.AddRange(urls);
+        app.FilesOpened += files => opened.AddRange(files.Select(file => file.Path!));
+        app.UrlsOpened += urls => opened.AddRange(urls.Select(url => url.ToString()));
         var platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions()));
-        // As the backend reads them: a system run's arguments start with its switch, and carry a link the app opens or not.
-        IReadOnlyList<Uri>? LinksIn(IReadOnlyList<string> arguments) =>
-            arguments is ["--system", var text, ..] ? text.StartsWith("app:", StringComparison.Ordinal) ? [new Uri(text)] : [] : null;
+        var book = TestPaths.Rooted("/Users/someone/Walden.epub");
 
-        platform.Launch(new SingleInstanceApplication(app, held, LinksIn));
-        Assert.Null(Claim("app", out _, "--system", "app://show/today"));
-        Assert.Null(Claim("app", out _, "--system", "other://x"));
+        platform.Launch(new SingleInstanceApplication(app, held, AsTheBackendReads));
+        Assert.Null(Claim("app", out _, "--url", "app://show/today"));
+        Assert.Null(Claim("app", out _, "--url", "other://x"));
+        Assert.Null(Claim("app", out _, "--file", book));
         Assert.Null(Claim("app", out _, "--open", "Walden.epub"));
         platform.RunUntil(() => runs.Count == 1);
-        Assert.Equal([new Uri("app://show/today")], links);
+        Assert.Equal(["app://show/today", book], opened);
         Assert.Equal(["--open Walden.epub"], runs);
         Assert.True(platform.Exit());
+
+        // As the backend reads them: a system run's arguments start with its switch, and carry what the app opens or not.
+        bool AsTheBackendReads(IReadOnlyList<string> arguments, out IReadOnlyList<PickedFile> files, out IReadOnlyList<Uri> links)
+        {
+            files = arguments is ["--file", var path] ? [new PickedFile(path)] : [];
+            links = arguments is ["--url", var text] && text.StartsWith("app:", StringComparison.Ordinal) ? [new Uri(text)] : [];
+            return arguments is ["--file" or "--url", ..];
+        }
+    }
+
+    private static bool NotTheSystems(IReadOnlyList<string> arguments, out IReadOnlyList<PickedFile> files, out IReadOnlyList<Uri> links)
+    {
+        files = [];
+        links = [];
+        return false;
     }
 }

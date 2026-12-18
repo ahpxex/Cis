@@ -4,7 +4,8 @@ namespace Cis.Platform.Windows;
 
 public sealed partial class WinPlatform
 {
-    /// <summary>The links the system started this run to open, told once the app has launched.</summary>
+    /// <summary>The files and links the system started this run to open, told once the app has launched.</summary>
+    private IReadOnlyList<PickedFile> _launchFiles = [];
     private IReadOnlyList<Uri> _launchLinks = [];
 
     /// <summary>The schemes the app declares (<see cref="WinUrlSchemes.Declared"/>).</summary>
@@ -19,35 +20,70 @@ public sealed partial class WinPlatform
     /// program holds.
     /// </remarks>
     public IReadOnlyList<string> UrlSchemes =>
-        WinUrlSchemes.Served(DeclaredUrlSchemes, WinUrlSchemes.ThisExecutable(),
+        WinUrlSchemes.Served(DeclaredUrlSchemes, WinSystemRun.ThisExecutable(),
             scheme => WinShell.Query(scheme, Shell32.ASSOCF_IS_PROTOCOL | Shell32.ASSOCF_INIT_IGNOREUNKNOWN, Shell32.ASSOCSTR_COMMAND));
 
     /// <summary>
-    /// When the system started this process to open a link (the command a URL scheme of the app runs, see
-    /// <see cref="WinUrlSchemes"/>), the arguments that say so, written cleanly: the switch, then the link as one
-    /// argument, whatever it held (none after the switch if the command line had no quoted link); null for a run started
-    /// any other way. The process's own arguments are then the system's, not the app's to read: a link can put options
-    /// among them. Readable on any thread, before <see cref="Run"/>.
+    /// Writes the keys of the app's declared schemes and document types for its executable (<see cref="WinSystemRun"/>),
+    /// and reads what the system started this run to open, for once the app has launched.
+    /// </summary>
+    private void StartSystemRuns()
+    {
+        if (WinSystemRun.ThisExecutable() is { } executable)
+        {
+            var owner = Identity.Name;
+            if (DeclaredUrlSchemes.Count > 0) WinSystemRun.Register("URL schemes", () => WinUrlSchemes.Register(DeclaredUrlSchemes, owner, executable));
+            var types = WinDocumentTypes.Declared(AppContext.GetData, owner);
+            if (types.Count > 0) WinSystemRun.Register("document types", () => WinDocumentTypes.Register(types, owner, executable));
+        }
+        if (SystemRunArguments is { } arguments) _ = OpenedBySystem(arguments, out _launchFiles, out _launchLinks);
+    }
+
+    /// <summary>Tells the app what the system started this run to open, once it has launched: files first, as on macOS.</summary>
+    private void TellSystemRun()
+    {
+        if (!Failed && _launchFiles.Count > 0) _application.OnOpenFiles(_launchFiles);
+        if (!Failed && _launchLinks.Count > 0) _application.OnOpenUrls(_launchLinks);
+    }
+
+    /// <summary>
+    /// When the system started this process to open a link or a document of the app's (the command of one of its URL
+    /// schemes or document types, see <see cref="WinSystemRun"/>), the arguments that say so, written cleanly: the
+    /// switch, then what it opens as one argument, whatever it held (nothing after the switch if the command line had
+    /// nothing quoted there); null for a run started any other way. The process's own arguments are then the system's,
+    /// not the app's to read: a link can put options among them. Readable on any thread, before <see cref="Run"/>.
     /// </summary>
     public static unsafe IReadOnlyList<string>? SystemRunArguments
     {
         get
         {
-            var commandLine = new string(Kernel32.GetCommandLineW());
-            if (!WinUrlSchemes.IsSystemRun(commandLine)) return null;
-            return WinUrlSchemes.LinkInCommandLine(commandLine) is { } link ? [WinUrlSchemes.OpenUrlSwitch, link] : [WinUrlSchemes.OpenUrlSwitch];
+            if (WinSystemRun.Read(new string(Kernel32.GetCommandLineW())) is not var (@switch, value)) return null;
+            return value is null ? [@switch] : [@switch, value];
         }
     }
 
     /// <summary>
     /// What <paramref name="arguments"/> of a run (<see cref="SystemRunArguments"/>, or what another run handed over)
-    /// ask the app to open as the system's: null when they aren't a system run's, else the link they carry if it is an
-    /// absolute link, not a file's, of a scheme the app declares, or none.
+    /// ask the app to open as the system's: false when they aren't a system run's; else true, with the file they carry
+    /// if it is there (<paramref name="files"/>), or the link if it is an absolute link, not a file's, of a scheme the
+    /// app declares (<paramref name="links"/>), or neither.
     /// </summary>
-    public static IReadOnlyList<Uri>? LinksIn(IReadOnlyList<string> arguments)
+    public static bool OpenedBySystem(IReadOnlyList<string> arguments, out IReadOnlyList<PickedFile> files, out IReadOnlyList<Uri> links)
     {
         ArgumentNullException.ThrowIfNull(arguments);
-        if (arguments.Count == 0 || arguments[0] != WinUrlSchemes.OpenUrlSwitch) return null;
-        return arguments.Count == 2 && WinUrlSchemes.LinkOf(arguments[1], DeclaredUrlSchemes) is { } url ? [url] : [];
+        files = [];
+        links = [];
+        if (arguments.Count == 0) return false;
+        if (arguments[0] == WinSystemRun.OpenUrlSwitch)
+        {
+            if (arguments.Count == 2 && WinUrlSchemes.LinkOf(arguments[1], DeclaredUrlSchemes) is { } url) links = [url];
+            return true;
+        }
+        if (arguments[0] == WinSystemRun.OpenFileSwitch)
+        {
+            if (arguments.Count == 2 && WinDocumentTypes.FileOf(arguments[1]) is { } file) files = [file];
+            return true;
+        }
+        return false;
     }
 }
