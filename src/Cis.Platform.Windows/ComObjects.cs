@@ -73,3 +73,30 @@ internal partial interface IDropSource
     [PreserveSig]
     int GiveFeedback(uint effect);
 }
+
+/// <summary>What a file dialog tells as it goes (<c>IFileDialogEvents</c>): here, only that it showed its first folder, as it opens.</summary>
+[GeneratedComInterface(ExceptionToUnmanagedMarshaller = typeof(ComCallFailure))]
+[Guid("973510DB-7D7F-452B-8975-74A85828D354")]
+internal unsafe partial interface IFileDialogEvents
+{
+    [PreserveSig]
+    int OnFileOk(IFileDialog* dialog);
+
+    [PreserveSig]
+    int OnFolderChanging(IFileDialog* dialog, IShellItem* folder);
+
+    [PreserveSig]
+    int OnFolderChange(IFileDialog* dialog);
+
+    [PreserveSig]
+    int OnSelectionChange(IFileDialog* dialog);
+
+    [PreserveSig]
+    int OnShareViolation(IFileDialog* dialog, IShellItem* item, int* response);
+
+    [PreserveSig]
+    int OnTypeChange(IFileDialog* dialog);
+
+    [PreserveSig]
+    int OnOverwrite(IFileDialog* dialog, IShellItem* item, int* response);
+}

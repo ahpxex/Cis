@@ -37,6 +37,7 @@ internal sealed unsafe partial class WinView : IViewInput
     public InputFocus TakeFocus()
     {
         ObjectDisposedException.ThrowIf(_closed, this);
+        ThrowIfDialogUp();
         if (_keyboard) return InputFocus.Platform;
         // The keyboard is one view's at a time.
         _platform.ReleaseHeldFocus(this);
@@ -61,6 +62,7 @@ internal sealed unsafe partial class WinView : IViewInput
         if (kind != PointerEventKind.Move && button is not (PointerButtons.Primary or PointerButtons.Secondary))
             throw new ArgumentOutOfRangeException(nameof(button), button, "A mouse presses its primary or secondary button.");
         ObjectDisposedException.ThrowIf(_closed, this);
+        ThrowIfDialogUp();
         if (_platform.Failed) return;
         var time = WinClock.Now;
         AsCallback(() =>
@@ -128,6 +130,7 @@ internal sealed unsafe partial class WinView : IViewInput
     {
         if (unit is not (ScrollUnit.Logical or ScrollUnit.Line)) throw new ArgumentOutOfRangeException(nameof(unit), unit, "A wheel scrolls by points or lines.");
         ObjectDisposedException.ThrowIf(_closed, this);
+        ThrowIfDialogUp();
         if (_platform.Failed) return;
         var scroll = new ScrollEvent(position, delta, unit, GesturePhase.None, false, modifiers, WinClock.Now);
         AsCallback(() => _handler.OnScroll(scroll));
