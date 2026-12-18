@@ -395,4 +395,27 @@ public sealed class WindowMenuBarTests
         ui.Frames();
         Assert.Contains(Strip(ui).Titles, t => t.Text == "View");
     }
+    [Fact]
+    public void The_bar_looks_like_a_row_of_titles_with_the_open_one_pressed_and_access_keys_under_the_keyboard()
+    {
+        var app = new NotesApp(size: new Size(360, 150));
+        using (var ui = Launch(app))
+        {
+            Expect(ui).ToMatchScreenshot("menu-bar-row");
+            Title(ui, "File").Click();
+            Expect(Item(ui, "New")).ToBeVisible();
+            Expect(ui).ToMatchScreenshot("menu-bar-open");
+            ui.Press(Key.Escape);
+            ui.Press(Key.Escape);
+            Expect(ui.GetByRole(AccessibilityRole.Menu)).ToHaveCount(0);
+            // Alt alone: the keyboard on the row, the first title selected and every title's access key underlined.
+            ui.Press(Key.AltLeft, KeyModifiers.Alt);
+            Expect(ui).ToMatchScreenshot("menu-bar-keyboard");
+        }
+
+        // In the title bar, before the buttons the window draws.
+        var overlay = new NotesApp(TitleBarStyle.Overlay, size: new Size(360, 150));
+        using var inTitleBar = Launch(overlay, drawsButtons: true);
+        Expect(inTitleBar).ToMatchScreenshot("menu-bar-title-bar");
+    }
 }
