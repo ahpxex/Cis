@@ -214,6 +214,33 @@ internal static unsafe class UiaClient
         return moved;
     }
 
+    /// <summary>Whether two ranges span the same text: the HRESULT, and the answer in <paramref name="same"/>.</summary>
+    public static int Compare(void* range, void* other, out bool same)
+    {
+        var answer = 0;
+        var hr = ((delegate* unmanaged[Stdcall]<void*, void*, int*, int>)Slot(range, 4))(range, other, &answer);
+        same = answer != 0;
+        return hr;
+    }
+
+    /// <summary>How far one range's endpoint is from another's (negative before it): the HRESULT, the distance in <paramref name="distance"/>.</summary>
+    public static int CompareEndpoints(void* range, int endpoint, void* other, int otherEndpoint, out int distance)
+    {
+        var answer = 0;
+        var hr = ((delegate* unmanaged[Stdcall]<void*, int, void*, int, int*, int>)Slot(range, 5))(range, endpoint, other, otherEndpoint, &answer);
+        distance = answer;
+        return hr;
+    }
+
+    /// <summary>Moves one endpoint by <paramref name="count"/> units: the HRESULT, how many it moved in <paramref name="moved"/>.</summary>
+    public static int MoveEndpointByUnit(void* range, int endpoint, int unit, int count, out int moved)
+    {
+        var answer = 0;
+        var hr = ((delegate* unmanaged[Stdcall]<void*, int, int, int, int*, int>)Slot(range, 14))(range, endpoint, unit, count, &answer);
+        moved = answer;
+        return hr;
+    }
+
     public static int MoveEndpointByRange(void* range, int endpoint, void* target, int targetEndpoint) =>
         ((delegate* unmanaged[Stdcall]<void*, int, void*, int, int>)Slot(range, 15))(range, endpoint, target, targetEndpoint);
 

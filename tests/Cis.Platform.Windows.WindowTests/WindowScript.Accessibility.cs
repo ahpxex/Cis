@@ -50,9 +50,7 @@ internal sealed partial class WindowScript
             $"toggling the check box checks it: {found.Toggled}, {tree.Bold.States}");
         Check(found.SmallChange == 2 && found.LargeChange == 4, $"a slider steps by its steps: {found.SmallChange}, {found.LargeChange}");
         Check(found.SetNumber == 0 && tree.Size.Range!.Value.Value == 20, $"setting the slider's number sets it: 0x{found.SetNumber:X8}, {tree.Size.Range}");
-        Check(found.Document == "Hello brave world", $"the text field's text is its document: '{found.Document}'");
-        Check(found.Words.SequenceEqual(["Hello ", "brave ", "world"]), $"read by words, each with the spaces after it: {string.Join(" | ", found.Words.Select(w => $"'{w}'"))}");
-        Check(found.WordBounds.Length == 4 && found.WordBounds[2] > 0, $"a word has its place on the screen: {string.Join(", ", found.WordBounds)}");
+        CheckText(found.Text, "");
         Check(tree.Name.Text!.Selection == new TextRange(6, 12), $"selecting a range selects it in the text: {tree.Name.Text!.Selection}");
         Check(found.SetText == 0 && tree.Name.TextValue == "Ada", $"setting the field's value replaces its text: 0x{found.SetText:X8}, '{tree.Name.TextValue}'");
         Check(found.Value == "Ada", $"and it reads back: '{found.Value}'");
@@ -85,6 +83,31 @@ internal sealed partial class WindowScript
             NotChecked("announcements: this Windows has no notification events (before Windows 10 1709)");
         }
 
+        Step("UI Automation from another process");
+        // As Narrator reads it: a client in a process of its own, its calls and the events carried between the two.
+        tree.Name.TextValue = "Hello brave world";
+        view.NotifyAccessibilityChanged(tree.Name, AccessibilityChanges.Value);
+        var other = await FromAnotherProcess(view, tree);
+        Check(!other.ContainsKey("failure") && other.GetValueOrDefault("exit") == "0",
+            $"a client in another process reads the window: {other.GetValueOrDefault("failure")} (exit {other.GetValueOrDefault("exit")}) {other.GetValueOrDefault("stderr")}");
+        Check(other.GetValueOrDefault("names") == "Save all|Bold|Size|Name|Files", $"it finds the handler's nodes, in order: {other.GetValueOrDefault("names")}");
+        Check(other.GetValueOrDefault("types") == string.Join("|", found.Types), $"with their control types: {other.GetValueOrDefault("types")}");
+        Check(other.GetValueOrDefault("atPoint") == "Save all", $"and the one at a point: {other.GetValueOrDefault("atPoint")}");
+        Check(other.GetValueOrDefault("items") == "a.txt|b.txt" && other.GetValueOrDefault("selected") == "a.txt",
+            $"a list's items and selection: {other.GetValueOrDefault("items")}; {other.GetValueOrDefault("selected")}");
+        Check(other.GetValueOrDefault("text-document") == "Hello brave world" && other.GetValueOrDefault("text-words") == "Hello |brave |world",
+            $"a text read by words: '{other.GetValueOrDefault("text-document")}', {other.GetValueOrDefault("text-words")}");
+        Check(other.GetValueOrDefault("text-problems") == "", $"its ranges taken back, compared and moved by an endpoint: {other.GetValueOrDefault("text-problems")}");
+        Check(other.GetValueOrDefault("toggled") == ToggleState_Off.ToString(System.Globalization.CultureInfo.InvariantCulture) && (tree.Bold.States & AccessibilityStates.Checked) == 0,
+            $"toggling the check box back: {other.GetValueOrDefault("toggled")}, {tree.Bold.States}");
+        var heardThere = other.GetValueOrDefault("heard") ?? "";
+        Check(heardThere.Contains($"property {UIA_NamePropertyId} of Font size: Font size", StringComparison.Ordinal),
+            $"a name changing is heard there: {heardThere}");
+        Check(heardThere.Contains($"property {UIA_IsEnabledPropertyId} of Bold: False", StringComparison.Ordinal),
+            $"the check box disabled is heard there: {heardThere}");
+        Check(!heardThere.Contains($"property {UIA_ToggleToggleStatePropertyId} ", StringComparison.Ordinal),
+            $"and only that: the check state, which didn't change, isn't told again: {heardThere}");
+
         Step("UI Automation and removed nodes");
         var itemB = found.FileB;
         tree.Files.Remove(tree.FileB);
@@ -106,6 +129,15 @@ internal sealed partial class WindowScript
         view.NotifyAccessibilityChanged(null, AccessibilityChanges.Children);
     }
 
+    /// <summary>Checks a text field's "Hello brave world" as a client read it, <paramref name="where"/> saying which client.</summary>
+    private void CheckText(UiaTextRead text, string where)
+    {
+        Check(text.Document == "Hello brave world", $"the text field's text is its document{where}: '{text.Document}'");
+        Check(text.Words.SequenceEqual(["Hello ", "brave ", "world"]), $"read by words, each with the spaces after it{where}: {string.Join(" | ", text.Words.Select(w => $"'{w}'"))}");
+        Check(text.WordBounds.Length == 4 && text.WordBounds[2] > 0, $"a word has its place on the screen{where}: {string.Join(", ", text.WordBounds)}");
+        Check(text.Problems.Count == 0, $"its ranges are taken back, compared and moved by an endpoint{where}: {string.Join("; ", text.Problems)}");
+    }
+
     private sealed class WindowRead
     {
         public string? Failure;
@@ -124,9 +156,7 @@ internal sealed partial class WindowScript
         public double SmallChange;
         public double LargeChange;
         public int SetNumber = -1;
-        public string? Document;
-        public List<string> Words = [];
-        public double[] WordBounds = [];
+        public UiaTextRead Text = new();
         public int SetText = -1;
         public string? Value;
     }
@@ -217,23 +247,8 @@ internal sealed partial class WindowScript
             UiaClient.Release(range);
 
             var text = UiaClient.Pattern(name, UIA_TextPatternId, UiaClient.IidText);
-            if (text is not null)
-            {
-                var document = UiaClient.ReadObject(text, 7);
-                read.Document = UiaClient.Text(document);
-                var word = UiaClient.Clone(document);
-                _ = UiaClient.MoveEndpointByRange(word, TextPatternRangeEndpoint_End, document, TextPatternRangeEndpoint_Start);
-                _ = UiaClient.ExpandToEnclosingUnit(word, TextUnit_Word);
-                read.Words.Add(UiaClient.Text(word));
-                for (var i = 0; i < 3 && UiaClient.Move(word, TextUnit_Word, 1) == 1; i++) read.Words.Add(UiaClient.Text(word));
-                // Back to the second word, selected.
-                _ = UiaClient.Move(word, TextUnit_Word, -1);
-                read.WordBounds = UiaClient.BoundingRectangles(word);
-                _ = UiaClient.Select(word);
-                UiaClient.Release(word);
-                UiaClient.Release(document);
-                UiaClient.Release(text);
-            }
+            if (text is not null) read.Text = UiaTextRead.Of(text);
+            UiaClient.Release(text);
             var value = UiaClient.Pattern(name, UIA_ValuePatternId, UiaClient.IidValue);
             if (value is not null)
             {
@@ -271,6 +286,61 @@ internal sealed partial class WindowScript
             listening.Failure = ex.Message;
         }
         return listening;
+    }
+
+    /// <summary>
+    /// Runs this program as a UI Automation client of <paramref name="view"/>'s window in a process of its own
+    /// (<see cref="UiaChild"/>) and gathers what it says; when it listens, disables the check box and renames the slider.
+    /// </summary>
+    private static async Task<Dictionary<string, string>> FromAnotherProcess(WinView view, ScriptTree tree)
+    {
+        var self = Environment.ProcessPath!;
+        var start = new System.Diagnostics.ProcessStartInfo(self)
+        {
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        // Run by the dotnet host, as the tests are, or as its own executable.
+        if (string.Equals(System.IO.Path.GetFileNameWithoutExtension(self), "dotnet", StringComparison.OrdinalIgnoreCase))
+        {
+            start.ArgumentList.Add(System.IO.Path.Combine(AppContext.BaseDirectory, "Cis.Platform.Windows.WindowTests.dll"));
+        }
+        start.ArgumentList.Add("--uia-client");
+        start.ArgumentList.Add(view.Handle.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var said = new Dictionary<string, string>();
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var errors = process.StandardError.ReadToEndAsync();
+        var timeout = TimeSpan.FromSeconds(60);
+        try
+        {
+            while (await process.StandardOutput.ReadLineAsync().WaitAsync(timeout) is { } line)
+            {
+                if (line == "listening")
+                {
+                    tree.Bold.States |= AccessibilityStates.Disabled;
+                    view.NotifyAccessibilityChanged(tree.Bold, AccessibilityChanges.States);
+                    tree.Size.Label = "Font size";
+                    view.NotifyAccessibilityChanged(tree.Size, AccessibilityChanges.Label);
+                    await process.StandardInput.WriteLineAsync("told");
+                    await process.StandardInput.FlushAsync();
+                    continue;
+                }
+                var equals = line.IndexOf('=', StringComparison.Ordinal);
+                if (equals > 0) said[line[..equals]] = line[(equals + 1)..];
+            }
+            await process.WaitForExitAsync().WaitAsync(timeout);
+            said["exit"] = process.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            said["stderr"] = await errors;
+        }
+        catch (TimeoutException)
+        {
+            process.Kill();
+            said["failure"] = $"no answer in {timeout.TotalSeconds} s";
+        }
+        return said;
     }
 
     /// <summary>The name of the root's first child, read by calling its providers directly on the calling thread.</summary>
@@ -339,6 +409,7 @@ internal sealed partial class WindowScript
                 Actions = AccessibilityActions.Press,
                 States = AccessibilityStates.Selected,
             });
+            foreach (var node in (ReadOnlySpan<ScriptNode>)[Bold, Size, Name]) node.Changed = view.NotifyAccessibilityChanged;
         }
 
         public ScriptNode Save { get; }
