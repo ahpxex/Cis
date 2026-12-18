@@ -266,13 +266,14 @@ internal sealed partial class WindowScript
             }
             await Until(() => second.Drags.Exists(d => d.Kind == DragEventKind.Over));
             Native.GetCursorPos(out var cursor);
-            if (!second.Drags.Exists(d => d.Kind == DragEventKind.Over) && cursor.X == before.X && cursor.Y == before.Y
-                && (before.X != to.X || before.Y != to.Y))
+            var stayed = (cursor.X == before.X && cursor.Y == before.Y) || (cursor.X == from.X && cursor.Y == from.Y);
+            if (!second.Drags.Exists(d => d.Kind == DragEventKind.Over) && stayed && (cursor.X != to.X || cursor.Y != to.Y))
             {
                 // OLE's drag follows the cursor, which a pen moves as the system turns its input into the mouse's
-                // (the pen's messages go on to DefWindowProc for it). Where the cursor stays put, as in CI's runner's
-                // session, which turns none of it (not the move, nor the tip lifting), the pen's drag can't be seen
-                // to move: it is given up, the pen's drag left unchecked (it was checked where the cursor follows).
+                // (the pen's messages go on to DefWindowProc for it). Where the cursor doesn't follow the pen's moves,
+                // as in CI's runner's session (it comes to where the tip touched, or not even there, and stays, the
+                // button down after the tip lifted), the pen's drag can't be seen to move: it is given up, the pen's
+                // drag left unchecked (it was checked where the cursor follows).
                 NotChecked($"a drag with a pen: this session's cursor doesn't follow an injected pen, staying at {cursor.X},{cursor.Y} as the pen went from {from.X},{from.Y} to {to.X},{to.Y} ({(session as WinDragSession)?.Describe()})");
                 _ = await PenAt(device, to, POINTER_FLAG_INRANGE | POINTER_FLAG_UP);
                 _ = Native.KeyPress(0x1B);
