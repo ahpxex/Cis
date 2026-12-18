@@ -1224,12 +1224,15 @@ Wayland（以及是否支持 X11）、xkbcommon、IME、fontconfig、用 AT-SPI 
 **待决定**：
 - Linux 上哪些库算“系统库”（libwayland-client、xkbcommon、fontconfig、Vulkan loader）。
 - 是否支持 X11。
+- `SystemNames` 在 Linux 上的称呼：没有统一的文件管理器名（“Show in Folder”这样的整句不点名），设置应用和放图标、状态项的地方随桌面环境（GNOME、KDE）不同，读桌面环境还是取通用的说法。
 
 ### 2.4 三平台一致性
 
 三个平台都跑 CI 和快照测试；`Cis.Desktop` 按操作系统选择后端。
 
-要处理的不稳定：macOS CI 的计时测试里 `ClipboardBudgetTests` 把 2400×1600 的图片放上剪贴板量到 159.9 毫秒（上限 150，五次里最好的一次；2026-12-18 的运行）；Books 的内存 soak（见 2.0）。Gallery 的短 soak（`--soak 3`）在 macOS CI 上托管堆的中位数长了 1.01 MB（容差 1.00 MB，同一天的运行），以 6 退出；Windows CI 的窗口测试在每帧改大小时有一次 1040 毫秒的帧间隔（没用 CPU、DWM 照常合成、没跳过帧），报告已加上间隔里时钟发了几次 tick、UI 线程多晚拿到、几次两个 Scene 都忙，下次出现时看是谁的。
+已做：应用写给用户的、指名系统的字（“Show in Finder”“this Mac”“System Settings”）改由平台给出：`IPlatform.SystemNames`（系统、电脑、设置应用、在文件管理器里显示的命令、程序坞或任务栏、菜单栏或通知区域；`SystemNames.MacOS`、`SystemNames.Windows`），`Window.SystemNames` 在窗口打开后可读（打开前抛异常，不给错的默认值），Headless 默认是 Windows 的（同它默认的 PC 按键约定，测试在哪个系统上跑都读到同样的字，`HeadlessOptions.SystemNames` 可改）。设置里各项的路径（“General > Login Items”“Privacy & Security”）不再写进句子：各系统、各版本的叫法不同，按钮直接把用户带到那里。Todo、Settings、Books、Gallery 都改了，测试两套称呼都跑。还没改的：Gallery 的 Windows 页讲代表文件（Command 点标题）和文档标签页的说明只是 macOS 的，等第 9 项定下这两样在 Windows 上做不做时一起改。
+
+要处理的不稳定：macOS CI 的计时测试里 `ClipboardBudgetTests` 把 2400×1600 的图片放上剪贴板量到 159.9 毫秒（上限 150，五次里最好的一次；2026-12-18 的运行）；Books 的内存 soak（见 2.0）。Gallery 的短 soak（`--soak 3`）在 macOS CI 上托管堆的中位数长了 1.01 MB（容差 1.00 MB，同一天的运行），以 6 退出；Windows CI 的窗口测试在每帧改大小时有一次 1040 毫秒的帧间隔（没用 CPU、DWM 照常合成、没跳过帧），报告已加上间隔里时钟发了几次 tick、UI 线程多晚拿到、几次两个 Scene 都忙，下次出现时看是谁的。Windows CI 上 `AutomationPopupWindowTests` 有一次等自动操作的回复等了 60 秒没等到（2026-12-18 的运行 50385473079，别的运行都过），没出帧。
 
 ## 阶段三：移动端
 
