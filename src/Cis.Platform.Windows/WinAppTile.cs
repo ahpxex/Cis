@@ -36,7 +36,7 @@ internal sealed unsafe class WinAppTile : IAppTile
     internal const nuint TileCommandData = 0x43495354; // "CIST"
 
     private readonly WinPlatform _platform;
-    private readonly WinTileMenu _menu;
+    private readonly WinShellMenu _menu;
     private readonly Dictionary<int, nint> _badgeIcons = [];
     private readonly List<Attention> _attention = [];
     private ITaskbarList3* _taskbar;
@@ -52,7 +52,7 @@ internal sealed unsafe class WinAppTile : IAppTile
     internal WinAppTile(WinPlatform platform)
     {
         _platform = platform;
-        _menu = new WinTileMenu(platform.Dispatcher, QueueList);
+        _menu = new WinShellMenu(platform.Dispatcher, QueueList);
     }
 
     /// <summary>How many times the taskbar was told the state of a window's button, for the tests: per window, once a button exists.</summary>
@@ -93,7 +93,7 @@ internal sealed unsafe class WinAppTile : IAppTile
 
     public INativeMenu Menu => _menu;
 
-    internal WinTileMenu Commands => _menu;
+    internal WinShellMenu Commands => _menu;
 
     public IDisposable RequestAttention(AttentionRequest request)
     {
@@ -351,7 +351,7 @@ internal sealed unsafe class WinAppTile : IAppTile
     /// separators between them), and each submenu, shown and enabled, as a category of its commands, deeper submenus'
     /// flattened into it.
     /// </summary>
-    internal static JumpListContent ContentOf(WinTileMenu menu)
+    internal static JumpListContent ContentOf(WinShellMenu menu)
     {
         var tasks = new List<JumpListEntry?>();
         var categories = new List<JumpListCategory>();
@@ -368,7 +368,7 @@ internal sealed unsafe class WinAppTile : IAppTile
                     break;
                 case NativeMenuItemKind.Submenu:
                     var entries = new List<JumpListEntry>();
-                    Collect((WinTileMenu)item.Submenu!, entries);
+                    Collect((WinShellMenu)item.Submenu!, entries);
                     if (entries.Count > 0) categories.Add(new JumpListCategory(item.Text, entries));
                     break;
             }
@@ -377,13 +377,13 @@ internal sealed unsafe class WinAppTile : IAppTile
         return new JumpListContent(tasks, categories);
     }
 
-    private static void Collect(WinTileMenu menu, List<JumpListEntry> entries)
+    private static void Collect(WinShellMenu menu, List<JumpListEntry> entries)
     {
         foreach (var item in menu.Items)
         {
             if (!item.IsVisible || !item.IsEnabled) continue;
             if (item.Kind == NativeMenuItemKind.Command) entries.Add(new JumpListEntry(item.Text, item.Id));
-            else if (item.Submenu is WinTileMenu submenu) Collect(submenu, entries);
+            else if (item.Submenu is WinShellMenu submenu) Collect(submenu, entries);
         }
     }
 

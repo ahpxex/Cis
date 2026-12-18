@@ -78,14 +78,14 @@ internal sealed partial class WindowScript
         Step("jump list");
         var chosen = new List<string>();
         var menu = tile.Menu;
-        var first = (WinTileMenuItem)menu.Insert(0, NativeMenuItemKind.Command, () => chosen.Add("First"));
+        var first = (WinShellMenuItem)menu.Insert(0, NativeMenuItemKind.Command, () => chosen.Add("First"));
         first.Text = "First command";
-        var second = (WinTileMenuItem)menu.Insert(1, NativeMenuItemKind.Command, () => chosen.Add("Second"));
+        var second = (WinShellMenuItem)menu.Insert(1, NativeMenuItemKind.Command, () => chosen.Add("Second"));
         second.Text = "Second command";
         second.IsEnabled = false;
-        var more = (WinTileMenuItem)menu.Insert(2, NativeMenuItemKind.Submenu);
+        var more = (WinShellMenuItem)menu.Insert(2, NativeMenuItemKind.Submenu);
         more.Text = "More";
-        var third = (WinTileMenuItem)more.Submenu!.Insert(0, NativeMenuItemKind.Command, () => chosen.Add("Third"));
+        var third = (WinShellMenuItem)more.Submenu!.Insert(0, NativeMenuItemKind.Command, () => chosen.Add("Third"));
         third.Text = "Third command";
 
         // The app's own list waits for an executable of its own that may write to the shell: none here.
