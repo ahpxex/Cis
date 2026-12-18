@@ -413,6 +413,8 @@ public sealed partial class WinPlatform : IPlatform
 
     public KeyBindingStyle KeyBindings => KeyBindingStyle.Pc;
 
+    public SystemNames SystemNames => SystemNames.Windows;
+
     /// <summary>The platform's hidden window, which posted work and the clock's ticks come to; 0 before <c>Run</c> made it.</summary>
     internal nint SinkHandle => _sink.Handle;
 
