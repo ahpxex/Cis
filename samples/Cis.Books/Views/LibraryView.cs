@@ -354,7 +354,7 @@ public static class LibraryView
             onClick: () => state.Details.Value = book.Peek(), content: () => Icon(Icons.More, size: 14, foreground: Themed(Palette.Secondary), verticalAlignment: Alignment.Center));
 
     /// <summary>
-    /// A book's context menu: reading it, its details, its file (shown in the Finder, or shared with the system's share
+    /// A book's context menu: reading it, its details, its file (shown in the system's file manager, or shared with the system's share
     /// menu, pointing at <paramref name="shownFor"/>, the book's tile or card), and copying its cover.
     /// </summary>
     private static void BookMenu(AppState state, Computed<Book?> book, Element? shownFor)
@@ -363,7 +363,7 @@ public static class LibraryView
         MenuItem(Bind(() => book.Value?.Position.Value is null ? "Read" : "Continue Reading"), onClick: () => Open(state, book));
         MenuItem("Get Info", onClick: () => state.Details.Value = book.Peek());
         MenuSeparator();
-        MenuItem("Show in Finder", onClick: () =>
+        MenuItem(window.SystemNames.RevealFile, onClick: () =>
         {
             if (book.Peek() is { } shown && state.Library.Peek() is { } library) _ = window.RevealFile(library.PathOf(shown));
         });

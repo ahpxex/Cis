@@ -62,10 +62,10 @@ public sealed class UpdateTests : IAsyncDisposable
     /// Serves a feed whose newest release is <paramref name="latest"/>, and gives the app's updates as its command line
     /// would: the feed's address and the publisher's key.
     /// </summary>
-    private UpdateCenter Serve(string latest, string notes = "Lists can be pinned.\nSearch finds notes too.")
+    private UpdateCenter Serve(string latest, string notes = "Lists can be pinned.\nSearch finds notes too.", Version? minimumSystem = null)
     {
         var release = new UpdateRelease(UpdateVersion.Parse(latest),
-            [new UpdateAsset(UpdatePlatform.Current[0], new Uri(_server.Address, "Todo.zip"), _archive.Length, SHA256.HashData(_archive), null)], notes);
+            [new UpdateAsset(UpdatePlatform.Current[0], new Uri(_server.Address, "Todo.zip"), _archive.Length, SHA256.HashData(_archive), minimumSystem)], notes);
         _feed = SignedFeed.Create(new UpdateFeed(TodoUpdates.App, [release]).ToJson(FeedAddress), [s_publisher]);
         var options = TodoUpdates.Read(["--sample", "--update-feed", FeedAddress.ToString(), "--update-key", s_publisher.PublicKey.ToBase64()], out var error);
         Assert.Null(error);
@@ -205,6 +205,23 @@ public sealed class UpdateTests : IAsyncDisposable
         Expect(upToDate).Not.ToBeVisible();
         Assert.False(ui.App.ShowingUpdates.Peek());
         Assert.Empty(ui.Platform.Updates!.StageRequests);
+    }
+
+    [Fact]
+    public void A_newer_version_for_a_newer_system_is_said_in_the_systems_own_names()
+    {
+        // A system no machine runs yet.
+        var needed = new Version(999, 0);
+        using (var ui = new TodoHarness(updates: Serve("9.1.0", minimumSystem: needed), names: SystemNames.MacOS))
+        {
+            CheckForUpdates(ui);
+            Expect(ui.Ui.GetByText($"Reminders {TodoUpdates.CurrentVersion().Text} is the newest version for this Mac. A newer one needs macOS 999.0 or later.")).ToBeVisible();
+        }
+        using (var ui = new TodoHarness(updates: Serve("9.1.0", minimumSystem: needed)))
+        {
+            CheckForUpdates(ui);
+            Expect(ui.Ui.GetByText($"Reminders {TodoUpdates.CurrentVersion().Text} is the newest version for this PC. A newer one needs Windows 999.0 or later.")).ToBeVisible();
+        }
     }
 
     [Fact]

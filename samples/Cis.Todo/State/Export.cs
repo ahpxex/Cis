@@ -22,7 +22,7 @@ public static class Export
     /// Asks <paramref name="window"/>'s user where to save, then writes every list and reminder of
     /// <paramref name="store"/> there as they are now (read on the UI thread, written off it: all or nothing where the
     /// platform gives a path and the folder allows). How it went is told in a toast, which can show the file in the
-    /// Finder; cancelling the dialog does nothing. The file is kept as a bookmark (<see cref="TodoStore.LastExport"/>)
+    /// system's file manager; cancelling the dialog does nothing. The file is kept as a bookmark (<see cref="TodoStore.LastExport"/>)
     /// where the platform keeps them, for <see cref="Again"/>.
     /// </summary>
     public static Task Reminders(Window window, TodoStore store)
@@ -120,7 +120,7 @@ public static class Export
         var exported = $"Exported {count} {(count == 1 ? "reminder" : "reminders")} to “{name}”{(again ? " again" : "")}.";
         return path is null
             ? new Toast(exported) { Style = NoticeStyle.Success }
-            : new Toast(exported) { Style = NoticeStyle.Success, ActionText = "Show in Finder", Action = () => window.RevealFile(path) };
+            : new Toast(exported) { Style = NoticeStyle.Success, ActionText = window.SystemNames.RevealFile, Action = () => window.RevealFile(path) };
     }
 
     internal static void Tell(Window window, Toast toast)

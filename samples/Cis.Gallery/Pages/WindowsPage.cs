@@ -9,8 +9,8 @@ namespace Cis.Gallery;
 /// <summary>
 /// Windows: what the gallery's own window shows of a document (its file and unsaved changes) and lets the user do with
 /// it; windows of other shapes (a utility panel, a panel over other apps on the system's material, a borderless window
-/// drawn in any shape, documents as tabs); and the app as a whole: the alert sound, whether it is in the Dock, and what
-/// the system tells it.
+/// drawn in any shape, documents as tabs); and the app as a whole: the alert sound, whether it is in the Dock (the
+/// taskbar, as the platform calls it), and what the system tells it.
 /// </summary>
 public static class WindowsPage
 {
@@ -154,6 +154,8 @@ public static class WindowsPage
         });
     }
 
+    private static string Capitalized(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];
+
     private static Window Inspector(Window owner) =>
         Window(InspectorTitle, size: new Size(260, 200), kind: WindowKind.Utility, owner: owner, content: () =>
         {
@@ -231,13 +233,19 @@ public static class WindowsPage
         return window;
     }
 
-    /// <summary>The app as a whole: the alert sound, whether it is in the Dock, and what the system told it while the page was shown.</summary>
+    /// <summary>
+    /// The app as a whole: the alert sound, whether it is in the Dock (named as the platform names it, and put back where
+    /// the platform can't take it out), and what the system told it while the page was shown.
+    /// </summary>
     private static void TheApp(Window window)
     {
         Example("The app", () =>
         {
             var app = window.Application;
             var policy = new Signal<ActivationPolicy>(app?.ActivationPolicy ?? ActivationPolicy.Regular);
+            var kept = new Signal<bool>(false);
+            // Built before the window opens, outside an app (a bare window), it names a Mac's places.
+            var names = app?.Platform.SystemNames ?? SystemNames.MacOS;
             var told = new Signal<string>("Nothing yet: switch to another app and back, or lock the screen.");
             var recent = new List<string>();
             void Told(SystemEvent e)
@@ -252,7 +260,7 @@ public static class WindowsPage
                 OnCleanup(() =>
                 {
                     app.SystemEventOccurred -= Told;
-                    // Back in the Dock as the page goes: an app without its Dock icon is hard to find again.
+                    // Back in the Dock as the page goes: an app without its icon there is hard to find again.
                     app.ActivationPolicy = ActivationPolicy.Regular;
                 });
             }
@@ -260,12 +268,22 @@ public static class WindowsPage
             StackPanel(spacing: 12, content: () =>
             {
                 Button("Play the Alert Sound", horizontalAlignment: Alignment.Start, onClick: () => app?.Beep());
-                Note("The sound the user chose in System Settings, at its volume: for a key that does nothing here.");
-                Label("In the Dock", fontWeight: 600);
-                SegmentedControl(policy, s_policies, itemText: p => p == ActivationPolicy.Regular ? "In the Dock" : "Menu bar only",
+                Note($"The sound the user chose in {names.Settings}, at its volume: for a key that does nothing here.");
+                Label($"In the {names.AppTile}", fontWeight: 600);
+                SegmentedControl(policy, s_policies, itemText: p => p == ActivationPolicy.Regular ? $"In the {names.AppTile}" : $"{Capitalized(names.StatusArea)} only",
                     horizontalAlignment: Alignment.Start, accessibilityLabel: "Activation policy",
-                    onChanged: p => app?.ActivationPolicy = p);
-                Note("Menu bar only takes the gallery out of the Dock and the app switcher, as an app of the menu bar's right is; its windows stay.");
+                    onChanged: p =>
+                    {
+                        if (app is null) return;
+                        app.ActivationPolicy = p;
+                        if (app.ActivationPolicy == p) return;
+                        // The platform keeps it as it was: the control shows so, once this change is done.
+                        kept.Value = true;
+                        window.Dispatcher.Post(() => policy.Value = app.ActivationPolicy);
+                    });
+                Note($"{Capitalized(names.StatusArea)} only takes the gallery out of the {names.AppTile} and the app switcher, as an app " +
+                    $"of the {names.StatusArea}'s icons is; its windows stay.");
+                Show(() => kept.Value, () => Note($"{names.System} keeps every app with windows in the {names.AppTile}."));
                 Label("What the system told the app", fontWeight: 600);
                 Label(told, style: LabelStyle.Secondary, wrapping: TextWrapping.Wrap, minLines: 2);
             });

@@ -227,7 +227,7 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
             var keys = QuickAddShortcut.Describe(Platform.KeyBindings);
             var why = status switch
             {
-                GlobalShortcutStatus.TakenBySystem => $"{keys} is one of the system's shortcuts. Turn it off in System Settings > Keyboard > Keyboard Shortcuts to use it here.",
+                GlobalShortcutStatus.TakenBySystem => $"{keys} is one of the system's shortcuts.",
                 GlobalShortcutStatus.TakenByAnotherApp => $"Another app uses {keys} already.",
                 _ => $"{keys} can't be used from other apps here.",
             };
@@ -294,14 +294,14 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
         IDisposable? clock = null;
         if (followClock)
         {
-            // Checked each minute rather than timed for midnight, so a Mac waking from sleep catches up within one.
+            // Checked each minute rather than timed for midnight, so a computer waking from sleep catches up within one.
             clock = dispatcher.StartTimer(DayCheckInterval, () =>
             {
                 var today = DateOnly.FromDateTime(dispatcher.Time.GetLocalNow().DateTime);
                 if (store.Today.Peek() != today) store.Today.Value = today;
             });
         }
-        window = TodoWindow.Create(view, onClosed: () =>
+        window = TodoWindow.Create(view, Platform.SystemNames, onClosed: () =>
         {
             clock?.Dispose();
             save?.Dispose();
