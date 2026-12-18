@@ -109,6 +109,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         _restoreBounds = ContentBounds();
         _loop = new RenderLoop(CreateSurface, OnSkipped, WinPlatform.ReportFailure, $"Cis render: {_title}");
         RegisterDropTarget();
+        StartTextServices();
         ApplyAppearance(_appearance ?? _platform.ColorScheme);
         if (options.Placement is { IsMaximized: true }) _ = ShowWindow(Handle, _hidden ? SW_HIDE : SW_SHOWMAXIMIZED);
         else if (!_hidden) _ = ShowWindow(Handle, SW_SHOWNORMAL);
@@ -152,7 +153,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     private static System.Drawing.Size PhysicalSize(Size size, float scale) =>
         new(Math.Max(1, (int)MathF.Ceiling((size.Width * scale) - 1e-3f)), Math.Max(1, (int)MathF.Ceiling((size.Height * scale) - 1e-3f)));
 
-    private float Scale => WinScreens.ScaleOf(_dpi);
+    internal float Scale => WinScreens.ScaleOf(_dpi);
 
     private static bool OnSomeMonitor(Rect bounds)
     {
@@ -808,6 +809,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         _frameTimer = false;
         _loop.Dispose();
         RevokeDropTarget();
+        _textStore?.Close();
+        _textStore = null;
         AbandonDialog();
         _platform.InAppDrag?.Closed(_handler);
         try

@@ -18,8 +18,9 @@ namespace Cis.Platform.Windows;
 /// layout's dead keys and the default input method's results; a key something used types nothing, and control
 /// characters (which keys like Backspace and Ctrl+letters make) are never text. While the input method processes a
 /// key (<c>VK_PROCESSKEY</c>) the key is its alone; a character typed by other means (<c>VK_PACKET</c>, as on-screen
-/// keyboards and automation type) is only its character. The text services framework, which composes inside the text
-/// itself, comes with roadmap 2.2's fifth step.
+/// keyboards and automation type) is only its character. Input methods of the text services framework compose inside
+/// the text itself, through the view's text store (<see cref="WinTextStore"/>): their keys too come as
+/// <c>VK_PROCESSKEY</c>, and what they commit and compose as the store's edits, not as characters.
 /// </para>
 /// </remarks>
 internal sealed unsafe partial class WinView
@@ -42,15 +43,29 @@ internal sealed unsafe partial class WinView
     // The mouse's (and the pen's) presses in a row.
     private PressCounter _presses;
 
+    // The view's text store, through which the text services framework's input methods edit (null where TSF couldn't start).
+    private WinTextStore? _textStore;
+
+    /// <summary>The view's text store (for tests); null where the text services didn't start.</summary>
+    internal WinTextStore? TextStore => _textStore;
+
     public void SetTextInput(ITextInputClient? client, TextInputOptions options = default)
     {
         _textInput = client;
         _textInputOptions = options;
         _highSurrogate = '\0';
+        if (!_closed) _textStore?.Attach(client, options);
     }
 
     public void NotifyTextInputChanged(TextInputChanges changes)
     {
+        if (!_closed) _textStore?.Changed(changes);
+    }
+
+    /// <summary>Makes the view's text store, once its window is made, where the platform started the text services.</summary>
+    private void StartTextServices()
+    {
+        if (_platform.TextServices is { } services) _textStore = WinTextStore.Create(services, this);
     }
 
     /// <summary>Handles an input message; false for any other message, which goes on.</summary>

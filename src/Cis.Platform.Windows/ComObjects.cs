@@ -100,3 +100,108 @@ internal unsafe partial interface IFileDialogEvents
     [PreserveSig]
     int OnOverwrite(IFileDialog* dialog, IShellItem* item, int* response);
 }
+
+/// <summary>
+/// A text store (<c>ITextStoreACP</c>, slots in <c>TextStor.idl</c>'s order): the editable with focus as the text
+/// services read and edit it, in offsets (<see cref="WinTextStore"/>).
+/// </summary>
+[GeneratedComInterface(ExceptionToUnmanagedMarshaller = typeof(ComCallFailure))]
+[Guid("28888FE3-C2A0-483A-A3EA-8CB1CE51FF3D")]
+internal unsafe partial interface ITextStoreACP
+{
+    [PreserveSig]
+    int AdviseSink(Guid* iid, void* sink, uint mask);
+
+    [PreserveSig]
+    int UnadviseSink(void* sink);
+
+    [PreserveSig]
+    int RequestLock(uint flags, int* sessionResult);
+
+    [PreserveSig]
+    int GetStatus(TextServices.TS_STATUS* status);
+
+    [PreserveSig]
+    int QueryInsert(int testStart, int testEnd, uint count, int* resultStart, int* resultEnd);
+
+    [PreserveSig]
+    int GetSelection(uint index, uint count, TextServices.TS_SELECTION_ACP* selection, uint* fetched);
+
+    [PreserveSig]
+    int SetSelection(uint count, TextServices.TS_SELECTION_ACP* selection);
+
+    [PreserveSig]
+    int GetText(int start, int end, char* plain, uint plainWanted, uint* plainGiven, TextServices.TS_RUNINFO* runs, uint runsWanted, uint* runsGiven, int* next);
+
+    [PreserveSig]
+    int SetText(uint flags, int start, int end, char* text, uint count, TextServices.TS_TEXTCHANGE* change);
+
+    [PreserveSig]
+    int GetFormattedText(int start, int end, void** dataObject);
+
+    [PreserveSig]
+    int GetEmbedded(int position, Guid* service, Guid* iid, void** embedded);
+
+    [PreserveSig]
+    int QueryInsertEmbedded(Guid* service, void* format, int* insertable);
+
+    [PreserveSig]
+    int InsertEmbedded(uint flags, int start, int end, void* dataObject, TextServices.TS_TEXTCHANGE* change);
+
+    [PreserveSig]
+    int InsertTextAtSelection(uint flags, char* text, uint count, int* start, int* end, TextServices.TS_TEXTCHANGE* change);
+
+    [PreserveSig]
+    int InsertEmbeddedAtSelection(uint flags, void* dataObject, int* start, int* end, TextServices.TS_TEXTCHANGE* change);
+
+    [PreserveSig]
+    int RequestSupportedAttrs(uint flags, uint filterCount, Guid* filter);
+
+    [PreserveSig]
+    int RequestAttrsAtPosition(int position, uint filterCount, Guid* filter, uint flags);
+
+    [PreserveSig]
+    int RequestAttrsTransitioningAtPosition(int position, uint filterCount, Guid* filter, uint flags);
+
+    [PreserveSig]
+    int FindNextAttrTransition(int start, int halt, uint filterCount, Guid* filter, uint flags, int* next, int* found, int* foundOffset);
+
+    [PreserveSig]
+    int RetrieveRequestedAttrs(uint count, TextServices.TS_ATTRVAL* values, uint* fetched);
+
+    [PreserveSig]
+    int GetEndACP(int* end);
+
+    [PreserveSig]
+    int GetActiveView(uint* view);
+
+    [PreserveSig]
+    int GetACPFromPoint(uint view, User32.POINT* screen, uint flags, int* offset);
+
+    [PreserveSig]
+    int GetTextExt(uint view, int start, int end, User32.RECT* bounds, int* clipped);
+
+    [PreserveSig]
+    int GetScreenExt(uint view, User32.RECT* bounds);
+
+    [PreserveSig]
+    int GetWnd(uint view, nint* hwnd);
+}
+
+/// <summary>
+/// What a context's owner hears of the compositions in it (<c>ITfContextOwnerCompositionSink</c>): the text services
+/// find it on the text store.
+/// </summary>
+[GeneratedComInterface(ExceptionToUnmanagedMarshaller = typeof(ComCallFailure))]
+[Guid("5F20AA40-B57A-4F34-96AB-3576F377CC79")]
+internal unsafe partial interface ITfContextOwnerCompositionSink
+{
+    [PreserveSig]
+    int OnStartComposition(ITfCompositionView* composition, int* ok);
+
+    [PreserveSig]
+    int OnUpdateComposition(ITfCompositionView* composition, ITfRange* newRange);
+
+    [PreserveSig]
+    int OnEndComposition(ITfCompositionView* composition);
+}
