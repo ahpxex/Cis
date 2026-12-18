@@ -1139,7 +1139,11 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 验证：呈现的测试（跳过的帧由下一帧显示、没有 damage 不呈现、换尺寸后整帧显示）挪进各 GPU 后端共用的 `GpuFrameMechanicsTests`，Metal 和 D3D11 各用一个替身显示跑；D3D11 的替身在改大小时检查后端已放开缓冲。`SwapChainTests` 在真实窗口上建、改大小、呈现，连换三个渲染器（CI 上在调试层上，没有可合成桌面时跳过，`CIS_REQUIRE_D3D11=1` 时失败）。窗口测试整套跑两遍，D3D11 一遍、CPU 渲染器一遍：交换链的像素用 `PrintWindow`（`PW_RENDERFULLCONTENT`）读，读到新帧为止（最多 3 秒，其间 UI 线程照常运行）：CI 的 runner 上等两次 `DwmFlush` 后读到过几帧前的画面（`DwmFlush` 在没东西可合成时立即返回），改成读到新帧为止后，CI 上最长 172 毫秒，失败信息里带着出帧、呈现和跳过的计数；虚拟机上最长 78 毫秒，CPU 渲染器的读窗口的 GDI 表面，GDI 涂黑一块只在 CPU 渲染器那遍查。虚拟机的桌面会话里连跑 6 次都通过。
    - 没做：透明和带背景材质的窗口要用 composition 交换链（DirectComposition），HWND 的交换链只能不透明；`Present1` 的脏矩形没用（每帧整帧复制，同 Metal）。
 4. **外观和标题栏**：
-   - 系统的深浅色和强调色，变了告知。标题栏按应用的深浅画（`DWMWA_USE_IMMERSIVE_DARK_MODE`）。
+   - 系统设置（已做，2026-12-18）：深浅色、强调色、减少动态效果、滚动条样式，变了告知（`WinSettings`）。标题栏按应用的深浅画（`DWMWA_USE_IMMERSIVE_DARK_MODE`），应用没指定时照用户的。
+     - 从哪读：深浅色照 Microsoft 的说法读 `UISettings` 的前景色（深色模式下是浅的），强调色读 `UISettings` 的深浅档：浅色下控件用暗一档，深色下用亮两档；选中文字的底色浅色下用最浅一档，深色下用最深一档。两者在广播到来时都已经变了（在虚拟机上看过，Windows 11 25H2）。减少动态效果读 `SPI_GETCLIENTAREAANIMATION`。滚动条读 `UISettings.AutoHideScrollBars`。
+     - 怎么知道变了：深浅色和强调色有 `WM_SETTINGCHANGE` 的 `ImmersiveColorSet` 广播，动画效果有 `SPI_SETCLIENTAREAANIMATION` 广播。广播只发给顶层窗口，所以平台的窗口从仅消息窗口改成隐藏的顶层窗口。切“始终显示滚动条”系统不广播（在设置应用里试过），只写 `HKCU\Control Panel\Accessibility` 的 `DynamicScrollbars`，所以监视这个键。每次都从源头重读，只在真的变了时告知。
+     - 窗口测试加了 1 步：各项与另一处存的一致（深浅色与注册表的 `AppsUseLightTheme`，强调色与资源管理器存的 `AccentPalette`，滚动条与 `DynamicScrollbars`；动画只存在系统参数里，读的是同一处），没变的广播不告知任何人，标题栏按应用的深浅画、不指定时回到用户的。测试不改用户的设置。
+     - 在虚拟机上用设置应用手动切过（之后都已改回）：计数器的内容和标题栏随深色变深、改回后变浅；换强调色后读到新的深浅档；Gallery 在“始终显示滚动条”打开时出现常显的轨道。
    - 叠加标题栏（已做，2026-12-18）：
      - `WM_NCCALCSIZE` 让内容从窗口顶边开始。窗口保留标题栏的样式，所以贴靠、窗口菜单、阴影、圆角和拉伸边照旧；最大化时让出伸到屏幕外的那条边。`WM_NCHITTEST` 先回答顶边和两角的拉伸，再按 `HitTestWindow` 回答标题栏和三个按钮（`HTCAPTION`、`HTMINBUTTON`、`HTMAXBUTTON`、`HTCLOSE`）。
      - **改了原来的计划**（原来写的是“窗口按钮仍由 DWM 画”）：在虚拟机上试过，DWM 的按钮画在客户区下面，被内容整个盖住，两个渲染器都是。所以改由处理器画，平台契约跟着改：`IPlatformView.HandlerDrawsWindowButtons`（Windows 的叠加标题栏为真，macOS 为假，Headless 可选），`WindowRegion` 加了三个按钮的区域。
@@ -1147,7 +1151,6 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
      - 标题条上的鼠标消息（Windows 发的是非客户区的 `WM_NC…`）当作客户区的交给处理器，按钮的按下捕获鼠标。标题栏上的按下交给系统：拖动移动窗口，双击最大化或还原；自动操作的按下也一样。最大化按钮回答 `HTMAXBUTTON`，Windows 11 悬停时据此弹出贴靠布局。
      - 窗口测试加了 4 步：点击测试的回答，非客户区消息转成指针事件，按钮按下的捕获，自动操作在标题栏上的单击和双击。虚拟机上用两个渲染器截图看过 Gallery：按钮的位置和字形、悬停变红、最大化后的还原图标都对；拖动标题条移动窗口，点最大化和还原也都对。
      - 还要在真机上手动查：贴靠布局有没有弹出（虚拟机上系统自己的窗口悬停最大化按钮也不弹，所以查不了）；圆角和阴影（这台虚拟机没有 GPU，所有窗口都是直角、没有阴影）。应用的菜单栏（见下面“已定”）以后和按钮共用这一条。
-   - 减少动态效果、滚动条样式读系统设置。
 5. **文本输入**：用 TSF 实现文本存储，接已有的 `ITextInputClient`，处理组合文本、候选框位置和重新转换；密码框关掉输入法。中文、日文输入法在真机上手动检查。
 6. **无障碍**：
    - UI Automation 提供者：`WM_GETOBJECT` 回答根，片段树对应 `IAccessibilityTree` 的节点。
