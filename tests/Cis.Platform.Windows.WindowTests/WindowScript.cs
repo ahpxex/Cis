@@ -175,6 +175,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         await Pixels(view);
         Keys();
         await Characters(view);
+        TextServicesInput(view);
         await AltAndF10();
         await Mouse(view);
         Wheel();
