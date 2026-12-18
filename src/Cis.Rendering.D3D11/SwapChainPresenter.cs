@@ -13,8 +13,14 @@ namespace Cis.Rendering.D3D11;
 /// frame is copied into it whole from the renderer's frame texture), and the compositor takes the buffer as it is,
 /// without a copy of its own. The buffers are shown at their own size, never stretched (<see cref="Dxgi.ScalingNone"/>):
 /// while the window grows faster than frames come, the edge shows the window's background rather than a stretched
-/// frame. Alpha is ignored: a window's swap chain is opaque. (A transparent window needs a composition swap chain,
-/// which isn't made yet.)
+/// frame. Alpha is ignored: a window's swap chain is opaque.
+/// </para>
+/// <para>
+/// A window that is see-through (<see cref="Composed"/>: made with <c>WS_EX_NOREDIRECTIONBITMAP</c>, so it has no
+/// surface of its own) gets a composition swap chain instead, shown by a DirectComposition visual over the window: its
+/// pixels are premultiplied, which the renderer's are, and the compositor blends them over what is behind the window.
+/// A composition swap chain is always stretched to what shows it; while the window changes size the UI thread waits
+/// for the frame of the new size, so a stretched frame shows only if frames stop coming.
 /// </para>
 /// <para>
 /// Frames are paced by the platform's clock, which ticks with the compositor; the swap chain only keeps its queue to
@@ -48,15 +54,26 @@ internal sealed unsafe class SwapChainPresenter : ID3D11Presenter
     private readonly nint _window;
     private ID3D11Device* _device;
     private IDXGISwapChain1* _swapChain;
+    private IDCompositionDevice* _composition;
+    private IDCompositionTarget* _target;
+    private IDCompositionVisual* _visual;
     private nint _latency;
     private bool _disposed;
 
     /// <param name="window">The window's handle; it must outlive the presenter.</param>
-    public SwapChainPresenter(nint window)
+    /// <param name="composed">
+    /// Whether the window is see-through, made with <c>WS_EX_NOREDIRECTIONBITMAP</c>: its frames are shown with their
+    /// alpha by a composition swap chain (see the remarks).
+    /// </param>
+    public SwapChainPresenter(nint window, bool composed = false)
     {
         if (window == 0) throw new ArgumentException("A window is required.", nameof(window));
         _window = window;
+        Composed = composed;
     }
+
+    /// <summary>Whether the frames are shown with their alpha, through a DirectComposition visual over the window.</summary>
+    public bool Composed { get; }
 
     public int Width { get; private set; }
 
@@ -107,25 +124,24 @@ internal sealed unsafe class SwapChainPresenter : ID3D11Presenter
         var factory = FactoryOf(_device);
         try
         {
-            var desc = new DxgiSwapChainDesc1
-            {
-                Width = (uint)width,
-                Height = (uint)height,
-                Format = DxgiFormat.B8G8R8A8Unorm,
-                SampleDesc = new DxgiSampleDesc { Count = 1 },
-                BufferUsage = Dxgi.UsageRenderTargetOutput,
-                BufferCount = BufferCount,
-                Scaling = Dxgi.ScalingNone,
-                SwapEffect = Dxgi.SwapEffectFlipDiscard,
-                AlphaMode = Dxgi.AlphaModeIgnore,
-                Flags = Flags,
-            };
+            var desc = Composed ? CompositionDesc(width, height) : WindowDesc(width, height);
             IDXGISwapChain1* swapChain;
-            var hr = factory->CreateSwapChainForHwnd((IUnknown*)_device, _window, &desc, null, null, &swapChain);
-            if (hr == Dxgi.ErrorNotCurrentlyAvailable) return false;
-            Com.ThrowIfFailed(hr, "IDXGIFactory2::CreateSwapChainForHwnd");
-            _swapChain = swapChain;
-            Com.ThrowIfFailed(factory->MakeWindowAssociation(_window, Dxgi.MwaNoWindowChanges | Dxgi.MwaNoAltEnter), "IDXGIFactory::MakeWindowAssociation");
+            if (Composed)
+            {
+                var hr = factory->CreateSwapChainForComposition((IUnknown*)_device, &desc, null, &swapChain);
+                if (hr == Dxgi.ErrorNotCurrentlyAvailable) return false;
+                Com.ThrowIfFailed(hr, "IDXGIFactory2::CreateSwapChainForComposition");
+                _swapChain = swapChain;
+                Compose();
+            }
+            else
+            {
+                var hr = factory->CreateSwapChainForHwnd((IUnknown*)_device, _window, &desc, null, null, &swapChain);
+                if (hr == Dxgi.ErrorNotCurrentlyAvailable) return false;
+                Com.ThrowIfFailed(hr, "IDXGIFactory2::CreateSwapChainForHwnd");
+                _swapChain = swapChain;
+                Com.ThrowIfFailed(factory->MakeWindowAssociation(_window, Dxgi.MwaNoWindowChanges | Dxgi.MwaNoAltEnter), "IDXGIFactory::MakeWindowAssociation");
+            }
         }
         finally
         {
@@ -148,11 +164,57 @@ internal sealed unsafe class SwapChainPresenter : ID3D11Presenter
         return true;
     }
 
+    /// <summary>The description of a window's swap chain: opaque, shown at its own size.</summary>
+    private static DxgiSwapChainDesc1 WindowDesc(int width, int height) => new()
+    {
+        Width = (uint)width,
+        Height = (uint)height,
+        Format = DxgiFormat.B8G8R8A8Unorm,
+        SampleDesc = new DxgiSampleDesc { Count = 1 },
+        BufferUsage = Dxgi.UsageRenderTargetOutput,
+        BufferCount = BufferCount,
+        Scaling = Dxgi.ScalingNone,
+        SwapEffect = Dxgi.SwapEffectFlipDiscard,
+        AlphaMode = Dxgi.AlphaModeIgnore,
+        Flags = Flags,
+    };
+
+    /// <summary>
+    /// The description of a composition swap chain (<see cref="Composed"/>): premultiplied, stretched (the only scaling
+    /// it has), otherwise as a window's.
+    /// </summary>
+    internal static DxgiSwapChainDesc1 CompositionDesc(int width, int height)
+    {
+        var desc = WindowDesc(width, height);
+        desc.Scaling = Dxgi.ScalingStretch;
+        desc.AlphaMode = Dxgi.AlphaModePremultiplied;
+        return desc;
+    }
+
+    /// <summary>
+    /// Shows the composition swap chain over the window: a DirectComposition device of the renderer's device, a target
+    /// for the window above its (absent) content, and a visual at its root showing the swap chain, committed once;
+    /// presents need no commit of their own.
+    /// </summary>
+    private void Compose()
+    {
+        _composition = DComp.CreateDevice((IUnknown*)_device);
+        IDCompositionTarget* target;
+        Com.ThrowIfFailed(_composition->CreateTargetForHwnd(_window, topmost: true, &target), "IDCompositionDevice::CreateTargetForHwnd");
+        _target = target;
+        IDCompositionVisual* visual;
+        Com.ThrowIfFailed(_composition->CreateVisual(&visual), "IDCompositionDevice::CreateVisual");
+        _visual = visual;
+        Com.ThrowIfFailed(_visual->SetContent((IUnknown*)_swapChain), "IDCompositionVisual::SetContent");
+        Com.ThrowIfFailed(_target->SetRoot(_visual), "IDCompositionTarget::SetRoot");
+        Com.ThrowIfFailed(_composition->Commit(), "IDCompositionDevice::Commit");
+    }
+
     /// <summary>
     /// The factory that made the device's adapter, which the swap chain must come from (a factory of one's own would
     /// fail to make it for the device).
     /// </summary>
-    private static IDXGIFactory2* FactoryOf(ID3D11Device* device)
+    internal static IDXGIFactory2* FactoryOf(ID3D11Device* device)
     {
         var iid = IDXGIDevice.Iid;
         IDXGIDevice* dxgiDevice;
@@ -207,6 +269,10 @@ internal sealed unsafe class SwapChainPresenter : ID3D11Presenter
         _disposed = true;
         if (_latency != 0) _ = Kernel32.CloseHandle(_latency);
         _latency = 0;
+        // The window's target goes with the composition device, so another presenter can make one for it.
+        Com.Release(ref _visual);
+        Com.Release(ref _target);
+        Com.Release(ref _composition);
         Com.Release(ref _swapChain);
         _device = null;
     }
