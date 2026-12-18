@@ -128,6 +128,7 @@ internal static unsafe partial class User32
     public const uint WS_OVERLAPPEDWINDOW = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
 
     public const uint WS_EX_TOPMOST = 0x00000008;
+    public const uint WS_EX_TOOLWINDOW = 0x00000080;
     public const uint WS_EX_APPWINDOW = 0x00040000;
     public const uint WS_EX_NOREDIRECTIONBITMAP = 0x00200000;
 
@@ -699,6 +700,12 @@ internal static unsafe partial class User32
     public const uint SPI_GETWHEELSCROLLLINES = 0x0068;
     public const uint SPI_GETWHEELSCROLLCHARS = 0x006C;
     public const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
+
+    /// <summary>
+    /// The user turned Animation effects on or off: the action a <see cref="WM_SETTINGCHANGE"/> broadcast then carries
+    /// as its <c>wParam</c> (seen when the Settings app switches it).
+    /// </summary>
+    public const uint SPI_SETCLIENTAREAANIMATION = 0x1043;
 
     /// <summary>The fonts of the window frame and of message boxes: <see cref="NONCLIENTMETRICSW"/>, its size given in <c>cbSize</c> and the parameter.</summary>
     public const uint SPI_GETNONCLIENTMETRICS = 0x0029;

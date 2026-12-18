@@ -63,4 +63,25 @@ internal static unsafe partial class Kernel32
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     public static partial int CloseHandle(nint handle);
+
+    /// <summary>No time limit, for a wait.</summary>
+    public const uint INFINITE = 0xFFFFFFFF;
+
+    /// <summary>For <see cref="UnregisterWaitEx"/>: wait until a callback being run returned.</summary>
+    public static readonly nint INVALID_HANDLE_VALUE = -1;
+
+    /// <summary>An event, unnamed, reset as a wait on it ends (<paramref name="manualReset"/> 0); the caller closes it.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial nint CreateEventW(void* attributes, int manualReset, int initialState, char* name);
+
+    /// <summary>
+    /// Has the system's thread pool call <paramref name="callback"/> (with <paramref name="context"/>, and whether the
+    /// time ran out) each time <paramref name="handle"/> is signaled, until <see cref="UnregisterWaitEx"/>.
+    /// </summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial int RegisterWaitForSingleObject(nint* wait, nint handle, delegate* unmanaged[Stdcall]<nint, byte, void> callback, nint context, uint milliseconds, uint flags);
+
+    /// <summary>Ends a wait <see cref="RegisterWaitForSingleObject"/> made; with <see cref="INVALID_HANDLE_VALUE"/>, once a callback being run returned.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial int UnregisterWaitEx(nint wait, nint completionEvent);
 }
