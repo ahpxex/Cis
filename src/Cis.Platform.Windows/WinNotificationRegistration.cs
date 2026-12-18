@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using static Cis.Interop.Windows.Toasts;
 
@@ -24,7 +23,7 @@ namespace Cis.Platform.Windows;
 /// left alone.
 /// </para>
 /// </remarks>
-internal static unsafe class WinNotificationRegistration
+internal static class WinNotificationRegistration
 {
     /// <summary>The switch the activator's command starts the executable with (COM adds <c>-Embedding</c> after it).</summary>
     internal const string ActivatorSwitch = "--cis-notification";
@@ -96,18 +95,8 @@ internal static unsafe class WinNotificationRegistration
         if (module == 0) return null;
         try
         {
-            var found = new FirstGroup();
-            var handle = GCHandle.Alloc(found);
-            try
-            {
-                _ = EnumResourceNamesW(module, RT_GROUP_ICON, &OnName, GCHandle.ToIntPtr(handle));
-            }
-            finally
-            {
-                handle.Free();
-            }
-            var group = found.Bytes;
-            return group is null ? null : IcoOf(group, id => Resource(module, id, RT_ICON));
+            var group = WinIconResources.FirstGroup(module);
+            return group is null ? null : IcoOf(group, id => WinIconResources.Resource(module, id, RT_ICON));
         }
         finally
         {
@@ -145,39 +134,5 @@ internal static unsafe class WinNotificationRegistration
             offset += images[i].Length;
         }
         return file;
-    }
-
-    private static byte[]? Resource(nint module, nint name, nint type)
-    {
-        var resource = FindResourceW(module, name, type);
-        if (resource == 0) return null;
-        var size = SizeofResource(module, resource);
-        var loaded = LoadResource(module, resource);
-        var data = loaded == 0 ? null : LockResource(loaded);
-        return data is null || size == 0 ? null : new ReadOnlySpan<byte>(data, (int)size).ToArray();
-    }
-
-    private static byte[]? Resource(nint module, ushort id, nint type) => Resource(module, (nint)id, type);
-
-    /// <summary>The first icon group an enumeration of the module's names gives, read while its name is valid.</summary>
-    private sealed class FirstGroup
-    {
-        public byte[]? Bytes;
-    }
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
-    private static int OnName(nint module, nint type, nint name, nint param)
-    {
-        try
-        {
-            ((FirstGroup)GCHandle.FromIntPtr(param).Target!).Bytes = Resource(module, name, type);
-        }
-        catch (Exception e)
-        {
-            // Nothing crosses into the system: an icon that can't be read is none.
-            Console.Error.WriteLine($"cis: the executable's icon couldn't be read: {e.Message}");
-        }
-        // The first is the one: stop.
-        return 0;
     }
 }
