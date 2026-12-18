@@ -63,6 +63,10 @@ internal static unsafe partial class Native
     [LibraryImport("user32.dll")]
     public static partial nint GetCursor();
 
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetCursorPos(out User32Point point);
+
     public const uint INPUT_MOUSE = 0;
     public const uint INPUT_KEYBOARD = 1;
     public const uint MOUSEEVENTF_MOVE = 0x0001;

@@ -818,6 +818,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         _frameTimer = false;
         _loop.Dispose();
         RevokeDropTarget();
+        _platform.InAppDrag?.Closed(_handler);
         try
         {
             _handler.OnClosed();

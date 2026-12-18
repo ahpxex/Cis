@@ -47,6 +47,7 @@ internal sealed partial class WindowScript
             view.TryMove(new Point(work.X + 40, work.Y + 60));
             other.TryMove(new Point(work.X + 40 + view.Metrics.Size.Width + 40, work.Y + 60));
             await Frames(3);
+            await FromAutomation(view, other, second);
             var from = ToScreen(new Point(60, 60));
             var to = CenterOf(other);
             if (!ReachableByMouse(from, Hwnd) || !ReachableByMouse(to, other.Handle))
@@ -136,6 +137,68 @@ internal sealed partial class WindowScript
             second.Allow = true;
             other.Dispose();
         }
+    }
+
+    /// <summary>
+    /// A drag started from automation's mouse (<see cref="IViewInput.SendMouse"/>), which OLE's drag, following the
+    /// user's own mouse, can't run: it follows automation's mouse within the app, onto the second window, and drops
+    /// where its button is let go there; another is given up with Escape. The user's mouse stays where it was.
+    /// </summary>
+    private async Task FromAutomation(WinView view, WinView other, SecondWindow second)
+    {
+        Step("dragging out: from automation's mouse");
+        Native.GetCursorPos(out var mouse);
+        var local = new object();
+        var content = new ClipboardContent { Text = "dragged by automation", Data = new Dictionary<string, byte[]> { ["com.example.cis-tests.automation"] = [7] } };
+        second.Answer = DropEffects.Copy | DropEffects.Move;
+        second.Drags.Clear();
+        _pointers.Clear();
+        _dragSession = null;
+        _dragOnPress = new DragStart { Content = content, LocalData = local, Allowed = DropEffects.Copy, AllowedWithin = DropEffects.Move, ImageBounds = new Rect(40, 40, 60, 40) };
+        // The views' automation input (IViewInput), as cis-automate gives it.
+        var input = view;
+        var there = other;
+        input.SendMouse(PointerEventKind.Down, new Point(60, 60), PointerButtons.Primary, KeyModifiers.None, 1);
+        Check(_dragSession is InAppDrag, $"pressed by automation's mouse, the handler started a drag within the app, not OLE's: {_dragSession?.GetType().Name ?? "none"}");
+        if (_dragSession is not { } session) return;
+        Check(WinDragSession.Current is null, "no OLE drag runs");
+        Check(_pointers.Select(p => p.Kind).SkipWhile(k => k != PointerEventKind.Down).Take(2).SequenceEqual([PointerEventKind.Down, PointerEventKind.Cancel]),
+            $"the press is let go for the handler as the drag takes the mouse: {Describe(_pointers)}");
+        input.SendMouse(PointerEventKind.Move, new Point(80, 70), PointerButtons.None, KeyModifiers.None, 0);
+        Check(_drags.Count > 0 && _drags[^1] is { Kind: DragEventKind.Over, Allowed: DropEffects.Move } overHere && ReferenceEquals(overHere.LocalData, local),
+            $"moved over its own window, that hears it, allowing what it allows within the app: {Describe(_drags)}");
+        var center = new Point(other.Metrics.Size.Width / 2, other.Metrics.Size.Height / 2);
+        there.SendMouse(PointerEventKind.Move, center, PointerButtons.None, KeyModifiers.None, 0);
+        Check(_drags[^1].Kind == DragEventKind.Leave, $"moved onto the second window, it left the first: {Describe(_drags)}");
+        Check(second.Drags.Find(d => d.Kind == DragEventKind.Over) is { Allowed: DropEffects.Move, Formats: ClipboardFormats.Text } over
+                && ReferenceEquals(over.LocalData, local) && over.DataTypes.SequenceEqual(content.Data.Keys),
+            $"the second window hears it, with its local object and all its kinds: {Describe(second.Drags)}");
+        there.SendMouse(PointerEventKind.Up, center, PointerButtons.Primary, KeyModifiers.None, 1);
+        var done = await WithPatience(session.Completion);
+        Check(done == DropEffects.Move && second.Drags.Find(d => d.Kind == DragEventKind.Drop) is { Content.Text: "dragged by automation" } drop && ReferenceEquals(drop.LocalData, local),
+            $"let go there, it was dropped there with what was dragged, a move: {done}, {Describe(second.Drags)}");
+
+        // Another, given up with Escape.
+        second.Drags.Clear();
+        _dragSession = null;
+        _dragOnPress = new DragStart { LocalData = local, Allowed = DropEffects.None, ImageBounds = new Rect(40, 40, 60, 40) };
+        _ = input.TakeFocus();
+        input.SendMouse(PointerEventKind.Down, new Point(60, 60), PointerButtons.Primary, KeyModifiers.None, 1);
+        if (_dragSession is not { } given) return;
+        there.SendMouse(PointerEventKind.Move, center, PointerButtons.None, KeyModifiers.None, 0);
+        Check(input.SendKey(KeyEventKind.Down, Key.Escape, KeyModifiers.None), "Escape was taken, by the drag");
+        input.SendKey(KeyEventKind.Up, Key.Escape, KeyModifiers.None);
+        var cancelled = await WithPatience(given.Completion);
+        there.SendMouse(PointerEventKind.Up, center, PointerButtons.Primary, KeyModifiers.None, 1);
+        Check(cancelled == DropEffects.None && second.Drags.Count > 0 && second.Drags[^1].Kind == DragEventKind.Leave && !second.Drags.Exists(d => d.Kind == DragEventKind.Drop),
+            $"given up with Escape, it did nothing, and left the window it was over: {cancelled}, {Describe(second.Drags)}");
+        input.ReleaseFocus();
+        Native.GetCursorPos(out var after);
+        Check(after.X == mouse.X && after.Y == mouse.Y, $"the user's mouse stayed where it was: {after.X},{after.Y}, not {mouse.X},{mouse.Y}");
+        _dragOnPress = null;
+        _dragSession = null;
+        second.Drags.Clear();
+        _drags.Clear();
     }
 
     /// <summary>

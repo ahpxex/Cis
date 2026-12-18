@@ -65,21 +65,33 @@ internal sealed unsafe partial class WinView : IViewInput
         var time = WinClock.Now;
         AsCallback(() =>
         {
+            // A drag the app started from automation's mouse has it, over whichever of the app's windows it is sent to.
+            if (_platform.InAppDrag is { } drag)
+            {
+                FollowInAppDrag(drag, kind, position, button, modifiers);
+                return;
+            }
             if (TakesAsTitleBar(kind, position, button, clickCount)) return;
             _lastPointer = position;
-            switch (kind)
+            if (kind == PointerEventKind.Up)
             {
-                case PointerEventKind.Move:
-                    if (!_pointer.IsHovering) _pointer.Entered(position, modifiers, time);
-                    _pointer.Moved(position, PointerType.Mouse, modifiers, 0, time);
-                    break;
-                case PointerEventKind.Down:
-                    if (!_pointer.IsHovering) _pointer.Entered(position, modifiers, time);
-                    _pointer.Pressed(button, position, PointerType.Mouse, modifiers, 0, time, Math.Max(clickCount, 1));
-                    break;
-                default:
-                    _pointer.Released(button, position, PointerType.Mouse, modifiers, time, Math.Max(clickCount, 1));
-                    break;
+                _pointer.Released(button, position, PointerType.Mouse, modifiers, time, Math.Max(clickCount, 1));
+                return;
+            }
+            if (!_pointer.IsHovering) _pointer.Entered(position, modifiers, time);
+            // A press or move of the primary button may start a drag (StartDrag), one within the app.
+            var dragFrom = kind == PointerEventKind.Down ? button == PointerButtons.Primary : (_pointer.Buttons & PointerButtons.Primary) != 0;
+            if (dragFrom) BeginInAppDragFrom();
+            var handled = false;
+            try
+            {
+                if (kind == PointerEventKind.Move) _pointer.Moved(position, PointerType.Mouse, modifiers, 0, time);
+                else _pointer.Pressed(button, position, PointerType.Mouse, modifiers, 0, time, Math.Max(clickCount, 1));
+                handled = true;
+            }
+            finally
+            {
+                if (dragFrom) EndInAppDragFrom(time, handled);
             }
         });
     }
@@ -142,6 +154,14 @@ internal sealed unsafe partial class WinView : IViewInput
         var used = false;
         AsCallback(() =>
         {
+            // Escape gives up a drag the app started from automation's mouse, as it gives up the system's.
+            if (kind == KeyEventKind.Down && key == Key.Escape && _platform.InAppDrag is { } drag)
+            {
+                drag.Cancel();
+                _platform.InAppDrag = null;
+                used = true;
+                return;
+            }
             if (kind == KeyEventKind.Up)
             {
                 used = _handler.OnKey(e);
