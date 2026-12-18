@@ -687,7 +687,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     {
         ThrowIfClosed();
         if (path is not null && !System.IO.Path.IsPathFullyQualified(path)) throw new ArgumentException("The path of a window's file is absolute.", nameof(path));
-        if (!_platform.SupportsMultipleViews) return false;
+        if (!_platform.ShowsWindowDocuments) return false;
         RepresentedFile = path;
         return true;
     }
@@ -700,7 +700,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     public bool TrySetDocumentEdited(bool edited)
     {
         ThrowIfClosed();
-        if (!_platform.SupportsMultipleViews) return false;
+        if (!_platform.ShowsWindowDocuments) return false;
         IsDocumentEdited = edited;
         return true;
     }

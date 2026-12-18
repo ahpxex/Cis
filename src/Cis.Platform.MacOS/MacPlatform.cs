@@ -274,6 +274,10 @@ public sealed partial class MacPlatform : IPlatform
     /// <remarks>Borderless non-activating panels, child windows of their owners' (see <see cref="WindowKind.Popup"/>).</remarks>
     public bool SupportsPopupWindows => true;
 
+    public bool ShowsWindowDocuments => true;
+
+    public bool SupportsWindowTabs => true;
+
     public bool SupportsStatusItems => true;
 
     public IStatusItem CreateStatusItem(Action? pressed)
