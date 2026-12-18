@@ -400,7 +400,8 @@ public class Slider : Element
         return Math.Round(_value, decimals).ToString(CultureInfo.CurrentCulture);
     }
 
-    protected internal override AccessibilityRange? AccessibilityRange => new(_value, _minimum, EffectiveMaximum);
+    protected internal override AccessibilityRange? AccessibilityRange =>
+        new(_value, _minimum, EffectiveMaximum) { SmallChange = SmallChange, LargeChange = LargeChange };
 
     protected internal override AccessibilityActions DefaultAccessibilityActions =>
         AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.SetValue;

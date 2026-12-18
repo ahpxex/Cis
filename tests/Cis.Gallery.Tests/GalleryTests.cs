@@ -248,7 +248,7 @@ public class GalleryTests
                     // The level's slider and bar read the state's level.
                     var sliders = nodes.Where(n => n.Role == AccessibilityRole.Slider).ToList();
                     Assert.Equal(3, sliders.Count);
-                    Assert.Equal(new AccessibilityRange(state.Level.Value, 0, 100), sliders[0].Range);
+                    Assert.Equal(new AccessibilityRange(state.Level.Value, 0, 100) { SmallChange = 1, LargeChange = 10 }, sliders[0].Range);
                     var level = Assert.Single(nodes, n => n.Role == AccessibilityRole.ProgressIndicator);
                     Assert.Equal(new AccessibilityRange(state.Level.Value / 100, 0, 1), level.Range);
                     break;

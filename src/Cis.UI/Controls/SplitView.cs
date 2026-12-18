@@ -494,7 +494,7 @@ public sealed class SplitViewDivider : Element
         MathF.Round(_view.EffectivePosition).ToString(CultureInfo.CurrentCulture);
 
     protected internal override AccessibilityRange? AccessibilityRange =>
-        new(MathF.Round(_view.EffectivePosition), _view.Minimum, MathF.Round(_view.Maximum));
+        new(MathF.Round(_view.EffectivePosition), _view.Minimum, MathF.Round(_view.Maximum)) { SmallChange = SplitView.KeyStep };
 
     protected internal override AccessibilityActions DefaultAccessibilityActions =>
         AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.SetValue;
