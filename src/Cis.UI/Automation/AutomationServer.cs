@@ -108,7 +108,8 @@ public sealed class AutomationServer : IDisposable
     private async Task ServeAsync(Stream client)
     {
         var connection = new AutomationConnection();
-        // Replies and events go out on the same stream, one whole line at a time.
+        // Replies and events go out on the same stream, one whole line at a time, a reply after the events queued
+        // before its command finished.
         using var writing = new SemaphoreSlim(1, 1);
         using var ended = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         Task? events = null;
@@ -133,6 +134,7 @@ public sealed class AutomationServer : IDisposable
                     await running.CancelAsync().ConfigureAwait(false);
                 }
                 var (reply, afterReply) = await command.ConfigureAwait(false);
+                await connection.CaughtUpAsync().WaitAsync(_stop.Token).ConfigureAwait(false);
                 await writing.WaitAsync(_stop.Token).ConfigureAwait(false);
                 try
                 {
@@ -170,7 +172,7 @@ public sealed class AutomationServer : IDisposable
         {
             while (true)
             {
-                var line = await connection.NextAsync(ended).ConfigureAwait(false);
+                var (line, isEvent) = await connection.NextAsync(ended).ConfigureAwait(false);
                 await writing.WaitAsync(ended).ConfigureAwait(false);
                 try
                 {
@@ -180,11 +182,13 @@ public sealed class AutomationServer : IDisposable
                 {
                     writing.Release();
                 }
+                if (isEvent) connection.Written();
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException or SocketException or ChannelClosedException)
         {
-            // The connection ended.
+            // The connection ended: no reply waits for events that won't be written.
+            connection.Complete();
         }
     }
 

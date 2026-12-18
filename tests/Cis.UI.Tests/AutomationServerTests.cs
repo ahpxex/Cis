@@ -357,6 +357,82 @@ public sealed class AutomationServerTests : IDisposable
         _platform.RunUntil(() => _app.Watcher is null, TimeSpan.FromSeconds(10));
     }
 
+    /// <summary>
+    /// A reply goes out after the events queued before its command finished: a client hears what a command caused
+    /// before the command's reply, and no event of a kind it unsubscribed from after the reply saying so. Read off the
+    /// wire itself, lines in the order they came, by a client that stops reading while the app writes megabytes to its
+    /// console: the server's sender is stuck mid-queue when the request to unsubscribe comes, as with a slow client.
+    /// </summary>
+    [Fact]
+    public void A_reply_comes_after_the_events_queued_before_it_so_none_unsubscribed_from_follows_it()
+    {
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var stream = PrivateChannel.TryConnect(SocketPath) ?? throw new InvalidOperationException("Nothing serves.");
+        var lines = new System.Collections.Concurrent.BlockingCollection<(string Line, bool IsEvent)>();
+        using var reading = new ManualResetEventSlim(true);
+        var dispatcher = _platform.Dispatcher;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                using var reader = new StreamReader(stream, new UTF8Encoding(false), leaveOpen: true);
+                while (reading.Wait(Timeout.Infinite, Cancel) && reader.ReadLine() is { } line)
+                {
+                    lines.Add((line, JsonDocument.Parse(line).RootElement.TryGetProperty("event", out _)));
+                    dispatcher.Post(static () => { });
+                }
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
+            {
+                // The test closed the connection, or ended.
+            }
+        }, Cancel);
+        void Send(string json)
+        {
+            stream.Write(Encoding.UTF8.GetBytes(json + "\n"));
+            stream.Flush();
+        }
+        // Pumps the UI thread until a reply comes; the events that came first.
+        List<string> Reply()
+        {
+            var before = new List<string>();
+            var replied = false;
+            _platform.RunUntil(() =>
+            {
+                while (!replied && lines.TryTake(out var next))
+                {
+                    if (next.IsEvent) before.Add(next.Line);
+                    else replied = true;
+                }
+                return replied;
+            }, TimeSpan.FromSeconds(20));
+            return before;
+        }
+
+        Send("""{"command": "subscribe", "events": "console"}""");
+        _ = Reply();
+        reading.Reset();
+        // More than any socket or pipe holds, while the client reads nothing: the sender blocks with events queued.
+        var marker = Guid.NewGuid().ToString("N");
+        var line = new string('x', ConsoleCapture.MaxLine - 40);
+        // Told in batches a tenth of a second apart, so several are queued behind the one being written.
+        for (var batch = 0; batch < 8; batch++)
+        {
+            for (var i = 0; i < 400; i++) Console.WriteLine($"{marker} {batch} {i} {line}");
+            RunFor(TimeSpan.FromMilliseconds(150));
+        }
+        Send("""{"command": "unsubscribe"}""");
+        // The request is read and runs on the UI thread meanwhile; its reply can't go out until the client reads.
+        RunFor(TimeSpan.FromMilliseconds(300));
+        reading.Set();
+        var heard = Reply();
+        Assert.Contains(heard, told => told.Contains(marker, StringComparison.Ordinal));
+        Console.WriteLine($"{marker} after");
+        var came = lines.TryTake(out var late, 300, Cancel);
+        Assert.False(came, $"An event came after the reply unsubscribing: {late.Line?[..Math.Min(200, late.Line.Length)]}");
+        stream.Dispose();
+    }
+
     [Fact]
     public void A_hot_reload_is_an_event_saying_what_each_window_did_and_windows_counts_them()
     {
@@ -745,13 +821,33 @@ public sealed class AutomationServerTests : IDisposable
     {
         var connection = new AutomationConnection();
         for (var i = 0; i < 300; i++) connection.Post(AutomationEvents.Line("tree", json => json.WriteNumber("n", i)));
-        var first = Encoding.UTF8.GetString(await connection.NextAsync(Cancel));
-        Assert.Equal("{\"event\":\"dropped\",\"count\":44}\n", first);
-        var next = Encoding.UTF8.GetString(await connection.NextAsync(Cancel));
-        Assert.Equal("{\"event\":\"tree\",\"n\":44}\n", next);
+        // A reply waits for the events queued before it: the lost ones count as gone.
+        var caughtUp = connection.CaughtUpAsync();
+        var (first, firstIsEvent) = await connection.NextAsync(Cancel);
+        Assert.Equal("{\"event\":\"dropped\",\"count\":44}\n", Encoding.UTF8.GetString(first));
+        Assert.False(firstIsEvent);
+        var (next, nextIsEvent) = await connection.NextAsync(Cancel);
+        Assert.Equal("{\"event\":\"tree\",\"n\":44}\n", Encoding.UTF8.GetString(next));
+        Assert.True(nextIsEvent);
+        connection.Written();
+        for (var i = 45; i < 300; i++)
+        {
+            Assert.False(caughtUp.IsCompleted);
+            _ = await connection.NextAsync(Cancel);
+            connection.Written();
+        }
+        Assert.True(caughtUp.IsCompleted);
+        Assert.True(connection.CaughtUpAsync().IsCompleted);
     }
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    /// <summary>Runs the app's UI thread as a real event loop does for <paramref name="time"/> (with the clock moving).</summary>
+    private void RunFor(TimeSpan time)
+    {
+        var running = Stopwatch.StartNew();
+        _platform.RunInRealTime(() => running.Elapsed >= time, time + TimeSpan.FromMilliseconds(100));
+    }
 
     /// <summary>
     /// Waits for <paramref name="task"/>, running the app's UI thread meanwhile (where the server's commands run). The
