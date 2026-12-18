@@ -32,5 +32,6 @@ public class StructSizeTests
         Assert.Equal(504, sizeof(User32.NONCLIENTMETRICSW));
         Assert.Equal(24, sizeof(DWriteFontProperty));
         Assert.Equal(8, sizeof(DWriteFontAxisValue));
+        Assert.Equal(48, sizeof(DxgiSwapChainDesc1));
     }
 }

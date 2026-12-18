@@ -50,4 +50,17 @@ internal static unsafe partial class Kernel32
     /// <summary>Frees memory the system allocated for the caller with LocalAlloc (security descriptors, SID strings).</summary>
     [LibraryImport("kernel32.dll")]
     public static partial nint LocalFree(void* memory);
+
+    /// <summary>WaitForSingleObjectEx's answer: the object was signaled.</summary>
+    public const uint WAIT_OBJECT_0 = 0;
+
+    /// <summary>WaitForSingleObjectEx's answer: the time ran out first.</summary>
+    public const uint WAIT_TIMEOUT = 0x102;
+
+    /// <summary>Waits for <paramref name="handle"/> to be signaled, at most <paramref name="milliseconds"/>.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial uint WaitForSingleObjectEx(nint handle, uint milliseconds, int alertable);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial int CloseHandle(nint handle);
 }

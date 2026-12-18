@@ -60,6 +60,7 @@ internal static unsafe class Com
         0x887A0006 => " (DXGI_ERROR_DEVICE_HUNG)",
         0x887A0007 => " (DXGI_ERROR_DEVICE_RESET)",
         0x887A0020 => " (DXGI_ERROR_DRIVER_INTERNAL_ERROR)",
+        0x887A0022 => " (DXGI_ERROR_NOT_CURRENTLY_AVAILABLE)",
         _ => "",
     };
 
