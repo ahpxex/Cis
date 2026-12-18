@@ -3,17 +3,18 @@ using Cis.Threading;
 namespace Cis.Platform.Windows;
 
 /// <summary>
-/// The app's commands on its taskbar button (<see cref="IAppTile.Menu"/>), kept in memory: the jump list is written
-/// from them (<see cref="WinAppTile"/>) after each change. Each entry has an id of its own for its run, which a jump
-/// list entry names to choose it.
+/// A menu the shell shows for the app, kept in memory: its commands on its taskbar button (<see cref="IAppTile.Menu"/>),
+/// which the jump list is written from (<see cref="WinAppTile"/>) after each change, and a notification icon's
+/// (<see cref="IStatusItem.Menu"/>), made into a popup menu as it opens (<see cref="WinStatusMenu"/>). Each entry has
+/// an id of its own for the process's run, which a jump list entry names to choose it.
 /// </summary>
-internal sealed class WinTileMenu : INativeMenu
+internal sealed class WinShellMenu : INativeMenu
 {
     private readonly Dispatcher _dispatcher;
     private readonly Action _changed;
-    private readonly List<WinTileMenuItem> _items = [];
+    private readonly List<WinShellMenuItem> _items = [];
 
-    internal WinTileMenu(Dispatcher dispatcher, Action changed)
+    internal WinShellMenu(Dispatcher dispatcher, Action changed)
     {
         _dispatcher = dispatcher;
         _changed = changed;
@@ -22,7 +23,7 @@ internal sealed class WinTileMenu : INativeMenu
     public int Count => _items.Count;
 
     /// <summary>The entries, in order, hidden ones included.</summary>
-    public IReadOnlyList<WinTileMenuItem> Items => _items;
+    public IReadOnlyList<WinShellMenuItem> Items => _items;
 
     public INativeMenuItem this[int index] => _items[index];
 
@@ -33,7 +34,7 @@ internal sealed class WinTileMenu : INativeMenu
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, _items.Count);
         if (kind is NativeMenuItemKind.EditMenu or NativeMenuItemKind.WindowMenu)
             throw new ArgumentException($"The platform's {kind} goes only among the menu bar's menus.", nameof(kind));
-        var item = new WinTileMenuItem(this, kind, chosen);
+        var item = new WinShellMenuItem(this, kind, chosen);
         _items.Insert(index, item);
         Changed();
         return item;
@@ -63,25 +64,25 @@ internal sealed class WinTileMenu : INativeMenu
 
     internal void Changed() => _changed();
 
-    /// <summary>The command with <paramref name="id"/> in this menu or its submenus, shown and enabled, as one in the jump list is; null if none is.</summary>
-    internal WinTileMenuItem? Find(int id)
+    /// <summary>The command with <paramref name="id"/> in this menu or its submenus, shown and enabled, as the shell shows them; null if none is.</summary>
+    internal WinShellMenuItem? Find(int id)
     {
         foreach (var item in _items)
         {
             // As the jump list shows them: neither hidden entries nor disabled ones, nor a disabled submenu's.
             if (!item.IsVisible || !item.IsEnabled) continue;
             if (item.Kind == NativeMenuItemKind.Command && item.Id == id) return item;
-            if (item.Submenu is WinTileMenu submenu && submenu.Find(id) is { } found) return found;
+            if (item.Submenu is WinShellMenu submenu && submenu.Find(id) is { } found) return found;
         }
         return null;
     }
 }
 
-/// <summary>An entry of a <see cref="WinTileMenu"/>.</summary>
-internal sealed class WinTileMenuItem : INativeMenuItem
+/// <summary>An entry of a <see cref="WinShellMenu"/>.</summary>
+internal sealed class WinShellMenuItem : INativeMenuItem
 {
     private static int s_lastId;
-    private readonly WinTileMenu _menu;
+    private readonly WinShellMenu _menu;
     private readonly Action? _chosen;
     private string _text = "";
     private bool _isEnabled = true;
@@ -89,16 +90,16 @@ internal sealed class WinTileMenuItem : INativeMenuItem
     private bool _isChecked;
     private MenuShortcut? _shortcut;
 
-    internal WinTileMenuItem(WinTileMenu menu, NativeMenuItemKind kind, Action? chosen)
+    internal WinShellMenuItem(WinShellMenu menu, NativeMenuItemKind kind, Action? chosen)
     {
         _menu = menu;
         Kind = kind;
         _chosen = chosen;
         Id = Interlocked.Increment(ref s_lastId);
-        if (kind == NativeMenuItemKind.Submenu) Submenu = new WinTileMenu(menu.Dispatcher, menu.Changed);
+        if (kind == NativeMenuItemKind.Submenu) Submenu = new WinShellMenu(menu.Dispatcher, menu.Changed);
     }
 
-    /// <summary>The entry's id for its run, which the jump list's entry for it names.</summary>
+    /// <summary>The entry's id for the process's run, which the jump list's entry for it names.</summary>
     internal int Id { get; }
 
     public NativeMenuItemKind Kind { get; }
@@ -121,7 +122,7 @@ internal sealed class WinTileMenuItem : INativeMenuItem
         set => Set(ref _isVisible, value);
     }
 
-    /// <summary>Kept, but the jump list shows no checks.</summary>
+    /// <summary>Shown by a notification icon's menu; a jump list shows no checks.</summary>
     public bool IsChecked
     {
         get => _isChecked;
@@ -132,7 +133,7 @@ internal sealed class WinTileMenuItem : INativeMenuItem
         }
     }
 
-    /// <summary>Kept, but nothing presses a jump list's entries by keys.</summary>
+    /// <summary>Kept, but the shell's menus have no shortcuts: the app's keys work in its windows.</summary>
     public MenuShortcut? Shortcut
     {
         get => _shortcut;
@@ -145,7 +146,7 @@ internal sealed class WinTileMenuItem : INativeMenuItem
 
     public INativeMenu? Submenu { get; }
 
-    /// <summary>Chooses the command, as its jump list entry does.</summary>
+    /// <summary>Chooses the command, as its entry in the shell's menu does.</summary>
     internal void Choose() => _chosen?.Invoke();
 
     private void Set<T>(ref T field, T value)

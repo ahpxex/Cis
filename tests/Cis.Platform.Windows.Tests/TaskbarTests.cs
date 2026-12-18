@@ -60,7 +60,7 @@ public sealed class TaskbarTests
     {
         var dispatcher = new Dispatcher(() => { });
         var changes = 0;
-        var menu = new WinTileMenu(dispatcher, () => changes++);
+        var menu = new WinShellMenu(dispatcher, () => changes++);
         Assert.Throws<ArgumentException>(() => menu.Insert(0, NativeMenuItemKind.EditMenu));
         Assert.Equal(0, changes);
 
@@ -72,16 +72,16 @@ public sealed class TaskbarTests
         _ = menu.Insert(3, NativeMenuItemKind.Separator);
         var disabled = Command(menu, "Disabled", chosen);
         disabled.IsEnabled = false;
-        var today = (WinTileMenuItem)menu.Insert(menu.Count, NativeMenuItemKind.Submenu);
+        var today = (WinShellMenuItem)menu.Insert(menu.Count, NativeMenuItemKind.Submenu);
         today.Text = "Today";
-        var buy = Command((WinTileMenu)today.Submenu!, "Buy milk", chosen);
-        var deeper = (WinTileMenuItem)today.Submenu!.Insert(1, NativeMenuItemKind.Submenu);
-        var call = Command((WinTileMenu)deeper.Submenu!, "Call Ann", chosen);
-        var off = (WinTileMenuItem)menu.Insert(menu.Count, NativeMenuItemKind.Submenu);
+        var buy = Command((WinShellMenu)today.Submenu!, "Buy milk", chosen);
+        var deeper = (WinShellMenuItem)today.Submenu!.Insert(1, NativeMenuItemKind.Submenu);
+        var call = Command((WinShellMenu)deeper.Submenu!, "Call Ann", chosen);
+        var off = (WinShellMenuItem)menu.Insert(menu.Count, NativeMenuItemKind.Submenu);
         off.Text = "Off";
-        var unreachable = Command((WinTileMenu)off.Submenu!, "Unreachable", chosen);
+        var unreachable = Command((WinShellMenu)off.Submenu!, "Unreachable", chosen);
         off.IsEnabled = false;
-        var empty = (WinTileMenuItem)menu.Insert(menu.Count, NativeMenuItemKind.Submenu);
+        var empty = (WinShellMenuItem)menu.Insert(menu.Count, NativeMenuItemKind.Submenu);
         empty.Text = "Empty";
         Assert.True(changes > 10);
 
@@ -117,9 +117,9 @@ public sealed class TaskbarTests
         Assert.False(content.IsEmpty);
     }
 
-    private static WinTileMenuItem Command(WinTileMenu menu, string text, List<string> chosen)
+    private static WinShellMenuItem Command(WinShellMenu menu, string text, List<string> chosen)
     {
-        var item = (WinTileMenuItem)menu.Insert(menu.Count, NativeMenuItemKind.Command, () => chosen.Add(text));
+        var item = (WinShellMenuItem)menu.Insert(menu.Count, NativeMenuItemKind.Command, () => chosen.Add(text));
         item.Text = text;
         return item;
     }

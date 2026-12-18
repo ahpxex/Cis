@@ -4,7 +4,7 @@ using static Cis.Interop.Windows.Taskbar;
 
 namespace Cis.Platform.Windows;
 
-/// <summary>An entry of the jump list: a command's text and its id (<see cref="WinTileMenuItem.Id"/>).</summary>
+/// <summary>An entry of the jump list: a command's text and its id (<see cref="WinShellMenuItem.Id"/>).</summary>
 internal sealed record JumpListEntry(string Title, int Id);
 
 /// <summary>A category of the jump list: a submenu's text and its commands.</summary>
