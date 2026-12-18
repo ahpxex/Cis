@@ -99,6 +99,13 @@ public sealed partial class SoftwareRenderer : IRenderer
     /// <summary>The rendered image: premultiplied BGRA8, rows of <see cref="PixelWidth"/> * 4 bytes.</summary>
     public ReadOnlySpan<byte> Pixels => _target.AsSpan(0, _width * _height * 4);
 
+    /// <summary>
+    /// The pixels the last <see cref="Render"/> drew: the whole frame, or the damage it was given snapped outward to
+    /// whole pixels and padded by one for anti-aliasing; empty when nothing was drawn. What a surface showing
+    /// <see cref="Pixels"/> needs to copy again.
+    /// </summary>
+    public PixelRect Drawn => _damage;
+
     /// <summary>The number of device pixels that <paramref name="logical"/> units span at <paramref name="scale"/>.</summary>
     public static int ToPixels(float logical, float scale)
     {
