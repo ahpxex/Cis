@@ -21,8 +21,8 @@ namespace Cis.Platform.Windows;
 /// </remarks>
 internal sealed partial class WinView
 {
-    // The dialog up, owned by the window, until its answer is posted back.
-    private WinDialog? _dialog;
+    // The dialog up, owned by the window, until its answer is posted back; read from the app's message box's thread too.
+    private volatile WinDialog? _dialog;
 
     /// <inheritdoc/>
     /// <remarks>A file dialog or a message box owned by the window, until its answer is in.</remarks>
@@ -73,7 +73,10 @@ internal sealed partial class WinView
         (started, var answer) = WinDialog.Start(_platform, Handle, $"Cis {name.ToLowerInvariant()}", closeMessage, closeWParam,
             dialog => show(dialog, options), whenAbandoned, () =>
             {
-                if (_dialog == started) _dialog = null;
+                if (_dialog != started) return;
+                _dialog = null;
+                // The dialog gave the window its input back as it closed; not while the app's message box is up.
+                UpdateEnabled();
             });
         _dialog = started;
         GiveKeyboardToDialog();
@@ -101,10 +104,19 @@ internal sealed partial class WinView
         if (_platform.IsAlertUp) throw new InvalidOperationException("The app's message box is up: it has the keyboard and the mouse, the app's windows take no input.");
     }
 
-    /// <summary>Takes the window's input away while the app's message box is up, or gives it back (<see cref="WinPlatform.ShowAlertAsync"/>).</summary>
-    internal void EnableInput(bool enabled)
+    /// <summary>Whether a dialog of the window's own is up, asked from any thread (the app's message box's, as it closes).</summary>
+    internal bool HasOwnDialog => _dialog is not null;
+
+    /// <summary>
+    /// Lets the window take input or not, as one rule has it whichever dialog changed: it takes none while a dialog of
+    /// its own or the app's message box is up (<see cref="WinPlatform.ShowAlertAsync"/>). A dialog of its own disables
+    /// it as it opens and enables it as it closes, by the system; this undoes that enabling under the app's message box,
+    /// and the app's message box enabling it under a dialog of its own.
+    /// </summary>
+    internal void UpdateEnabled()
     {
         if (_closed) return;
+        var enabled = _dialog is null && !_platform.IsAlertUp;
         _ = User32.EnableWindow(Handle, enabled ? 1 : 0);
         if (!enabled) GiveKeyboardToDialog();
     }

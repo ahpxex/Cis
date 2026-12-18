@@ -26,6 +26,7 @@ internal static unsafe partial class Comctl32
 
     // Notifications to the callback, and messages to the dialog.
     public const uint TDN_CREATED = 0;
+    public const uint TDN_BUTTON_CLICKED = 2;
     public const uint TDN_DESTROYED = 5;
     public const uint TDM_CLICK_BUTTON = User32.WM_USER + 102;
     public const uint TDM_CLICK_VERIFICATION = User32.WM_USER + 113;
