@@ -483,6 +483,14 @@ public sealed partial class WinPlatform : IPlatform
 
     public bool SupportsPopupWindows => false;
 
+    /// <inheritdoc/>
+    /// <remarks>False: Windows shows no file with a window, nor a mark for its unsaved changes; its apps put them in their titles.</remarks>
+    public bool ShowsWindowDocuments => false;
+
+    /// <inheritdoc/>
+    /// <remarks>False: Windows has no tabs of its own.</remarks>
+    public bool SupportsWindowTabs => false;
+
     public IReadOnlyList<Screen> Screens => WinScreens.Screens();
 
     public unsafe Point? PointerPosition

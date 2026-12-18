@@ -240,6 +240,20 @@ public interface IPlatform
     /// </summary>
     bool SupportsPopupWindows { get; }
 
+    /// <summary>
+    /// Whether the system shows a desktop window's file and its unsaved changes with the window
+    /// (<see cref="IPlatformView.TrySetRepresentedFile"/>, <see cref="IPlatformView.TrySetDocumentEdited"/>): on macOS, in
+    /// its title bar. Where it doesn't (Windows, whose apps mark them in their own titles), those return false, and an app
+    /// that wants them seen shows them itself.
+    /// </summary>
+    bool ShowsWindowDocuments { get; }
+
+    /// <summary>
+    /// Whether desktop windows can be the tabs of one window (<see cref="IPlatformView.TryAddTab"/>): on macOS. Where they
+    /// can't, each stays a window of its own.
+    /// </summary>
+    bool SupportsWindowTabs { get; }
+
     /// <summary>Whether the platform has a bar the app can keep items in (<see cref="CreateStatusItem"/>).</summary>
     bool SupportsStatusItems { get; }
 

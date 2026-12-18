@@ -182,10 +182,25 @@ public partial class HeadlessTests
         Assert.True(view.IsDocumentEdited);
 
         // The group is recorded; tabs are macOS's own, so none here.
+        Assert.False(platform.SupportsWindowTabs);
         Assert.Equal("documents", view.TabGroup);
         Assert.True(view.OpensAsTab);
         Assert.False(view.TryAddTab(other));
         Assert.Throws<ArgumentException>(() => view.TryAddTab(view));
         Assert.Throws<ArgumentException>(() => view.TryAddTab(new HeadlessPlatform().CreateView(new ViewOptions(), new RecordingHandler())));
+    }
+
+    [Fact]
+    public void Where_the_system_shows_no_file_or_unsaved_changes_with_a_window_they_are_refused()
+    {
+        var platform = new HeadlessPlatform(new HeadlessOptions { ShowsWindowDocuments = false });
+        Assert.False(platform.ShowsWindowDocuments);
+        var view = (HeadlessView)platform.CreateView(new ViewOptions(), new RecordingHandler());
+        Assert.False(view.TrySetRepresentedFile(TestPaths.Rooted("/tmp/notes.txt")));
+        Assert.False(view.TrySetDocumentEdited(true));
+        Assert.Null(view.RepresentedFile);
+        Assert.False(view.IsDocumentEdited);
+        // Still checked: a relative path is the app's mistake wherever it runs.
+        Assert.Throws<ArgumentException>(() => view.TrySetRepresentedFile("notes.txt"));
     }
 }

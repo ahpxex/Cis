@@ -69,6 +69,13 @@ public sealed record HeadlessOptions
     /// </summary>
     public bool SupportsPopupWindows { get; init; }
 
+    /// <summary>
+    /// Whether the system is taken to show a window's file and unsaved changes (<see cref="IPlatform.ShowsWindowDocuments"/>):
+    /// on, as at first, recording what the app sets (<see cref="HeadlessView.RepresentedFile"/>, <see cref="HeadlessView.IsDocumentEdited"/>),
+    /// as macOS shows them; off, as on Windows, refusing them.
+    /// </summary>
+    public bool ShowsWindowDocuments { get; init; } = true;
+
     /// <summary>The materials views can show under them (<see cref="ViewOptions.Backdrop"/>): all of them unless set.</summary>
     public IReadOnlyCollection<WindowBackdrop> Backdrops { get; init; } = [WindowBackdrop.Window, WindowBackdrop.Sidebar, WindowBackdrop.Menu, WindowBackdrop.Hud];
 
@@ -389,6 +396,12 @@ public sealed partial class HeadlessPlatform : IPlatform
     public bool SupportsMultipleViews => Options.SupportsMultipleViews;
 
     public bool SupportsPopupWindows => Options.SupportsPopupWindows && Options.SupportsMultipleViews;
+
+    public bool ShowsWindowDocuments => Options.ShowsWindowDocuments && Options.SupportsMultipleViews;
+
+    /// <inheritdoc/>
+    /// <remarks>False: tabs are left to the platforms that have them; the tab group a view asks for is recorded (<see cref="HeadlessView.TabGroup"/>).</remarks>
+    public bool SupportsWindowTabs => false;
 
     public KeyBindingStyle KeyBindings => Options.KeyBindings;
 
