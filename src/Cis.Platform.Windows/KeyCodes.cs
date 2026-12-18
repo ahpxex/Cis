@@ -182,8 +182,9 @@ internal static class KeyCodes
     /// <summary>
     /// What the key at <paramref name="physical"/> means in the active layout: for a key that types a character
     /// (<see cref="LayoutKeys.TypesCharacter"/>), the logical key of the character the layout gives
-    /// <paramref name="virtualKey"/> without modifiers (unidentified for a dead key, which types nothing yet); any other
-    /// key means what its position says.
+    /// <paramref name="virtualKey"/> without modifiers (unidentified for a dead key, which types nothing yet); a keypad
+    /// key that moves rather than types (Num Lock off, or Shift held with it on), the navigation key its virtual key
+    /// says (its 6 is the Right arrow, its 0 Insert, its 5 Clear); any other key means what its position says.
     /// </summary>
     /// <remarks>
     /// <c>MapVirtualKeyExW</c> reads the layout without changing its state, unlike <c>ToUnicodeEx</c>, which would take
@@ -191,6 +192,7 @@ internal static class KeyCodes
     /// </remarks>
     public static Key Logical(Key physical, int virtualKey, nint layout)
     {
+        if (physical is >= Key.Numpad0 and <= Key.Numpad9 or Key.NumpadDecimal && KeypadNavigation(virtualKey) is { } moves) return moves;
         if (!LayoutKeys.TypesCharacter(physical)) return physical;
         var mapped = MapVirtualKeyExW((uint)virtualKey, MAPVK_VK_TO_CHAR, layout);
         // The top bit marks a dead key.
@@ -219,6 +221,23 @@ internal static class KeyCodes
         (physical, scanCode, virtualKey) = (Key.Unidentified, 0, 0);
         return false;
     }
+
+    /// <summary>The navigation key a keypad key's virtual key is with Num Lock off; null for any other virtual key.</summary>
+    private static Key? KeypadNavigation(int virtualKey) => virtualKey switch
+    {
+        0x21 => Key.PageUp,
+        0x22 => Key.PageDown,
+        0x23 => Key.End,
+        0x24 => Key.Home,
+        0x25 => Key.ArrowLeft,
+        0x26 => Key.ArrowUp,
+        0x27 => Key.ArrowRight,
+        0x28 => Key.ArrowDown,
+        0x2D => Key.Insert,
+        0x2E => Key.Delete,
+        0x0C => Key.NumpadClear,
+        _ => null,
+    };
 
     /// <summary>The virtual key a keypad digit or decimal point has with Num Lock on (the scan code alone gives the navigation key).</summary>
     private static int? KeypadVirtualKey(Key physical) => physical switch
