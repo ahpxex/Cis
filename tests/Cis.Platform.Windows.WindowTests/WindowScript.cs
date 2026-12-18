@@ -78,9 +78,13 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     private TimeSpan _maxGap;
     // Each gap between frames while measuring: how long, before which frame, when it ended, and the CPU time the
     // process used over it; and each resize call's length, from the frame it was made in.
-    private readonly List<(TimeSpan Gap, int Frame, TimeSpan At, TimeSpan Cpu)> _gaps = [];
+    // And for each gap, how far the frame's target time moved on (a follow-up frame drawn at once for a resize keeps
+    // the last one's; a frame of the next refresh moves it a refresh on) and how long the handler had returned.
+    private readonly List<(TimeSpan Gap, int Frame, TimeSpan At, TimeSpan Cpu, TimeSpan Target, TimeSpan SinceReturn)> _gaps = [];
     private readonly List<(TimeSpan Took, int Frame)> _resizeCalls = [];
     private TimeSpan _lastGapCpu;
+    private TimeSpan _lastGapTarget;
+    private TimeSpan _lastReturn;
     private bool _measureGaps;
     private bool _resizeEveryFrame;
     private bool _useKeys = true;
@@ -604,7 +608,8 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
             // for its frame: whether the renderer skipped any says if it was a buffer it waited a second for and didn't
             // get), or the process waited for a core (the probe woke as late, and the process used little CPU).
             var longest = string.Join(", ", _gaps.OrderByDescending(g => g.Gap).Take(3).Select(g =>
-                $"{g.Gap.TotalMilliseconds:F0} ms before frame {g.Frame}, using {g.Cpu.TotalMilliseconds:F0} ms of CPU"));
+                $"{g.Gap.TotalMilliseconds:F0} ms before frame {g.Frame}, using {g.Cpu.TotalMilliseconds:F0} ms of CPU, " +
+                $"{g.SinceReturn.TotalMilliseconds:F0} ms after the last frame's handler returned, its target {g.Target.TotalMilliseconds:F0} ms on"));
             var calls = string.Join(", ", _resizeCalls.OrderByDescending(c => c.Took).Take(3).Select(c => $"{c.Took.TotalMilliseconds:F0} ms in frame {c.Frame}"));
             var (late, lateAt) = probe.Latest;
             var worst = _gaps.Count == 0 ? default : _gaps.MaxBy(g => g.Gap);
@@ -857,11 +862,12 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         var cpu = _measureGaps ? Environment.CpuUsage.TotalTime : default;
         if (_measureGaps && _lastGapFrame != default)
         {
-            _gaps.Add((now - _lastGapFrame, _frames + 1, now, cpu - _lastGapCpu));
+            _gaps.Add((now - _lastGapFrame, _frames + 1, now, cpu - _lastGapCpu, timing.TargetTime - _lastGapTarget, now - _lastReturn));
             if (now - _lastGapFrame > _maxGap) _maxGap = now - _lastGapFrame;
         }
         _lastGapFrame = now;
         _lastGapCpu = cpu;
+        _lastGapTarget = timing.TargetTime;
         _lastFrameAt = now;
         _lastTiming = timing;
         _frames++;
@@ -896,6 +902,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         var frame = _frame;
         _frame = null;
         frame?.SetResult();
+        _lastReturn = WinClock.Now;
         return damage;
     }
 
