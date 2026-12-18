@@ -25,6 +25,13 @@ namespace Cis.Rendering.D3D11;
 /// input while it is the target binds nothing. So each pass binds its target first and its inputs after, and
 /// <see cref="EndPass"/> unbinds both: the next pass may read the page this one drew.
 /// </para>
+/// <para>
+/// With a presenter (a window's swap chain), the buffer acquired for a frame is a texture handle too, with a render
+/// target view and no shader view: the core only ever draws into it. Its entry is kept while the presenter gives the
+/// same buffer, and released before the presenter resizes its buffers, which it can't while a view of them is alive.
+/// The presenter is the backend's: it is released after the device's work is flushed and before the device, so a
+/// renderer made after a lost device can make a new swap chain for the same window.
+/// </para>
 /// </remarks>
 internal sealed unsafe class D3D11Backend : IGpuBackend
 {
@@ -34,6 +41,7 @@ internal sealed unsafe class D3D11Backend : IGpuBackend
     private const int MinClips = 64;
 
     private readonly D3D11Device _device;
+    private readonly ID3D11Presenter? _presenter;
     private readonly FrameSlot[] _slots;
     private FrameSlot? _slot;
     private GpuTime _gpuTime;
@@ -52,14 +60,20 @@ internal sealed unsafe class D3D11Backend : IGpuBackend
     private int _targetWidth;
     private int _targetHeight;
 
+    // The presenter's buffer acquired last, as a texture handle; 0 when none is held.
+    private nint _drawable;
+
     // What frames are read back through.
     private ID3D11Texture2D* _readback;
     private int _readbackWidth;
     private int _readbackHeight;
 
-    public D3D11Backend(D3D11Device device)
+    /// <param name="presenter">Where finished frames are shown, or null to draw offscreen; the backend owns it.</param>
+    public D3D11Backend(D3D11Device device, ID3D11Presenter? presenter = null)
     {
         _device = device;
+        _presenter = presenter;
+        presenter?.Attach(device.Device);
         _slots = new FrameSlot[Slots];
         for (var i = 0; i < _slots.Length; i++) _slots[i] = new FrameSlot(device.Device);
         _instances = new StructuredBuffer(device.Device, GpuInstance.Size, MinInstances, "instance");
@@ -73,6 +87,9 @@ internal sealed unsafe class D3D11Backend : IGpuBackend
 
     public void MarkLost() => _lost = true;
 
+    /// <summary>Whether the device is on the debug layer, whose complaints fail the frame (<see cref="D3D11Device.OnDebugLayer"/>).</summary>
+    public bool OnDebugLayer => _device.OnDebugLayer;
+
     /// <summary>
     /// The bytes of the GPU resources this backend made and still holds: textures, the instance and clip buffers, the
     /// readback copy and the constants. Counted here rather than asked of the adapter, whose count
@@ -80,9 +97,6 @@ internal sealed unsafe class D3D11Backend : IGpuBackend
     /// keep at all (it stays 0 after a 16 MB texture, seen on CI), so it couldn't show one renderer's memory staying
     /// bounded. What the driver keeps for itself on top isn't counted.
     /// </summary>
-    /// <summary>Whether the device is on the debug layer, whose complaints fail the frame (<see cref="D3D11Device.OnDebugLayer"/>).</summary>
-    public bool OnDebugLayer => _device.OnDebugLayer;
-
     public long AllocatedBytes => _textureBytes + _instances.Bytes + _clips.Bytes + ((long)_readbackWidth * _readbackHeight * 4) + Shaders.Constants.Size;
 
     /// <summary>None: <c>UpdateSubresource</c> copies from the core's staging.</summary>
@@ -92,7 +106,7 @@ internal sealed unsafe class D3D11Backend : IGpuBackend
 
     public nint EmptyTexture => _emptyTexture;
 
-    public bool Presents => false;
+    public bool Presents => _presenter is not null;
 
     public nint CreateTexture(GpuFormat format, int width, int height, bool renderTarget)
     {
@@ -131,7 +145,12 @@ internal sealed unsafe class D3D11Backend : IGpuBackend
             throw;
         }
 
-        var bytes = (long)width * height * (format == GpuFormat.R8 ? 1 : 4);
+        return Add(texture, view, target, (long)width * height * (format == GpuFormat.R8 ? 1 : 4));
+    }
+
+    /// <summary>Takes the references to a texture and its views into a new handle, counting <paramref name="bytes"/> of memory.</summary>
+    private nint Add(ID3D11Texture2D* texture, ID3D11ShaderResourceView* view, ID3D11RenderTargetView* target, long bytes)
+    {
         _textureBytes += bytes;
         int index;
         if (_freeTextures.Count > 0)
@@ -197,7 +216,47 @@ internal sealed unsafe class D3D11Backend : IGpuBackend
     public bool TryAcquireDrawable(int width, int height, out nint texture)
     {
         texture = 0;
-        return false;
+        if (_presenter is null) return false;
+        if (_presenter.Width != width || _presenter.Height != height)
+        {
+            ReleaseDrawable();
+            _presenter.Resize(width, height);
+            // The device went away while resizing: the next frame finds it lost and the renderer is made again.
+            if (_presenter.Width != width || _presenter.Height != height)
+            {
+                MarkLost();
+                return false;
+            }
+        }
+        if (!_presenter.TryAcquire(out var buffer)) return false;
+        if (_drawable != 0 && Find(_drawable).Resource == buffer)
+        {
+            // The same buffer as before (Direct3D 11 turns the swap chain's buffers behind buffer 0): its view is kept.
+            Com.Release(ref buffer);
+        }
+        else
+        {
+            ReleaseDrawable();
+            ID3D11RenderTargetView* target;
+            var hr = _device.Device->CreateRenderTargetView((ID3D11Resource*)buffer, null, &target);
+            if (hr < 0)
+            {
+                Com.Release(ref buffer);
+                throw Com.Failure(hr, "ID3D11Device::CreateRenderTargetView (the presenter's buffer)");
+            }
+            // The presenter's memory, not counted as the backend's.
+            _drawable = Add(buffer, null, target, 0);
+        }
+        texture = _drawable;
+        return true;
+    }
+
+    /// <summary>Lets go of the presenter's buffer and its view, if held.</summary>
+    private void ReleaseDrawable()
+    {
+        if (_drawable == 0) return;
+        ReleaseTexture(_drawable);
+        _drawable = 0;
     }
 
     public void Upload(ReadOnlySpan<byte> staging, ReadOnlySpan<GpuUpload> uploads)
@@ -286,8 +345,18 @@ internal sealed unsafe class D3D11Backend : IGpuBackend
     {
         var context = _device.Context;
         _slot!.End(context);
-        context->Flush();
-        _device.ThrowIfDebugLayerComplained("a frame was submitted");
+        if (present)
+        {
+            // Presenting sends the queued work to the GPU, as Flush would.
+            var hr = _presenter!.Present();
+            if (hr is Dxgi.ErrorDeviceRemoved or Dxgi.ErrorDeviceReset) MarkLost();
+            else Com.ThrowIfFailed(hr, "IDXGISwapChain::Present");
+        }
+        else
+        {
+            context->Flush();
+        }
+        _device.ThrowIfDebugLayerComplained(present ? "a frame was presented" : "a frame was submitted");
     }
 
     public GpuTime GpuTimeSpent => _gpuTime;
@@ -349,6 +418,7 @@ internal sealed unsafe class D3D11Backend : IGpuBackend
             slot.WaitUntilDone(_device.Context, ref _gpuTime);
             slot.Dispose();
         }
+        ReleaseDrawable();
         if (_emptyTexture != 0) ReleaseTexture(_emptyTexture);
         _emptyTexture = 0;
         for (var i = 0; i < _textureCount; i++)
@@ -362,6 +432,14 @@ internal sealed unsafe class D3D11Backend : IGpuBackend
         _instances.Dispose();
         _clips.Dispose();
         Com.Release(ref _readback);
+        if (_presenter is not null)
+        {
+            // Destroyed objects go once the context lets go of them and its queue is sent: only then can the window
+            // have a new swap chain (and the debug layer not find the old one alive).
+            _device.Context->ClearState();
+            _device.Context->Flush();
+            _presenter.Dispose();
+        }
         _device.Dispose();
     }
 
