@@ -124,12 +124,16 @@ internal sealed unsafe partial class UiaNode
         node.Role is AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator or AccessibilityRole.Splitter;
 
     /// <summary>
-    /// Whether the node reads a value as text (the value pattern): an editable's text, a pop-up button's choice, a spin
-    /// button's part, and the value of any other node that has one but for numbers and toggles, which have their own patterns.
+    /// Whether the node reads a value as text (the value pattern): an editable's text (not a document's), a pop-up
+    /// button's choice, a spin button's part, and the value of any other node that has one but for numbers and toggles,
+    /// which have their own patterns.
     /// </summary>
     public static bool HasValuePattern(IAccessibilityNode node) => node.Role switch
     {
-        AccessibilityRole.TextField or AccessibilityRole.TextArea or AccessibilityRole.PopUpButton or AccessibilityRole.SpinButton => true,
+        // A read-only text area reads as a document, whose content is read through its text pattern: as a value it
+        // would be a book's whole chapter copied out at each question.
+        AccessibilityRole.TextArea => (node.States & AccessibilityStates.ReadOnly) == 0,
+        AccessibilityRole.TextField or AccessibilityRole.PopUpButton or AccessibilityRole.SpinButton => true,
         AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator or AccessibilityRole.Splitter or AccessibilityRole.BusyIndicator or
             AccessibilityRole.CheckBox or AccessibilityRole.RadioButton or AccessibilityRole.Switch or AccessibilityRole.ToggleButton or
             AccessibilityRole.Text => false,
