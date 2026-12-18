@@ -332,6 +332,12 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
     }
 
     /// <summary>
+    /// The variable that keeps the app from writing to the user's shell (on Windows, its URL schemes' and document
+    /// types' keys, its jump list): an agent's run leaves the user's system as it found it, as it leaves their data.
+    /// </summary>
+    private const string NoShellRegistration = "CIS_NO_SHELL_REGISTRATION";
+
+    /// <summary>
     /// Starts <paramref name="command"/> apart from this process (it runs on when this one exits), its output and
     /// errors written to <paramref name="log"/>, its input empty, and <c>CIS_AUTOMATION</c> set to <paramref name="socket"/>.
     /// </summary>
@@ -345,7 +351,11 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
     private static int StartDetached(IReadOnlyList<string> command, string log, string socket)
     {
         if (OperatingSystem.IsWindows())
-            return DetachedProcess.Start(command, log, Environment.CurrentDirectory, new Dictionary<string, string> { ["CIS_AUTOMATION"] = socket });
+        {
+            return DetachedProcess.Start(command, log, Environment.CurrentDirectory,
+                new Dictionary<string, string> { ["CIS_AUTOMATION"] = socket, [NoShellRegistration] = "1" });
+        }
+
         var start = new ProcessStartInfo("/bin/sh")
         {
             UseShellExecute = false,
@@ -358,6 +368,7 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
         start.ArgumentList.Add(log);
         foreach (var word in command) start.ArgumentList.Add(word);
         start.Environment["CIS_AUTOMATION"] = socket;
+        start.Environment[NoShellRegistration] = "1";
         using var shell = Process.Start(start) ?? throw new InvalidOperationException("the shell didn't start.");
         var printed = shell.StandardOutput.ReadToEnd();
         shell.WaitForExit();

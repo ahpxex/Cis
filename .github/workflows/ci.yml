@@ -96,6 +96,9 @@ jobs:
     env:
       # WARP is on every Windows: the Direct3D tests must run, never skip.
       CIS_REQUIRE_D3D11: "1"
+      # The runner is a machine of its own, but a run of an app's executable writes nothing to its shell all the same
+      # (no URL schemes, document types or jump list), as tests never register anything with the system.
+      CIS_NO_SHELL_REGISTRATION: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -146,6 +149,10 @@ jobs:
   windows-publish:
     runs-on: windows-latest
     timeout-minutes: 30
+    env:
+      # The runner is a machine of its own, but a run of an app's executable writes nothing to its shell all the same
+      # (no URL schemes, document types or jump list), as tests never register anything with the system.
+      CIS_NO_SHELL_REGISTRATION: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -174,6 +181,9 @@ jobs:
     timeout-minutes: 40
     env:
       CIS_REQUIRE_D3D11: "1"
+      # The runner is a machine of its own, but a run of an app's executable writes nothing to its shell all the same
+      # (no URL schemes, document types or jump list), as tests never register anything with the system.
+      CIS_NO_SHELL_REGISTRATION: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -205,6 +215,9 @@ jobs:
       CIS_WAIT_SCALE: "3"
       # WARP is on every Windows: the Direct3D tests must run, never skip.
       CIS_REQUIRE_D3D11: "1"
+      # The runner is a machine of its own, but a run of an app's executable writes nothing to its shell all the same
+      # (no URL schemes, document types or jump list), as tests never register anything with the system.
+      CIS_NO_SHELL_REGISTRATION: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

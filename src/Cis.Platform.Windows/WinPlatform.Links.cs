@@ -29,7 +29,7 @@ public sealed partial class WinPlatform
     /// </summary>
     private void StartSystemRuns()
     {
-        if (WinSystemRun.ThisExecutable() is { } executable)
+        if (WinSystemRun.RegisteringExecutable() is { } executable)
         {
             var owner = Identity.Name;
             if (DeclaredUrlSchemes.Count > 0) WinSystemRun.Register("URL schemes", () => WinUrlSchemes.Register(DeclaredUrlSchemes, owner, executable));
