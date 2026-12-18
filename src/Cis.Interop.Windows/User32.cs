@@ -842,4 +842,30 @@ internal static unsafe partial class User32
 
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial int UnregisterPowerSettingNotification(nint handle);
+
+    /// <summary>A hot key was pressed (<c>WM_HOTKEY</c>): its id in wParam.</summary>
+    public const uint WM_HOTKEY = 0x0312;
+
+    // A hot key's modifiers (RegisterHotKey's fsModifiers).
+    public const uint MOD_ALT = 0x0001;
+    public const uint MOD_CONTROL = 0x0002;
+    public const uint MOD_SHIFT = 0x0004;
+    public const uint MOD_WIN = 0x0008;
+
+    /// <summary>Holding the keys down presses the hot key once, not again as the key repeats (<c>MOD_NOREPEAT</c>).</summary>
+    public const uint MOD_NOREPEAT = 0x4000;
+
+    /// <summary>Another hot key of the keys is registered already, by this process or another (<c>ERROR_HOTKEY_ALREADY_REGISTERED</c>).</summary>
+    public const int ERROR_HOTKEY_ALREADY_REGISTERED = 1409;
+
+    /// <summary>
+    /// Has <paramref name="window"/> told of the key <paramref name="virtualKey"/> pressed with
+    /// <paramref name="modifiers"/>, whichever app is in front, which then doesn't see it (<see cref="WM_HOTKEY"/> with
+    /// <paramref name="id"/>); false with the last error set if it couldn't.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int RegisterHotKey(nint window, int id, uint modifiers, uint virtualKey);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int UnregisterHotKey(nint window, int id);
 }
