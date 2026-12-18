@@ -277,6 +277,13 @@ public sealed record HeadlessOptions
     /// <summary>Whether the platform has a menu bar (<see cref="IPlatform.MenuBar"/>), as desktops do; phones don't.</summary>
     public bool HasMenuBar { get; init; } = true;
 
+    /// <summary>
+    /// Whether the app's menu bar shows in its windows, drawn by the app, as on Windows
+    /// (<see cref="IPlatform.MenuBarInWindows"/>); with it, the platform has no menu bar of its own
+    /// (<see cref="HasMenuBar"/> must be false).
+    /// </summary>
+    public bool MenuBarInWindows { get; init; }
+
     /// <summary>Whether the platform shows the app's icon while it runs (<see cref="IPlatform.AppTile"/>).</summary>
     public bool HasAppTile { get; init; } = true;
 
@@ -355,6 +362,8 @@ public sealed partial class HeadlessPlatform : IPlatform
         Dispatcher = new Dispatcher(WakeUp, _clock);
         _context = new DispatcherSynchronizationContext(Dispatcher);
         _runPending = () => Dispatcher.RunPending();
+        if (Options.MenuBarInWindows && Options.HasMenuBar)
+            throw new ArgumentException("The app's menu bar shows in its windows or along the top of the screen, not both: give HasMenuBar = false with MenuBarInWindows.", nameof(options));
         if (Options.HasMenuBar) MenuBar = new HeadlessMenuBar(this);
         if (Options.HasAppTile) AppTile = new HeadlessAppTile(this);
         if (Options.NotificationsAvailable) Notifications = new HeadlessNotifications(this);
@@ -409,6 +418,9 @@ public sealed partial class HeadlessPlatform : IPlatform
     public HeadlessMenuBar? MenuBar { get; }
 
     INativeMenuBar? IPlatform.MenuBar => MenuBar;
+
+    /// <inheritdoc/>
+    public bool MenuBarInWindows => Options.MenuBarInWindows;
 
     /// <summary>The app's icon, kept in memory; null without <see cref="HeadlessOptions.HasAppTile"/>.</summary>
     public HeadlessAppTile? AppTile { get; }
