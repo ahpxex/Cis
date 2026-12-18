@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Not a test project: an app that runs the Windows backend in a real window of the desktop session, drives it with
+    window messages (sent as the system sends them, or posted through the message loop) and exits with 0 when everything
+    checked out. Cis.Platform.Windows.Tests runs it in a separate process.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Cis.Graphics.Path" Alias="Path" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Cis.Platform.Windows/Cis.Platform.Windows.csproj" />
+  </ItemGroup>
+
+</Project>

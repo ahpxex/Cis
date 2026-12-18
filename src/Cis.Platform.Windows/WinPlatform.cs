@@ -1,0 +1,472 @@
+using System.Runtime.ExceptionServices;
+using Cis.Graphics;
+using Cis.Threading;
+using static Cis.Interop.Windows.User32;
+
+namespace Cis.Platform.Windows;
+
+/// <summary>The Windows backend: Win32 windows drawn with the CPU renderer (Direct3D 11 to come, roadmap 2.2).</summary>
+/// <remarks>
+/// <para>
+/// <see cref="Run"/> runs the message loop, which is also the UI thread's <see cref="Dispatcher"/> loop: posted work
+/// wakes it with a message to a message-only window, so it is delivered inside the system's modal loops too (moving or
+/// resizing a window, a menu, a message box), which run their own loops and dispatch only messages sent to windows.
+/// Each window renders on its own render thread.
+/// </para>
+/// <para>
+/// The UI thread is a single-threaded COM apartment, as OLE drag and drop, the clipboard, the file dialogs and the text
+/// services need. .NET makes an app's main thread a multithreaded one unless <c>Main</c> says
+/// <c>[STAThread]</c>, which can't be changed once it is, so where the calling thread isn't one <see cref="Run"/>
+/// runs the loop on a thread of its own that is, and waits for it.
+/// </para>
+/// <para>
+/// Exceptions never cross into the system. One thrown by the application into the platform (from a window's message,
+/// a posted callback or timer, or a render thread) is a failure the app doesn't come back from: the platform writes it
+/// to the debugger's output, stops the message loop and from then on calls nothing of the app but
+/// <see cref="IViewHandler.OnClosed"/>; once the loop stopped it tells the application
+/// (<see cref="IApplication.OnUnhandledException"/>), closes the views and <see cref="Run"/> rethrows it.
+/// </para>
+/// <para>
+/// The <c>CIS_RENDERER</c> environment variable set to <c>software</c> forces the CPU renderer.
+/// </para>
+/// </remarks>
+public sealed partial class WinPlatform : IPlatform
+{
+    private const uint WakeMessage = WM_APP + 1;
+    private const uint TickMessage = WM_APP + 2;
+    private const uint StopMessage = WM_APP + 3;
+
+    private static WinPlatform? s_current;
+
+    private readonly IApplication _application;
+    private readonly List<WinView> _views = [];
+    private readonly MessageSink _sink;
+    private Dispatcher? _dispatcher;
+    private FrameClock? _clock;
+    private WinClipboard? _clipboard;
+    private ExceptionDispatchInfo? _failure;
+    private bool _stopping;
+    private bool _exited;
+    private bool _launched;
+    private bool _active;
+    private bool _quitsWithLastView = true;
+    private int _wakePosted;
+
+    private WinPlatform(IApplication application)
+    {
+        _application = application;
+        _sink = new MessageSink(this);
+    }
+
+    /// <summary>
+    /// The installed fonts, the same as a running platform's <see cref="IPlatform.Fonts"/>: usable from any thread
+    /// without the message loop (a test giving a headless platform the machine's fonts).
+    /// </summary>
+    public static ISystemFonts InstalledFonts { get; } = new WinSystemFonts();
+
+    /// <summary>
+    /// Runs <paramref name="application"/> until its last view closed (the user closed the windows, or the
+    /// application disposed them), on the calling thread if it is a single-threaded COM apartment and otherwise on a
+    /// thread of its own that is (see the remarks), which this waits for. Once it returned, it may be called again.
+    /// </summary>
+    /// <exception cref="Exception">
+    /// The first exception the application threw into the platform, rethrown with its stack trace (see
+    /// <see cref="IApplication.OnUnhandledException"/>). Its render threads have stopped and its views are closed.
+    /// </exception>
+    public static void Run(IApplication application)
+    {
+        ArgumentNullException.ThrowIfNull(application);
+        if (Volatile.Read(ref s_current) is not null) throw new InvalidOperationException("An application is already running.");
+        var platform = new WinPlatform(application);
+        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
+        {
+            platform.RunOnThisThread();
+        }
+        else
+        {
+            Exception? escaped = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    platform.RunOnThisThread();
+                }
+                catch (Exception ex)
+                {
+                    // Only the platform's own failures to start get here; the application's are in _failure.
+                    escaped = ex;
+                }
+            })
+            {
+                Name = "Cis UI",
+            };
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+            if (escaped is not null) ExceptionDispatchInfo.Throw(escaped);
+        }
+        platform._failure?.Throw();
+    }
+
+    private unsafe void RunOnThisThread()
+    {
+        if (Interlocked.CompareExchange(ref s_current, this, null) is not null) throw new InvalidOperationException("An application is already running.");
+        try
+        {
+            EnablePerMonitorDpi();
+            WindowClass.Register();
+            WindowClass.Create(_sink, "Cis messages", 0, 0, 0, 0, 0, 0, HWND_MESSAGE);
+            _dispatcher = new Dispatcher(Wake);
+            Dispatcher.InitializeUIThread(_dispatcher);
+            _clock = new FrameClock(PostTick);
+            _dispatcher.Post(OnLaunched);
+            try
+            {
+                MSG message;
+                while (GetMessageW(&message, 0, 0, 0) > 0)
+                {
+                    _ = TranslateMessage(&message);
+                    _ = DispatchMessageW(&message);
+                }
+            }
+            finally
+            {
+                _stopping = true;
+                // The loop ended as it should (the last view closed): the app is told it is ending, unless it failed.
+                TellExiting();
+                // Views still open here only if the application failed, and it is told before they close.
+                TellFailure();
+                foreach (var view in _views.ToArray()) view.Dispose();
+                _clock.Stop();
+                Dispatcher.ResetUIThread();
+                if (_sink.Handle != 0) _ = DestroyWindow(_sink.Handle);
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref s_current, null);
+        }
+    }
+
+    /// <summary>
+    /// Makes the process aware of each monitor's DPI (Per-Monitor V2), as the framework's application manifest does
+    /// for an app's executable; a process started from another (<c>dotnet</c>, a test host) has none of its own.
+    /// Once set, the process keeps it, so a later call fails harmlessly.
+    /// </summary>
+    internal static void EnablePerMonitorDpi() => _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
+    private void OnLaunched()
+    {
+        if (Failed) return;
+        _launched = true;
+        _application.OnLaunched(this);
+        if (!Failed && _views.Count == 0 && _quitsWithLastView) Stop();
+    }
+
+    /// <summary>Wakes the message loop to run posted work: from any thread, coalesced until the work ran.</summary>
+    private void Wake()
+    {
+        if (Interlocked.Exchange(ref _wakePosted, 1) == 1) return;
+        if (_sink.Handle == 0 || PostMessageW(_sink.Handle, WakeMessage, 0, 0) == 0) Volatile.Write(ref _wakePosted, 0);
+    }
+
+    private void PostTick()
+    {
+        if (_sink.Handle == 0 || PostMessageW(_sink.Handle, TickMessage, 0, 0) == 0) _clock?.Taken();
+    }
+
+    private void RunPending()
+    {
+        Volatile.Write(ref _wakePosted, 0);
+        // Once the application failed, posted work no longer runs (the dispatcher is shut down): only the loop stops.
+        if (Failed)
+        {
+            Stop();
+            return;
+        }
+        _dispatcher?.RunPending();
+    }
+
+    /// <summary>A refresh came: each view that asked for a frame produces one; the clock stops once none asks.</summary>
+    private void OnTick()
+    {
+        var clock = _clock!;
+        clock.Taken();
+        if (Failed) return;
+        var timing = new FrameTiming(clock.Target, clock.Interval);
+        var wanted = false;
+        foreach (var view in _views.ToArray()) wanted |= view.OnTick(timing);
+        if (!wanted) clock.Running = false;
+    }
+
+    /// <summary>A view asked for frames: the clock ticks until none asks.</summary>
+    internal void WantFrames()
+    {
+        if (_clock is { } clock && !_stopping) clock.Running = true;
+    }
+
+    /// <summary>The time between refreshes, as the display last said.</summary>
+    internal TimeSpan RefreshInterval => _clock?.Interval ?? TimeSpan.FromSeconds(1.0 / 60);
+
+    /// <summary>Stops the message loop, from the UI thread.</summary>
+    private void Stop()
+    {
+        if (_stopping) return;
+        _stopping = true;
+        PostQuitMessage(0);
+    }
+
+    internal void OnViewClosed(WinView view)
+    {
+        _views.Remove(view);
+        if (_views.Count == 0 && _quitsWithLastView && _launched) Stop();
+    }
+
+    /// <summary>Whether the application failed: nothing of it but <see cref="IViewHandler.OnClosed"/> is called anymore.</summary>
+    internal bool Failed => Volatile.Read(ref _failure) is not null;
+
+    /// <summary>
+    /// Records <paramref name="exception"/>, which the application threw into the platform, and if it is the first, as
+    /// the failure <see cref="Run"/> rethrows, and stops the message loop. Callable from any thread; never throws, as it
+    /// is what the platform's native entry points call when they catch one.
+    /// </summary>
+    internal static void ReportFailure(Exception exception)
+    {
+        var platform = Volatile.Read(ref s_current);
+        var first = platform is not null && Interlocked.CompareExchange(ref platform._failure, ExceptionDispatchInfo.Capture(exception), null) is null;
+        Log(first ? "The application failed and stops" : "The application threw again as it stopped", exception);
+        if (platform is null) return;
+        // Posted work stops at once; the loop is stopped on its thread.
+        platform._dispatcher?.Shutdown();
+        if (platform._dispatcher?.CheckAccess() == true) platform.Stop();
+        else if (platform._sink.Handle != 0) _ = PostMessageW(platform._sink.Handle, StopMessage, 0, 0);
+    }
+
+    /// <summary>Writes <paramref name="exception"/> to the debugger's output and the standard error, as best it can: never throws.</summary>
+    private static void Log(string what, Exception exception)
+    {
+        string text;
+        try
+        {
+            text = exception.ToString();
+        }
+        catch (Exception)
+        {
+            text = exception.GetType().FullName ?? "an exception";
+        }
+        try
+        {
+            System.Diagnostics.Debug.WriteLine($"cis: {what}: {text}");
+            Console.Error.WriteLine($"cis: {what}: {text}");
+        }
+        catch (Exception)
+        {
+            // Out of memory, most likely: what failed is still rethrown by Run.
+        }
+    }
+
+    private void TellFailure()
+    {
+        if (_failure is not { } failure) return;
+        try
+        {
+            _application.OnUnhandledException(failure.SourceException);
+        }
+        catch (Exception ex)
+        {
+            Log("The application threw from OnUnhandledException", ex);
+        }
+    }
+
+    /// <summary>Tells the application it is ending, once, unless it failed.</summary>
+    private void TellExiting()
+    {
+        if (_exited || Failed || !_launched) return;
+        _exited = true;
+        try
+        {
+            _application.OnExiting();
+        }
+        catch (Exception ex)
+        {
+            ReportFailure(ex);
+        }
+    }
+
+    // ---- IPlatform -----------------------------------------------------------------------------------------
+
+    public bool SupportsMultipleViews => true;
+
+    public KeyBindingStyle KeyBindings => KeyBindingStyle.Pc;
+
+    public IClipboard Clipboard => _clipboard ??= new WinClipboard(_sink.Handle);
+
+    public ISystemFonts Fonts => InstalledFonts;
+
+    public Dispatcher Dispatcher => _dispatcher ?? throw new InvalidOperationException("The platform is not running.");
+
+    /// <inheritdoc/>
+    /// <remarks>Windows shows the icon of the executable's resources, which <c>Cis.targets</c> puts there from <c>CisWindowsIcon</c>.</remarks>
+    public bool HasInstalledIcon => false;
+
+    public void SetApplicationIcon(Bitmap? icon) => Dispatcher.VerifyAccess();
+
+    public bool OpenUrl(Uri url)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        if (!url.IsAbsoluteUri) throw new ArgumentException($"'{url}' is not an absolute URL.", nameof(url));
+        Dispatcher.VerifyAccess();
+        return false;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>Null: an app's menus are drawn in its windows on Windows (roadmap 2.2).</remarks>
+    public INativeMenuBar? MenuBar => null;
+
+    public IAppTile? AppTile => null;
+
+    public INotifications? Notifications => null;
+
+    public ISecretStore? Secrets => null;
+
+    public bool SupportsPopupWindows => false;
+
+    public bool SupportsStatusItems => false;
+
+    public IStatusItem CreateStatusItem(Action? pressed) => throw new NotSupportedException("The Windows backend has no status items yet.");
+
+    public IReadOnlyList<Screen> Screens => WinScreens.Screens();
+
+    public unsafe Point? PointerPosition
+    {
+        get
+        {
+            POINT point;
+            return GetCursorPos(&point) != 0 ? WinScreens.ToLogical(point) : null;
+        }
+    }
+
+    public SystemColors? GetSystemColors(ColorScheme scheme) => null;
+
+    public bool IsActive => _active;
+
+    public bool IsSessionLocked => false;
+
+    public PowerState Power => new(PowerSource.Unknown, null, false);
+
+    public IDisposable? PreventSleep(SleepPrevention what, string reason) => null;
+
+    public void Beep() => _ = MessageBeep(MB_OK);
+
+    public void RegisterDataTypes(IReadOnlyList<string> types)
+    {
+        ArgumentNullException.ThrowIfNull(types);
+        foreach (var type in types)
+        {
+            if (!ClipboardContent.IsDataType(type)) throw new ArgumentException($"'{type}' isn't a kind of data an app names: reverse DNS, as 'com.example.note'.", nameof(types));
+        }
+    }
+
+    public ActivationPolicy ActivationPolicy => ActivationPolicy.Regular;
+
+    public bool TrySetActivationPolicy(ActivationPolicy policy) => false;
+
+    public bool IsHidden => false;
+
+    public bool TryHide(bool hidden) => false;
+
+    public bool TryActivate() => false;
+
+    public bool QuitsWithLastView
+    {
+        get => _quitsWithLastView;
+        set
+        {
+            _quitsWithLastView = value;
+            if (value && _launched && _views.Count == 0) Stop();
+        }
+    }
+
+    public bool Quit()
+    {
+        Dispatcher.VerifyAccess();
+        foreach (var view in _views.ToArray())
+        {
+            if (!view.AskToClose()) return false;
+        }
+        foreach (var view in _views.ToArray()) view.Dispose();
+        Stop();
+        return true;
+    }
+
+    public bool RevealFile(string path) => false;
+
+    public bool OpenFile(string path) => false;
+
+    public Task<string?> MoveToTrashAsync(string path) => Task.FromException<string?>(new IOException("The Windows backend can't move items to the Recycle Bin yet."));
+
+    public IRecentDocuments? RecentDocuments => null;
+
+    public IReadOnlyList<string> UrlSchemes => [];
+
+    public IGlobalShortcuts? GlobalShortcuts => null;
+
+    public ILaunchAtLogin? LaunchAtLogin => null;
+
+    public IFileBookmarks? FileBookmarks => null;
+
+    public ISpellChecker? SpellChecker => null;
+
+    public IPermissions? Permissions => null;
+
+    public IUserAuthentication? UserAuthentication => null;
+
+    public IMedia? Media => null;
+
+    public IUpdateInstaller? Updates => null;
+
+    public IScreenCapture? ScreenCapture => null;
+
+    public Task<AlertResult> ShowAlertAsync(AlertOptions options) => throw new NotSupportedException("The Windows backend has no message boxes yet.");
+
+    public IColorPanel? ColorPanel => null;
+
+    public IFontPanel? FontPanel => null;
+
+    public IPlatformView CreateView(ViewOptions options, IViewHandler handler)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(handler);
+        Dispatcher.VerifyAccess();
+        if (_stopping) throw new InvalidOperationException("The application is shutting down.");
+        if (options.Kind == WindowKind.Popup) throw new NotSupportedException("The Windows backend has no popup windows yet (SupportsPopupWindows).");
+        var view = new WinView(this, options, handler);
+        _views.Add(view);
+        return view;
+    }
+
+    /// <summary>The app became the active one, or stopped being it (<c>WM_ACTIVATEAPP</c>, sent to each of its windows).</summary>
+    internal void OnActivateApp(bool active) => _active = active;
+
+    /// <summary>The platform's message-only window: posted work, refresh ticks, and stopping from another thread.</summary>
+    private sealed class MessageSink(WinPlatform platform) : WindowTarget
+    {
+        protected internal override nint OnMessage(nint hwnd, uint message, nuint wParam, nint lParam)
+        {
+            switch (message)
+            {
+                case WakeMessage:
+                    platform.RunPending();
+                    return 0;
+                case TickMessage:
+                    platform.OnTick();
+                    return 0;
+                case StopMessage:
+                    platform.Stop();
+                    return 0;
+                default:
+                    return DefWindowProcW(hwnd, message, wParam, lParam);
+            }
+        }
+    }
+}

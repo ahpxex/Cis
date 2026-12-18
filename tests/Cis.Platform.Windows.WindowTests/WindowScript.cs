@@ -1,0 +1,964 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using Cis.Graphics;
+using static Cis.Interop.Windows.User32;
+
+namespace Cis.Platform.Windows.WindowTests;
+
+/// <summary>
+/// Opens a window and checks the backend in it: frames paced by the display and drawn into the window (read back from
+/// its pixels, a partial frame and the system's own repainting included), input as the system delivers it (messages
+/// sent to the window, and keys posted through the message loop, which makes their characters), resizing with a frame
+/// drawn before it returns, sizes kept to limits, moving, maximizing, minimizing and hiding, the dispatcher, the
+/// clipboard, and closing, as the user asks and as the app does.
+/// </summary>
+/// <remarks>
+/// A watchdog (<see cref="CheckProgress"/>) ends the process when the script stops making progress for
+/// <see cref="StallLimit"/> while the window is visible; hidden for longer than <see cref="HiddenLimit"/> (not by a step
+/// of its own), the run cannot proceed and ends too.
+/// </remarks>
+internal sealed partial class WindowScript(int mainThread) : IApplication, IViewHandler
+{
+    /// <summary>The longest wait for the next frame or step while the window is visible.</summary>
+    public static readonly TimeSpan StallLimit = TimeSpan.FromSeconds(10);
+
+    /// <summary>The longest the window may stay hidden before the run gives up.</summary>
+    public static readonly TimeSpan HiddenLimit = TimeSpan.FromSeconds(30);
+
+    /// <summary>The longest acceptable time between frames while the window is resized on every frame.</summary>
+    private static readonly TimeSpan s_maxResizeGap = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>The longest a step waits for something the system delivers later (a posted key's character, the pointer leaving).</summary>
+    private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(3);
+
+    private static readonly Color s_background = Color.FromRgba(40, 120, 200, 255);
+    private static readonly Color s_red = Color.FromRgba(200, 30, 30, 255);
+    private static readonly Color s_green = Color.FromRgba(0, 160, 60, 255);
+    private static readonly Color s_blue = Color.FromRgba(30, 40, 220, 255);
+    // Where the partial frame draws, in the lower half: copied from the wrong rows, it would show the background.
+    private static readonly Rect s_partial = new(100, 200, 40, 40);
+
+    private readonly List<string> _failures = [];
+    private readonly List<string> _steps = [];
+    private readonly List<string> _notChecked = [];
+    private readonly List<PointerEvent> _pointers = [];
+    private readonly List<KeyEvent> _keys = [];
+    private readonly List<ScrollEvent> _scrolls = [];
+    private readonly List<bool> _visibility = [];
+    private readonly List<bool> _focusChanges = [];
+    private readonly List<WindowPlacement> _placements = [];
+    private readonly List<(EditCommand Command, bool Perform)> _editCommands = [];
+    private readonly HashSet<EditCommand> _editCommandsTaken = [];
+    private readonly List<string> _calls = [];
+    private readonly DrawingContext _context = new();
+    private IPlatform? _platform;
+    private WinView? _view;
+    private TaskCompletionSource? _frame;
+    private int _frames;
+    private int _uiThread;
+    private ApartmentState _uiApartment;
+    private FrameTiming _lastTiming;
+    private TimeSpan _lastFrameAt;
+    private Size _lastFrameSize;
+    private TimeSpan _lastGapFrame;
+    private TimeSpan _maxGap;
+    private bool _measureGaps;
+    private bool _resizeEveryFrame;
+    private bool _useKeys = true;
+    private bool _continuous = true;
+    // What the frames draw: a color changing with each frame, or the fixed pattern the pixel checks read.
+    private bool _pattern;
+    // Whether the pattern's frames draw the blue square too, and say only it changed.
+    private bool _partial;
+    private bool _closed;
+    private volatile string _step = "starting";
+    private volatile bool _hidden;
+    private long _progress = Stopwatch.GetTimestamp();
+    private long _hiddenSince;
+    private volatile string _waitingAt = "";
+    // Whether a step hides the window on purpose (minimizing, hiding): hidden then is no locked screen.
+    private volatile bool _hiddenOnPurpose;
+
+    public void OnLaunched(IPlatform platform)
+    {
+        _platform = platform;
+        _uiThread = Environment.CurrentManagedThreadId;
+        _uiApartment = Thread.CurrentThread.GetApartmentState();
+        _view = (WinView)platform.CreateView(new ViewOptions { Title = "Cis window tests", Size = new Size(400, 300) }, this);
+        _ = RunAsync();
+    }
+
+    private async Task RunAsync()
+    {
+        try
+        {
+            await Script();
+            if (!_closed)
+            {
+                Fail($"{_step}: the script ended with the view still open");
+                _view?.Dispose();
+            }
+        }
+        catch (Exception ex)
+        {
+            Fail($"{_step}: {ex}");
+            _view?.Dispose();
+        }
+    }
+
+    private nint Hwnd => _view!.Handle;
+
+    private float Scale => _view!.Metrics.Scale;
+
+    private async Task Script()
+    {
+        var view = _view!;
+        Step("first frames");
+        await Frames(3);
+        Check(_uiApartment == ApartmentState.STA, $"the UI thread is a single-threaded apartment: {_uiApartment}");
+        Check(_uiThread != mainThread, "the UI thread is one of the platform's own, as the main thread is a multithreaded apartment");
+        Check(AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(Hwnd), DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) != 0,
+            "the window is aware of each monitor's DPI (Per-Monitor V2), though the process (dotnet) has no manifest saying so");
+        var dpi = GetDpiForWindow(Hwnd);
+        Check(view.Metrics.Scale == dpi / 96f, $"the scale is the window's DPI over 96: {view.Metrics.Scale} at {dpi} DPI");
+        var client = ClientRect();
+        Check(MathF.Abs((view.Metrics.Size.Width * Scale) - client.Width) < 0.5f && MathF.Abs((view.Metrics.Size.Height * Scale) - client.Height) < 0.5f,
+            $"the view's size is the client area's: {view.Metrics.Size} at {Scale}, client {client.Width}×{client.Height}");
+        Check(view.Metrics.Size == new Size(400, 300) || Scale != MathF.Round(Scale), $"the view opened at the size asked: {view.Metrics.Size}");
+        var interval = _lastTiming.RefreshInterval;
+        Check(interval >= TimeSpan.FromMilliseconds(4) && interval <= TimeSpan.FromMilliseconds(50), $"the refresh interval is a display's: {interval.TotalMilliseconds:F2} ms");
+        var ahead = _lastTiming.TargetTime - _lastFrameAt;
+        Check(ahead >= -interval && ahead <= interval * 3, $"a frame targets the next refresh: {ahead.TotalMilliseconds:F1} ms ahead of the clock (interval {interval.TotalMilliseconds:F2} ms)");
+        Check(!_visibility.Contains(false), $"the view was never told it is hidden: {string.Join(", ", _visibility)}");
+        var screens = _platform!.Screens;
+        Check(screens.Count(s => s.IsMain) == 1, $"one screen is the main one: {string.Join("; ", screens)}");
+        Check(view.Screen is { } screen && view.DesktopBounds is { } bounds && screen.Bounds.Intersects(bounds),
+            $"the view's screen holds it: {view.Screen} and {view.DesktopBounds}");
+
+        await Pixels(view);
+        Keys();
+        await Characters(view);
+        await Mouse(view);
+        Wheel();
+        await Resizing(view);
+        await FrameAtATime(view);
+        Limits(view);
+        Moving(view);
+        await States(view);
+        await Dispatching();
+        await Clipboard();
+        await Closing();
+    }
+
+    // ---- pixels --------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// What the frames draw reaches the window: read back from it, a frame that redraws a part only (copied from the
+    /// right rows), and the system's own repainting, from the frame drawn last.
+    /// </summary>
+    private async Task Pixels(WinView view)
+    {
+        Step("pixels");
+        _continuous = false;
+        _pattern = true;
+        await Frames(2);
+        view.WaitUntilRendered();
+        var size = view.Metrics.Size;
+        CheckPixel(new Point(5, 5), s_background, "the background");
+        CheckPixel(new Point(40, 40), s_red, "the red square at the top left");
+        CheckPixel(new Point(size.Width - 40, size.Height - 40), s_green, "the green square at the bottom right");
+
+        Step("a frame that draws a part");
+        _partial = true;
+        await Frames(1);
+        view.WaitUntilRendered();
+        CheckPixel(s_partial.Center, s_blue, "the blue square the partial frame drew");
+        // Rows taken from the bottom instead of the top would land here.
+        CheckPixel(new Point(s_partial.Center.X, size.Height - s_partial.Center.Y), s_background, "the background where rows counted from the wrong end would put it");
+        CheckPixel(new Point(40, 40), s_red, "the red square, which the partial frame left");
+        CheckPixel(new Point(size.Width - 40, size.Height - 40), s_green, "the green square, which the partial frame left");
+
+        Step("the system repaints");
+        var hdc = GetDC(Hwnd);
+        _ = Native.PatBlt(hdc, Physical(20), Physical(20), Physical(40), Physical(40), Native.BLACKNESS);
+        _ = ReleaseDC(Hwnd, hdc);
+        CheckPixel(new Point(40, 40), Colors.Black, "the square painted over");
+        InvalidateAll();
+        _ = Native.UpdateWindow(Hwnd);
+        CheckPixel(new Point(40, 40), s_red, "the red square again, as the window repainted from the last frame (WM_PAINT)");
+        CheckPixel(s_partial.Center, s_blue, "and the blue square");
+        _partial = false;
+        _pattern = false;
+        _continuous = true;
+        await Frames(1);
+    }
+
+    private unsafe RECT ClientRect()
+    {
+        RECT client;
+        _ = GetClientRect(Hwnd, &client);
+        return client;
+    }
+
+    private unsafe RECT WindowRect()
+    {
+        RECT window;
+        _ = GetWindowRect(Hwnd, &window);
+        return window;
+    }
+
+    private int Physical(float logical) => (int)MathF.Round(logical * Scale);
+
+    private unsafe void InvalidateAll() => _ = InvalidateRect(Hwnd, null, 0);
+
+    private void CheckPixel(Point at, Color expected, string what)
+    {
+        var hdc = GetDC(Hwnd);
+        var pixel = Native.GetPixel(hdc, (int)(at.X * Scale), (int)(at.Y * Scale));
+        _ = ReleaseDC(Hwnd, hdc);
+        var (r, g, b) = ((byte)pixel, (byte)(pixel >> 8), (byte)(pixel >> 16));
+        var rgba = expected.ToRgba32();
+        var (er, eg, eb) = ((byte)(rgba >> 24), (byte)(rgba >> 16), (byte)(rgba >> 8));
+        var close = pixel != Native.CLR_INVALID && Math.Abs(r - er) <= 2 && Math.Abs(g - eg) <= 2 && Math.Abs(b - eb) <= 2;
+        Check(close, $"{what}: at {at} the window shows {r},{g},{b}{(pixel == Native.CLR_INVALID ? " (invalid)" : "")}, not {er},{eg},{eb}");
+    }
+
+    // ---- keys ----------------------------------------------------------------------------------------------
+
+    private const int VK_A = 0x41;
+    private const int VK_B = 0x42;
+    private const int VK_C = 0x43;
+    private const int VK_RIGHT = 0x27;
+    private const int VK_NUMPAD6 = 0x66;
+    private const int VK_LSHIFT = 0xA0;
+    private const int VK_LCONTROL = 0xA2;
+
+    /// <summary>The <c>lParam</c> of a key message: one press, the key's scan code, whether it is extended, and its transition.</summary>
+    private static nint KeyParam(int scan, bool up = false, bool extended = false, bool repeat = false) =>
+        (nint)(1 | ((long)scan << 16) | (extended ? 1L << 24 : 0) | (up || repeat ? 1L << 30 : 0) | (up ? 1L << 31 : 0));
+
+    private void SendKey(uint message, int vk, int scan, bool extended = false, bool repeat = false) =>
+        SendMessageW(Hwnd, message, (nuint)vk, KeyParam(scan, message is WM_KEYUP or WM_SYSKEYUP, extended, repeat));
+
+    private void SendCharacter(char c) => SendMessageW(Hwnd, WM_CHAR, c, KeyParam(0));
+
+    /// <summary>Holds <paramref name="keys"/> down in the UI thread's key state, which the backend reads modifiers from, until disposed.</summary>
+    private static unsafe KeysHeld Holding(params int[] keys)
+    {
+        var state = stackalloc byte[256];
+        _ = Native.GetKeyboardState(state);
+        var before = new byte[256];
+        for (var i = 0; i < 256; i++) before[i] = state[i];
+        foreach (var key in keys) state[key] |= 0x80;
+        _ = Native.SetKeyboardState(state);
+        return new KeysHeld(before);
+    }
+
+    private sealed class KeysHeld(byte[] before) : IDisposable
+    {
+        public unsafe void Dispose()
+        {
+            fixed (byte* state = before) _ = Native.SetKeyboardState(state);
+        }
+    }
+
+    private void Keys()
+    {
+        Step("keys");
+        _keys.Clear();
+        SendKey(WM_KEYDOWN, VK_A, 0x1E);
+        SendKey(WM_KEYDOWN, VK_A, 0x1E, repeat: true);
+        SendKey(WM_KEYUP, VK_A, 0x1E);
+        Check(_keys.Count == 3, $"three key events arrived: {string.Join(", ", _keys)}");
+        if (_keys.Count == 3)
+        {
+            Check(_keys[0] is { Kind: KeyEventKind.Down, PhysicalKey: Key.A, IsRepeat: false, Modifiers: KeyModifiers.None }, $"key down at the A position: {_keys[0]}");
+            Check(_keys[0].Key is >= Key.A and <= Key.Z, $"the layout names the key: {_keys[0].Key}");
+            Check(_keys[1] is { Kind: KeyEventKind.Down, PhysicalKey: Key.A, IsRepeat: true }, $"held, the key repeats: {_keys[1]}");
+            Check(_keys[2] is { Kind: KeyEventKind.Up, PhysicalKey: Key.A }, $"key up: {_keys[2]}");
+        }
+
+        _keys.Clear();
+        // The arrow keys share their scan codes with the number pad's; the extended bit tells them apart.
+        SendKey(WM_KEYDOWN, VK_RIGHT, 0x4D, extended: true);
+        SendKey(WM_KEYDOWN, VK_NUMPAD6, 0x4D);
+        Check(_keys.Count == 2 && _keys[0] is { Key: Key.ArrowRight, PhysicalKey: Key.ArrowRight } && _keys[1] is { Key: Key.Numpad6, PhysicalKey: Key.Numpad6 },
+            $"an extended key is told apart from the number pad's: {string.Join(", ", _keys)}");
+
+        _keys.Clear();
+        using (Holding(VK_SHIFT, VK_LSHIFT)) SendKey(WM_KEYDOWN, VK_SHIFT, 0x2A);
+        SendKey(WM_KEYUP, VK_SHIFT, 0x2A);
+        Check(_keys.Count == 2 && _keys[0] is { Kind: KeyEventKind.Down, Key: Key.ShiftLeft, Modifiers: KeyModifiers.Shift }
+            && _keys[1] is { Kind: KeyEventKind.Up, Key: Key.ShiftLeft, Modifiers: KeyModifiers.None },
+            $"the left Shift goes down and up, and is a modifier while down: {string.Join(", ", _keys)}");
+    }
+
+    /// <summary>
+    /// Characters reach the text input client, from the window's character messages and from keys posted through the
+    /// message loop, which translates them; keys something used type nothing, and keys bound to editing commands are
+    /// those commands.
+    /// </summary>
+    private async Task Characters(WinView view)
+    {
+        Step("characters");
+        _useKeys = false;
+        var client = new TextRecorder();
+        view.SetTextInput(client);
+        SendCharacter('é');
+        SendCharacter('\uD83D');
+        SendCharacter('\uDE00');
+        // Control characters (Ctrl+A makes one) are keys', never text; a low surrogate alone is no character.
+        SendCharacter('\u0001');
+        SendCharacter('\uDE00');
+        Check(client.Committed.SequenceEqual(["é", "😀"]), $"characters are committed, a surrogate pair as one: {string.Join(" | ", client.Committed)}");
+
+        client.Committed.Clear();
+        _useKeys = true;
+        SendKey(WM_KEYDOWN, VK_A, 0x1E);
+        SendCharacter('a');
+        SendKey(WM_KEYUP, VK_A, 0x1E);
+        _useKeys = false;
+        Check(client.Committed.Count == 0, $"a key the handler used types nothing: {string.Join(" | ", client.Committed)}");
+
+        view.SetTextInput(client, new TextInputOptions(IsReadOnly: true));
+        SendCharacter('x');
+        Check(client.Committed.Count == 0, $"a read-only client is given no text: {string.Join(" | ", client.Committed)}");
+        view.SetTextInput(client);
+
+        // A character typed by other means (an on-screen keyboard, automation) comes as the key VK_PACKET: only text,
+        // though the handler uses keys.
+        _useKeys = true;
+        _keys.Clear();
+        SendKey(WM_KEYDOWN, VK_PACKET, 0);
+        SendCharacter('ü');
+        SendKey(WM_KEYUP, VK_PACKET, 0);
+        _useKeys = false;
+        Check(client.Committed.SequenceEqual(["ü"]) && _keys.Count == 0, $"a typed character is text, not a key: {string.Join(" | ", client.Committed)}; keys {string.Join(", ", _keys)}");
+        client.Committed.Clear();
+
+        Step("editing commands");
+        SendKey(WM_KEYDOWN, VK_BACK, 0x0E);
+        using (Holding(VK_CONTROL, VK_LCONTROL))
+        {
+            SendKey(WM_KEYDOWN, VK_A, 0x1E);
+            SendCharacter('\u0001');
+        }
+        Check(client.Commands.SequenceEqual([new TextInputCommand(TextCommandKind.DeleteBackward), new TextInputCommand(TextCommandKind.SelectAll)]),
+            $"Backspace deletes backward and Ctrl+A selects all: {string.Join(", ", client.Commands)}");
+        Check(client.Committed.Count == 0, $"and they type nothing: {string.Join(" | ", client.Committed)}");
+
+        Step("keys through the message loop");
+        // Posted, as the system posts keys: the loop translates the key into its character for the layout.
+        _ = PostMessageW(Hwnd, WM_KEYDOWN, VK_B, KeyParam(0x30));
+        _ = PostMessageW(Hwnd, WM_KEYUP, VK_B, KeyParam(0x30, up: true));
+        await Until(() => client.Committed.Count > 0);
+        Check(client.Committed is [{ Length: 1 } typed] && char.IsLetter(typed[0]), $"the key posted types the layout's letter: {string.Join(" | ", client.Committed)}");
+
+        Step("the Edit menu's commands");
+        view.SetTextInput(null);
+        _editCommandsTaken.Add(EditCommand.Copy);
+        _editCommands.Clear();
+        using (Holding(VK_CONTROL, VK_LCONTROL)) SendKey(WM_KEYDOWN, VK_C, 0x2E);
+        Check(_editCommands.SequenceEqual([(EditCommand.Copy, false), (EditCommand.Copy, true)]),
+            $"without text being edited, Ctrl+C asks the handler to copy, then has it copy: {string.Join(", ", _editCommands)}");
+        _useKeys = true;
+    }
+
+    // ---- the mouse -----------------------------------------------------------------------------------------
+
+    private nint PointParam(Point logical) => (nint)((uint)(Physical(logical.X) & 0xFFFF) | ((long)(uint)(Physical(logical.Y) & 0xFFFF) << 16));
+
+    private void SendMouse(uint message, Point at, nuint buttons) => SendMessageW(Hwnd, message, buttons, PointParam(at));
+
+    private unsafe POINT ToScreen(Point logical)
+    {
+        var point = new POINT { X = Physical(logical.X), Y = Physical(logical.Y) };
+        _ = ClientToScreen(Hwnd, &point);
+        return point;
+    }
+
+    private unsafe string DescribePointer(POINT at)
+    {
+        POINT now;
+        _ = GetCursorPos(&now);
+        var under = Native.WindowFromPoint(at);
+        return $"the pointer is at {now.X},{now.Y}; the window there is {(under == Hwnd ? "this one" : $"0x{under:X} '{Native.TitleOf(under)}'")}";
+    }
+
+    private static string Describe(List<PointerEvent> pointers) =>
+        string.Join(" ", pointers.Select(p => $"{p.Kind}@{p.Position.X},{p.Position.Y}"));
+
+    private async Task Mouse(WinView view)
+    {
+        Step("mouse");
+        // The real pointer is put over the window first, so what the system tracks of it (leaving, the cursor) agrees
+        // with the messages sent: on top, so it is the window under the pointer. Something the system keeps above
+        // every app's windows (the Start menu, open) may still cover it there: then the real pointer can't be checked.
+        view.TrySetTopmost(true);
+        var inside = ToScreen(new Point(60, 50));
+        var moved = Native.SetCursorPos(inside.X, inside.Y) != 0;
+        var reachable = moved && Native.WindowFromPoint(inside) == Hwnd;
+        if (reachable)
+        {
+            await Until(() => _pointers.Count > 0 && _pointers[^1].Kind == PointerEventKind.Move);
+            Check(_pointers.Count > 0 && _pointers[0].Kind == PointerEventKind.Enter, $"the real pointer entered: {Describe(_pointers)}");
+        }
+        else
+        {
+            NotChecked($"the real pointer entering and leaving the window: {(moved ? "" : "it could not be moved; ")}{DescribePointer(inside)}");
+        }
+        _pointers.Clear();
+
+        SendMouse(WM_MOUSEMOVE, new Point(62, 52), 0);
+        SendMouse(WM_LBUTTONDOWN, new Point(62, 52), MK_LBUTTON);
+        Check(GetCapture() == Hwnd, "the window holds the mouse while a button is down");
+        SendMouse(WM_MOUSEMOVE, new Point(70, 55), MK_LBUTTON);
+        SendMouse(WM_LBUTTONUP, new Point(70, 55), 0);
+        Check(GetCapture() == 0, "and lets it go once released");
+        var expected = (reachable ? "" : "Enter@62,52 ") + "Move@62,52 Down@62,52 Move@70,55 Up@70,55";
+        Check(Describe(_pointers) == expected, $"pointer events: {Describe(_pointers)}");
+        Check(_pointers.Find(p => p.Kind == PointerEventKind.Down) is { Buttons: PointerButtons.Primary, ChangedButton: PointerButtons.Primary, Type: PointerType.Mouse, ClickCount: 1 },
+            $"the press holds the primary button, a first press: {_pointers.Find(p => p.Kind == PointerEventKind.Down)}");
+
+        // The last press was a few pixels away, outside the double-click rectangle: these start over.
+        _pointers.Clear();
+        for (var i = 0; i < 2; i++)
+        {
+            SendMouse(WM_LBUTTONDOWN, new Point(70, 55), MK_LBUTTON);
+            SendMouse(WM_LBUTTONUP, new Point(70, 55), 0);
+        }
+        SendMouse(WM_RBUTTONDOWN, new Point(70, 55), MK_RBUTTON);
+        SendMouse(WM_RBUTTONUP, new Point(70, 55), 0);
+        var presses = _pointers.Where(p => p.Kind == PointerEventKind.Down).ToList();
+        Check(presses is [{ ChangedButton: PointerButtons.Primary, ClickCount: 1 }, { ChangedButton: PointerButtons.Primary, ClickCount: 2 }, { ChangedButton: PointerButtons.Secondary, ClickCount: 1 }],
+            $"a second press of the button in place is a double click, another button's starts over: {string.Join(", ", presses.Select(p => $"{p.ChangedButton} ×{p.ClickCount}"))}");
+
+        _pointers.Clear();
+        var window = WindowRect();
+        _ = Native.SetCursorPos(window.Left - 40 < 0 ? window.Right + 40 : window.Left - 40, window.Top + 20);
+        await Until(() => _pointers.Exists(p => p.Kind == PointerEventKind.Leave));
+        // Not over the window, as far as the system knows, the pointer has left it already.
+        Check(_pointers.Exists(p => p.Kind == PointerEventKind.Leave), $"the pointer left as it moved off the window: {Describe(_pointers)}");
+        view.TrySetTopmost(false);
+    }
+
+    private unsafe void Wheel()
+    {
+        Step("wheel");
+        uint lines = 3;
+        _ = SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0);
+        var at = ToScreen(new Point(100, 100));
+        var position = (nint)((uint)(at.X & 0xFFFF) | ((long)(uint)(at.Y & 0xFFFF) << 16));
+        _scrolls.Clear();
+        // A notch toward the user (a negative delta) scrolls toward the end.
+        _ = SendMessageW(Hwnd, WM_MOUSEWHEEL, unchecked((nuint)(uint)(-WHEEL_DELTA << 16)), position);
+        _ = SendMessageW(Hwnd, WM_MOUSEHWHEEL, (nuint)(uint)(WHEEL_DELTA << 16), position);
+        Check(_scrolls.Count == 2, $"two scrolls: {string.Join(", ", _scrolls)}");
+        if (_scrolls.Count != 2) return;
+        Check(_scrolls[0] is { Unit: ScrollUnit.Line, Delta.X: 0 } && _scrolls[0].Delta.Y == (lines == uint.MaxValue ? _scrolls[0].Delta.Y : lines),
+            $"a notch down scrolls the user's lines toward the end: {_scrolls[0]} ({lines} lines a notch)");
+        Check(_scrolls[0].Position == new Point(100, 100), $"at the pointer, in the view: {_scrolls[0].Position}");
+        Check(_scrolls[1] is { Unit: ScrollUnit.Line, Delta.X: > 0, Delta.Y: 0 }, $"a notch right scrolls right: {_scrolls[1]}");
+    }
+
+    // ---- size, placement, states ---------------------------------------------------------------------------
+
+    private async Task Resizing(WinView view)
+    {
+        Step("resize");
+        _continuous = false;
+        await Frames(1);
+        var before = _frames;
+        view.TryResize(new Size(460, 340));
+        Check(_frames > before && _lastFrameSize == view.Metrics.Size, $"a frame of the new size was drawn before the resize returned: {_frames - before} frames, the last at {_lastFrameSize}");
+        Check(view.Metrics.Size == new Size(460, 340) || Scale != MathF.Round(Scale), $"the view has the size asked: {view.Metrics.Size}");
+        _pattern = true;
+        await Frames(1);
+        view.WaitUntilRendered();
+        CheckPixel(new Point(view.Metrics.Size.Width - 40, view.Metrics.Size.Height - 40), s_green, "the green square at the new bottom right");
+        _pattern = false;
+
+        Step("resized on every frame");
+        _continuous = true;
+        _resizeEveryFrame = true;
+        _measureGaps = true;
+        _lastGapFrame = default;
+        _maxGap = default;
+        await Frames(60);
+        _resizeEveryFrame = false;
+        _measureGaps = false;
+        Check(_maxGap <= s_maxResizeGap, $"frames kept coming while the window was resized on every one: the longest gap {_maxGap.TotalMilliseconds:F0} ms");
+        view.TryResize(new Size(400, 300));
+        await Frames(1);
+    }
+
+    private async Task FrameAtATime(WinView view)
+    {
+        Step("a frame at a time");
+        _continuous = false;
+        await Frames(1);
+        var due = WinClock.Now + TimeSpan.FromMilliseconds(300);
+        var count = _frames;
+        _frame = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        view.RequestFrameAt(due);
+        WaitingAt(nameof(FrameAtATime), 0);
+        await _frame.Task;
+        var early = due - _lastFrameAt;
+        Check(_frames == count + 1 && early <= _lastTiming.RefreshInterval, $"the frame asked for at a time came no sooner than a refresh before it: {early.TotalMilliseconds:F1} ms early");
+        Check(_lastFrameAt - due < TimeSpan.FromMilliseconds(150), $"nor much later: {(_lastFrameAt - due).TotalMilliseconds:F1} ms late");
+        _continuous = true;
+        await Frames(1);
+    }
+
+    private void Limits(WinView view)
+    {
+        Step("limits");
+        view.TrySetMinSize(new Size(300, 250));
+        view.TryResize(new Size(100, 100));
+        Check(Near(view.Metrics.Size, new Size(300, 250)), $"a window resized smaller than its minimum stays at it: {view.Metrics.Size}");
+        view.TrySetMinSize(Size.Zero);
+        view.TrySetMaxSize(new Size(500, 400));
+        view.TryResize(new Size(800, 800));
+        Check(Near(view.Metrics.Size, new Size(500, 400)), $"nor larger than its maximum: {view.Metrics.Size}");
+        view.TrySetMaxSize(new Size(float.PositiveInfinity, float.PositiveInfinity));
+        view.TryResize(new Size(400, 300));
+        Check(Near(view.Metrics.Size, new Size(400, 300)), $"back to its size: {view.Metrics.Size}");
+    }
+
+    private bool Near(Size size, Size expected) =>
+        MathF.Abs(size.Width - expected.Width) <= 1 / Scale && MathF.Abs(size.Height - expected.Height) <= 1 / Scale;
+
+    private void Moving(WinView view)
+    {
+        Step("move");
+        var work = view.Screen!.WorkArea;
+        var target = new Point(work.X + 120, work.Y + 140);
+        _placements.Clear();
+        view.TryMove(target);
+        var bounds = view.DesktopBounds;
+        Check(bounds is { } b && MathF.Abs(b.X - target.X) <= 1 && MathF.Abs(b.Y - target.Y) <= 1, $"the content moved to {target}: {bounds}");
+        Check(_placements.Count > 0 && _placements[^1].Bounds.Position == bounds?.Position, $"and the placement was told: {string.Join(", ", _placements)}");
+    }
+
+    private async Task States(WinView view)
+    {
+        Step("maximize");
+        var normal = view.Placement!.Value.Bounds;
+        view.TrySetMaximized(true);
+        Check(view.Placement is { IsMaximized: true } maximized && maximized.Bounds == normal, $"maximized, the placement keeps the bounds it goes back to: {view.Placement}");
+        Check(view.Metrics.Size.Width > 400 && view.Metrics.Size.Height > 300, $"and the view fills the screen: {view.Metrics.Size}");
+        await Frames(1);
+        view.TrySetMaximized(false);
+        Check(view.Placement is { IsMaximized: false } restored && restored.Bounds == normal, $"restored, it is where it was: {view.Placement}, was {normal}");
+
+        Step("minimize");
+        _hiddenOnPurpose = true;
+        _visibility.Clear();
+        view.TrySetMinimized(true);
+        await Until(() => _visibility.Contains(false));
+        Check(_visibility.SequenceEqual([false]), $"minimized, the view is hidden: {string.Join(", ", _visibility)}");
+        Check(view.Placement is { IsMinimized: true } && view.DesktopBounds is null, $"and its placement says so: {view.Placement}, {view.DesktopBounds}");
+        var count = _frames;
+        _continuous = false;
+        view.RequestFrame();
+        await Delay(TimeSpan.FromMilliseconds(300));
+        Check(_frames == count, $"no frames while minimized: {_frames - count}");
+        view.TrySetMinimized(false);
+        await Until(() => _visibility.Contains(true) && _frames > count);
+        Check(_visibility.SequenceEqual([false, true]) && _frames > count, $"restored, it shows again with the frame asked for: {string.Join(", ", _visibility)}, {_frames - count} frames");
+
+        Step("hide");
+        _visibility.Clear();
+        view.TrySetHidden(true);
+        Check(view.IsHidden && IsWindowVisible(Hwnd) == 0 && _visibility.SequenceEqual([false]), $"hidden: {string.Join(", ", _visibility)}");
+        view.TrySetHidden(false);
+        Check(!view.IsHidden && IsWindowVisible(Hwnd) != 0 && _visibility.SequenceEqual([false, true]), $"shown again: {string.Join(", ", _visibility)}");
+        _hiddenOnPurpose = false;
+        _continuous = true;
+        await Frames(2);
+    }
+
+    // ---- the rest ------------------------------------------------------------------------------------------
+
+    private async Task Dispatching()
+    {
+        Step("dispatcher");
+        var dispatcher = _platform!.Dispatcher;
+        var ranOn = 0;
+        await Task.Run(() => dispatcher.Post(() => ranOn = Environment.CurrentManagedThreadId));
+        await Until(() => ranOn != 0);
+        Check(ranOn == _uiThread, $"work posted from another thread runs on the UI thread: {ranOn}, not {_uiThread}");
+        var posted = Stopwatch.StartNew();
+        var after = TimeSpan.Zero;
+        using (dispatcher.PostDelayed(TimeSpan.FromMilliseconds(150), () => after = posted.Elapsed))
+        {
+            await Until(() => after != TimeSpan.Zero);
+        }
+        Check(after >= TimeSpan.FromMilliseconds(149), $"delayed work runs no sooner than asked: after {after.TotalMilliseconds:F1} ms");
+    }
+
+    private async Task Clipboard()
+    {
+        Step("clipboard");
+        var clipboard = _platform!.Clipboard;
+        const string Text = "Cis on Windows: é, 中文, 😀\r\nand a second line";
+        clipboard.SetText(Text);
+        Check(clipboard.Formats.HasFlag(ClipboardFormats.Text), $"the clipboard holds text: {clipboard.Formats}");
+        Check(await clipboard.GetTextAsync() == Text, "the text written is read back as it was");
+    }
+
+    private async Task Closing()
+    {
+        Step("a second window");
+        var second = new SecondWindow();
+        var other = (WinView)_platform!.CreateView(new ViewOptions { Title = "Cis window tests (second)", Size = new Size(200, 120) }, second);
+        _ = PostMessageW(other.Handle, WM_CLOSE, 0, 0);
+        await Until(() => second.Asked > 0);
+        Check(second.Asked == 1 && !second.Closed && IsWindow(other.Handle) != 0, "a window whose handler refuses to close stays open");
+        second.Allow = true;
+        _ = PostMessageW(other.Handle, WM_CLOSE, 0, 0);
+        await Until(() => second.Closed);
+        Check(second.Asked == 2 && second.Closed && IsWindow(other.Handle) == 0, "allowed, it closes");
+        await Frames(1);
+        Check(!_closed, "the other window, and the app, go on");
+
+        Step("closing");
+        _calls.Clear();
+        _ = PostMessageW(Hwnd, WM_CLOSE, 0, 0);
+        WaitingAt(nameof(Closing), 0);
+        await Until(() => _closed);
+        Check(_calls.SequenceEqual(["close requested", "closed"]), $"the user closing the window asks the handler, then closes it: {string.Join(", ", _calls)}");
+    }
+
+    // ---- handler -------------------------------------------------------------------------------------------
+
+    public Rect? OnFrame(Scene target, in FrameTiming timing)
+    {
+        Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
+        var now = WinClock.Now;
+        if (_measureGaps && _lastGapFrame != default && now - _lastGapFrame > _maxGap) _maxGap = now - _lastGapFrame;
+        _lastGapFrame = now;
+        _lastFrameAt = now;
+        _lastTiming = timing;
+        _frames++;
+        var size = _view!.Metrics.Size;
+        _lastFrameSize = size;
+        Rect? damage = null;
+        if (_pattern)
+        {
+            _context.FillRectangle(new Rect(0, 0, size.Width, size.Height), s_background);
+            _context.FillRectangle(new Rect(20, 20, 40, 40), s_red);
+            _context.FillRectangle(new Rect(size.Width - 60, size.Height - 60, 40, 40), s_green);
+            if (_partial)
+            {
+                _context.FillRectangle(s_partial, s_blue);
+                damage = s_partial;
+            }
+        }
+        else
+        {
+            _context.FillRectangle(new Rect(0, 0, size.Width, size.Height), Color.FromRgba((byte)(_frames * 8), 120, 200, 255));
+            _context.FillRectangle(new Rect(10, 10, size.Width - 20, 20), Colors.White, new CornerRadius(4, 4, 4, 4));
+        }
+        _context.FinishScene(target, Colors.White);
+        if (_continuous) _view.RequestFrame();
+        if (_resizeEveryFrame) _view.TryResize(_frames % 2 == 0 ? new Size(400, 300) : new Size(460, 340));
+        var frame = _frame;
+        _frame = null;
+        frame?.SetResult();
+        return damage;
+    }
+
+    public void OnPointer(in PointerEvent e) => _pointers.Add(e);
+
+    public void OnScroll(in ScrollEvent e) => _scrolls.Add(e);
+
+    public void OnGesture(in GestureEvent e)
+    {
+    }
+
+    public DropEffects OnDrag(in DragEvent e) => DropEffects.None;
+
+    public bool OnEditCommand(EditCommand command, bool perform)
+    {
+        _editCommands.Add((command, perform));
+        return _editCommandsTaken.Contains(command);
+    }
+
+    public bool OnKey(in KeyEvent e)
+    {
+        _keys.Add(e);
+        return _useKeys;
+    }
+
+    public void OnFocusChanged(bool focused) => _focusChanges.Add(focused);
+
+    public void OnVisibilityChanged(bool visible)
+    {
+        _visibility.Add(visible);
+        if (!visible) Volatile.Write(ref _hiddenSince, Stopwatch.GetTimestamp());
+        _hidden = !visible;
+        Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
+        // No frames come while hidden: the gap across it says nothing about resizing.
+        _lastGapFrame = default;
+    }
+
+    public void OnMetricsChanged(in ViewMetrics metrics)
+    {
+    }
+
+    public void OnColorSchemeChanged(ColorScheme scheme)
+    {
+    }
+
+    public void OnScrollBarStyleChanged(ScrollBarStyle style)
+    {
+    }
+
+    public void OnReducesMotionChanged(bool reduces)
+    {
+    }
+
+    public void OnPlacementChanged(in WindowPlacement placement) => _placements.Add(placement);
+
+    public WindowRegion HitTestWindow(Point position) => WindowRegion.Content;
+
+    public bool OnCloseRequested()
+    {
+        _calls.Add("close requested");
+        return true;
+    }
+
+    public void OnClosed()
+    {
+        _calls.Add("closed");
+        _closed = true;
+    }
+
+    public IAccessibilityTree? Accessibility => null;
+
+    public void OnSuspended()
+    {
+    }
+
+    public void OnResumed()
+    {
+    }
+
+    public void OnLowMemory()
+    {
+    }
+
+    public void OnExiting()
+    {
+    }
+
+    public void OnNotificationResponse(NotificationResponse response)
+    {
+    }
+
+    public void OnOpenFiles(IReadOnlyList<PickedFile> files)
+    {
+    }
+
+    public void OnOpenUrls(IReadOnlyList<Uri> urls)
+    {
+    }
+
+    public void OnSecondInstance(SecondInstance instance)
+    {
+    }
+
+    public void OnSystemEvent(SystemEvent e)
+    {
+    }
+
+    // Run rethrows the exception, and the host reports it (exit code 2).
+    public void OnUnhandledException(Exception exception)
+    {
+    }
+
+    // ---- helpers -------------------------------------------------------------------------------------------
+
+    private void WaitingAt(string file, int line) => _waitingAt = $"{System.IO.Path.GetFileName(file)}:{line}";
+
+    private void Step(string name)
+    {
+        lock (_failures) _steps.Add(name);
+        _step = name;
+        Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
+    }
+
+    /// <summary>Completes after <paramref name="count"/> more frames were produced.</summary>
+    private async Task Frames(int count, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
+    {
+        WaitingAt(file, line);
+        for (var i = 0; i < count; i++)
+        {
+            _frame = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _view!.RequestFrame();
+            await _frame.Task;
+        }
+    }
+
+    /// <summary>Completes once <paramref name="condition"/> holds, checked every few milliseconds, or after <see cref="s_patience"/>.</summary>
+    private async Task Until(Func<bool> condition, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
+    {
+        WaitingAt(file, line);
+        var waited = Stopwatch.StartNew();
+        while (!condition() && waited.Elapsed < s_patience) await Delay(TimeSpan.FromMilliseconds(10));
+        Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
+    }
+
+    /// <summary>Completes after <paramref name="time"/>, on the UI thread, the messages going on meanwhile.</summary>
+    private Task Delay(TimeSpan time)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = _platform!.Dispatcher.PostDelayed(time, done.SetResult);
+        return done.Task;
+    }
+
+    private void Check(bool condition, string what)
+    {
+        if (!condition) Fail(what);
+    }
+
+    /// <summary>A check that could not be made here; reported, and the run counts as passed only for what it checked.</summary>
+    private void NotChecked(string what)
+    {
+        lock (_failures) _notChecked.Add(what);
+    }
+
+    private void Fail(string what)
+    {
+        lock (_failures) _failures.Add(what);
+    }
+
+    public int Report()
+    {
+        lock (_failures)
+        {
+            foreach (var failure in _failures) Console.Error.WriteLine($"FAILED: {failure}");
+            foreach (var what in _notChecked) Console.WriteLine($"NOT CHECKED: {what}");
+            if (!_closed) Console.Error.WriteLine("FAILED: the view did not close");
+            Console.WriteLine($"window tests: {_steps.Count} steps, {_frames} frames");
+            return _failures.Count == 0 && _closed ? 0 : 1;
+        }
+    }
+
+    private void ReportCutShort()
+    {
+        lock (_failures)
+        {
+            Console.Error.WriteLine($"window tests: steps begun before it stopped: {string.Join(", ", _steps)}");
+            Console.Error.WriteLine($"window tests: it last waited at {_waitingAt}");
+            foreach (var failure in _failures) Console.Error.WriteLine($"FAILED: {failure}");
+            foreach (var what in _notChecked) Console.WriteLine($"NOT CHECKED: {what}");
+            if (_failures.Count == 0) Console.Error.WriteLine("window tests: no check had failed by then");
+        }
+    }
+
+    /// <summary>Says what the platform and Windows say of the script's window, asked on the UI thread.</summary>
+    private void ReportWindowNow()
+    {
+        using var asked = new ManualResetEventSlim();
+        var now = "(the UI thread didn't answer)";
+        _platform?.Dispatcher.Post(() =>
+        {
+            now = _view?.DescribeVisibility() ?? "(no window)";
+            asked.Set();
+        });
+        asked.Wait(TimeSpan.FromSeconds(2));
+        Console.Error.WriteLine($"window tests: the script's window is {now}");
+    }
+
+    /// <summary>Called periodically on a thread pool thread; exits the process when the script stalled.</summary>
+    public void CheckProgress()
+    {
+        if (_hidden && !_hiddenOnPurpose)
+        {
+            var hidden = Stopwatch.GetElapsedTime(Volatile.Read(ref _hiddenSince));
+            if (hidden < HiddenLimit) return;
+            Console.Error.WriteLine($"window tests: the window stayed hidden for {hidden.TotalSeconds:F0} s during '{_step}'");
+            ReportWindowNow();
+            ReportCutShort();
+            Environment.Exit(4);
+        }
+        var idle = Stopwatch.GetElapsedTime(Volatile.Read(ref _progress));
+        if (idle < StallLimit) return;
+        Console.Error.WriteLine($"window tests: no progress for {idle.TotalSeconds:F0} s during '{_step}' after {Volatile.Read(ref _frames)} frames");
+        ReportWindowNow();
+        ReportCutShort();
+        Environment.Exit(3);
+    }
+
+    /// <summary>A second window's handler, which refuses to close until allowed.</summary>
+    private sealed class SecondWindow : IViewHandler
+    {
+        public bool Allow { get; set; }
+
+        public int Asked { get; private set; }
+
+        public bool Closed { get; private set; }
+
+        public bool OnCloseRequested()
+        {
+            Asked++;
+            return Allow;
+        }
+
+        public void OnClosed() => Closed = true;
+
+        public Rect? OnFrame(Scene target, in FrameTiming timing) => null;
+
+        public void OnMetricsChanged(in ViewMetrics metrics)
+        {
+        }
+
+        public void OnColorSchemeChanged(ColorScheme scheme)
+        {
+        }
+
+        public void OnScrollBarStyleChanged(ScrollBarStyle style)
+        {
+        }
+
+        public void OnReducesMotionChanged(bool reduces)
+        {
+        }
+
+        public void OnPlacementChanged(in WindowPlacement placement)
+        {
+        }
+
+        public WindowRegion HitTestWindow(Point position) => WindowRegion.Content;
+
+        public void OnPointer(in PointerEvent e)
+        {
+        }
+
+        public void OnScroll(in ScrollEvent e)
+        {
+        }
+
+        public void OnGesture(in GestureEvent e)
+        {
+        }
+
+        public DropEffects OnDrag(in DragEvent e) => DropEffects.None;
+
+        public bool OnEditCommand(EditCommand command, bool perform) => false;
+
+        public bool OnKey(in KeyEvent e) => false;
+
+        public void OnFocusChanged(bool focused)
+        {
+        }
+
+        public void OnVisibilityChanged(bool visible)
+        {
+        }
+
+        public IAccessibilityTree? Accessibility => null;
+    }
+}

@@ -1,0 +1,732 @@
+using Cis.Interop.Windows;
+using static Cis.Interop.Windows.User32;
+
+namespace Cis.Platform.Windows;
+
+/// <summary>A window: a top-level Win32 window of the backend's class, whose client area the frames are drawn into.</summary>
+/// <remarks>
+/// <para>
+/// Frames are paced by the platform's <see cref="FrameClock"/>, which ticks with the DWM's compositions while some view
+/// asks for a frame, so an idle window costs nothing. On a tick the handler fills a scene, which the view's
+/// <see cref="RenderLoop"/> renders on its thread.
+/// </para>
+/// <para>
+/// While the window changes size (the user dragging its edge, or the app), the frame for the new size is produced
+/// right away from the size message, synchronously: the UI thread waits for the render thread and shows the frame
+/// before the message returns, so the content keeps up with the window's edge. Windows runs the drag in a modal loop
+/// of its own, which still delivers the ticks and posted work, as they are messages to windows.
+/// </para>
+/// <para>
+/// Sizes and positions are kept in physical pixels, as Windows gives them; the handler hears logical units, at the
+/// scale of the monitor the window is on (its DPI, which changes as it moves between monitors: the system then
+/// proposes a size for the new scale, which the window takes, <c>WM_DPICHANGED</c>).
+/// </para>
+/// </remarks>
+internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
+{
+    private readonly WinPlatform _platform;
+    private readonly IViewHandler _handler;
+    private readonly RenderLoop _loop;
+    private readonly PointerTracker _pointer;
+    private readonly Action _requestAfterSkip;
+    private readonly string _title;
+    private readonly bool _borderless;
+    private SoftwareWindowSurface? _software;
+
+    private WindowAbilities _abilities;
+    private Size _minSize;
+    private Size _maxSize;
+    private ViewMetrics _metrics;
+    private uint _dpi = USER_DEFAULT_SCREEN_DPI;
+    private ColorScheme? _appearance;
+    private readonly bool _ready;
+    private bool _closed;
+    private bool _hidden;
+    private bool _minimized;
+    private bool _frameRequested;
+    private bool _reportedVisible = true;
+    private bool _focused;
+    private bool _sizing;
+    private bool _producing;
+    private bool _resizedWhileProducing;
+    private long _produced;
+    private bool _topmost;
+    private Rect _restoreBounds;
+    private WindowPlacement? _toldPlacement;
+    // The timer of the frame asked for at a time, and that time.
+    private bool _frameTimer;
+    private TimeSpan _frameDueAt;
+    private PointerCursor _cursor;
+
+    private const nuint FrameTimerId = 1;
+
+    public WinView(WinPlatform platform, ViewOptions options, IViewHandler handler)
+    {
+        _platform = platform;
+        _handler = handler;
+        _pointer = new PointerTracker(handler);
+        _requestAfterSkip = () =>
+        {
+            if (!_closed) RequestFrame();
+        };
+        _title = options.Title;
+        _abilities = options.Abilities;
+        _borderless = options.Borderless;
+        _hidden = options.Hidden;
+        CheckMinSize(options.MinSize, nameof(options));
+        CheckMaxSize(options.MaxSize, nameof(options));
+        _minSize = options.MinSize;
+        _maxSize = options.MaxSize;
+        _appearance = options.Appearance;
+
+        var size = KeepToLimits(options.Placement?.Bounds.Size ?? options.Size);
+        // The monitor it opens on: where the app kept it, if that is on a monitor still, else the main one; centered
+        // in its work area unless placed.
+        var placed = options.Placement is { } placement && OnSomeMonitor(new Rect(placement.Bounds.Position, size));
+        var (monitor, _) = placed ? WinScreens.MonitorAt(options.Placement!.Value.Bounds.Position) : (WinScreens.Primary, 1f);
+        _dpi = WinScreens.DpiOf(monitor);
+        var scale = WinScreens.ScaleOf(_dpi);
+        var outer = OuterRect(PhysicalSize(size, scale), _dpi);
+        int x, y;
+        if (placed)
+        {
+            var origin = WinScreens.ToPhysical(options.Placement!.Value.Bounds.Position);
+            (x, y) = (origin.X + outer.Left, origin.Y + outer.Top);
+        }
+        else
+        {
+            var work = WinScreens.InfoOf(monitor).rcWork;
+            x = work.Left + Math.Max(0, (work.Width - outer.Width) / 2);
+            y = work.Top + Math.Max(0, (work.Height - outer.Height) / 2);
+        }
+        WindowClass.Create(this, _title, Style, ExStyle, x, y, outer.Width, outer.Height, 0);
+        _dpi = GetDpiForWindow(Handle);
+        _metrics = ReadMetrics();
+        _restoreBounds = ContentBounds();
+        _loop = new RenderLoop(CreateSurface, OnSkipped, WinPlatform.ReportFailure, $"Cis render: {_title}");
+        if (_appearance is { } scheme) ApplyAppearance(scheme);
+        if (options.Placement is { IsMaximized: true }) _ = ShowWindow(Handle, _hidden ? SW_HIDE : SW_SHOWMAXIMIZED);
+        else if (!_hidden) _ = ShowWindow(Handle, SW_SHOWNORMAL);
+        _minimized = IsIconic(Handle) != 0;
+
+        // A new view requests its first frame itself; the handler hears nothing until CreateView returned.
+        _frameRequested = true;
+        _ready = true;
+        _toldPlacement = Placement;
+        _platform.WantFrames();
+        _platform.Dispatcher.Post(SyncState);
+    }
+
+    // ---- what the window is ---------------------------------------------------------------------------------
+
+    private uint Style
+    {
+        get
+        {
+            if (_borderless) return WS_POPUP | WS_CLIPCHILDREN;
+            var style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN;
+            if ((_abilities & WindowAbilities.Resize) != 0) style |= WS_THICKFRAME;
+            if ((_abilities & WindowAbilities.Minimize) != 0) style |= WS_MINIMIZEBOX;
+            if ((_abilities & WindowAbilities.Maximize) != 0 && (_abilities & WindowAbilities.Resize) != 0) style |= WS_MAXIMIZEBOX;
+            return style;
+        }
+    }
+
+    private uint ExStyle => WS_EX_APPWINDOW | (_topmost ? WS_EX_TOPMOST : 0);
+
+    /// <summary>The window's outer rectangle around a client area of <paramref name="client"/> pixels, relative to the client's origin.</summary>
+    private RECT OuterRect(System.Drawing.Size client, uint dpi)
+    {
+        var rect = new RECT { Right = client.Width, Bottom = client.Height };
+        _ = AdjustWindowRectExForDpi(&rect, Style, 0, ExStyle, dpi);
+        return rect;
+    }
+
+    private static System.Drawing.Size PhysicalSize(Size size, float scale) =>
+        new(Math.Max(1, (int)MathF.Ceiling((size.Width * scale) - 1e-3f)), Math.Max(1, (int)MathF.Ceiling((size.Height * scale) - 1e-3f)));
+
+    private float Scale => WinScreens.ScaleOf(_dpi);
+
+    private static bool OnSomeMonitor(Rect bounds)
+    {
+        foreach (var screen in WinScreens.Screens())
+        {
+            if (screen.Bounds.Intersects(bounds)) return true;
+        }
+        return false;
+    }
+
+    // ---- IPlatformView ------------------------------------------------------------------------------------
+
+    public ViewMetrics Metrics => _metrics;
+
+    public ColorScheme ColorScheme => ColorScheme.Light;
+
+    public void SetAppearance(ColorScheme? appearance)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (_appearance == appearance) return;
+        _appearance = appearance;
+        ApplyAppearance(appearance ?? ColorScheme);
+    }
+
+    /// <summary>Has the DWM draw the title bar and frame light or dark.</summary>
+    private void ApplyAppearance(ColorScheme scheme)
+    {
+        var dark = scheme == ColorScheme.Dark ? 1 : 0;
+        _ = Dwm.DwmSetWindowAttribute(Handle, Dwm.DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(int));
+    }
+
+    public ScrollBarStyle ScrollBarStyle => ScrollBarStyle.Always;
+
+    public bool ReducesMotion => false;
+
+    public ViewStatistics Statistics => new(Interlocked.Read(ref _produced), _loop.Presented, _loop.Skipped, _loop.DeviceLosses, _loop.Renderer, _loop.GpuMemory);
+
+    public void RequestFrame()
+    {
+        if (_closed) return;
+        _frameRequested = true;
+        _platform.WantFrames();
+    }
+
+    public void RequestFrameAt(TimeSpan time)
+    {
+        if (_closed) return;
+        var now = WinClock.Now;
+        // Due by the next refresh: that refresh's frame is the one.
+        if (time <= now + _platform.RefreshInterval)
+        {
+            RequestFrame();
+            return;
+        }
+        if (_frameTimer && _frameDueAt <= time) return;
+        _frameDueAt = time;
+        _frameTimer = true;
+        // A window's timer: its message comes in the system's modal loops too. Rounded up, so it isn't early.
+        _ = SetTimer(Handle, FrameTimerId, (uint)Math.Ceiling((time - now).TotalMilliseconds), 0);
+    }
+
+    private void OnFrameTimer()
+    {
+        if (!_frameTimer) return;
+        _ = KillTimer(Handle, FrameTimerId);
+        _frameTimer = false;
+        RequestFrame();
+    }
+
+    public bool TryResize(Size size)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        size = KeepToLimits(size);
+        if (_minimized || IsZoomed(Handle) != 0) _ = ShowWindow(Handle, SW_RESTORE);
+        var outer = OuterRect(PhysicalSize(size, Scale), _dpi);
+        _ = SetWindowPos(Handle, 0, 0, 0, outer.Width, outer.Height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        return true;
+    }
+
+    public WindowPlacement? Placement => new WindowPlacement(_restoreBounds, IsFullScreen: false, IsZoomed(Handle) != 0, _minimized);
+
+    public Rect? DesktopBounds => _hidden || _minimized ? null : ContentBounds();
+
+    public bool TryMove(Point position)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (_minimized || IsZoomed(Handle) != 0) _ = ShowWindow(Handle, SW_RESTORE);
+        var (_, scale) = WinScreens.MonitorAt(position);
+        var origin = new POINT { X = (int)MathF.Round(position.X * scale), Y = (int)MathF.Round(position.Y * scale) };
+        var outer = OuterRect(new System.Drawing.Size(1, 1), _dpi);
+        _ = SetWindowPos(Handle, 0, origin.X + outer.Left, origin.Y + outer.Top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        return true;
+    }
+
+    public bool TrySetFullScreen(bool fullScreen) => false;
+
+    public bool TrySetMinSize(Size size)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        CheckMinSize(size, nameof(size));
+        _minSize = size;
+        GrowToLimits();
+        return true;
+    }
+
+    public bool TrySetMaxSize(Size size)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        CheckMaxSize(size, nameof(size));
+        _maxSize = size;
+        GrowToLimits();
+        return true;
+    }
+
+    /// <summary>Resizes the window into its limits, if it is outside them now.</summary>
+    private void GrowToLimits()
+    {
+        var size = _metrics.Size;
+        var kept = KeepToLimits(size);
+        if (kept != size) TryResize(kept);
+    }
+
+    private static void CheckMinSize(Size size, string name)
+    {
+        if (!(size.Width >= 0) || !(size.Height >= 0) || !float.IsFinite(size.Width) || !float.IsFinite(size.Height))
+            throw new ArgumentOutOfRangeException(name, size, "A minimum size is finite and not negative.");
+    }
+
+    private static void CheckMaxSize(Size size, string name)
+    {
+        if (!(size.Width > 0) || !(size.Height > 0)) throw new ArgumentOutOfRangeException(name, size, "A maximum size is positive.");
+    }
+
+    private Size EffectiveMaxSize => Size.Max(_maxSize, _minSize);
+
+    private Size KeepToLimits(Size size) => Size.Min(Size.Max(size, _minSize), EffectiveMaxSize);
+
+    public bool TrySetTopmost(bool topmost)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        _topmost = topmost;
+        _ = SetWindowPos(Handle, topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        return true;
+    }
+
+    public bool TrySetAbilities(WindowAbilities abilities)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        _abilities = abilities;
+        if (_borderless) return true;
+        _ = SetWindowLongPtrW(Handle, GWL_STYLE, (nint)(Style | (IsWindowVisible(Handle) != 0 ? WS_VISIBLE : 0)));
+        _ = SetWindowPos(Handle, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        return true;
+    }
+
+    public bool TrySetMinimized(bool minimized)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (minimized == _minimized) return true;
+        // Posted, as the change is told only after this returned.
+        _platform.Dispatcher.Post(() =>
+        {
+            if (!_closed) _ = ShowWindow(Handle, minimized ? SW_MINIMIZE : SW_RESTORE);
+        });
+        return true;
+    }
+
+    public bool TrySetMaximized(bool maximized)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if ((_abilities & WindowAbilities.Resize) == 0 && maximized) return false;
+        _ = ShowWindow(Handle, maximized ? SW_SHOWMAXIMIZED : SW_RESTORE);
+        return true;
+    }
+
+    public bool IsHidden => _hidden;
+
+    public bool TrySetHidden(bool hidden)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (hidden == _hidden) return true;
+        _hidden = hidden;
+        _ = ShowWindow(Handle, hidden ? SW_HIDE : SW_SHOWNA);
+        ReportVisibility();
+        return true;
+    }
+
+    public bool TryActivate()
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        _hidden = false;
+        _ = ShowWindow(Handle, _minimized ? SW_RESTORE : SW_SHOW);
+        _ = SetForegroundWindow(Handle);
+        ReportVisibility();
+        return true;
+    }
+
+    public bool TrySetRepresentedFile(string? path) => false;
+
+    public bool TrySetDocumentEdited(bool edited) => false;
+
+    public bool TryAddTab(IPlatformView view) => false;
+
+    public Screen? Screen
+    {
+        get
+        {
+            var monitor = MonitorFromWindow(Handle, MONITOR_DEFAULTTONEAREST);
+            var info = WinScreens.InfoOf(monitor);
+            var device = new string(info.szDevice);
+            foreach (var screen in WinScreens.Screens())
+            {
+                if (screen.Id == device) return screen;
+            }
+            return null;
+        }
+    }
+
+    public void SetCursor(PointerCursor cursor)
+    {
+        if (_cursor == cursor) return;
+        _cursor = cursor;
+        // Shown now if the pointer is over the content; WM_SETCURSOR keeps it as it moves.
+        if (_pointer.IsHovering) ShowCursor();
+    }
+
+    private void ShowCursor() => User32.SetCursor(LoadCursorW(0, _cursor switch
+    {
+        PointerCursor.Text => IDC_IBEAM,
+        PointerCursor.PointingHand => IDC_HAND,
+        PointerCursor.ResizeLeftRight => IDC_SIZEWE,
+        PointerCursor.ResizeUpDown => IDC_SIZENS,
+        _ => IDC_ARROW,
+    }));
+
+    public void NotifyAccessibilityChanged(IAccessibilityNode? node, AccessibilityChanges changes)
+    {
+    }
+
+    public void Announce(string message, AnnouncementPriority priority)
+    {
+    }
+
+    public Task<IReadOnlyList<PickedFile>> OpenFilesAsync(OpenFileOptions options) => throw new NotSupportedException("The Windows backend has no file dialogs yet.");
+
+    public Task<SaveDestination?> SaveFileAsync(SaveFileOptions options) => throw new NotSupportedException("The Windows backend has no file dialogs yet.");
+
+    public Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options) => throw new NotSupportedException("The Windows backend has no file dialogs yet.");
+
+    public Task<string?> ShareAsync(ShareContent content, Rect anchor)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        content.Validate();
+        ObjectDisposedException.ThrowIf(_closed, this);
+        return Task.FromResult<string?>(null);
+    }
+
+    public bool SupportsSharing => false;
+
+    public bool SupportsLookUp => false;
+
+    public bool IsTransparent => false;
+
+    public WindowBackdrop Backdrop => WindowBackdrop.None;
+
+    public bool TryLookUp(LookUpText text) => false;
+
+    public IDragSession StartDrag(DragStart drag) => throw new InvalidOperationException("The Windows backend can't drag out yet (SupportsDragOut).");
+
+    public bool SupportsDragOut => false;
+
+    public Task<AlertResult> ShowAlertAsync(AlertOptions options) => throw new NotSupportedException("The Windows backend has no message boxes yet.");
+
+    public Task<PrintResult> PrintAsync(PrintRequest request) => throw new NotSupportedException("The Windows backend can't print yet (SupportsPrinting).");
+
+    public bool SupportsPrinting => false;
+
+    public bool IsDialogUp => false;
+
+    /// <summary>Asks the handler whether the window may close, as the user closing it does; true once closed already.</summary>
+    internal bool AskToClose() => _closed || _platform.Failed || _handler.OnCloseRequested();
+
+    public void Dispose()
+    {
+        if (_closed) return;
+        // WM_DESTROY tears the view down (OnDestroying).
+        _ = DestroyWindow(Handle);
+    }
+
+    // ---- frames --------------------------------------------------------------------------------------------
+
+    /// <summary>A refresh: produces the frame asked for, if any. Whether the view still wants refreshes.</summary>
+    internal bool OnTick(in FrameTiming timing)
+    {
+        if (_closed || !_ready) return false;
+        if (!_frameRequested) return false;
+        if (!Visible) return true;
+        ProduceFrame(timing.TargetTime, synchronous: _sizing);
+        return _frameRequested;
+    }
+
+    /// <param name="followUp">This frame shows a size the handler set while producing the previous one.</param>
+    private void ProduceFrame(TimeSpan targetTime, bool synchronous, bool followUp = false)
+    {
+        // The handler resized the window while producing a frame: Windows reports the new size right away, inside
+        // OnFrame. That frame is finished first; the new size gets its synchronous frame right after.
+        if (_producing)
+        {
+            _resizedWhileProducing |= synchronous;
+            return;
+        }
+        if (synchronous) _loop.WaitIdle();
+        // Both scenes busy: the render thread is behind; the request stays and the next refresh tries again.
+        if (!_loop.TryGetFreeScene(out var scene)) return;
+
+        _frameRequested = false;
+        Interlocked.Increment(ref _produced);
+        var metrics = _metrics;
+        Rect? damage;
+        _producing = true;
+        try
+        {
+            damage = _handler.OnFrame(scene, new FrameTiming(targetTime, _platform.RefreshInterval));
+        }
+        finally
+        {
+            _producing = false;
+        }
+        if (_closed) return;
+        _loop.Submit(scene, metrics.Size, metrics.Scale, damage, synchronous);
+        if (synchronous)
+        {
+            _loop.WaitIdle();
+            _loop.ShowScheduled();
+        }
+        if (_resizedWhileProducing && !_closed)
+        {
+            _resizedWhileProducing = false;
+            // One follow-up only: a handler that resizes on every frame gets its next size at the next refresh.
+            if (followUp) RequestFrame();
+            else ProduceFrame(targetTime, synchronous: true, followUp: true);
+        }
+    }
+
+    /// <summary>Waits until the render thread drew and showed every frame produced so far (for the window tests, which read the window's pixels).</summary>
+    internal void WaitUntilRendered() => _loop.WaitIdle();
+
+    /// <summary>Called on the render thread when a frame could not be shown: the window catches up with a new frame.</summary>
+    private void OnSkipped() => _platform.Dispatcher.Post(_requestAfterSkip);
+
+    /// <summary>Creates the renderer, on the render thread.</summary>
+    private SoftwareWindowSurface CreateSurface()
+    {
+        var surface = new SoftwareWindowSurface(Handle);
+        Volatile.Write(ref _software, surface);
+        return surface;
+    }
+
+    /// <summary>The system lost what the window showed (<c>WM_PAINT</c>): shows the last frame again.</summary>
+    private void OnPaint()
+    {
+        PAINTSTRUCT paint;
+        var hdc = BeginPaint(Handle, &paint);
+        try
+        {
+            if (hdc == 0 || Volatile.Read(ref _software) is not { } software) return;
+            _loop.WaitIdle();
+            software.Paint(hdc);
+        }
+        finally
+        {
+            _ = EndPaint(Handle, &paint);
+        }
+    }
+
+    // ---- geometry ------------------------------------------------------------------------------------------
+
+    private ViewMetrics ReadMetrics()
+    {
+        RECT client;
+        _ = GetClientRect(Handle, &client);
+        var scale = Scale;
+        return new ViewMetrics(new Size(client.Width / scale, client.Height / scale), scale, default, default);
+    }
+
+    /// <summary>Where the content is on the desktop, in logical units, by the monitor it is on.</summary>
+    private Rect ContentBounds()
+    {
+        RECT client;
+        _ = GetClientRect(Handle, &client);
+        var origin = new POINT();
+        _ = ClientToScreen(Handle, &origin);
+        var scale = Scale;
+        return new Rect(origin.X / scale, origin.Y / scale, client.Width / scale, client.Height / scale);
+    }
+
+    /// <summary>The client area's size or the window's DPI changed.</summary>
+    private void OnGeometryChanged()
+    {
+        if (!_ready || _closed) return;
+        var metrics = ReadMetrics();
+        if (metrics == _metrics || metrics.Size.Width <= 0 || metrics.Size.Height <= 0) return;
+        _metrics = metrics;
+        if (!_platform.Failed) _handler.OnMetricsChanged(metrics);
+        if (_closed) return;
+        TellPlacement();
+        if (_closed) return;
+        _frameRequested = true;
+        // Draw the new size now, before the size message returns, so the content keeps up with the window's edge.
+        if (Visible) ProduceFrame(WinClock.Now + _platform.RefreshInterval, synchronous: true);
+        _platform.WantFrames();
+    }
+
+    /// <summary>The window moved or changed state: the bounds it goes back to follow it while it is neither maximized nor minimized.</summary>
+    private void OnMovedOrSized()
+    {
+        if (!_ready || _closed) return;
+        if (!_minimized && IsZoomed(Handle) == 0) _restoreBounds = ContentBounds();
+        TellPlacement();
+    }
+
+    private void TellPlacement()
+    {
+        if (Placement is not { } placement || placement == _toldPlacement || _platform.Failed) return;
+        _toldPlacement = placement;
+        _handler.OnPlacementChanged(placement);
+    }
+
+    // ---- visibility and focus ------------------------------------------------------------------------------
+
+    /// <summary>Whether anything of the window can be seen: shown and not minimized.</summary>
+    /// <remarks>A window wholly covered by others isn't told apart: Windows says nothing of it (it keeps getting frames).</remarks>
+    private bool Visible => !_hidden && !_minimized && IsWindowVisible(Handle) != 0;
+
+    /// <summary>
+    /// What the view and the system say of the window now, for diagnostics: hidden by the app or minimized, and what
+    /// Windows says (visible, minimized, the way it is shown, cloaked by the DWM).
+    /// </summary>
+    internal string DescribeVisibility()
+    {
+        var placement = new WINDOWPLACEMENT { length = (uint)sizeof(WINDOWPLACEMENT) };
+        _ = GetWindowPlacement(Handle, &placement);
+        uint cloaked = 0;
+        _ = Dwm.DwmGetWindowAttribute(Handle, Dwm.DWMWA_CLOAKED, &cloaked, sizeof(uint));
+        return $"{(Visible ? "visible" : "hidden")}: {(_hidden ? "hidden by the app" : "not hidden by the app")}, {(_minimized ? "minimized" : "not minimized")}; " +
+            $"Windows: IsWindowVisible {IsWindowVisible(Handle)}, IsIconic {IsIconic(Handle)}, showCmd {placement.showCmd}, cloaked {cloaked}";
+    }
+
+    private void ReportVisibility()
+    {
+        if (!_ready || _closed || _platform.Failed) return;
+        var visible = Visible;
+        if (visible == _reportedVisible) return;
+        _reportedVisible = visible;
+        _handler.OnVisibilityChanged(visible);
+        // A frame asked for while hidden is produced once it shows.
+        if (visible && _frameRequested) _platform.WantFrames();
+    }
+
+    private void UpdateFocus(bool focused)
+    {
+        if (!_ready || _closed || focused == _focused || _platform.Failed) return;
+        _focused = focused;
+        if (!focused) _pointer.Cancel(WinClock.Now);
+        _handler.OnFocusChanged(focused);
+    }
+
+    /// <summary>Tells the handler what changed while it couldn't hear it (during CreateView).</summary>
+    private void SyncState()
+    {
+        if (_closed) return;
+        ReportVisibility();
+        UpdateFocus(GetFocus() == Handle);
+    }
+
+    // ---- messages ------------------------------------------------------------------------------------------
+
+    protected internal override nint OnMessage(nint hwnd, uint message, nuint wParam, nint lParam)
+    {
+        switch (message)
+        {
+            case WM_PAINT:
+                OnPaint();
+                return 0;
+            case WM_ERASEBKGND:
+                // Frames cover the client area: nothing to erase.
+                return 1;
+            case WM_SIZE:
+                _minimized = wParam == SIZE_MINIMIZED;
+                OnGeometryChanged();
+                OnMovedOrSized();
+                ReportVisibility();
+                return 0;
+            case WM_MOVE:
+                OnMovedOrSized();
+                return 0;
+            case WM_SHOWWINDOW:
+                _platform.Dispatcher.Post(ReportVisibilityLater);
+                break;
+            case WM_DPICHANGED:
+                {
+                    _dpi = (uint)(wParam & 0xFFFF);
+                    var suggested = (RECT*)lParam;
+                    _ = SetWindowPos(hwnd, 0, suggested->Left, suggested->Top, suggested->Width, suggested->Height, SWP_NOZORDER | SWP_NOACTIVATE);
+                    OnGeometryChanged();
+                    return 0;
+                }
+            case WM_GETMINMAXINFO:
+                if (_ready) LimitTracking((MINMAXINFO*)lParam);
+                return 0;
+            case WM_ENTERSIZEMOVE:
+                _sizing = true;
+                return 0;
+            case WM_EXITSIZEMOVE:
+                _sizing = false;
+                return 0;
+            case WM_SETFOCUS:
+                UpdateFocus(true);
+                return 0;
+            case WM_KILLFOCUS:
+                UpdateFocus(false);
+                return 0;
+            case WM_ACTIVATEAPP:
+                _platform.OnActivateApp(wParam != 0);
+                return 0;
+            case WM_TIMER when wParam == FrameTimerId:
+                OnFrameTimer();
+                return 0;
+            case WM_SETCURSOR when SignedLow(lParam) == HTCLIENT:
+                ShowCursor();
+                return 1;
+            case WM_CLOSE:
+                if (AskToClose()) _ = DestroyWindow(hwnd);
+                return 0;
+            case WM_DESTROY:
+                OnDestroying();
+                return 0;
+        }
+        if (HandleInput(message, wParam, lParam, out var result)) return result;
+        return DefWindowProcW(hwnd, message, wParam, lParam);
+    }
+
+    private void ReportVisibilityLater()
+    {
+        if (!_closed) ReportVisibility();
+    }
+
+    /// <summary>Keeps the user's resizing within the minimum and maximum sizes, at the window's scale.</summary>
+    private void LimitTracking(MINMAXINFO* info)
+    {
+        var scale = Scale;
+        if (_minSize.Width > 0 || _minSize.Height > 0)
+        {
+            var min = OuterRect(PhysicalSize(Size.Max(_minSize, new Size(1, 1)), scale), _dpi);
+            info->ptMinTrackSize = new POINT { X = Math.Max(info->ptMinTrackSize.X, min.Width), Y = Math.Max(info->ptMinTrackSize.Y, min.Height) };
+        }
+        var max = EffectiveMaxSize;
+        if (float.IsFinite(max.Width) || float.IsFinite(max.Height))
+        {
+            var limit = new Size(float.IsFinite(max.Width) ? max.Width : 1 << 15, float.IsFinite(max.Height) ? max.Height : 1 << 15);
+            var outer = OuterRect(PhysicalSize(limit, scale), _dpi);
+            if (float.IsFinite(max.Width)) info->ptMaxTrackSize.X = outer.Width;
+            if (float.IsFinite(max.Height)) info->ptMaxTrackSize.Y = outer.Height;
+        }
+    }
+
+    /// <summary>The window is being destroyed: its render thread stops and the handler hears it closed.</summary>
+    private void OnDestroying()
+    {
+        if (_closed) return;
+        _closed = true;
+        if (_frameTimer) _ = KillTimer(Handle, FrameTimerId);
+        _frameTimer = false;
+        _loop.Dispose();
+        try
+        {
+            _handler.OnClosed();
+        }
+        finally
+        {
+            _platform.OnViewClosed(this);
+        }
+    }
+}
