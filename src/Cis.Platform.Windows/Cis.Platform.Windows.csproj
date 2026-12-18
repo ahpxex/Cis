@@ -16,6 +16,7 @@
     <ProjectReference Include="../Cis.Platform/Cis.Platform.csproj" />
     <ProjectReference Include="../Cis.Interop.Windows/Cis.Interop.Windows.csproj" />
     <ProjectReference Include="../Cis.Rendering.Software/Cis.Rendering.Software.csproj" />
+    <ProjectReference Include="../Cis.Rendering.D3D11/Cis.Rendering.D3D11.csproj" />
   </ItemGroup>
 
 </Project>

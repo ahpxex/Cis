@@ -32,7 +32,9 @@ namespace Cis.Platform.Windows;
 /// (<see cref="IApplication.OnUnhandledException"/>), closes the views and <see cref="Run"/> rethrows it.
 /// </para>
 /// <para>
-/// The <c>CIS_RENDERER</c> environment variable set to <c>software</c> forces the CPU renderer.
+/// Windows draw with the Direct3D 11 renderer into a swap chain, or with the CPU renderer where no device at feature
+/// level 11_0 can be made (each window's render thread finds out when it makes its renderer). The <c>CIS_RENDERER</c>
+/// environment variable set to <c>software</c> forces the CPU renderer.
 /// </para>
 /// </remarks>
 public sealed partial class WinPlatform : IPlatform
@@ -61,6 +63,7 @@ public sealed partial class WinPlatform : IPlatform
     private WinPlatform(IApplication application)
     {
         _application = application;
+        UsesGpu = !string.Equals(Environment.GetEnvironmentVariable("CIS_RENDERER"), "software", StringComparison.OrdinalIgnoreCase);
         _sink = new MessageSink(this);
     }
 
@@ -69,6 +72,9 @@ public sealed partial class WinPlatform : IPlatform
     /// without the message loop (a test giving a headless platform the machine's fonts).
     /// </summary>
     public static ISystemFonts InstalledFonts { get; } = new WinSystemFonts();
+
+    /// <summary>Whether windows try the Direct3D 11 renderer first (not when <c>CIS_RENDERER=software</c>).</summary>
+    internal bool UsesGpu { get; set; }
 
     /// <summary>
     /// Runs <paramref name="application"/> on the calling thread until its last view closed (the user closed the

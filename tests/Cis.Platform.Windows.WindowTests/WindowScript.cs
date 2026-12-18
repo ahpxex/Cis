@@ -8,8 +8,9 @@ using static Cis.Interop.Windows.User32;
 namespace Cis.Platform.Windows.WindowTests;
 
 /// <summary>
-/// Opens a window and checks the backend in it: frames paced by the display and drawn into the window (read back from
-/// its pixels, a partial frame and the system's own repainting included), input as the system delivers it (messages
+/// Opens a window and checks the backend in it, with one renderer (<paramref name="software"/>: the CPU renderer's
+/// GDI copies, else Direct3D 11's swap chain): frames paced by the display and drawn into the window (read back from
+/// it, a partial frame and the system's own repainting included), input as the system delivers it (messages
 /// sent to the window, and keys posted through the message loop, which makes their characters), resizing with a frame
 /// drawn before it returns, sizes kept to limits, moving, maximizing, minimizing, hiding and cloaking, pens and touch
 /// (injected as a digitizer would), the dispatcher, the clipboard, and closing, as the user asks and as the app does.
@@ -19,8 +20,14 @@ namespace Cis.Platform.Windows.WindowTests;
 /// <see cref="StallLimit"/> while the window is visible; hidden for longer than <see cref="HiddenLimit"/> (not by a step
 /// of its own), the run cannot proceed and ends too.
 /// </remarks>
-internal sealed partial class WindowScript(int mainThread) : IApplication, IViewHandler
+internal sealed partial class WindowScript(int mainThread, bool software) : IApplication, IViewHandler
 {
+    /// <summary>The renderer the window draws with, as its statistics name it.</summary>
+    public string Renderer => software ? "Software" : "Direct3D 11";
+
+    /// <summary>The step the script is at, for a failure of the backend's to name.</summary>
+    public string CurrentStep => _step;
+
     /// <summary>The longest wait for the next frame or step while the window is visible.</summary>
     public static readonly TimeSpan StallLimit = TimeSpan.FromSeconds(10);
 
@@ -133,6 +140,7 @@ internal sealed partial class WindowScript(int mainThread) : IApplication, IView
         Check(_uiApartment == ApartmentState.STA, $"the UI thread is a single-threaded apartment: {_uiApartment}");
         Check(_uiThread == mainThread, "the UI thread is the thread that called Run, the main thread, though .NET made it a multithreaded apartment");
         Check(_stateFromBeforeRun is null, $"the app's state made on the main thread before the run is the UI thread's: {_stateFromBeforeRun}");
+        Check(view.Statistics.Renderer == Renderer, $"the window draws with {Renderer}: {view.Statistics.Renderer}");
         Check(AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(Hwnd), DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) != 0,
             "the window is aware of each monitor's DPI (Per-Monitor V2), though the process (dotnet) has no manifest saying so");
         var dpi = GetDpiForWindow(Hwnd);
@@ -173,7 +181,8 @@ internal sealed partial class WindowScript(int mainThread) : IApplication, IView
 
     /// <summary>
     /// What the frames draw reaches the window: read back from it, a frame that redraws a part only (copied from the
-    /// right rows), and the system's own repainting, from the frame drawn last.
+    /// right rows), and the system's own repainting: the CPU renderer's window copies the frame drawn last again, a
+    /// swap chain's keeps what it showed.
     /// </summary>
     private async Task Pixels(WinView view)
     {
@@ -188,22 +197,28 @@ internal sealed partial class WindowScript(int mainThread) : IApplication, IView
         CheckPixel(new Point(size.Width - 40, size.Height - 40), s_green, "the green square at the bottom right");
 
         Step("a frame that draws a part");
-        // Painted over behind the view's back: a frame that copied more than it drew would bring the red back.
-        PaintBlack(new Rect(20, 20, 40, 40));
-        CheckPixel(new Point(40, 40), Colors.Black, "the square painted over");
+        if (software)
+        {
+            // Painted over behind the view's back: a frame that copied more than it drew would bring the red back. (A
+            // swap chain's window shows the swap chain, which GDI doesn't paint.)
+            PaintBlack(new Rect(20, 20, 40, 40));
+            CheckPixel(new Point(40, 40), Colors.Black, "the square painted over");
+        }
         _partial = true;
         await Frames(1);
         view.WaitUntilRendered();
         CheckPixel(s_partial.Center, s_blue, "the blue square the partial frame drew");
         // Rows taken from the bottom instead of the top would land here.
         CheckPixel(new Point(s_partial.Center.X, size.Height - s_partial.Center.Y), s_background, "the background where rows counted from the wrong end would put it");
-        CheckPixel(new Point(40, 40), Colors.Black, "the square painted over, which the partial frame didn't copy");
+        if (software) CheckPixel(new Point(40, 40), Colors.Black, "the square painted over, which the partial frame didn't copy");
         CheckPixel(new Point(size.Width - 40, size.Height - 40), s_green, "the green square, which the partial frame left");
 
         Step("the system repaints");
         InvalidateAll();
         _ = Native.UpdateWindow(Hwnd);
-        CheckPixel(new Point(40, 40), s_red, "the red square again, as the window repainted from the last frame (WM_PAINT)");
+        CheckPixel(new Point(40, 40), s_red, software
+            ? "the red square again, as the window repainted from the last frame (WM_PAINT)"
+            : "the red square still, as the compositor keeps what the swap chain showed");
         CheckPixel(s_partial.Center, s_blue, "and the blue square");
         _partial = false;
         _pattern = false;
@@ -237,11 +252,40 @@ internal sealed partial class WindowScript(int mainThread) : IApplication, IView
 
     private unsafe void InvalidateAll() => _ = InvalidateRect(Hwnd, null, 0);
 
+    /// <summary>
+    /// Checks what the window shows at <paramref name="at"/>, read where its renderer puts it: the CPU renderer's
+    /// window from its GDI surface, which the frames are copied into and painting over changes; a swap chain's from
+    /// what the compositor shows of the window (<c>PrintWindow</c>), as its frames never reach the GDI surface, once the
+    /// compositor has taken the frames presented. (The screen itself may have another window over this one.)
+    /// </summary>
     private void CheckPixel(Point at, Color expected, string what)
     {
-        var hdc = GetDC(Hwnd);
-        var pixel = Native.GetPixel(hdc, (int)(at.X * Scale), (int)(at.Y * Scale));
-        _ = ReleaseDC(Hwnd, hdc);
+        var (x, y) = ((int)(at.X * Scale), (int)(at.Y * Scale));
+        uint pixel;
+        if (software)
+        {
+            var hdc = GetDC(Hwnd);
+            pixel = Native.GetPixel(hdc, x, y);
+            _ = ReleaseDC(Hwnd, hdc);
+        }
+        else
+        {
+            // A present is shown from the compositor's next pass after it: two passes later it is on screen whichever
+            // moment of a pass the frame was presented at.
+            _ = Dwm.DwmFlush();
+            _ = Dwm.DwmFlush();
+            var client = ClientRect();
+            var screen = GetDC(0);
+            var memory = Native.CreateCompatibleDC(screen);
+            var bitmap = Native.CreateCompatibleBitmap(screen, Math.Max(1, client.Width), Math.Max(1, client.Height));
+            var previous = Native.SelectObject(memory, bitmap);
+            var printed = Native.PrintWindow(Hwnd, memory, Native.PW_CLIENTONLY | Native.PW_RENDERFULLCONTENT) != 0;
+            pixel = printed ? Native.GetPixel(memory, x, y) : Native.CLR_INVALID;
+            _ = Native.SelectObject(memory, previous);
+            _ = Native.DeleteObject(bitmap);
+            _ = Native.DeleteDC(memory);
+            _ = ReleaseDC(0, screen);
+        }
         var (r, g, b) = ((byte)pixel, (byte)(pixel >> 8), (byte)(pixel >> 16));
         var rgba = expected.ToRgba32();
         var (er, eg, eb) = ((byte)(rgba >> 24), (byte)(rgba >> 16), (byte)(rgba >> 8));
@@ -960,10 +1004,10 @@ internal sealed partial class WindowScript(int mainThread) : IApplication, IView
     {
         lock (_failures)
         {
-            foreach (var failure in _failures) Console.Error.WriteLine($"FAILED: {failure}");
-            foreach (var what in _notChecked) Console.WriteLine($"NOT CHECKED: {what}");
-            if (!_closed) Console.Error.WriteLine("FAILED: the view did not close");
-            Console.WriteLine($"window tests: {_steps.Count} steps, {_frames} frames");
+            foreach (var failure in _failures) Console.Error.WriteLine($"FAILED: ({Renderer}) {failure}");
+            foreach (var what in _notChecked) Console.WriteLine($"NOT CHECKED: ({Renderer}) {what}");
+            if (!_closed) Console.Error.WriteLine($"FAILED: ({Renderer}) the view did not close");
+            Console.WriteLine($"window tests with {Renderer}: {_steps.Count} steps, {_frames} frames");
             return _failures.Count == 0 && _closed ? 0 : 1;
         }
     }

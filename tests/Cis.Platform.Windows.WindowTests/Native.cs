@@ -27,6 +27,33 @@ internal static unsafe partial class Native
     [LibraryImport("gdi32.dll")]
     public static partial int PatBlt(nint hdc, int x, int y, int w, int h, uint rop);
 
+    /// <summary>PrintWindow copies the client area only (PW_CLIENTONLY).</summary>
+    public const uint PW_CLIENTONLY = 0x1;
+
+    /// <summary>
+    /// PrintWindow copies what the compositor shows of the window (PW_RENDERFULLCONTENT), a swap chain's frames
+    /// included, rather than asking the window to paint.
+    /// </summary>
+    public const uint PW_RENDERFULLCONTENT = 0x2;
+
+    [LibraryImport("user32.dll")]
+    public static partial int PrintWindow(nint hwnd, nint hdc, uint flags);
+
+    [LibraryImport("gdi32.dll")]
+    public static partial nint CreateCompatibleDC(nint hdc);
+
+    [LibraryImport("gdi32.dll")]
+    public static partial nint CreateCompatibleBitmap(nint hdc, int width, int height);
+
+    [LibraryImport("gdi32.dll")]
+    public static partial nint SelectObject(nint hdc, nint obj);
+
+    [LibraryImport("gdi32.dll")]
+    public static partial int DeleteObject(nint obj);
+
+    [LibraryImport("gdi32.dll")]
+    public static partial int DeleteDC(nint hdc);
+
     [LibraryImport("user32.dll")]
     public static partial int UpdateWindow(nint hWnd);
 
