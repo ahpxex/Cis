@@ -136,6 +136,19 @@ internal static unsafe partial class Native
         return SendInput(2, inputs, sizeof(INPUT)) == 2;
     }
 
+    /// <summary>Keys pressed in order and let go in the reverse order, as fingers on a shortcut would.</summary>
+    public static bool KeysPressed(params ReadOnlySpan<ushort> virtualKeys)
+    {
+        var count = virtualKeys.Length * 2;
+        var inputs = stackalloc INPUT[count];
+        for (var i = 0; i < virtualKeys.Length; i++)
+        {
+            inputs[i] = new INPUT { type = INPUT_KEYBOARD, wVk = virtualKeys[i] };
+            inputs[count - 1 - i] = new INPUT { type = INPUT_KEYBOARD, wVk = virtualKeys[i], keyFlags = KEYEVENTF_KEYUP };
+        }
+        return SendInput((uint)count, inputs, sizeof(INPUT)) == count;
+    }
+
     [LibraryImport("user32.dll")]
     public static partial nint WindowFromPoint(User32Point point);
 

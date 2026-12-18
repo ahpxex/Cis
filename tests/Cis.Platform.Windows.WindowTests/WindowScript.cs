@@ -197,6 +197,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         await Clipboard();
         await FilesWithTheSystem();
         await SystemState();
+        await GlobalShortcuts();
         Drops(view);
         await DragOut(view);
         // Last before closing: a dialog takes the keyboard automation held.
