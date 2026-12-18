@@ -113,11 +113,6 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
     public async Task<int> LaunchAsync(string? name, TimeSpan timeout, IReadOnlyList<string> command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (OperatingSystem.IsWindows())
-        {
-            error.WriteLine("cis-automate: launch starts apps on macOS and Linux only; on Windows start the app with CIS_AUTOMATION set.");
-            return 2;
-        }
         if (command.Count == 0)
         {
             error.WriteLine("cis-automate: say what to launch after \"--\": cis-automate launch -- dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll");
@@ -309,7 +304,6 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
         return names.Count == 0 ? " Nothing has been." : $" Launched: {string.Join(", ", names)}.";
     }
 
-    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     private string MakeFolder(string name)
     {
         // Each folder on the way made the user's alone, and checked to be: one that was there already and isn't (a
@@ -317,6 +311,12 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
         var folders = FoldersTo(Path.Combine(root, name));
         foreach (var path in folders)
         {
+            if (OperatingSystem.IsWindows())
+            {
+                // Made with an access list of the user's alone; one there already is checked, not changed.
+                if (!PrivateFolder.TryCreate(path, out var problem)) throw new IOException($"{problem}: not launching in it.");
+                continue;
+            }
             Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var info = new DirectoryInfo(path);
             if (info.LinkTarget is null && (info.UnixFileMode & ~(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute)) != 0)
@@ -332,12 +332,15 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
     /// </summary>
     /// <remarks>
     /// A process started here with <see cref="Process"/> writes into pipes this process reads, which close when it exits
-    /// (and keep whoever runs this one waiting for them); only a shell redirects a child's output into a file. It starts
-    /// the command in the background under <c>nohup</c>, which ignores the hangup of a closing terminal and then becomes
-    /// the command, so the process id the shell prints is the app's.
+    /// (and keep whoever runs this one waiting for them); only a shell redirects a child's output into a file. On Unix
+    /// it starts the command in the background under <c>nohup</c>, which ignores the hangup of a closing terminal and
+    /// then becomes the command, so the process id the shell prints is the app's. On Windows it is made directly,
+    /// detached (<see cref="DetachedProcess"/>).
     /// </remarks>
     private static int StartDetached(IReadOnlyList<string> command, string log, string socket)
     {
+        if (OperatingSystem.IsWindows())
+            return DetachedProcess.Start(command, log, Environment.CurrentDirectory, new Dictionary<string, string> { ["CIS_AUTOMATION"] = socket });
         var start = new ProcessStartInfo("/bin/sh")
         {
             UseShellExecute = false,
@@ -400,9 +403,14 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
     private static string Tail(string log)
     {
         if (!File.Exists(log)) return "    (no log)";
-        var lines = File.ReadAllLines(log);
-        if (lines.Length == 0) return "    (the log is empty)";
-        return string.Join('\n', lines.Skip(Math.Max(0, lines.Length - LogLines)).Select(l => "    " + l));
+        // The app may still be writing it: read alongside (Windows refuses a reader that doesn't share writing).
+        var lines = new List<string>();
+        using (var reader = new StreamReader(new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)))
+        {
+            while (reader.ReadLine() is { } line) lines.Add(line);
+        }
+        if (lines.Count == 0) return "    (the log is empty)";
+        return string.Join('\n', lines.Skip(Math.Max(0, lines.Count - LogLines)).Select(l => "    " + l));
     }
 
     private readonly record struct Record(int Pid, long Started);

@@ -13,7 +13,8 @@ using Cis.UI.Automation;
 //
 // The app serves automation when it allows it (DesktopOptions.AllowAutomation) and CIS_AUTOMATION names a socket in a
 // folder only you can open. launch does that for you: it starts the program with CIS_AUTOMATION set to a socket in a
-// private folder ($TMPDIR/cis-<user>/launched/NAME), apart from this process and its output in a log there, and waits
+// private folder ($TMPDIR/cis-<user>/launched/NAME; %TEMP%\cis-<user>\launched\NAME on Windows, where the "socket"
+// is the file naming its pipe), apart from this process and its output in a log there, and waits
 // up to --wait seconds (120) for a window; when the app exits first it prints the end of the log. NAME is the
 // project's or assembly's (Cis.Gallery) unless --app gives one; launching a name that runs stops it first. stop closes
 // the app's windows (its own way out) and kills it, with what it started, only if that doesn't end it. apps lists them.
