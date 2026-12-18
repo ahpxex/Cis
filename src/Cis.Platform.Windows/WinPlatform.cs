@@ -47,6 +47,7 @@ public sealed partial class WinPlatform : IPlatform
 
     private readonly IApplication _application;
     private readonly List<WinView> _views = [];
+    private readonly WinAppIcon _appIcon = WinAppIcon.OfProcess();
     private readonly MessageSink _sink;
     private WinGlobalShortcuts? _globalShortcuts;
     private WinLaunchAtLogin? _launchAtLogin;
@@ -196,6 +197,7 @@ public sealed partial class WinPlatform : IPlatform
                 StopNotificationArea();
                 StopNotifications();
                 foreach (var view in _views.ToArray()) view.Dispose();
+                _appIcon.Reset();
                 // A drag automation's mouse had is given up with the app.
                 InAppDrag?.Cancel();
                 InAppDrag = null;
@@ -425,10 +427,29 @@ public sealed partial class WinPlatform : IPlatform
     public Dispatcher Dispatcher => _dispatcher ?? throw new InvalidOperationException("The platform is not running.");
 
     /// <inheritdoc/>
-    /// <remarks>Windows shows the icon of the executable's resources, which <c>Cis.targets</c> puts there from <c>CisWindowsIcon</c>.</remarks>
-    public bool HasInstalledIcon => false;
+    /// <remarks>
+    /// An executable built with an icon of its own, which <c>Cis.targets</c> puts in its resources from
+    /// <c>CisWindowsIcon</c>; not the <c>dotnet</c> host, whose icon is its own (<see cref="WinAppIcon"/>).
+    /// </remarks>
+    public bool HasInstalledIcon => _appIcon.IsInstalled;
 
-    public void SetApplicationIcon(Bitmap? icon) => Dispatcher.VerifyAccess();
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The windows' icon (<c>WM_SETICON</c>), which the title bar, the taskbar button and Alt+Tab show: each made at the
+    /// sizes the window's DPI asks for, now and as it moves to another monitor. Put back to the installed icon as the
+    /// run ends.
+    /// </remarks>
+    public void SetApplicationIcon(Bitmap? icon)
+    {
+        Dispatcher.VerifyAccess();
+        if (ReferenceEquals(icon, _appIcon.Picture)) return;
+        var stale = _appIcon.Set(icon);
+        foreach (var view in _views) view.ApplyIcon();
+        WinAppIcon.Destroy(stale);
+    }
+
+    /// <summary>The app's icon on its windows, which each view asks at its sizes.</summary>
+    internal WinAppIcon AppIcon => _appIcon;
 
     /// <inheritdoc/>
     /// <remarks>

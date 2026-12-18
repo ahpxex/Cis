@@ -35,7 +35,7 @@ public sealed partial class WinPlatform
         }
     }
 
-    private static bool IsDotnetHost(string path) =>
+    internal static bool IsDotnetHost(string path) =>
         string.Equals(Path.GetFileNameWithoutExtension(path), "dotnet", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>

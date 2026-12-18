@@ -107,6 +107,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         WindowClass.Create(this, _title, Style, ExStyle, x, y, outer.Width, outer.Height, 0);
         WinPlatform.AllowTaskbarMessages(Handle);
         _dpi = GetDpiForWindow(Handle);
+        ApplyIcon();
         _metrics = ReadMetrics();
         _restoreBounds = ContentBounds();
         _loop = new RenderLoop(CreateSurface, OnSkipped, WinPlatform.ReportFailure, $"Cis render: {_title}");
@@ -156,6 +157,22 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         new(Math.Max(1, (int)MathF.Ceiling((size.Width * scale) - 1e-3f)), Math.Max(1, (int)MathF.Ceiling((size.Height * scale) - 1e-3f)));
 
     internal float Scale => WinScreens.ScaleOf(_dpi);
+
+    /// <summary>
+    /// Gives the window the app's icon at the sizes its DPI asks for (<see cref="WinAppIcon"/>): large for Alt+Tab and
+    /// the taskbar, small for the title bar; none takes the system's.
+    /// </summary>
+    internal void ApplyIcon()
+    {
+        if (Handle == 0) return;
+        var icons = _platform.AppIcon;
+        _ = SendMessageW(Handle, WM_SETICON, ICON_BIG, icons.IconOf(GetSystemMetricsForDpi(SM_CXICON, _dpi)));
+        _ = SendMessageW(Handle, WM_SETICON, ICON_SMALL, icons.IconOf(GetSystemMetricsForDpi(SM_CXSMICON, _dpi)));
+    }
+
+    /// <summary>The icons the window shows (<c>WM_GETICON</c>): large and small; 0 for none.</summary>
+    internal (nint Big, nint Small) Icons =>
+        (SendMessageW(Handle, WM_GETICON, ICON_BIG, 0), SendMessageW(Handle, WM_GETICON, ICON_SMALL, 0));
 
     private static bool OnSomeMonitor(Rect bounds)
     {
@@ -737,6 +754,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
             case WM_DPICHANGED:
                 {
                     _dpi = (uint)(wParam & 0xFFFF);
+                    ApplyIcon();
                     var suggested = (RECT*)lParam;
                     _ = SetWindowPos(hwnd, 0, suggested->Left, suggested->Top, suggested->Width, suggested->Height, SWP_NOZORDER | SWP_NOACTIVATE);
                     OnGeometryChanged();
