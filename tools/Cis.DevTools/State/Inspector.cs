@@ -138,6 +138,13 @@ public sealed class Inspector : IDisposable
     /// <summary>Whether the app tells of every frame (only while the timeline shows them: it costs the app a little).</summary>
     public Signal<bool> WatchingFrames { get; } = new(false);
 
+    /// <summary>
+    /// Whether the app last said it tells of every frame: it follows <see cref="WatchingFrames"/> once the app answered
+    /// the subscription, and no frame is told after it says it no longer tells of them (its answer comes in order with
+    /// its events).
+    /// </summary>
+    public Signal<bool> AppTellsFrames { get; } = new(false);
+
     /// <summary>Why the window inspected asks for frames, as last asked (<see cref="AskFrameReasons"/>).</summary>
     public Signal<string?> FrameReasons { get; } = new(null);
 
@@ -340,20 +347,26 @@ public sealed class Inspector : IDisposable
     private async Task SubscribeAsync(int connection)
     {
         if (connection != _connection || _client is null) return;
-        var kinds = WatchingFrames.Peek() ? "tree,focus,windows,reload,frames" : "tree,focus,windows,reload";
+        var frames = WatchingFrames.Peek();
+        var kinds = frames ? "tree,focus,windows,reload,frames" : "tree,focus,windows,reload";
         var reply = await SendAsync(Request("subscribe", window: false, json => json.WriteString("events", kinds + ",process,console,stopping")));
         // An app from before it told of stopping refuses the lot: the process and the console it may still tell.
         if (reply is { Ok: false } && connection == _connection)
             reply = await SendAsync(Request("subscribe", window: false, json => json.WriteString("events", kinds + ",process,console")));
         if (reply is null || reply.Ok || connection != _connection)
         {
-            if (reply is { Ok: true }) AppReportsProcess.Value = true;
+            if (reply is { Ok: true })
+            {
+                AppReportsProcess.Value = true;
+                AppTellsFrames.Value = frames;
+            }
             return;
         }
         // An app from before the process and the console were told of refuses those too: the rest it still tells.
         AppReportsProcess.Value = false;
         reply = await SendAsync(Request("subscribe", window: false, json => json.WriteString("events", kinds)));
         if (reply is { Ok: false }) Add(LogKind.Error, $"The app refused the events DevTools asked for: {reply.Error}");
+        else if (reply is { Ok: true } && connection == _connection) AppTellsFrames.Value = frames;
     }
 
     private async Task RefreshWindowsAsync()
