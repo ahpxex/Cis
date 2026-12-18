@@ -76,6 +76,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     private Size _lastFrameSize;
     private TimeSpan _lastGapFrame;
     private TimeSpan _maxGap;
+    private readonly List<(TimeSpan Gap, int Frame)> _gaps = [];
     private bool _measureGaps;
     private bool _resizeEveryFrame;
     private bool _useKeys = true;
@@ -258,42 +259,65 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     /// <summary>
     /// Checks what the window shows at <paramref name="at"/>, read where its renderer puts it: the CPU renderer's
     /// window from its GDI surface, which the frames are copied into and painting over changes; a swap chain's from
-    /// what the compositor shows of the window (<c>PrintWindow</c>), as its frames never reach the GDI surface, once the
-    /// compositor has taken the frames presented. (The screen itself may have another window over this one.)
+    /// what the compositor shows of the window (<c>PrintWindow</c>), as its frames never reach the GDI surface. (The
+    /// screen itself may have another window over this one.)
     /// </summary>
+    /// <remarks>
+    /// The compositor takes a swap chain's frames when it next composes, which a desktop that composes on time does
+    /// within two of its passes; but <c>DwmFlush</c> returns at once when it has nothing to compose, and a desktop with
+    /// no display to keep pace with (a CI runner's) composes when it gets to it. So the read is made again until the
+    /// frame shows, for as long as a step waits for what the system delivers later (<see cref="s_patience"/>), and the
+    /// longest wait is reported with the run.
+    /// </remarks>
     private void CheckPixel(Point at, Color expected, string what)
     {
         var (x, y) = ((int)(at.X * Scale), (int)(at.Y * Scale));
-        uint pixel;
-        if (software)
-        {
-            var hdc = GetDC(Hwnd);
-            pixel = Native.GetPixel(hdc, x, y);
-            _ = ReleaseDC(Hwnd, hdc);
-        }
-        else
-        {
-            // A present is shown from the compositor's next pass after it: two passes later it is on screen whichever
-            // moment of a pass the frame was presented at.
-            _ = Dwm.DwmFlush();
-            _ = Dwm.DwmFlush();
-            var client = ClientRect();
-            var screen = GetDC(0);
-            var memory = Native.CreateCompatibleDC(screen);
-            var bitmap = Native.CreateCompatibleBitmap(screen, Math.Max(1, client.Width), Math.Max(1, client.Height));
-            var previous = Native.SelectObject(memory, bitmap);
-            var printed = Native.PrintWindow(Hwnd, memory, Native.PW_CLIENTONLY | Native.PW_RENDERFULLCONTENT) != 0;
-            pixel = printed ? Native.GetPixel(memory, x, y) : Native.CLR_INVALID;
-            _ = Native.SelectObject(memory, previous);
-            _ = Native.DeleteObject(bitmap);
-            _ = Native.DeleteDC(memory);
-            _ = ReleaseDC(0, screen);
-        }
-        var (r, g, b) = ((byte)pixel, (byte)(pixel >> 8), (byte)(pixel >> 16));
         var rgba = expected.ToRgba32();
         var (er, eg, eb) = ((byte)(rgba >> 24), (byte)(rgba >> 16), (byte)(rgba >> 8));
-        var close = pixel != Native.CLR_INVALID && Math.Abs(r - er) <= 2 && Math.Abs(g - eg) <= 2 && Math.Abs(b - eb) <= 2;
-        Check(close, $"{what}: at {at} the window shows {r},{g},{b}{(pixel == Native.CLR_INVALID ? " (invalid)" : "")}, not {er},{eg},{eb}");
+        var clock = Stopwatch.StartNew();
+        uint pixel;
+        bool close;
+        while (true)
+        {
+            pixel = software ? ReadGdiPixel(x, y) : ReadComposedPixel(x, y);
+            var (r, g, b) = ((byte)pixel, (byte)(pixel >> 8), (byte)(pixel >> 16));
+            close = pixel != Native.CLR_INVALID && Math.Abs(r - er) <= 2 && Math.Abs(g - eg) <= 2 && Math.Abs(b - eb) <= 2;
+            // The CPU renderer's surface has the frame once it was rendered: nothing to wait for.
+            if (close || software || clock.Elapsed >= s_patience) break;
+            Thread.Sleep(10);
+        }
+        if (close && clock.Elapsed > _longestPixelWait) _longestPixelWait = clock.Elapsed;
+        var (pr, pg, pb) = ((byte)pixel, (byte)(pixel >> 8), (byte)(pixel >> 16));
+        Check(close, $"{what}: at {at} the window shows {pr},{pg},{pb}{(pixel == Native.CLR_INVALID ? " (invalid)" : "")}, not {er},{eg},{eb}" +
+            (software ? "" : $" (read for {clock.Elapsed.TotalMilliseconds:F0} ms)"));
+    }
+
+    // The longest a swap chain's frame took to show in what the compositor gives of the window.
+    private TimeSpan _longestPixelWait;
+
+    private uint ReadGdiPixel(int x, int y)
+    {
+        var hdc = GetDC(Hwnd);
+        var pixel = Native.GetPixel(hdc, x, y);
+        _ = ReleaseDC(Hwnd, hdc);
+        return pixel;
+    }
+
+    private uint ReadComposedPixel(int x, int y)
+    {
+        _ = Dwm.DwmFlush();
+        var client = ClientRect();
+        var screen = GetDC(0);
+        var memory = Native.CreateCompatibleDC(screen);
+        var bitmap = Native.CreateCompatibleBitmap(screen, Math.Max(1, client.Width), Math.Max(1, client.Height));
+        var previous = Native.SelectObject(memory, bitmap);
+        var printed = Native.PrintWindow(Hwnd, memory, Native.PW_CLIENTONLY | Native.PW_RENDERFULLCONTENT) != 0;
+        var pixel = printed ? Native.GetPixel(memory, x, y) : Native.CLR_INVALID;
+        _ = Native.SelectObject(memory, previous);
+        _ = Native.DeleteObject(bitmap);
+        _ = Native.DeleteDC(memory);
+        _ = ReleaseDC(0, screen);
+        return pixel;
     }
 
     // ---- keys ----------------------------------------------------------------------------------------------
@@ -557,10 +581,16 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         _measureGaps = true;
         _lastGapFrame = default;
         _maxGap = default;
+        _gaps.Clear();
+        var statistics = view.Statistics;
         await Frames(60);
         _resizeEveryFrame = false;
         _measureGaps = false;
-        Check(_maxGap <= s_maxResizeGap, $"frames kept coming while the window was resized on every one: the longest gap {_maxGap.TotalMilliseconds:F0} ms");
+        var after = view.Statistics;
+        // Which frames waited, and whether the renderer skipped any (a buffer it waited a second for and didn't get).
+        var longest = string.Join(", ", _gaps.OrderByDescending(g => g.Gap).Take(3).Select(g => $"{g.Gap.TotalMilliseconds:F0} ms before frame {g.Frame}"));
+        Check(_maxGap <= s_maxResizeGap, $"frames kept coming while the window was resized on every one: the longest gap {_maxGap.TotalMilliseconds:F0} ms " +
+            $"({longest}; over the 60 frames {after.Produced - statistics.Produced} produced, {after.Presented - statistics.Presented} presented, {after.Skipped - statistics.Skipped} skipped)");
         view.TryResize(new Size(400, 300));
         await Frames(1);
     }
@@ -801,7 +831,11 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     {
         Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
         var now = WinClock.Now;
-        if (_measureGaps && _lastGapFrame != default && now - _lastGapFrame > _maxGap) _maxGap = now - _lastGapFrame;
+        if (_measureGaps && _lastGapFrame != default)
+        {
+            _gaps.Add((now - _lastGapFrame, _frames + 1));
+            if (now - _lastGapFrame > _maxGap) _maxGap = now - _lastGapFrame;
+        }
         _lastGapFrame = now;
         _lastFrameAt = now;
         _lastTiming = timing;
@@ -1010,7 +1044,8 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
             foreach (var failure in _failures) Console.Error.WriteLine($"FAILED: ({Renderer}) {failure}");
             foreach (var what in _notChecked) Console.WriteLine($"NOT CHECKED: ({Renderer}) {what}");
             if (!_closed) Console.Error.WriteLine($"FAILED: ({Renderer}) the view did not close");
-            Console.WriteLine($"window tests with {Renderer}: {_steps.Count} steps, {_frames} frames");
+            Console.WriteLine($"window tests with {Renderer}: {_steps.Count} steps, {_frames} frames" +
+                (software ? "" : $"; frames showed in the compositor's view of the window within {_longestPixelWait.TotalMilliseconds:F0} ms"));
             return _failures.Count == 0 && _closed ? 0 : 1;
         }
     }
