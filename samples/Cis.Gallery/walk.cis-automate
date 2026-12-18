@@ -174,7 +174,7 @@ wait label=Syncing role=BusyIndicator gone=true
 click "label=Info bar" role=ListItem reveal=true
 audit
 screenshot path=${OUT}/gallery-info-bar.png
-click label=Close role=Button                        # the only bar that closes
+click label=Close role=Button inside.label=Tip      # the only bar that closes (the window may draw a Close of its own)
 wait label=Tip role=Group gone=true
 wait "label=The tip is closed." role=Text
 click "label=Show it again"
