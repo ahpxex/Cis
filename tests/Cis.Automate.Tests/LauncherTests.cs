@@ -111,14 +111,20 @@ public sealed class LauncherTests : IDisposable
             server = null;
         };
 
-        // The app: waits for the channel CIS_AUTOMATION names to be served, and exits once it no longer is (on Windows
-        // the path holds the file naming the pipe, there while it is served).
+        // The app: says it started (a file beside the channel), waits for the channel CIS_AUTOMATION names to be served,
+        // and exits once it no longer is (on Windows the path holds the file naming the pipe, there while it is
+        // served). The app here serves only once it started, as a real one does: PowerShell can take seconds to start
+        // on a busy machine, and would otherwise miss the whole time it was served, and wait for it forever.
+        var started = Path.Combine(_root, "served", "started");
         string[] command = OperatingSystem.IsWindows()
             ? ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                "while (-not (Test-Path -LiteralPath $env:CIS_AUTOMATION)) { Start-Sleep -Milliseconds 50 }; 'served'; while (Test-Path -LiteralPath $env:CIS_AUTOMATION) { Start-Sleep -Milliseconds 50 }; 'ended at ' + (Get-Date -Format o)"]
-            : ["/bin/sh", "-c", "while [ ! -S \"$CIS_AUTOMATION\" ]; do sleep 0.05; done; echo served; while [ -S \"$CIS_AUTOMATION\" ]; do sleep 0.05; done; echo ended"];
+                "New-Item -ItemType File -Path (Join-Path (Split-Path $env:CIS_AUTOMATION) 'started') | Out-Null; " +
+                "while (-not (Test-Path -LiteralPath $env:CIS_AUTOMATION)) { Start-Sleep -Milliseconds 50 }; 'served'; " +
+                "while (Test-Path -LiteralPath $env:CIS_AUTOMATION) { Start-Sleep -Milliseconds 50 }; 'ended'"]
+            : ["/bin/sh", "-c", "touch \"$(dirname \"$CIS_AUTOMATION\")/started\"; while [ ! -S \"$CIS_AUTOMATION\" ]; do sleep 0.05; done; echo served; " +
+                "while [ -S \"$CIS_AUTOMATION\" ]; do sleep 0.05; done; echo ended"];
         var launch = Task.Run(() => _launcher.LaunchAsync("served", TimeSpan.FromSeconds(20), command), TestContext.Current.CancellationToken);
-        Wait(platform, () => File.Exists(Path.Combine(_root, "served", "pid")) || launch.IsCompleted);
+        Wait(platform, () => File.Exists(started) || launch.IsCompleted);
         server = AutomationServer.Start(app, socket);
         Wait(platform, () => launch.IsCompleted);
         // Done by now: awaiting it doesn't wait.
