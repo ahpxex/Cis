@@ -264,12 +264,13 @@ internal sealed partial class WindowScript
                 if (!await PenAt(device, new POINT { X = from.X + ((to.X - from.X) * i / 8), Y = from.Y + ((to.Y - from.Y) * i / 8) }, Contact | POINTER_FLAG_UPDATE)) return;
             }
             await Until(() => second.Drags.Exists(d => d.Kind == DragEventKind.Over));
-            Check(second.Drags.Exists(d => d.Kind == DragEventKind.Over), $"the pen's drag came over the second window: {Describe(second.Drags)}");
+            Check(second.Drags.Exists(d => d.Kind == DragEventKind.Over),
+                $"the pen's drag came over the second window: {Describe(second.Drags)} ({(session as WinDragSession)?.Describe()})");
             _ = await PenAt(device, to, POINTER_FLAG_INRANGE | POINTER_FLAG_UP);
             _ = await PenAt(device, to, POINTER_FLAG_UPDATE);
             var done = await WithPatience(session.Completion);
             Check(done == DropEffects.Copy && second.Drags.Exists(d => d.Kind == DragEventKind.Drop && ReferenceEquals(d.LocalData, local)),
-                $"the tip lifted there, it was dropped there, a copy (the window's answer, a copy before a move): {done}, {Describe(second.Drags)}");
+                $"the tip lifted there, it was dropped there, a copy (the window's answer, a copy before a move): {done}, {Describe(second.Drags)} ({(session as WinDragSession)?.Describe()})");
         }
         finally
         {

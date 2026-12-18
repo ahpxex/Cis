@@ -76,6 +76,18 @@ internal sealed unsafe partial class WinDragSession : IDragSession
     /// <summary>The effects offered to OLE (and so every target): what another app may do, or, for a drag staying in the app, what it may do there.</summary>
     public uint Offered { get; }
 
+    // What the drag went through, for a test that finds it didn't go where it should to say so (Describe).
+    internal int QueryContinues;
+    internal uint LastKeyState;
+    internal User32.POINT LastCursor;
+    internal int PenMessagesLeft;
+    internal int? Result;
+
+    /// <summary>What the drag went through: how often OLE asked whether to go on and with which buttons, where the cursor was, its result.</summary>
+    internal string Describe() =>
+        $"QueryContinueDrag {QueryContinues} times, last with keys 0x{LastKeyState:X} and the cursor at {LastCursor.X},{LastCursor.Y}; " +
+        $"{PenMessagesLeft} pen messages left to DefWindowProc; DoDragDrop {(Result is { } result ? $"0x{result:X8}" : "running")}";
+
     /// <summary>The image shown, the start's until <see cref="SetImage"/> gives another.</summary>
     private Bitmap? Image { get; set; }
 
@@ -100,6 +112,7 @@ internal sealed unsafe partial class WinDragSession : IDragSession
         finally
         {
             Current = null;
+            Result = result;
             var held = (IUnknown*)source;
             Com.Release(ref held);
             var done = result == DRAGDROP_S_DROP ? _droppedWithin ?? Outside(Performed(effect)) : DropEffects.None;
@@ -304,10 +317,16 @@ internal sealed unsafe partial class WinDragSession : IDragSession
     [System.Runtime.InteropServices.Marshalling.GeneratedComClass]
     private sealed partial class DropSource(WinPlatform platform, WinDragSession session) : IDropSource
     {
-        public int QueryContinueDrag(int escapePressed, uint keyState) =>
-            escapePressed != 0 || platform.Failed ? DRAGDROP_S_CANCEL
-            : (keyState & User32.MK_LBUTTON) == 0 ? DRAGDROP_S_DROP
-            : NOERROR;
+        public int QueryContinueDrag(int escapePressed, uint keyState)
+        {
+            session.QueryContinues++;
+            session.LastKeyState = keyState;
+            User32.POINT cursor;
+            if (User32.GetCursorPos(&cursor) != 0) session.LastCursor = cursor;
+            return escapePressed != 0 || platform.Failed ? DRAGDROP_S_CANCEL
+                : (keyState & User32.MK_LBUTTON) == 0 ? DRAGDROP_S_DROP
+                : NOERROR;
+        }
 
         public int GiveFeedback(uint effect)
         {
