@@ -13,13 +13,30 @@ public sealed class RelaunchTests : IDisposable
 
     private readonly string _root = Directory.CreateTempSubdirectory("cis-relaunch-").FullName;
 
+    /// <remarks>
+    /// The recorder is started without waiting and ends just after it writes its marker, so the test can get here while it
+    /// still runs, its current folder in <see cref="_root"/> (which Windows won't remove then): the removal is tried again
+    /// for up to 10 seconds.
+    /// </remarks>
     public void Dispose()
     {
         foreach (var folder in Directory.EnumerateDirectories(_root, "*", SearchOption.AllDirectories))
         {
             if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) Directory.Delete(folder);
         }
-        Directory.Delete(_root, recursive: true);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (true)
+        {
+            try
+            {
+                Directory.Delete(_root, recursive: true);
+                return;
+            }
+            catch (IOException) when (DateTime.UtcNow < deadline)
+            {
+                Thread.Sleep(100);
+            }
+        }
     }
 
     /// <summary>
