@@ -39,9 +39,20 @@ internal sealed unsafe class WinAfterExit : IUpdateRelaunch
     internal const string RelaunchCommand =
         "set /p \"line=\" & if defined line (exit /b 0) else (set \"CIS_RUN_FOLDER=\" & set \"CIS_RUN_PROGRAM=\" & start \"\" /b /d \"%CIS_RUN_FOLDER%\" \"%CIS_RUN_PROGRAM%\")";
 
-    /// <summary>What the helper runs to remove a folder (an app's, as it is uninstalled): <c>rd</c> removes links in it, never following them.</summary>
+    /// <summary>
+    /// What the helper runs to remove a folder (an app's, as it is uninstalled): <c>rd</c> removes links in it, never
+    /// following them. The pipe closes as the process's handles do, which may be a moment before the system lets go of
+    /// its program's file, so a folder still there is tried again after a second, then two, four and eight
+    /// (<c>ping</c> of this machine waits: <c>timeout</c> wants a console). Written out, not as a <c>for</c> loop: a
+    /// loop's <c>%</c> variable before the path's would make <c>cmd</c> read the two as one name.
+    /// </summary>
     internal const string RemoveFolderCommand =
-        "set /p \"line=\" & if defined line (exit /b 0) else (set \"CIS_RUN_FOLDER=\" & rd /s /q \"%CIS_RUN_FOLDER%\")";
+        "set /p \"line=\" & if defined line (exit /b 0) else (set \"CIS_RUN_FOLDER=\""
+        + " & rd /s /q \"%CIS_RUN_FOLDER%\" 2>nul"
+        + " & if exist \"%CIS_RUN_FOLDER%\" (ping -n 2 127.0.0.1 >nul & rd /s /q \"%CIS_RUN_FOLDER%\" 2>nul)"
+        + " & if exist \"%CIS_RUN_FOLDER%\" (ping -n 3 127.0.0.1 >nul & rd /s /q \"%CIS_RUN_FOLDER%\" 2>nul)"
+        + " & if exist \"%CIS_RUN_FOLDER%\" (ping -n 5 127.0.0.1 >nul & rd /s /q \"%CIS_RUN_FOLDER%\" 2>nul)"
+        + " & if exist \"%CIS_RUN_FOLDER%\" (ping -n 9 127.0.0.1 >nul & rd /s /q \"%CIS_RUN_FOLDER%\" 2>nul))";
 
     // Relaunches not cancelled, so their pipes stay open until the process ends.
     private static readonly HashSet<WinAfterExit> s_pending = [];
@@ -239,10 +250,10 @@ internal sealed unsafe class WinAfterExit : IUpdateRelaunch
     }
 
     /// <summary>Waits (up to 10 seconds) for the helper to end, and gives its exit code, or -1 if it didn't end.</summary>
-    internal int Wait()
+    internal int Wait(int milliseconds = 10_000)
     {
         var process = _process.DangerousGetHandle();
-        if (WaitForSingleObject(process, 10_000) != WAIT_OBJECT_0) return -1;
+        if (WaitForSingleObject(process, (uint)milliseconds) != WAIT_OBJECT_0) return -1;
         uint code;
         return GetExitCodeProcess(process, &code) != 0 ? (int)code : -1;
     }
