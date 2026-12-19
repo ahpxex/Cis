@@ -72,6 +72,9 @@ internal static unsafe partial class Ole32
     public const int E_POINTER = unchecked((int)0x80004003);
     public const int E_FAIL = unchecked((int)0x80004005);
     public const int E_UNEXPECTED = unchecked((int)0x8000FFFF);
+
+    /// <summary>An index past the end of a collection (<c>E_BOUNDS</c>).</summary>
+    public const int E_BOUNDS = unchecked((int)0x8000000B);
     public const int E_INVALIDARG = unchecked((int)0x80070057);
     public const int E_OUTOFMEMORY = unchecked((int)0x8007000E);
     public const int DV_E_FORMATETC = unchecked((int)0x80040064);
