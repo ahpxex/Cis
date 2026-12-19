@@ -10,7 +10,8 @@ namespace Cis.Platform.Windows;
 /// in its <c>%1</c>, one run for each. An entry of the app's jump list is such a run too
 /// (<see cref="TileCommandSwitch"/>), handed to the running app (<see cref="WinAppTile"/>), and so is the run COM
 /// starts for the user's response to one of the app's toasts (<see cref="WinNotificationRegistration.ActivatorSwitch"/>,
-/// then COM's <c>-Embedding</c>), which gets the response from COM once it serves the app's activator.
+/// then COM's <c>-Embedding</c>), which gets the response from COM once it serves the app's activator, and so is the
+/// run Settings starts to uninstall the app (<see cref="UninstallSwitch"/>), which doesn't start the app at all.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -43,6 +44,12 @@ internal static class WinSystemRun
     /// (<see cref="WinAppTile"/>). The run hands it to the running app (<see cref="WinPlatform.HandOverToRunningApp()"/>).
     /// </summary>
     public const string TileCommandSwitch = "--cis-tile-command";
+
+    /// <summary>
+    /// The switch Settings' uninstall of the app starts it with (<see cref="WinUninstall"/>): the run takes away what the
+    /// app registered and its folder, and doesn't start the app.
+    /// </summary>
+    public const string UninstallSwitch = "--cis-uninstall";
 
     /// <summary>The value of an app's key that says which app wrote it (the app's name): one without it, or with another's, isn't the app's to change.</summary>
     internal const string OwnerValue = "CisApp";
@@ -131,7 +138,7 @@ internal static class WinSystemRun
     /// <summary>The switch <paramref name="arguments"/> start with, followed by a blank or nothing; null if neither.</summary>
     private static string? SwitchAtStart(ReadOnlySpan<char> arguments)
     {
-        foreach (var @switch in (ReadOnlySpan<string>)[OpenUrlSwitch, OpenFileSwitch, TileCommandSwitch, WinNotificationRegistration.ActivatorSwitch])
+        foreach (var @switch in (ReadOnlySpan<string>)[OpenUrlSwitch, OpenFileSwitch, TileCommandSwitch, WinNotificationRegistration.ActivatorSwitch, UninstallSwitch])
         {
             if (arguments.StartsWith(@switch, StringComparison.Ordinal) && (arguments.Length == @switch.Length || arguments[@switch.Length] is ' ' or '\t'))
                 return @switch;

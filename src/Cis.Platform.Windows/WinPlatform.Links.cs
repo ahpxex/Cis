@@ -24,8 +24,9 @@ public sealed partial class WinPlatform
             scheme => WinShell.Query(scheme, Shell32.ASSOCF_IS_PROTOCOL | Shell32.ASSOCF_INIT_IGNOREUNKNOWN, Shell32.ASSOCSTR_COMMAND));
 
     /// <summary>
-    /// Writes the keys of the app's declared schemes and document types for its executable (<see cref="WinSystemRun"/>),
-    /// and reads what the system started this run to open, for once the app has launched.
+    /// Writes the keys of the app's declared schemes and document types for its executable (<see cref="WinSystemRun"/>)
+    /// and its entry among the installed apps (<see cref="WinUninstall"/>), and reads what the system started this run to
+    /// open, for once the app has launched.
     /// </summary>
     private void StartSystemRuns()
     {
@@ -35,6 +36,7 @@ public sealed partial class WinPlatform
             if (DeclaredUrlSchemes.Count > 0) WinSystemRun.Register("URL schemes", () => WinUrlSchemes.Register(DeclaredUrlSchemes, owner, executable));
             var types = WinDocumentTypes.Declared(AppContext.GetData, owner);
             if (types.Count > 0) WinSystemRun.Register("document types", () => WinDocumentTypes.Register(types, owner, executable, AppId));
+            WinUninstall.RegisterThisApp(owner);
         }
         if (SystemRunArguments is { } arguments) _ = OpenedBySystem(arguments, out _launchFiles, out _launchLinks);
     }
@@ -85,8 +87,8 @@ public sealed partial class WinPlatform
             if (arguments.Count == 2 && WinDocumentTypes.FileOf(arguments[1]) is { } file) files = [file];
             return true;
         }
-        // An entry of a jump list no run answered for (HandOverToRunningApp), or the run COM started for a toast's
-        // response (which comes from COM): the system's run, opening nothing.
-        return arguments[0] is WinSystemRun.TileCommandSwitch or WinNotificationRegistration.ActivatorSwitch;
+        // An entry of a jump list no run answered for (HandOverToRunningApp), the run COM started for a toast's response
+        // (which comes from COM), or the uninstall (which never starts the app): the system's run, opening nothing.
+        return arguments[0] is WinSystemRun.TileCommandSwitch or WinNotificationRegistration.ActivatorSwitch or WinSystemRun.UninstallSwitch;
     }
 }

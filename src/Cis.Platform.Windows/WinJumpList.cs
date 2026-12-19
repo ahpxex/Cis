@@ -273,11 +273,26 @@ internal sealed unsafe class WinJumpList : IDisposable
 
     private void DeleteList(string? appId)
     {
-        var list = Create();
-        if (list is null) return;
+        var (hr, call) = DeleteListOf(appId);
+        Check(hr, call);
+    }
+
+    /// <summary>
+    /// Deletes the jump list of the app <paramref name="appId"/> (the process's own for null) on the calling thread, which
+    /// has initialized COM (the writer's thread; the uninstall's, <see cref="WinUninstall"/>): what the call that failed
+    /// answered, or 0 if none failed.
+    /// </summary>
+    internal static (int Result, string Call) DeleteListOf(string? appId)
+    {
+        ICustomDestinationList* list = null;
+        var clsid = CLSID_DestinationList;
+        var iid = ICustomDestinationList.IID;
+        var hr = Ole32.CoCreateInstance(&clsid, null, Ole32.CLSCTX_INPROC_SERVER, &iid, (void**)&list);
+        if (hr < 0) return (hr, "the jump list (ICustomDestinationList)");
         fixed (char* id = appId)
-            Check(list->DeleteList(id), "ICustomDestinationList::DeleteList");
+            hr = list->DeleteList(id);
         Com.Release(ref list);
+        return (hr, "ICustomDestinationList::DeleteList");
     }
 
     private ICustomDestinationList* Create()

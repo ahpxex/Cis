@@ -24,8 +24,9 @@ public static class DesktopApp
     {
         ArgumentNullException.ThrowIfNull(application);
         var backend = Backend.Required;
-        // A command on the app's taskbar button, which the system started this run for, is the running app's to choose.
-        if (backend.HandOverToRunningApp()) return;
+        // A command on the app's taskbar button, which the system started this run for, is the running app's to choose;
+        // the app's uninstall is the platform's to do, without the app.
+        if (backend.HandleSystemRun()) return;
         var app = application;
         var development = DevelopmentApplication.For(application, options, Environment.GetEnvironmentVariable, AppContext.GetData, backend.ActivateProcess);
         if (development is not null) application = development;

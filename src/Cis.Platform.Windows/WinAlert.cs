@@ -61,11 +61,13 @@ internal static unsafe class WinAlert
 
     /// <summary>
     /// Shows <paramref name="options"/> on the dialog's thread, captioned <paramref name="caption"/>, owned by the dialog's
-    /// owner (none for the app's), until the user answers.
+    /// owner (none for the app's), until the user answers. With no dialog, on the calling thread, owned by no window: a
+    /// run with no platform running (the uninstall's, <see cref="WinUninstall"/>), whose thread activates the common
+    /// controls' context itself.
     /// </summary>
     /// <exception cref="InvalidOperationException">The common controls loaded have no task dialog (version 6 isn't asked for).</exception>
     /// <param name="closing">Runs on the dialog's thread as a button is pressed, before the dialog's window goes.</param>
-    public static AlertResult Show(WinDialog dialog, AlertOptions options, string caption, Action? closing = null)
+    public static AlertResult Show(WinDialog? dialog, AlertOptions options, string caption, Action? closing = null)
     {
         var show = TaskDialogIndirect();
         if (show is null) throw new InvalidOperationException("The common controls loaded are older than version 6, which has the task dialog: the app's manifest asks for none.");
@@ -82,8 +84,8 @@ internal static unsafe class WinAlert
             var config = new TASKDIALOGCONFIG
             {
                 cbSize = (uint)sizeof(TASKDIALOGCONFIG),
-                hwndParent = dialog.Owner,
-                dwFlags = (dialog.Owner != 0 ? TDF_POSITION_RELATIVE_TO_WINDOW : 0) | (buttons.Any(b => b.IsCancel) ? TDF_ALLOW_DIALOG_CANCELLATION : 0),
+                hwndParent = dialog?.Owner ?? 0,
+                dwFlags = (dialog is { Owner: not 0 } ? TDF_POSITION_RELATIVE_TO_WINDOW : 0) | (buttons.Any(b => b.IsCancel) ? TDF_ALLOW_DIALOG_CANCELLATION : 0),
                 pszWindowTitle = String(strings, caption),
                 pszMainIcon = options.Style switch
                 {
@@ -120,7 +122,7 @@ internal static unsafe class WinAlert
     }
 
     /// <summary>What the dialog's callback needs: the dialog it is, the button that gives it up, and what runs as it closes.</summary>
-    private sealed record Shown(WinDialog Dialog, int CloseButton, Action? Closing);
+    private sealed record Shown(WinDialog? Dialog, int CloseButton, Action? Closing);
 
     [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
     private static int Callback(nint window, uint notification, nuint wParam, nint lParam, nint data)
@@ -130,8 +132,8 @@ internal static unsafe class WinAlert
             var shown = (Shown)GCHandle.FromIntPtr(data).Target!;
             if (notification == TDN_CREATED)
             {
-                shown.Dialog.Appeared(window);
-                if (shown.Dialog.Abandoned) _ = User32.PostMessageW(window, TDM_CLICK_BUTTON, (nuint)shown.CloseButton, 0);
+                shown.Dialog?.Appeared(window);
+                if (shown.Dialog is { Abandoned: true }) _ = User32.PostMessageW(window, TDM_CLICK_BUTTON, (nuint)shown.CloseButton, 0);
             }
             // Pressed, by the user or for them: the dialog closes after this returns.
             else if (notification == TDN_BUTTON_CLICKED)
