@@ -84,23 +84,30 @@ public static class ElementsPane
 
     /// <summary>
     /// A row: the element's type and its name, colored as a web inspector colors a tag and a string, and its flags as
-    /// badges; dimmed while hidden or disabled, bold when it matches the search.
+    /// badges; dimmed while hidden or disabled, bold when it matches the search. Selected in a theme whose selection has
+    /// a text color of its own (a high contrast theme's), its words are in that; there, dimmed is the theme's disabled
+    /// text color rather than translucent, as nothing else is.
     /// </summary>
     private static void Row(Inspector inspector, ViewState view, IReadOnlySignal<int> index)
     {
         var node = Bind(() => NodeAt(inspector.Rows, index.Value));
         var matches = Bind(() => node.Value is { } n && view.ElementMatches.Value.Contains(n));
+        var selected = Bind(() => node.Value is { } n && n.Id == inspector.Selected.Value);
+        var dimmed = Bind(() => node.Value is { } n && (n.Has("hidden") || n.Has("disabled")));
         Flex(alignItems: Alignment.Center, spacing: 6, padding: new Thickness(0, 0, 8, 0),
-            opacity: Bind(() => node.Value is { } n && (n.Has("hidden") || n.Has("disabled")) ? 0.5f : 1f),
+            opacity: Themed(t => dimmed.Value && !Palette.IsHighContrast(t) ? 0.5f : 1f),
             content: () =>
             {
-                Label(() => node.Value?.Type ?? "", font: Palette.Code, fontSize: Palette.SmallSize, foreground: Themed(Palette.TypeName),
+                Label(() => node.Value?.Type ?? "", font: Palette.Code, fontSize: Palette.SmallSize, foreground: Themed(t => Words(t, Palette.TypeName(t))),
                     maxLines: 1, shrink: 0, fontWeight: Bind(() => matches.Value ? 700f : 400f));
                 Label(() => node.Value?.Name is { } name ? $"\"{name}\"" : "", font: Palette.Code, fontSize: Palette.SmallSize,
-                    foreground: Themed(Palette.NameText), maxLines: 1, shrink: 1, minWidth: 0,
+                    foreground: Themed(t => Words(t, Palette.NameText(t))), maxLines: 1, shrink: 1, minWidth: 0,
                     fontWeight: Bind(() => matches.Value ? 700f : 400f),
                     visible: Bind(() => node.Value?.Name is not null));
                 For(() => node.Value?.Flags ?? [], flag => Badge(flag, shrink: 0), key: flag => flag);
             });
+
+        Color Words(Theme theme, Color own) =>
+            Palette.OnRow(theme, dimmed.Value && Palette.IsHighContrast(theme) ? theme.DisabledForeground : own, selected.Value);
     }
 }

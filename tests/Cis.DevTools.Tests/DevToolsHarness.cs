@@ -21,10 +21,11 @@ namespace Cis.DevTools.Tests;
 /// </remarks>
 internal sealed class DevToolsHarness : IDisposable
 {
-    public DevToolsHarness(string targetSocket, Size? size = null, bool closeWithTarget = false)
+    /// <param name="options">The headless platform's options (the system's appearance, contrast, scale), the test fonts added.</param>
+    public DevToolsHarness(string targetSocket, Size? size = null, bool closeWithTarget = false, HeadlessOptions? options = null)
     {
         App = new DevToolsApp(targetSocket, closeWithTarget);
-        Ui = AppSession.Launch(App, new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions()), Size = size, RealTime = true });
+        Ui = AppSession.Launch(App, new AppSessionOptions { Platform = TestSystemFonts.With(options ?? new HeadlessOptions()), Size = size, RealTime = true });
     }
 
     /// <summary>The session DevTools runs in: its frames, checks, waits, locators and trace.</summary>

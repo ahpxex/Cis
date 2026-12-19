@@ -156,7 +156,7 @@ public static class DrawerView
                     style: LabelStyle.Secondary, maxLines: 1, visible: Bind(() => frames.Count > 0));
                 // Frames the app left out of its batches (DevTools didn't read them in time): the timeline has gaps.
                 Label(() => $"{frames.LeftOut} left out", fontSize: Palette.SmallSize, maxLines: 1,
-                    foreground: Palette.Budget, visible: Bind(() => frames.LeftOut > 0));
+                    foreground: Themed(Palette.Budget), visible: Bind(() => frames.LeftOut > 0));
                 Legend("before layout", Palette.Before);
                 Legend("layout", Palette.Layout);
                 Legend("drawing", Palette.Compose);
@@ -170,11 +170,11 @@ public static class DrawerView
         });
     }
 
-    private static void Legend(string text, Color color)
+    private static void Legend(string text, Func<Theme, Color> color)
     {
         Flex(alignItems: Alignment.Center, spacing: 4, content: () =>
         {
-            Box(width: 8, height: 8, background: color, cornerRadius: 2, accessibilityHidden: true);
+            Box(width: 8, height: 8, background: Themed(color), cornerRadius: 2, accessibilityHidden: true);
             Label(text, fontSize: Palette.SmallSize, style: LabelStyle.Secondary, maxLines: 1);
         });
     }
@@ -188,21 +188,21 @@ public static class DrawerView
         context.FillRectangle(new Rect(0, 0, size.Width, size.Height), Palette.Bar(theme), new CornerRadius(4));
         var fit = (int)((size.Width + BarGap) / (BarWidth + BarGap));
         var shown = Math.Min(count, fit);
-        var rest = Palette.Rest(theme);
+        var (before, layout, compose, rest) = (Palette.Before(theme), Palette.Layout(theme), Palette.Compose(theme), Palette.Rest(theme));
         for (var i = 0; i < shown; i++)
         {
             var frame = frames[count - shown + i];
             var x = size.Width - ((shown - i) * (BarWidth + BarGap)) + BarGap;
             var bottom = size.Height;
-            bottom = Segment(context, x, bottom, frame.Before * scale, Palette.Before);
-            bottom = Segment(context, x, bottom, frame.Layout * scale, Palette.Layout);
-            bottom = Segment(context, x, bottom, frame.Compose * scale, Palette.Compose);
+            bottom = Segment(context, x, bottom, frame.Before * scale, before);
+            bottom = Segment(context, x, bottom, frame.Layout * scale, layout);
+            bottom = Segment(context, x, bottom, frame.Compose * scale, compose);
             _ = Segment(context, x, bottom, Math.Max(0, frame.Total - frame.Before - frame.Layout - frame.Compose) * scale, rest);
         }
         if (Budget < full)
         {
             var budget = MathF.Round(size.Height - (float)(Budget * scale)) + 0.5f;
-            context.DrawLine(new Point(0, budget), new Point(size.Width, budget), 1, Palette.Budget);
+            context.DrawLine(new Point(0, budget), new Point(size.Width, budget), 1, Palette.Budget(theme));
         }
 
         static float Segment(DrawingContext context, float x, float bottom, double height, Color color)

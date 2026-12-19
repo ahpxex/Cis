@@ -106,10 +106,12 @@ public static class ConsolePane
 
     private static void Row(ViewState view, IReadOnlySignal<ConsoleEntry?> entry)
     {
+        // The line shown below the list is selected; over a selection in a color of its own, its words are in the selection's text color.
+        var selected = Bind(() => entry.Value is { } line && ReferenceEquals(line, view.ConsoleLine.Value));
         Grid(columns: [GridLength.Pixels(86), GridLength.Pixels(MarkWidth), Fill()], columnSpacing: 6, padding: new Thickness(10, 2),
             background: Themed(t => entry.Value switch
             {
-                { } line when ReferenceEquals(line, view.ConsoleLine.Value) => Palette.Selection(t),
+                not null when selected.Value => Palette.Selection(t),
                 { Kind: ConsoleKind.Error } => Palette.ErrorRow(t),
                 _ => Colors.Transparent,
             }),
@@ -120,12 +122,12 @@ public static class ConsolePane
             content: () =>
             {
                 Label(() => entry.Value is { } line ? Time(line) : "", font: Palette.Code, fontSize: Palette.SmallSize,
-                    style: LabelStyle.Secondary, maxLines: 1, column: 0);
+                    foreground: Themed(t => Palette.OnRow(t, t.SecondaryForeground, selected.Value)), maxLines: 1, column: 0);
                 // Standard error is often a log, not a failure: marked, not alarming.
                 Badge("err", style: BadgeStyle.Error, column: 1, horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Center,
                     visible: Bind(() => entry.Value?.Kind == ConsoleKind.Error), accessibilityLabel: "standard error");
                 Label(() => entry.Value?.Text ?? "", font: Palette.Code, fontSize: Palette.SmallSize, maxLines: 1, column: 2,
-                    foreground: Themed(t => entry.Value?.Kind == ConsoleKind.Note ? t.SecondaryForeground : t.Foreground));
+                    foreground: Themed(t => Palette.OnRow(t, entry.Value?.Kind == ConsoleKind.Note ? t.SecondaryForeground : t.Foreground, selected.Value)));
             });
     }
 

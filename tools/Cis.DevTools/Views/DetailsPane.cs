@@ -95,6 +95,7 @@ public static class DetailsPane
                 Layer("padding", Palette.PaddingBox, () => details.Value?.Box.Padding ?? default, () =>
                     Label(() => details.Value is { Box.Content: var content } ? $"{Number(content.Width)} × {Number(content.Height)}" : "",
                         font: Palette.Code, fontSize: Palette.SmallSize, foreground: Themed(Palette.OnBox), background: Themed(Palette.ContentBox),
+                        borderBrush: Themed(Palette.BoxEdge), borderWidth: Themed(Palette.ContentEdgeWidth),
                         padding: new Thickness(10, 5), cornerRadius: 2, textAlignment: TextAlignment.Center, accessibilityLabel: Bind(() =>
                             details.Value is { Box.Content: var content } ? $"Content {Number(content.Width)} by {Number(content.Height)}" : "Content")))),
             horizontalAlignment: Alignment.Start, maxWidth: 380);
@@ -110,7 +111,7 @@ public static class DetailsPane
             content: () =>
             {
                 var text = Themed(Palette.OnBox);
-                Label(name, fontSize: 9.5f, foreground: text, opacity: 0.75f, row: 0, column: 0);
+                Label(name, fontSize: 9.5f, foreground: text, opacity: Themed(Palette.LayerNameOpacity), row: 0, column: 0);
                 Label(() => Side(sides().Top), font: Palette.Code, fontSize: 10.5f, foreground: text, row: 0, column: 1,
                     horizontalAlignment: Alignment.Center, accessibilityLabel: Bind(() => $"{name} top {Number(sides().Top)}"));
                 Label(() => Side(sides().Left), font: Palette.Code, fontSize: 10.5f, foreground: text, row: 1, column: 0,

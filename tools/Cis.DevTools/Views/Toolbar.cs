@@ -92,11 +92,12 @@ public static class Toolbar
 
     private static void Status(Inspector inspector)
     {
+        var theme = UseTheme();
         Flex(alignItems: Alignment.Center, spacing: 6, shrink: 1, minWidth: 0, content: () =>
         {
             Paint(width: 8, height: 8, accessibilityHidden: true, draw: (context, size) =>
                 context.FillCircle(new Point(size.Width / 2, size.Height / 2), 4,
-                    inspector.Connection.Value == ConnectionState.Connected ? Palette.Connected : Palette.Waiting));
+                    inspector.Connection.Value == ConnectionState.Connected ? Palette.Connected(theme.Value) : Palette.Waiting(theme.Value)));
             Label(() => inspector.Connection.Value == ConnectionState.Connected
                     ? Reloads(inspector.Reloads.Value) is { } reloads ? $"Connected to {Socket(inspector)} · {reloads}" : $"Connected to {Socket(inspector)}"
                     : $"Waiting for {Socket(inspector)}…",

@@ -89,8 +89,8 @@ public static class PerformancePane
     /// each series (the first filled, a second drawn as a line over it), scaled to the largest value shown or
     /// <paramref name="least"/>, whichever is more.
     /// </summary>
-    private static void Card(string title, Color color, Func<string> value, Func<string> note, Func<ProcessSample, double>[] series,
-        double least, Inspector inspector, Color? second = null, Func<bool>? warn = null)
+    private static void Card(string title, Func<Theme, Color> color, Func<string> value, Func<string> note, Func<ProcessSample, double>[] series,
+        double least, Inspector inspector, Func<Theme, Color>? second = null, Func<bool>? warn = null)
     {
         var theme = UseTheme();
         var history = inspector.Process;
@@ -100,14 +100,14 @@ public static class PerformancePane
             {
                 Flex(alignItems: Alignment.Center, spacing: 6, content: () =>
                 {
-                    Box(width: 8, height: 8, cornerRadius: 4, background: color, accessibilityHidden: true);
+                    Box(width: 8, height: 8, cornerRadius: 4, background: Themed(color), accessibilityHidden: true);
                     Label(title, fontSize: Palette.SmallSize, fontWeight: 600, style: LabelStyle.Secondary, maxLines: 1);
                 });
                 Label(value, fontSize: 20, fontWeight: 600, maxLines: 1,
                     foreground: Themed(t => warn?.Invoke() == true ? Palette.ErrorText(t) : t.Foreground));
                 Label(note, fontSize: Palette.SmallSize, style: LabelStyle.Secondary, maxLines: 1);
                 Paint(height: 44, margin: new Thickness(0, 4, 0, 0), accessibilityHidden: true,
-                    draw: (context, size) => DrawChart(context, size, history, series, least, color, second ?? color, theme.Value));
+                    draw: (context, size) => DrawChart(context, size, history, series, least, color(theme.Value), (second ?? color)(theme.Value), theme.Value));
             });
     }
 
