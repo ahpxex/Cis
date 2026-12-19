@@ -305,13 +305,15 @@ internal sealed unsafe class WinAppTile : IAppTile
 
     /// <summary>
     /// Writes the jump list of the app <paramref name="appId"/> names (null: the process's own) from the commands, its
-    /// entries starting <paramref name="executable"/>; deletes it when there are none. The window tests write one under
-    /// an id of their own.
+    /// entries starting <paramref name="executable"/>; deletes it when there are none. The list shows the Recent category
+    /// when <paramref name="recent"/> says so, or (null) when the app's documents are filed as recent. The window tests
+    /// write one under an id of their own, with the category, which the tests' run (the dotnet host) never files.
     /// </summary>
-    internal Task WriteList(string executable, string? appId, bool deleteAny = false)
+    internal Task WriteList(string executable, string? appId, bool deleteAny = false, bool? recent = null)
     {
         _jumpList ??= new WinJumpList();
-        return _jumpList.Write(ContentOf(_menu), executable, appId, deleteAny);
+        var content = ContentOf(_menu) with { Recent = recent ?? _platform.RecentDocuments is not null };
+        return _jumpList.Write(content, executable, appId, deleteAny);
     }
 
     /// <summary>The list queued written now; completes once what was asked of the writer is done (for the tests).</summary>

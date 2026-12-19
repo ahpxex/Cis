@@ -10,8 +10,12 @@ internal sealed record JumpListEntry(string Title, int Id);
 /// <summary>A category of the jump list: a submenu's text and its commands.</summary>
 internal sealed record JumpListCategory(string Name, IReadOnlyList<JumpListEntry> Entries);
 
-/// <summary>What the jump list shows: the tasks (null: a separator) and the categories above them.</summary>
-internal sealed record JumpListContent(IReadOnlyList<JumpListEntry?> Tasks, IReadOnlyList<JumpListCategory> Categories)
+/// <summary>
+/// What the jump list shows: the tasks (null: a separator), the categories above them, and whether the shell's Recent
+/// category of the documents opened lately (<see cref="WinRecentDocuments"/>) is among them, as a list of the app's own
+/// leaves it out unless it says so.
+/// </summary>
+internal sealed record JumpListContent(IReadOnlyList<JumpListEntry?> Tasks, IReadOnlyList<JumpListCategory> Categories, bool Recent = false)
 {
     public bool IsEmpty => Tasks.Count == 0 && Categories.Count == 0;
 }
@@ -152,6 +156,9 @@ internal sealed unsafe class WinJumpList : IDisposable
                 tasks = Fold(tasks, categories);
                 folded = true;
             }
+            // Refused, as categories are, where the shell doesn't track what was opened: then there is nothing to show.
+            if (content.Recent && !folded && list->AppendKnownCategory(RecentDocuments.KDC_RECENT) is var known && known < 0 && known != AccessDenied)
+                Check(known, "ICustomDestinationList::AppendKnownCategory");
             if (tasks.Count > 0)
             {
                 var collection = Links(executable, tasks);

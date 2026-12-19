@@ -21,7 +21,10 @@ namespace Cis.Platform.Windows;
 /// (one another program holds stays as it is), the id in each extension's Open with list, and, for a type of rank Owner
 /// or Default (or none given), the id as the extension's own where it has none yet, so a file of a type no other app
 /// opens opens with the app on a double-click. Where another app is the default, or the user chose one, Windows keeps
-/// it: since Windows 8 only the user changes that, and the app is in the list Open with offers.
+/// it: since Windows 8 only the user changes that, and the app is in the list Open with offers. A program id of an app
+/// with its own user model id (<see cref="WinPlatform.AppId"/>) names it (<c>AppUserModelID</c>), which the shell files
+/// the documents opened with it under: its jump list's Recent category (<see cref="WinRecentDocuments"/>) lists those
+/// alone.
 /// </para>
 /// </remarks>
 internal static class WinDocumentTypes
@@ -100,11 +103,12 @@ internal static class WinDocumentTypes
     /// <summary>
     /// Writes the keys of <paramref name="types"/> under <paramref name="classesKey"/> (the user's classes; the tests
     /// give a key of their own) for <paramref name="executable"/> of the app named <paramref name="owner"/> (see the
-    /// remarks): a program id another program holds, and all of its type, stays as it is. True if a key changed.
+    /// remarks), its user model id <paramref name="appId"/> (none for null): a program id another program holds, and all
+    /// of its type, stays as it is. True if a key changed.
     /// </summary>
     /// <exception cref="UnauthorizedAccessException">Windows refused the change.</exception>
     /// <exception cref="IOException">Windows refused the change.</exception>
-    internal static bool Register(IReadOnlyList<DocumentType> types, string owner, string executable, string classesKey = WinSystemRun.ClassesKey)
+    internal static bool Register(IReadOnlyList<DocumentType> types, string owner, string executable, string? appId, string classesKey = WinSystemRun.ClassesKey)
     {
         var command = Command(executable);
         var icon = WinSystemRun.Icon(executable);
@@ -117,6 +121,7 @@ internal static class WinDocumentTypes
             changed |= SetIfNot(path, WinSystemRun.OwnerValue, owner);
             changed |= SetIfNot($@"{path}\DefaultIcon", "", icon);
             changed |= SetIfNot($@"{path}\shell\open\command", "", command);
+            if (appId is not null) changed |= SetIfNot(path, "AppUserModelID", appId);
             foreach (var extension in type.Extensions)
             {
                 var extensionPath = $@"{classesKey}\.{extension}";

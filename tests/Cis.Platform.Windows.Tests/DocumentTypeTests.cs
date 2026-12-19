@@ -9,6 +9,7 @@ namespace Cis.Platform.Windows.Tests;
 public sealed class DocumentTypeTests : IDisposable
 {
     private const string App = "Cis Books";
+    private const string AppId = "dev.cis.books";
     private const string Executable = @"C:\Program Files\Cis Books\Cis Books.exe";
     private readonly string _classes = $@"Software\Cis tests {Guid.NewGuid():N}";
 
@@ -55,12 +56,14 @@ public sealed class DocumentTypeTests : IDisposable
         using (var key = Registry.CurrentUser.CreateSubKey($@"{_classes}\.text"))
             key.SetValue("", "txtfile");
         WinDocumentTypes.DocumentType[] types = [new("CisBooks.EPUBBook", "EPUB Book", ["epub"], false), new("CisBooks.Text", "Text", ["txt", "text"], true)];
-        Assert.True(WinDocumentTypes.Register(types, App, Executable, _classes));
+        Assert.True(WinDocumentTypes.Register(types, App, Executable, AppId, _classes));
 
         Assert.Equal("EPUB Book", Read(@"CisBooks.EPUBBook", ""));
         Assert.Equal(App, Read(@"CisBooks.EPUBBook", "CisApp"));
         Assert.Equal($"\"{Executable}\",0", Read(@"CisBooks.EPUBBook\DefaultIcon", ""));
         Assert.Equal($"\"{Executable}\" --cis-open-file \"%1\"", Read(@"CisBooks.EPUBBook\shell\open\command", ""));
+        // The app's id, which the documents opened with it are filed under (its jump list's Recent category).
+        Assert.Equal(AppId, Read(@"CisBooks.EPUBBook", "AppUserModelID"));
         using (var list = Registry.CurrentUser.OpenSubKey($@"{_classes}\.epub\OpenWithProgids")!)
         {
             Assert.Equal(RegistryValueKind.None, list.GetValueKind("CisBooks.EPUBBook"));
@@ -70,20 +73,20 @@ public sealed class DocumentTypeTests : IDisposable
         Assert.Equal("txtfile", Read(".text", ""));
         Assert.NotNull(Registry.CurrentUser.OpenSubKey($@"{_classes}\.text\OpenWithProgids")?.GetValue("CisBooks.Text"));
 
-        Assert.False(WinDocumentTypes.Register(types, App, Executable, _classes));
+        Assert.False(WinDocumentTypes.Register(types, App, Executable, AppId, _classes));
     }
 
     [Fact]
     public void A_program_id_the_app_wrote_follows_the_executable_and_one_another_program_holds_is_left_alone_with_its_type()
     {
         WinDocumentTypes.DocumentType[] types = [new("CisBooks.EPUBBook", "EPUB Book", ["epub"], true)];
-        _ = WinDocumentTypes.Register(types, App, @"D:\Old\Cis Books.exe", _classes);
-        Assert.True(WinDocumentTypes.Register(types, App, Executable, _classes));
+        _ = WinDocumentTypes.Register(types, App, @"D:\Old\Cis Books.exe", null, _classes);
+        Assert.True(WinDocumentTypes.Register(types, App, Executable, AppId, _classes));
         Assert.Equal($"\"{Executable}\" --cis-open-file \"%1\"", Read(@"CisBooks.EPUBBook\shell\open\command", ""));
 
         using (var key = Registry.CurrentUser.CreateSubKey($@"{_classes}\Other.Type"))
             key.SetValue("CisApp", "Another App");
-        Assert.False(WinDocumentTypes.Register([new("Other.Type", "Other", ["oth"], true)], App, Executable, _classes));
+        Assert.False(WinDocumentTypes.Register([new("Other.Type", "Other", ["oth"], true)], App, Executable, AppId, _classes));
         Assert.Null(Registry.CurrentUser.OpenSubKey($@"{_classes}\.oth"));
     }
 
