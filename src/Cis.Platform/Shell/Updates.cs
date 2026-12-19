@@ -4,7 +4,8 @@ namespace Cis.Platform;
 /// Puts a newer version of the running app in its place and opens it again: the platform's part of automatic updates,
 /// after the app has downloaded an archive and checked it against its publisher's signed feed (Cis.Updates). Here the
 /// archive is unpacked beside the app and its code signature is checked against the running app's own, before anything
-/// of the app is touched.
+/// of the app is touched. The app is its bundle on macOS, and on Windows the folder <c>dotnet publish</c> makes for it,
+/// which describes it (its identifier, version and executable) in a file the platform reads.
 /// </summary>
 /// <remarks>
 /// <para>The steps, in order:</para>
@@ -26,21 +27,23 @@ namespace Cis.Platform;
 /// </remarks>
 public interface IUpdateInstaller
 {
-    /// <summary>The app bundle that updates replace: the running app's.</summary>
+    /// <summary>The app bundle that updates replace: the running app's (on Windows, its folder).</summary>
     string AppPath { get; }
 
     /// <summary>
     /// Why an update can't replace the app where it is, in words for the user; null when it can. Read again when it
     /// matters: the user may move the app. The reasons: macOS runs it from a temporary copy (App Translocation, for an
     /// app opened where it was downloaded), it is on a read-only volume (a disk image), or the user may not change it
-    /// or its folder.
+    /// or its folder. On Windows: the user may not change the app's folder or the folder it is in (an app in Program
+    /// Files), or it is on a disk that can't be changed.
     /// </summary>
     string? Refusal { get; }
 
     /// <summary>
-    /// Unpacks <paramref name="archivePath"/> (the app's bundle, zipped with its folder: <c>ditto -c -k --keepParent</c>)
-    /// beside the app and checks the code signature of the bundle in it: it must be valid, whole and sealed, and match
-    /// the running app's (see the platform's implementation for what matches).
+    /// Unpacks <paramref name="archivePath"/> (the app's bundle, zipped with its folder: <c>ditto -c -k --keepParent</c>;
+    /// on Windows the app's folder, zipped with its folder) beside the app and checks the code signature of the bundle in
+    /// it: it must be valid, whole and sealed, and match the running app's (see the platform's implementation for what
+    /// matches).
     /// </summary>
     /// <returns>The staged update, ready to install; disposing it before installing removes it.</returns>
     /// <exception cref="UpdateInstallException">It can't be staged, or isn't a version of this app; nothing of the app changed.</exception>
@@ -68,7 +71,7 @@ public interface IStagedUpdate : IDisposable
     /// <summary>The staged bundle, in its staging folder.</summary>
     string BundlePath { get; }
 
-    /// <summary>The version the staged bundle says it is (on macOS its <c>CFBundleShortVersionString</c>), or null.</summary>
+    /// <summary>The version the staged bundle says it is (on macOS its <c>CFBundleShortVersionString</c>, on Windows the version its folder's description gives), or null.</summary>
     string? Version { get; }
 
     /// <summary>Whether it is in the app's place (<see cref="Install"/>).</summary>
@@ -76,7 +79,8 @@ public interface IStagedUpdate : IDisposable
 
     /// <summary>
     /// Puts the staged bundle in the app's place in one step, so the app's path always holds a whole version, the old
-    /// or the new. The old bundle stays in the staging folder (<see cref="IUpdateInstaller.CleanUp"/> removes it in the
+    /// or the new (on Windows, which has no such step for folders, two renames, the second undone if it fails: the path
+    /// is empty only between them). The old bundle stays in the staging folder (<see cref="IUpdateInstaller.CleanUp"/> removes it in the
     /// next run). The running app should exit soon after: see <see cref="IUpdateInstaller"/>.
     /// </summary>
     /// <exception cref="UpdateInstallException">The app can't be replaced; it is as it was.</exception>
@@ -97,7 +101,8 @@ public sealed class UpdateInstallOptions
     /// Whether an app signed ad hoc (with no signing identity, as <c>dotnet publish</c> signs a Cis app bundle) may be
     /// updated. Its code signature names no publisher, so it proves only that the new bundle is whole and has the app's
     /// identifier, not who made it: the publisher's signature over the update feed is then the only proof of where the
-    /// update came from. Off unless the app turns it on.
+    /// update came from. On Windows the same holds of an app whose executable has no Authenticode signature, as
+    /// <c>dotnet publish</c> leaves it. Off unless the app turns it on.
     /// </summary>
     public bool AllowAdHocSigned { get; init; }
 
@@ -105,7 +110,8 @@ public sealed class UpdateInstallOptions
     /// The SHA-256 of the archive, as the publisher's signed feed gives it (32 bytes), or empty. When given, the archive
     /// is checked against it in the same opening of the file it is unpacked from, so the archive staged is the one the
     /// feed names even if the file was changed after it was downloaded. Needed to update an app signed ad hoc, for which
-    /// this is the only tie to the publisher.
+    /// this is the only tie to the publisher, and on Windows always: a code signature there covers the app's programs,
+    /// not its other files.
     /// </summary>
     public ReadOnlyMemory<byte> ArchiveSha256 { get; init; }
 }
