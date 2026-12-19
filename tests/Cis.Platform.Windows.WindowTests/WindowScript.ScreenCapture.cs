@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Cis.Graphics;
@@ -25,10 +26,14 @@ internal sealed partial class WindowScript
             return;
         }
         Check(capture.IsAllowed, "a desktop app is allowed to capture the screens: Windows asks the user nothing");
-        if (await Captured(capture.GetSourcesAsync(includeOwnWindows: true), "listing what can be captured") is not { } sources) return;
+        var listingStarted = Stopwatch.GetTimestamp();
+        var listing = capture.GetSourcesAsync(includeOwnWindows: true);
+        var listingTook = Stopwatch.GetElapsedTime(listingStarted);
+        if (await Captured(listing, "listing what can be captured") is not { } sources) return;
         var screens = _platform.Screens;
         Check(sources.Displays.Count == screens.Count && sources.Displays[0].IsMain && sources.Displays.Count(d => d.IsMain) == 1,
-            $"the displays are the screens, the main one first: {string.Join("; ", sources.Displays)}");
+            $"the displays are the screens, the main one first: {string.Join("; ", sources.Displays)} (listed with {sources.Windows.Count} windows in {listingTook.TotalMilliseconds:F1} ms: " +
+            $"{string.Join("; ", sources.Windows.Select(w => $"\"{w.Title}\" of {w.AppName} ({w.AppIdentifier}, {w.ProcessId})"))})");
         Check(sources.Displays[0].Bounds == screens.First(s => s.IsMain).Bounds, $"the main display's bounds are its screen's: {sources.Displays[0].Bounds}");
         var id = ((long)Hwnd).ToString(CultureInfo.InvariantCulture);
         var own = sources.Windows.FirstOrDefault(w => w.Id == id);
@@ -45,12 +50,15 @@ internal sealed partial class WindowScript
         _pattern = true;
         await Frames(2);
         view.WaitUntilRendered();
-        var image = await Captured(capture.CaptureAsync(own), "capturing the script's window");
+        var captureStarted = Stopwatch.GetTimestamp();
+        var taking = capture.CaptureAsync(own);
+        var startTook = Stopwatch.GetElapsedTime(captureStarted);
+        var image = await Captured(taking, "capturing the script's window");
         if (image is not null)
         {
             Check(Math.Abs(image.Bitmap.Width - frame.Width) <= 2 && Math.Abs(image.Bitmap.Height - frame.Height) <= 2,
                 $"the image is the window's frame in pixels: {image.Bitmap.Width}×{image.Bitmap.Height}, the frame {frame.Width}×{frame.Height}");
-            Check(MathF.Abs(image.Scale - Scale) < 0.02f, $"at the window's scale: {image.Scale}, {Scale}");
+            Check(MathF.Abs(image.Scale - Scale) < 0.02f, $"at the window's scale: {image.Scale}, {Scale} (the capture started in {startTook.TotalMilliseconds:F1} ms)");
             var size = view.Metrics.Size;
             CheckCaptured(image.Bitmap, frame, new Point(40, 40), 1, s_red, "the red square the frame drew at the top left");
             CheckCaptured(image.Bitmap, frame, new Point(size.Width - 40, size.Height - 40), 1, s_green, "the green square at the bottom right");
@@ -80,8 +88,20 @@ internal sealed partial class WindowScript
             await Until(() => frames.Count >= 5, s_capturePatience);
             Check(frames.Count >= 5, $"frames come as the window draws: {frames.Count} in {s_capturePatience.TotalSeconds:0} s, {recording.FramesDropped} dropped");
             Check(frames.All(f => f.Bitmap.Width == recording.FrameWidth && f.Bitmap.Height == recording.FrameHeight), "each of the recording's size");
-            var gaps = frames.Zip(frames.Skip(1), (a, b) => b.Time - a.Time).ToList();
-            Check(gaps.All(g => g >= TimeSpan.FromMilliseconds(98)), $"no more than 10 a second, though the window draws at its display's rate: {string.Join(", ", gaps.Select(g => $"{g.TotalMilliseconds:F0}"))} ms apart");
+            // Frames come at the display's refreshes, and the pacer takes the first at or after each due time, due times an
+            // interval apart: so frames k apart span more than k - 1 intervals (less the jitter allowed), however late each came.
+            var crowded = (i: -1, j: -1);
+            for (var i = 0; i < frames.Count && crowded.i < 0; i++)
+            {
+                for (var j = i + 1; j < frames.Count; j++)
+                {
+                    if (frames[j].Time - frames[i].Time > TimeSpan.FromMilliseconds(((j - i - 1) * 100) - 2)) continue;
+                    crowded = (i, j);
+                    break;
+                }
+            }
+            Check(crowded.i < 0, $"no more than 10 a second, though the window draws at its display's rate: frames {crowded.i} and {crowded.j} of {frames.Count} too close, " +
+                $"the times {string.Join(", ", frames.Select(f => $"{f.Time.TotalMilliseconds:F0}"))} ms");
             Check(frames.Zip(frames.Skip(1), (a, b) => b.Number > a.Number).All(b => b), "numbered in order");
             recording.Dispose();
             Check(recording.EndReason == RecordingEndReason.Stopped && endedTimes == 1, $"stopped by the app, it ends: {recording.EndReason}, told {endedTimes} times");
@@ -110,7 +130,8 @@ internal sealed partial class WindowScript
         await Until(() => gone.IsCompleted, s_capturePatience);
         Check(gone.IsFaulted && gone.Exception!.InnerException is CaptureSourceGoneException, $"a window closed is a source gone: {gone.Status} {gone.Exception?.InnerException?.GetType().Name}");
         var goneRecording = capture.StartRecordingAsync(otherSource, null, _ => { });
-        Check(goneRecording.IsFaulted && goneRecording.Exception!.InnerException is CaptureSourceGoneException, "and recording it fails so at once");
+        await Until(() => goneRecording.IsCompleted, s_capturePatience);
+        Check(goneRecording.IsFaulted && goneRecording.Exception!.InnerException is CaptureSourceGoneException, $"and recording it fails so: {goneRecording.Status}");
         _continuous = true;
         await Frames(1);
     }

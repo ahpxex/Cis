@@ -43,6 +43,11 @@ internal sealed unsafe class WinScreenCapture(WinPlatform platform) : IScreenCap
     private readonly Lock _lock = new();
     private readonly HashSet<WinScreenRecording> _live = new();
     private readonly HashSet<ImageCapture> _images = new();
+    // A use of the device for each capture whose device was made off the UI thread, waiting for it to open the capture
+    // (one entry per use); and the run they were asked in (each run's end counts one), so a use rented after its run
+    // ended is let go of rather than kept.
+    private readonly List<CaptureDevice> _renting = new();
+    private int _run;
     private CaptureDevice? _device;
 
     /// <summary>Whether this Windows captures with <c>Windows.Graphics.Capture</c> (free-threaded frame pools came in Windows 10 1903).</summary>
@@ -53,17 +58,25 @@ internal sealed unsafe class WinScreenCapture(WinPlatform platform) : IScreenCap
     public bool IsAllowed => WinPermissions.Read(PermissionKind.ScreenRecording) == PermissionStatus.Granted;
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Listed off the UI thread: reading each window's title, app and process takes several milliseconds (7 to 18 on a
+    /// Windows 11 machine with a few windows open). A window of the app's own answers for its title as its UI thread
+    /// takes messages.
+    /// </remarks>
     public Task<CaptureSources> GetSourcesAsync(bool includeOwnWindows = false)
     {
         platform.Dispatcher.VerifyAccess();
-        try
+        return platform.Dispatcher.Complete(Task.Run(() =>
         {
-            return Task.FromResult(WinCaptureSources.List(includeOwnWindows));
-        }
-        catch (WindowsException e)
-        {
-            return Task.FromException<CaptureSources>(new InvalidOperationException($"Windows couldn't list what can be captured: {e.Message}", e));
-        }
+            try
+            {
+                return WinCaptureSources.List(includeOwnWindows);
+            }
+            catch (WindowsException e)
+            {
+                throw new InvalidOperationException($"Windows couldn't list what can be captured: {e.Message}", e);
+            }
+        }));
     }
 
     /// <inheritdoc/>
@@ -72,17 +85,10 @@ internal sealed unsafe class WinScreenCapture(WinPlatform platform) : IScreenCap
         ArgumentNullException.ThrowIfNull(source);
         platform.Dispatcher.VerifyAccess();
         options ??= new CaptureOptions();
+        if (source.Kind == CaptureSourceKind.Window && WinCaptureSources.HandleOf(source) is { } window && IsIconic(window) != 0)
+            return Task.FromException<CapturedImage>(new InvalidOperationException("The window is minimized: it shows nothing to capture."));
         var image = new ImageCapture(this, source, options);
-        try
-        {
-            image.Start();
-        }
-        catch (Exception e) when (e is WindowsException or CaptureSourceGoneException or InvalidOperationException)
-        {
-            image.Dispose();
-            return Task.FromException<CapturedImage>(e is WindowsException ? Failure(e, source) : e);
-        }
-        return image.Task;
+        return OpenAsync(source, buffers: 1, options.ShowsCursor, borderless: true, framesPerSecond: null, image.Start).Unwrap();
     }
 
     /// <inheritdoc/>
@@ -92,13 +98,10 @@ internal sealed unsafe class WinScreenCapture(WinPlatform platform) : IScreenCap
         ArgumentNullException.ThrowIfNull(frameReady);
         platform.Dispatcher.VerifyAccess();
         options ??= new RecordingOptions();
-        WgcCapture? capture = null;
-        try
+        return OpenAsync<ScreenRecording>(source, buffers: 2, options.ShowsCursor, borderless: false, options.FramesPerSecond, capture =>
         {
-            capture = WgcCapture.Open(this, source, buffers: 2, options.ShowsCursor, borderless: false, options.FramesPerSecond);
             var (width, height) = WinCaptureSources.FitWithin(capture.ContentSize.Width, capture.ContentSize.Height, options);
             var recording = new WinScreenRecording(this, platform, source, capture, width, height, frameReady, ended, options.FramesPerSecond);
-            capture = null;
             lock (_lock) _live.Add(recording);
             try
             {
@@ -106,35 +109,92 @@ internal sealed unsafe class WinScreenCapture(WinPlatform platform) : IScreenCap
             }
             catch
             {
-                recording.Dispose();
+                recording.EndUntold();
                 throw;
             }
-            return Task.FromResult<ScreenRecording>(recording);
-        }
-        catch (Exception e) when (e is WindowsException or CaptureSourceGoneException or InvalidOperationException)
-        {
-            capture?.Close();
-            return Task.FromException<ScreenRecording>(e is WindowsException ? Failure(e, source) : e);
-        }
+            return recording;
+        });
     }
 
     /// <summary>
-    /// The platform's run ended, the app told it is exiting: recordings going on stop without telling the app, and an
-    /// image still waiting for its frame stops (its task never completes, as nothing runs on the UI thread now). On the
-    /// UI thread.
+    /// Opens a capture of <paramref name="source"/> and hands it to <paramref name="use"/>, on the UI thread, once its
+    /// device is made off it (the first capture's, which takes a tenth of a second or more); a failure of Windows' says
+    /// what it means to the app (<see cref="Failure"/>), and the capture is closed where <paramref name="use"/> fails.
+    /// The item is made on the UI thread, as one made on another thread doesn't hear its window close. A device made
+    /// after the run it was asked in ended is let go of, and the task fails.
+    /// </summary>
+    private Task<T> OpenAsync<T>(CaptureSource source, int buffers, bool showsCursor, bool borderless, double? framesPerSecond, Func<WgcCapture, T> use)
+    {
+        var run = _run;
+        var renting = Task.Run(() =>
+        {
+            var device = RentDevice();
+            lock (_lock)
+            {
+                if (run == _run)
+                {
+                    _renting.Add(device);
+                    return device;
+                }
+            }
+            device.Release();
+            throw new InvalidOperationException("The app's run ended before the capture started.");
+        });
+        return platform.Dispatcher.Complete(renting, device =>
+        {
+            lock (_lock)
+            {
+                // Let go of as the run ended, while this waited for the UI thread.
+                if (!_renting.Remove(device)) throw new InvalidOperationException("The app's run ended before the capture started.");
+            }
+            WgcCapture capture;
+            try
+            {
+                capture = WgcCapture.Open(device, source, buffers, showsCursor, borderless, framesPerSecond);
+            }
+            catch (WindowsException e)
+            {
+                throw Failure(e, source);
+            }
+            try
+            {
+                return use(capture);
+            }
+            catch (WindowsException e)
+            {
+                capture.Close();
+                throw Failure(e, source);
+            }
+            catch
+            {
+                capture.Close();
+                throw;
+            }
+        });
+    }
+
+    /// <summary>
+    /// The platform's run ended, the app told it is exiting: recordings going on stop without telling the app, an image
+    /// still waiting for its frame stops, and a device made for a capture not opened yet is let go of (their tasks never
+    /// complete, as nothing runs on the UI thread now). On the UI thread.
     /// </summary>
     internal void EndWithRun()
     {
         WinScreenRecording[] live;
         ImageCapture[] images;
+        CaptureDevice[] renting;
         lock (_lock)
         {
+            _run++;
             live = [.. _live];
             images = [.. _images];
+            renting = [.. _renting];
             _images.Clear();
+            _renting.Clear();
         }
-        foreach (var recording in live) recording.EndRun();
+        foreach (var recording in live) recording.EndUntold();
         foreach (var image in images) image.Dispose();
+        foreach (var device in renting) device.Release();
         lock (_lock)
         {
             _device?.Release();
@@ -201,19 +261,27 @@ internal sealed unsafe class WinScreenCapture(WinPlatform platform) : IScreenCap
 
         public Task<CapturedImage> Task => _done.Task;
 
-        public void Start()
+        /// <summary>Starts the capture opened for it, on the UI thread: the image is its first frame.</summary>
+        public Task<CapturedImage> Start(WgcCapture capture)
         {
-            if (source.Kind == CaptureSourceKind.Window && WinCaptureSources.HandleOf(source) is { } window && IsIconic(window) != 0)
-                throw new InvalidOperationException("The window is minimized: it shows nothing to capture.");
             lock (owner._lock) owner._images.Add(this);
-            _capture = WgcCapture.Open(owner, source, buffers: 1, options.ShowsCursor, borderless: true, framesPerSecond: null);
-            _capture.FrameArrived = OnFrame;
-            _capture.SourceClosed = () => Answer(null, new CaptureSourceGoneException(source));
-            _capture.Failed = e => Answer(null, Failure(e, source));
+            _capture = capture;
+            capture.FrameArrived = OnFrame;
+            capture.SourceClosed = () => Answer(null, new CaptureSourceGoneException(source));
+            capture.Failed = e => Answer(null, Failure(e, source));
             _timeout = new Timer(_ => Answer(null, WinCaptureSources.Exists(source)
                 ? new InvalidOperationException($"Windows sent no frame of the {(source.Kind == CaptureSourceKind.Display ? "display" : "window")} in {s_firstFrame.TotalSeconds:0} s.")
                 : new CaptureSourceGoneException(source)), null, s_firstFrame, Timeout.InfiniteTimeSpan);
-            _capture.Start();
+            try
+            {
+                capture.Start();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+            return _done.Task;
         }
 
         /// <summary>The first frame, on the system's thread: made into the image, at the size asked for.</summary>
