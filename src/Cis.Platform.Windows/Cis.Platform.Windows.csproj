@@ -12,6 +12,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Cis.Platform.Windows.Tests" />
     <InternalsVisibleTo Include="Cis.Platform.Windows.WindowTests" />
+    <InternalsVisibleTo Include="Cis.Pdf.Tests" />
   </ItemGroup>
 
   <ItemGroup>

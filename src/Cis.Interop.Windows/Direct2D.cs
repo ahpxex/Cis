@@ -5,8 +5,9 @@ namespace Cis.Interop.Windows;
 /// <summary>
 /// Direct2D (<c>d2d1.dll</c>), as far as printing uses it: a device over a Direct3D device, a device context that
 /// records into a command list, and the print control that turns each page's command list into a page of the print
-/// job (d2d1_1.h). Cis draws with its own renderers; Direct2D is here because it is what the system's PDF renderer
-/// draws into and what turns drawing into a printer's pages.
+/// job (d2d1_1.h); and, for the tests reading PDFs with the system's renderer, bitmaps drawn into and read back. Cis
+/// draws with its own renderers; Direct2D is here because it is what the system's PDF renderer draws into and what
+/// turns drawing into a printer's pages.
 /// </summary>
 internal static unsafe partial class Direct2D
 {
@@ -22,6 +23,53 @@ internal static unsafe partial class Direct2D
 
     /// <summary>The color space drawing is in (<c>D2D1_COLOR_SPACE_SRGB</c>).</summary>
     public const int ColorSpaceSrgb = 1;
+
+    // d2d1_1.h: D2D1_BITMAP_OPTIONS.
+    public const uint BitmapOptionsTarget = 0x1;
+    public const uint BitmapOptionsCannotDraw = 0x2;
+    public const uint BitmapOptionsCpuRead = 0x4;
+
+    /// <summary>Pixels whose colors are multiplied by their alpha (<c>D2D1_ALPHA_MODE_PREMULTIPLIED</c>).</summary>
+    public const uint AlphaModePremultiplied = 1;
+
+    /// <summary>A bitmap mapped to be read (<c>D2D1_MAP_OPTIONS_READ</c>).</summary>
+    public const uint MapOptionsRead = 0x1;
+}
+
+/// <summary>A size in pixels (<c>D2D_SIZE_U</c>).</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct D2D1SizeU
+{
+    public uint Width;
+    public uint Height;
+}
+
+/// <summary>What a bitmap is (<c>D2D1_BITMAP_PROPERTIES1</c>, its pixel format inline).</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct D2D1BitmapProperties1
+{
+    /// <summary>The pixels' <c>DXGI_FORMAT</c>.</summary>
+    public uint Format;
+
+    /// <summary>Their <c>D2D1_ALPHA_MODE</c> (<see cref="Direct2D.AlphaModePremultiplied"/>).</summary>
+    public uint AlphaMode;
+
+    public float DpiX;
+    public float DpiY;
+
+    /// <summary>What it is for (<c>D2D1_BITMAP_OPTIONS</c>, <see cref="Direct2D.BitmapOptionsTarget"/> and the others).</summary>
+    public uint Options;
+
+    /// <summary>Its color context (<c>ID2D1ColorContext</c>); null for sRGB.</summary>
+    public void* ColorContext;
+}
+
+/// <summary>A mapped bitmap's pixels (<c>D2D1_MAPPED_RECT</c>): bytes a row and the first row.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct D2D1MappedRect
+{
+    public uint Pitch;
+    public byte* Bits;
 }
 
 /// <summary>How a Direct2D device is made (<c>D2D1_CREATION_PROPERTIES</c>).</summary>
@@ -117,6 +165,10 @@ internal unsafe struct ID2D1DeviceContext
     public void SetTransform(D2D1Matrix3x2* transform) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<ID2D1DeviceContext*, D2D1Matrix3x2*, void>)Com.Slot(ref this, 30))(Com.This(ref this), transform);
 
+    /// <summary>Fills the target, within any clip, with <paramref name="color"/>.</summary>
+    public void Clear(D2D1ColorF* color) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ID2D1DeviceContext*, D2D1ColorF*, void>)Com.Slot(ref this, 47))(Com.This(ref this), color);
+
     /// <summary>Starts drawing into the target.</summary>
     public void BeginDraw() =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<ID2D1DeviceContext*, void>)Com.Slot(ref this, 48))(Com.This(ref this));
@@ -125,13 +177,39 @@ internal unsafe struct ID2D1DeviceContext
     public int EndDraw() =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<ID2D1DeviceContext*, ulong*, ulong*, int>)Com.Slot(ref this, 49))(Com.This(ref this), null, null);
 
+    /// <summary>
+    /// A bitmap of <paramref name="size"/> pixels as <paramref name="properties"/> say, its pixels from
+    /// <paramref name="source"/> (rows <paramref name="pitch"/> bytes apart) or undefined where null, which the caller owns.
+    /// </summary>
+    public int CreateBitmap(D2D1SizeU size, void* source, uint pitch, D2D1BitmapProperties1* properties, ID2D1Bitmap1** bitmap) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ID2D1DeviceContext*, D2D1SizeU, void*, uint, D2D1BitmapProperties1*, ID2D1Bitmap1**, int>)Com.Slot(ref this, 57))(Com.This(ref this), size, source, pitch, properties, bitmap);
+
     /// <summary>A command list, which records what is drawn while it is the target, which the caller owns.</summary>
     public int CreateCommandList(ID2D1CommandList** list) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<ID2D1DeviceContext*, ID2D1CommandList**, int>)Com.Slot(ref this, 67))(Com.This(ref this), list);
 
-    /// <summary>What is drawn into (an image: here a command list); null for none, letting go of the last.</summary>
+    /// <summary>What is drawn into (an image: a command list or a target bitmap); null for none, letting go of the last.</summary>
     public void SetTarget(void* image) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<ID2D1DeviceContext*, void*, void>)Com.Slot(ref this, 74))(Com.This(ref this), image);
+}
+
+/// <summary>
+/// A Direct2D bitmap (<c>ID2D1Bitmap1</c>: IUnknown's 3, ID2D1Resource's GetFactory, ID2D1Bitmap's 4 to 10, then its
+/// own), drawn into or read back.
+/// </summary>
+internal unsafe struct ID2D1Bitmap1
+{
+    /// <summary>Copies all of <paramref name="source"/>'s pixels, the same size and format, to the bitmap's top left.</summary>
+    public int CopyFromBitmap(ID2D1Bitmap1* source) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ID2D1Bitmap1*, void*, ID2D1Bitmap1*, void*, int>)Com.Slot(ref this, 8))(Com.This(ref this), null, source, null);
+
+    /// <summary>Maps the pixels of a bitmap made to be read by the processor (<see cref="Direct2D.BitmapOptionsCpuRead"/>) into memory.</summary>
+    public int Map(uint options, D2D1MappedRect* mapped) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ID2D1Bitmap1*, uint, D2D1MappedRect*, int>)Com.Slot(ref this, 14))(Com.This(ref this), options, mapped);
+
+    /// <summary>Ends <see cref="Map"/>: the memory is no longer the bitmap's.</summary>
+    public int Unmap() =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ID2D1Bitmap1*, int>)Com.Slot(ref this, 15))(Com.This(ref this));
 }
 
 /// <summary>Drawing recorded to be played back (<c>ID2D1CommandList</c>): here one page of a print.</summary>
