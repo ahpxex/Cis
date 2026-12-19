@@ -581,6 +581,7 @@ public partial class Window : IViewHandler
             if (_appearance == value) return;
             _appearance = value;
             _view?.SetAppearance(SystemPartsAppearance);
+            _chrome?.Buttons?.FollowAppearance();
         }
     }
 
@@ -600,6 +601,7 @@ public partial class Window : IViewHandler
         _theme.Value = theme;
         _content?.InvalidateTheme();
         _chrome?.InvalidateTheme();
+        _chrome?.Buttons?.FollowAppearance();
         // The menu bar's row is as tall as the theme's text asks.
         UpdateMenuBarBand();
         // The popups on the window take its theme; the others follow their anchors.
