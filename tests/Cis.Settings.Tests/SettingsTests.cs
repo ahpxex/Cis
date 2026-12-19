@@ -323,11 +323,19 @@ public sealed class SettingsTests
         Assert.True(ui.Driver.Has("Allow it in Settings.", AccessibilityRole.Text));
         Assert.True(ui.Driver.Has("Open Settings for login items", AccessibilityRole.Button));
         ui.Show(Section.Privacy);
-        Assert.True(ui.Driver.Has("This PC has no password to ask for.", AccessibilityRole.Text));
+        Assert.True(ui.Driver.Has("This PC has no Windows Hello PIN to ask for.", AccessibilityRole.Text));
         Assert.True(ui.Driver.Has("Open Settings for Screen recording", AccessibilityRole.Button));
         Assert.True(ui.Driver.Has("Needs screen recording: allow it in Settings first.", AccessibilityRole.Text));
         Assert.DoesNotContain("System Settings", ui.Driver.DescribeTree(), StringComparison.Ordinal);
         Assert.DoesNotContain("Mac", ui.Driver.DescribeTree(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void On_windows_confirming_its_you_names_windows_hello()
+    {
+        using var ui = new Harness(names: SystemNames.Windows, biometry: Biometry.WindowsHelloFingerprint);
+        ui.Show(Section.Privacy);
+        Assert.True(ui.Driver.Has("Ask for your fingerprint or your Windows Hello PIN before resetting.", AccessibilityRole.Text));
     }
 
     [Fact]
