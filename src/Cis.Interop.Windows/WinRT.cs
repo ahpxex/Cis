@@ -71,6 +71,32 @@ internal static class UIColorType
     public const int AccentLight3 = 8;
 }
 
+/// <summary>
+/// The user's text size (<c>Windows.UI.ViewManagement.IUISettings2</c>, Windows 10 and later): Text size in the
+/// Accessibility settings, and hearing it change.
+/// </summary>
+internal unsafe struct IUISettings2
+{
+    public static Guid Iid => new(0xbad82401, 0x2721, 0x44f9, 0xbb, 0x91, 0x2b, 0xb2, 0x28, 0xbe, 0x44, 0x2f);
+
+    /// <summary>
+    /// <c>TypedEventHandler&lt;UISettings, IInspectable&gt;</c>, the handler <see cref="AddTextScaleFactorChanged"/>
+    /// takes: the id of that instance, as the SDK's windows.ui.viewmanagement.h gives it.
+    /// </summary>
+    public static Guid ChangedHandlerIid => new(0x2dbdba9d, 0x20da, 0x519d, 0x90, 0x78, 0x09, 0xf8, 0x35, 0xbc, 0x5b, 0xc7);
+
+    /// <summary>How much larger than standard the user has text, from 1 to 2.25. Slot 6: IInspectable's 6 first.</summary>
+    public int GetTextScaleFactor(double* value) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IUISettings2*, double*, int>)Com.Slot(ref this, 6))(Com.This(ref this), value);
+
+    /// <summary>Hears each change of the text size: a <see cref="ChangedHandlerIid"/>, called on a thread of the system's.</summary>
+    public int AddTextScaleFactorChanged(void* handler, long* token) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IUISettings2*, void*, long*, int>)Com.Slot(ref this, 7))(Com.This(ref this), handler, token);
+
+    public int RemoveTextScaleFactorChanged(long token) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IUISettings2*, long, int>)Com.Slot(ref this, 8))(Com.This(ref this), token);
+}
+
 /// <summary>The user's colors (<c>Windows.UI.ViewManagement.IUISettings3</c>, Windows 10 1511 and later).</summary>
 internal unsafe struct IUISettings3
 {

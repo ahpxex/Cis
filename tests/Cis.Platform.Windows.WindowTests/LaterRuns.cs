@@ -462,6 +462,10 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
     {
     }
 
+    public void OnTextScaleChanged(float scale)
+    {
+    }
+
     public void OnPlacementChanged(in WindowPlacement placement)
     {
     }

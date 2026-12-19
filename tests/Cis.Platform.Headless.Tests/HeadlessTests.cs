@@ -31,6 +31,8 @@ public partial class HeadlessTests
 
         public void OnContrastChanged(in ContrastPreference contrast) => Calls.Add($"contrast {contrast}");
 
+        public void OnTextScaleChanged(float scale) => Calls.Add($"text scale {scale}");
+
         /// <summary>The placements the view told, apart from <see cref="Calls"/>: a resize tells one after its metrics.</summary>
         public List<WindowPlacement> Placements { get; } = [];
 
@@ -236,6 +238,35 @@ public partial class HeadlessTests
         Assert.Equal(["contrast High contrast (dark)", "contrast High contrast (light)", "contrast Standard"], handler.Calls);
         // No frame is asked for: the handler asks if what it shows follows.
         Assert.Equal(0, platform.RenderFrames());
+    }
+
+    [Fact]
+    public void A_view_says_the_users_text_size_and_hears_when_it_changes()
+    {
+        var (_, standard, _) = Open();
+        Assert.Equal(1, standard.TextScale);
+        var (platform, view, handler) = Open(new HeadlessOptions { TextScale = 1.5f });
+        Assert.Equal(1.5f, view.TextScale);
+        platform.RenderFrames();
+        handler.Calls.Clear();
+
+        view.SetTextScale(1.5f);
+        Assert.Empty(handler.Calls);
+        view.SetTextScale(2.25f);
+        view.SetTextScale(2.25f);
+        view.SetTextScale(1);
+        Assert.Equal(["text scale 2.25", "text scale 1"], handler.Calls);
+        Assert.Equal(1, view.TextScale);
+        // No frame is asked for: the handler asks if what it shows follows.
+        Assert.Equal(0, platform.RenderFrames());
+
+        // A scale is positive and finite, as a platform reports it.
+        foreach (var wrong in new[] { 0f, -1f, float.NaN, float.PositiveInfinity })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => view.SetTextScale(wrong));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new HeadlessPlatform(new HeadlessOptions { TextScale = wrong }));
+        }
+        Assert.Equal(["text scale 2.25", "text scale 1"], handler.Calls);
     }
 
     [Fact]

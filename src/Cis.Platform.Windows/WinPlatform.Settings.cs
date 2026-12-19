@@ -8,6 +8,8 @@ public sealed partial class WinPlatform
 {
     private WinSettings? _settings;
     private Action? _scrollBarSettingChanged;
+    private Action? _textScaleSettingChanged;
+    private float _textScale = 1;
     private ColorScheme _colorScheme;
     private bool _reducesMotion;
     private ScrollBarStyle _scrollBarStyle = ScrollBarStyle.Always;
@@ -23,6 +25,9 @@ public sealed partial class WinPlatform
     /// <summary>How the user has scroll bars shown (<see cref="IPlatformView.ScrollBarStyle"/>).</summary>
     internal ScrollBarStyle ScrollBarStyle => _scrollBarStyle;
 
+    /// <summary>How much larger than standard the user has text, Text size (<see cref="IPlatformView.TextScale"/>).</summary>
+    internal float TextScale => _textScale;
+
     /// <inheritdoc/>
     /// <remarks>The shades of the user's accent color Windows' own controls use in each mode (see <see cref="WinSettings"/>).</remarks>
     public SystemColors? GetSystemColors(ColorScheme scheme)
@@ -35,13 +40,15 @@ public sealed partial class WinPlatform
     private void StartSettings()
     {
         _scrollBarSettingChanged = OnScrollBarSettingChanged;
-        // Told on a thread pool thread: the setting is read again on the UI thread.
-        _settings = new WinSettings(() => _dispatcher?.Post(_scrollBarSettingChanged));
+        _textScaleSettingChanged = OnTextScaleSettingChanged;
+        // Told on threads other than the UI thread: the settings are read again on the UI thread.
+        _settings = new WinSettings(() => _dispatcher?.Post(_scrollBarSettingChanged), () => _dispatcher?.Post(_textScaleSettingChanged));
         _colorScheme = _settings.ColorScheme;
         _lightColors = _settings.GetColors(ColorScheme.Light);
         _darkColors = _settings.GetColors(ColorScheme.Dark);
         _reducesMotion = WinSettings.ReducesMotion;
         _scrollBarStyle = _settings.ScrollBarStyle;
+        _textScale = _settings.TextScale;
         StartContrast();
         _inputSettings = WinInputSettings.Read();
     }
@@ -117,6 +124,20 @@ public sealed partial class WinPlatform
         {
             if (Failed) return;
             view.OnSystemScrollBarStyleChanged(style);
+        }
+    }
+
+    /// <summary>The user changed the text size (<c>TextScaleFactorChanged</c>, posted here): read again, and told to the views if it differs.</summary>
+    private void OnTextScaleSettingChanged()
+    {
+        if (Failed || _settings is null) return;
+        var scale = _settings.TextScale;
+        if (scale == _textScale) return;
+        _textScale = scale;
+        foreach (var view in _views.ToArray())
+        {
+            if (Failed) return;
+            view.OnSystemTextScaleChanged(scale);
         }
     }
 }

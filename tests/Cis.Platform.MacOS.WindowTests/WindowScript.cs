@@ -60,6 +60,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     private readonly List<ColorScheme> _schemes = new();
     private readonly List<bool> _motions = new();
     private readonly List<ContrastPreference> _contrasts = [];
+    private readonly List<float> _textScales = [];
     private TimeSpan _lastFrame;
     private TimeSpan _maxGap;
     private bool _measureGaps;
@@ -310,6 +311,9 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
             $"display options announced without Reduce motion changing: the handler heard nothing: {string.Join(", ", _motions)}");
         Check(_contrasts.Count == 0 && view.Contrast.IsIncreased == increases,
             $"nor of contrast, which didn't change either: {string.Join(", ", _contrasts)}");
+        // Text size: macOS gives apps no text size of the user's to follow, so the view reports the standard one, and
+        // the display options announced tell nothing of it.
+        Check(view.TextScale == 1 && _textScales.Count == 0, $"the view reports the standard text size and told none: {view.TextScale}, heard {string.Join(", ", _textScales)}");
 
         await OverlaidTitleBar();
         await OpenPanel();
@@ -900,6 +904,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     public void OnReducesMotionChanged(bool reduces) => _motions.Add(reduces);
 
     public void OnContrastChanged(in ContrastPreference contrast) => _contrasts.Add(contrast);
+
+    public void OnTextScaleChanged(float scale) => _textScales.Add(scale);
 
     // The placements the view told, in order.
     private readonly List<WindowPlacement> _placements = [];

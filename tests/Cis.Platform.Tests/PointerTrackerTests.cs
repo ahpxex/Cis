@@ -78,6 +78,10 @@ public class PointerTrackerTests
         {
         }
 
+        public void OnTextScaleChanged(float scale)
+        {
+        }
+
         public void OnPlacementChanged(in WindowPlacement placement)
         {
         }

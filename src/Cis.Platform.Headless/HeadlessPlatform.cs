@@ -220,6 +220,12 @@ public sealed record HeadlessOptions
     public ContrastPreference Contrast { get; init; }
 
     /// <summary>
+    /// How much larger than standard new views report the user asks text to be (<see cref="IPlatformView.TextScale"/>):
+    /// 1, the standard size, unless set; positive and finite. <see cref="HeadlessView.SetTextScale"/> changes it for one.
+    /// </summary>
+    public float TextScale { get; init; } = 1;
+
+    /// <summary>
     /// The height of the strip a <see cref="TitleBarStyle.Overlay"/> title bar's buttons sit in: added to the top of
     /// such a view's safe area, as on macOS.
     /// </summary>
@@ -378,6 +384,8 @@ public sealed partial class HeadlessPlatform : IPlatform
     {
         Options = options ?? new HeadlessOptions();
         if (!(Options.Scale > 0)) throw new ArgumentOutOfRangeException(nameof(options), "Scale must be positive.");
+        if (!HeadlessView.IsTextScale(Options.TextScale))
+            throw new ArgumentOutOfRangeException(nameof(options), Options.TextScale, "A text scale is positive and finite.");
         if (Options.SystemFonts is not null && (Options.Fonts.Count > 0 || Options.InterfaceFont is not null || Options.FallbackFonts.Count > 0))
             throw new ArgumentException("Give the fonts as SystemFonts or as Fonts, InterfaceFont and FallbackFonts, not both.", nameof(options));
         Fonts = Options.SystemFonts ?? new HeadlessFonts([.. Options.Fonts], Options.InterfaceFont, [.. Options.FallbackFonts]);

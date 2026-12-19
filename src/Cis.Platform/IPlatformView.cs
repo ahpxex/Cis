@@ -125,6 +125,16 @@ public interface IPlatformView : IDisposable
     ContrastPreference Contrast { get; }
 
     /// <summary>
+    /// How much larger than its standard size the user asked text to be (on Windows, Text size in the Accessibility
+    /// settings, from 1 to 2.25): 1 for the standard size. It is about text alone, not what surrounds it: the handler
+    /// sets its text larger and lays out around it, leaving padding, icons and the rest as they are. Positive and
+    /// finite; 1 where the system has no such setting for apps to follow (each backend says what it reads). The same
+    /// for every view of an app, as the systems that have it have one setting for all of them. Changes arrive through
+    /// <see cref="IViewHandler.OnTextScaleChanged"/>.
+    /// </summary>
+    float TextScale { get; }
+
+    /// <summary>
     /// Asks for <see cref="IViewHandler.OnFrame"/> at the next display refresh. Requests coalesce; frames are only
     /// produced when requested, so an idle UI costs nothing.
     /// </summary>
@@ -560,6 +570,12 @@ public interface IViewHandler
     /// request one if what is shown follows it.
     /// </summary>
     void OnContrastChanged(in ContrastPreference contrast);
+
+    /// <summary>
+    /// The user asked for text <paramref name="scale"/> times its standard size (<see cref="IPlatformView.TextScale"/>),
+    /// having asked for another. No frame is requested: request one if what is shown follows it.
+    /// </summary>
+    void OnTextScaleChanged(float scale);
 
     /// <summary>
     /// A desktop window moved, was resized outside full screen, went into or out of full screen, or was maximized,

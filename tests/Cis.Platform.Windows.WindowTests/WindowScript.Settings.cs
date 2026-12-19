@@ -7,7 +7,7 @@ namespace Cis.Platform.Windows.WindowTests;
 /// <summary>
 /// The user's settings a view follows, read as Windows has them: each agrees with where the system keeps it, read here
 /// another way (the registry rather than <c>UISettings</c>: the mode for apps, the accent's shades in Explorer's palette,
-/// the scroll bar setting; the system parameter); a broadcast of a change that changed nothing tells no one; and the
+/// the scroll bar setting, the text size; the system parameter); a broadcast of a change that changed nothing tells no one; and the
 /// frame is drawn in the mode the app asks for, else in the user's. The settings themselves aren't switched: a test
 /// doesn't change the user's system (switching them for real was checked by hand, see the roadmap).
 /// </summary>
@@ -32,6 +32,11 @@ internal sealed partial class WindowScript
         var dynamic = Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Accessibility", "DynamicScrollbars", null);
         var style = dynamic is 0 ? ScrollBarStyle.Always : ScrollBarStyle.Overlay;
         Check(view.ScrollBarStyle == style, $"its scroll bars show as Always show scrollbars says: {view.ScrollBarStyle}, DynamicScrollbars {dynamic ?? "(none, hiding)"}");
+        // Text size as the registry keeps it: a percentage, absent while it is the standard 100.
+        var textSize = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Accessibility", "TextScaleFactor", null);
+        var percent = textSize is int kept ? kept : 100;
+        Check(MathF.Abs(view.TextScale - (percent / 100f)) < 0.005f,
+            $"its text scale is Text size's: {view.TextScale}, TextScaleFactor {textSize ?? "(none, 100)"}");
 
         var light = _platform!.GetSystemColors(ColorScheme.Light);
         var dark = _platform.GetSystemColors(ColorScheme.Dark);

@@ -624,6 +624,10 @@ internal sealed partial class WindowScript
         {
         }
 
+        public void OnTextScaleChanged(float scale)
+        {
+        }
+
         public void OnPlacementChanged(in WindowPlacement placement)
         {
         }

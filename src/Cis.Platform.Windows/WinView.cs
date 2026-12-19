@@ -224,6 +224,9 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     /// <summary>A contrast theme with its colors while one is on, else the standard look (see <see cref="WinContrast"/>).</summary>
     public ContrastPreference Contrast => _platform.Contrast;
 
+    /// <summary>Text size in the Accessibility settings, <c>UISettings.TextScaleFactor</c> (see <see cref="WinSettings"/>).</summary>
+    public float TextScale => _platform.TextScale;
+
     /// <summary>The user switched between light and dark mode: the frame follows unless the app set the window's appearance, and the handler hears it.</summary>
     internal void OnSystemColorSchemeChanged(ColorScheme scheme)
     {
@@ -240,6 +243,11 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     internal void OnSystemContrastChanged(ContrastPreference contrast)
     {
         if (_ready && !_closed && !_platform.Failed) _handler.OnContrastChanged(contrast);
+    }
+
+    internal void OnSystemTextScaleChanged(float scale)
+    {
+        if (_ready && !_closed && !_platform.Failed) _handler.OnTextScaleChanged(scale);
     }
 
     internal void OnSystemScrollBarStyleChanged(ScrollBarStyle style)

@@ -412,6 +412,10 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
     {
     }
 
+    public void OnTextScaleChanged(float scale)
+    {
+    }
+
     /// <summary>The placements the view told, apart from <see cref="Calls"/>.</summary>
     public List<WindowPlacement> Placements { get; } = [];
 

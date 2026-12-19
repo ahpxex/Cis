@@ -80,6 +80,10 @@ public class SceneLifetimeTests
         {
         }
 
+        public void OnTextScaleChanged(float scale)
+        {
+        }
+
         public void OnPlacementChanged(in WindowPlacement placement)
         {
         }

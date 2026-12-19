@@ -286,6 +286,17 @@ internal sealed partial class MacView : IPlatformView
     /// <summary>More contrast while Increase contrast is on; macOS has no theme of colors to give (see <see cref="MacPlatform.Contrast"/>).</summary>
     public ContrastPreference Contrast => _platform.Contrast;
 
+    /// <summary>
+    /// Always 1, the standard size: macOS has no text size of the user's for apps to follow. Its Text size setting
+    /// (Accessibility, Display, from macOS 14) applies to Apple's own apps listed there, and AppKit gives other apps
+    /// neither its value nor its changes: <c>+[NSFont preferredFontForTextStyle:options:]</c> answers fixed sizes on
+    /// macOS, which has no Dynamic Type and no content size category (UIKit's), and AppKit announces nothing when the
+    /// setting changes. Reading where System Settings keeps it would be reading a private preference, which may move or
+    /// change its meaning in any release, so it isn't read; a user who wants larger text everywhere on the Mac makes the
+    /// display larger (Displays, a scaled resolution), which Cis follows as the view's scale.
+    /// </summary>
+    public float TextScale => 1;
+
     /// <summary>The <c>NSWindow</c>, for the end-to-end tests that send it events.</summary>
     internal nint Window => _window;
 

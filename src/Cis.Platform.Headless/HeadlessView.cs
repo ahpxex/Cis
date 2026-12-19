@@ -86,6 +86,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         ScrollBarStyle = platform.Options.ScrollBarStyle;
         ReducesMotion = platform.Options.ReducesMotion;
         Contrast = platform.Options.Contrast;
+        TextScale = platform.Options.TextScale;
         // A new view asks for its first frame itself (see IPlatform.CreateView).
         IsFrameRequested = true;
     }
@@ -553,6 +554,26 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         Contrast = contrast;
         _handler.OnContrastChanged(contrast);
     }
+
+    public float TextScale { get; private set; }
+
+    /// <summary>
+    /// Asks for text <paramref name="scale"/> times its standard size, as the user does in the system's settings, and
+    /// tells the handler if it differs from what it was.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A scale not positive and finite.</exception>
+    public void SetTextScale(float scale)
+    {
+        if (!IsTextScale(scale)) throw new ArgumentOutOfRangeException(nameof(scale), scale, "A text scale is positive and finite.");
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        if (scale == TextScale) return;
+        TextScale = scale;
+        _handler.OnTextScaleChanged(scale);
+    }
+
+    /// <summary>Whether <paramref name="scale"/> can be a text scale (<see cref="IPlatformView.TextScale"/>): positive and finite.</summary>
+    internal static bool IsTextScale(float scale) => scale > 0 && float.IsFinite(scale);
 
     /// <inheritdoc/>
     /// <remarks>Resizes right away on a multi-view platform; a single view fills the screen and cannot be resized.</remarks>

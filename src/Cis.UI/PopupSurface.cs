@@ -185,6 +185,11 @@ internal sealed class PopupSurface : IViewHandler
         // The window follows the system itself, as its own view tells it.
     }
 
+    void IViewHandler.OnTextScaleChanged(float scale)
+    {
+        // The window follows the system itself, as its own view tells it, and lays out what is on this surface.
+    }
+
     void IViewHandler.OnPlacementChanged(in WindowPlacement placement)
     {
         // Placed by the window; moved with it by the system.
