@@ -18,7 +18,8 @@ namespace Cis.UI;
 /// <para>
 /// They look as Windows 11's do: <see cref="ButtonWidth"/> points wide and the strip's height, glyphs ten points
 /// across drawn with lines one device pixel wide in the theme's text color (fainter while the window doesn't have the
-/// keyboard), a tint under the pointer, and the close button red under it.
+/// keyboard), a tint under the pointer, and the close button red under it. The theme is the window's, or the one of
+/// <see cref="Window.Appearance"/> where it says otherwise (<see cref="FollowAppearance"/>).
 /// </para>
 /// </remarks>
 internal sealed class WindowButtons : Element
@@ -44,6 +45,19 @@ internal sealed class WindowButtons : Element
         AddChild(_maximize);
         AddChild(_close);
         Update();
+        FollowAppearance();
+    }
+
+    /// <summary>
+    /// Draws the buttons in what is under them: the window's theme, unless the app says the title bar's strip is the
+    /// other of light and dark (<see cref="Window.Appearance"/>, a dark page running up under the buttons of a window
+    /// whose theme is light), where they take the framework's theme of that (<see cref="Theme.For"/>), as the system's
+    /// own buttons follow it where the system draws them.
+    /// </summary>
+    public void FollowAppearance()
+    {
+        if (_window.Appearance is { } scheme && scheme != _window.Theme.ColorScheme) Theme = Theme.For(scheme);
+        else ClearTheme();
     }
 
     /// <summary>

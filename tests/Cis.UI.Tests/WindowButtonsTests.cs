@@ -191,6 +191,35 @@ public class WindowButtonsTests
         Assert.False(window.IsOpen);
     }
 
+    [Fact]
+    public void Over_a_page_the_app_says_is_dark_a_light_window_draws_them_as_a_dark_one_does()
+    {
+        // The buttons' pixels over a dark page, the window's theme and the appearance it gives as asked.
+        static byte[] Buttons(Theme theme, ColorScheme? appearance, ColorScheme? thenAppearance = null)
+        {
+            var window = Make(new TestBox(fill: Theme.Dark.Background));
+            window.Theme = theme;
+            window.Appearance = appearance;
+            window.InitialSize = new Size(160, 32);
+            using var ui = new UIHarness(window, s_drawsButtons);
+            if (thenAppearance is not null || appearance is not null)
+            {
+                window.Appearance = thenAppearance;
+                ui.Frames();
+            }
+            return TopRight(ui.View, 160, 32);
+        }
+
+        var dark = Buttons(Theme.Dark, null);
+        var light = Buttons(Theme.Light, null);
+        Assert.NotEqual(light, dark);
+        Assert.Equal(dark, Buttons(Theme.Light, null, thenAppearance: ColorScheme.Dark));
+        // Given from the start, and back to the window's own theme once the app no longer says so.
+        Assert.Equal(light, Buttons(Theme.Light, ColorScheme.Dark, thenAppearance: null));
+        // The same appearance as the theme's leaves the window's own theme (an app's dark theme, not the framework's).
+        Assert.Equal(dark, Buttons(Theme.Dark, ColorScheme.Dark, thenAppearance: ColorScheme.Dark));
+    }
+
     [Theory]
     [InlineData("light")]
     [InlineData("dark")]
