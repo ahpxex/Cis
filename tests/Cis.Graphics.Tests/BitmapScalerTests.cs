@@ -1,3 +1,5 @@
+using Cis.Testing;
+
 namespace Cis.Graphics.Tests;
 
 public sealed class BitmapScalerTests
@@ -68,6 +70,59 @@ public sealed class BitmapScalerTests
         Assert.Throws<ArgumentOutOfRangeException>(() => BitmapScaler.Downscale(source, 10, 5));
         Assert.Throws<ArgumentOutOfRangeException>(() => BitmapScaler.Downscale(source, 9, 6));
         Assert.Throws<ArgumentOutOfRangeException>(() => BitmapScaler.Downscale(source, 0, 5));
+    }
+
+    [Fact]
+    public void Pixels_in_rows_of_any_stride_shrink_as_a_bitmap_does_into_rows_of_any_stride_and_leave_the_rest()
+    {
+        var random = new Random(11);
+        for (var trial = 0; trial < 100; trial++)
+        {
+            var sourceWidth = 1 + random.Next(40);
+            var sourceHeight = 1 + random.Next(40);
+            var width = 1 + random.Next(sourceWidth);
+            var height = 1 + random.Next(sourceHeight);
+            var bitmap = RandomPremultiplied(random, sourceWidth, sourceHeight);
+            var expected = BitmapScaler.Downscale(bitmap, width, height);
+
+            // A texture's rows, padded past their pixels, with no padding after the last one.
+            var sourceStride = (sourceWidth * 4) + random.Next(17);
+            var source = new byte[((sourceHeight - 1) * sourceStride) + (sourceWidth * 4)];
+            for (var y = 0; y < sourceHeight; y++) bitmap.Pixels.Slice(y * sourceWidth * 4, sourceWidth * 4).CopyTo(source.AsSpan(y * sourceStride));
+            // Into part of a larger image: what lies between its rows stays as it was.
+            var outputStride = (width * 4) + random.Next(17);
+            var output = new byte[((height - 1) * outputStride) + (width * 4)];
+            output.AsSpan().Fill(0xA5);
+            BitmapScaler.Downscale(source, sourceWidth, sourceHeight, sourceStride, output, width, height, outputStride);
+            for (var y = 0; y < height; y++)
+            {
+                Assert.True(expected.Pixels.Slice(y * width * 4, width * 4).SequenceEqual(output.AsSpan(y * outputStride, width * 4)), $"{sourceWidth} × {sourceHeight} to {width} × {height}, row {y}");
+                if (y < height - 1) Assert.All(output.AsSpan((y * outputStride) + (width * 4), outputStride - (width * 4)).ToArray(), each => Assert.Equal(0xA5, each));
+            }
+        }
+    }
+
+    [Fact]
+    public void Shrinking_pixels_again_and_again_allocates_nothing()
+    {
+        var source = new byte[(300 * 1300) + (320 * 4)];
+        var output = new byte[(77 * 500) + (100 * 4)];
+        void Shrink() => BitmapScaler.Downscale(source, 320, 301, 1300, output, 100, 78, 500);
+        Shrink();
+        Assert.Equal(0, Allocations.Measure(Shrink));
+    }
+
+    [Fact]
+    public void Pixels_too_few_for_their_rows_or_a_larger_size_are_refused()
+    {
+        var source = new byte[(3 * 40) + 32];
+        var output = new byte[(1 * 20) + 16];
+        Assert.Throws<ArgumentOutOfRangeException>(() => BitmapScaler.Downscale(source, 8, 4, 40, output, 9, 2, 40));
+        Assert.Throws<ArgumentOutOfRangeException>(() => BitmapScaler.Downscale(source, 8, 4, 31, output, 4, 2, 20));
+        Assert.Throws<ArgumentOutOfRangeException>(() => BitmapScaler.Downscale(source, 8, 4, 40, output, 4, 2, 15));
+        Assert.Throws<ArgumentException>(() => BitmapScaler.Downscale(source.AsSpan(1), 8, 4, 40, output, 4, 2, 20));
+        Assert.Throws<ArgumentException>(() => BitmapScaler.Downscale(source, 8, 4, 40, output.AsSpan(1), 4, 2, 20));
+        BitmapScaler.Downscale(source, 8, 4, 40, output, 4, 2, 20);
     }
 
     [Fact]
