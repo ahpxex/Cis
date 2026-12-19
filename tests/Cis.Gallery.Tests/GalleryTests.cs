@@ -287,6 +287,43 @@ public class GalleryTests
     }
 
     /// <summary>
+    /// The gallery's light or dark theme follows what the user asks the system of contrast: more contrast in the theme
+    /// chosen, a high contrast theme's colors whichever is chosen, and the chosen one again once the user asks for none.
+    /// </summary>
+    [Fact]
+    public void The_gallery_takes_the_contrast_the_user_asks_for_in_the_theme_chosen()
+    {
+        var platform = Platform(checkFrames: false, scale: 1);
+        var state = new GalleryState();
+        var window = GalleryWindow.Create(state);
+        window.Open(platform, new FontLibrary(new SystemFontSource(platform.Fonts)));
+        Frame(platform);
+        var view = platform.Views[0];
+        Assert.Same(Theme.Light, window.Theme);
+
+        view.SetContrast(ContrastPreference.Increased);
+        Frame(platform);
+        Assert.Equal(Theme.Light.WithIncreasedContrast(), window.Theme);
+        state.Dark.Value = true;
+        Frame(platform);
+        Assert.Equal(Theme.Dark.WithIncreasedContrast(), window.Theme);
+
+        var black = new HighContrastColors(Colors.Black, Colors.White, Color.FromRgb(0x1A, 0xEB, 0xFF), Colors.Black, Color.FromRgb(0xFF, 0xFF, 0x00),
+            Color.FromRgb(0x3F, 0xF2, 0x3F), Colors.Black, Colors.White);
+        view.SetContrast(ContrastPreference.HighContrast(black));
+        Frame(platform);
+        Assert.Equal(Theme.HighContrast(black), window.Theme);
+        state.Dark.Value = false;
+        Frame(platform);
+        Assert.Equal(Theme.HighContrast(black), window.Theme);
+
+        view.SetContrast(ContrastPreference.Standard);
+        Frame(platform);
+        Assert.Same(Theme.Light, window.Theme);
+        window.Close();
+    }
+
+    /// <summary>
     /// Switching pages disposes the page before with everything it made: its elements are collected once nothing
     /// shows them, so no binding of the state the pages share (the name, the animation) holds on to them. Every frame
     /// is checked meanwhile (damage, scenes, accessibility).

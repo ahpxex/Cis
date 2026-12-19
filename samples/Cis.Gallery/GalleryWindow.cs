@@ -27,7 +27,9 @@ public static class GalleryWindow
     {
         state ??= new GalleryState();
         return Window(title, size: size ?? new Size(1000, 680), topmost: topmost, titleBar: TitleBarStyle.Overlay, extendsIntoSafeArea: true,
-            theme: Bind(() => state.Dark.Value ? Theme.Dark : Theme.Light),
+            // The light or dark theme chosen in the top bar, in the contrast the user asks the system for (more, or a
+            // high contrast theme's colors, which then are the whole look).
+            theme: (_, contrast) => (state.Dark.Value ? Theme.Dark : Theme.Light).WithContrast(contrast),
             content: () => Shell(state));
     }
 
