@@ -16,9 +16,16 @@ internal sealed partial class WindowScript
     private unsafe void UserSettings(WinView view)
     {
         Step("the user's settings");
+        // While a contrast theme is on, the system answers with its colors: its mode is the theme's (dark where its text
+        // is lighter than its windows), and the accent's shades are all its highlight.
+        var contrast = HighContrast(view);
         var appsLight = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", null);
-        var scheme = appsLight is 0 ? ColorScheme.Dark : ColorScheme.Light;
-        Check(view.ColorScheme == scheme, $"the view's color scheme is the user's mode for apps: {view.ColorScheme}, AppsUseLightTheme {appsLight ?? "(none)"}");
+        var scheme = contrast is { } theme
+            ? Luminance(theme.WindowText) > Luminance(theme.Window) ? ColorScheme.Dark : ColorScheme.Light
+            : appsLight is 0 ? ColorScheme.Dark : ColorScheme.Light;
+        Check(view.ColorScheme == scheme, contrast is null
+            ? $"the view's color scheme is the user's mode for apps: {view.ColorScheme}, AppsUseLightTheme {appsLight ?? "(none)"}"
+            : $"the view's color scheme is the contrast theme's: {view.ColorScheme}, {contrast}");
         var animates = 1;
         _ = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animates, 0);
         Check(view.ReducesMotion == (animates == 0), $"it reduces motion as Animation effects say: {view.ReducesMotion}, animations {animates}");
@@ -26,24 +33,17 @@ internal sealed partial class WindowScript
         var style = dynamic is 0 ? ScrollBarStyle.Always : ScrollBarStyle.Overlay;
         Check(view.ScrollBarStyle == style, $"its scroll bars show as Always show scrollbars says: {view.ScrollBarStyle}, DynamicScrollbars {dynamic ?? "(none, hiding)"}");
 
-        HighContrast(view);
-
         var light = _platform!.GetSystemColors(ColorScheme.Light);
         var dark = _platform.GetSystemColors(ColorScheme.Dark);
-        Check(light is { } l && dark is { } d && l.Accent.A == 1 && d.Accent.A == 1 && Luminance(d.Accent) > Luminance(l.Accent),
-            $"the accent is the user's, lighter in dark mode: {light}, {dark}");
-        Check(light is { } lightColors && Luminance(lightColors.TextSelection) > 0.5 && dark is { } darkColors && Luminance(darkColors.TextSelection) < 0.2,
-            $"and the highlight behind selected text pale in light mode, deep in dark: {light?.TextSelection}, {dark?.TextSelection}");
-        // The shades as Explorer keeps them: lightest to darkest, four bytes each (red, green, blue, unused).
-        if (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", "AccentPalette", null) is byte[] { Length: >= 28 } palette)
+        if (contrast is { } shown)
         {
-            Color Shade(int index) => Color.FromRgba(palette[index * 4], palette[(index * 4) + 1], palette[(index * 4) + 2], 255);
-            Check(light is { } lp && dark is { } dp && lp.Accent == Shade(4) && lp.TextSelection == Shade(0) && dp.Accent == Shade(1) && dp.TextSelection == Shade(6),
-                $"they're the shades of the accent Explorer keeps (light: the first darker shade and the lightest, dark: the second lighter and the darkest): {light}, {dark}, palette {Convert.ToHexString(palette)}");
+            Check(light is { } hl && dark is { } hd && hl.Accent == shown.Highlight && hd.Accent == shown.Highlight,
+                $"the accent is the contrast theme's highlight, in either mode: {light}, {dark}, {shown}");
+            NotChecked("the accent's shades against Explorer's: a contrast theme is on, whose highlight they all are");
         }
         else
         {
-            NotChecked("the accent's shades against Explorer's: the registry has no AccentPalette");
+            AccentShades(light, dark);
         }
 
         // As the system broadcasts a change, though nothing changed.
@@ -73,12 +73,32 @@ internal sealed partial class WindowScript
         Check(FrameIsDark(view) == (scheme == ColorScheme.Dark), "without it, the frame is in the user's mode again");
     }
 
+    /// <summary>The accent's shades as the system gives them, without a contrast theme: the user's accent, lighter in dark mode, as Explorer keeps them.</summary>
+    private void AccentShades(SystemColors? light, SystemColors? dark)
+    {
+        Check(light is { } l && dark is { } d && l.Accent.A == 1 && d.Accent.A == 1 && Luminance(d.Accent) > Luminance(l.Accent),
+            $"the accent is the user's, lighter in dark mode: {light}, {dark}");
+        Check(light is { } lightColors && Luminance(lightColors.TextSelection) > 0.5 && dark is { } darkColors && Luminance(darkColors.TextSelection) < 0.2,
+            $"and the highlight behind selected text pale in light mode, deep in dark: {light?.TextSelection}, {dark?.TextSelection}");
+        // The shades as Explorer keeps them: lightest to darkest, four bytes each (red, green, blue, unused).
+        if (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", "AccentPalette", null) is byte[] { Length: >= 28 } palette)
+        {
+            Color Shade(int index) => Color.FromRgba(palette[index * 4], palette[(index * 4) + 1], palette[(index * 4) + 2], 255);
+            Check(light is { } lp && dark is { } dp && lp.Accent == Shade(4) && lp.TextSelection == Shade(0) && dp.Accent == Shade(1) && dp.TextSelection == Shade(6),
+                $"they're the shades of the accent Explorer keeps (light: the first darker shade and the lightest, dark: the second lighter and the darkest): {light}, {dark}, palette {Convert.ToHexString(palette)}");
+        }
+        else
+        {
+            NotChecked("the accent's shades against Explorer's: the registry has no AccentPalette");
+        }
+    }
+
     /// <summary>
     /// Whether a contrast theme is on, as the registry keeps it (the <c>Flags</c> of <c>Control Panel\Accessibility\HighContrast</c>,
     /// <c>HCF_HIGHCONTRASTON</c> its lowest bit), and its colors as <c>Control Panel\Colors</c> keeps them ("R G B"),
-    /// which the system colors are while it is on: the view reports the same.
+    /// which the system colors are while it is on: the view reports the same. The theme's colors while one is on.
     /// </summary>
-    private void HighContrast(WinView view)
+    private HighContrastColors? HighContrast(WinView view)
     {
         var flags = Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Accessibility\HighContrast", "Flags", null) as string;
         var on = int.TryParse(flags, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var bits) && (bits & 1) != 0;
@@ -87,7 +107,7 @@ internal sealed partial class WindowScript
         if (!on || view.Contrast.Colors is not { } colors)
         {
             NotChecked("a contrast theme's colors: none is on (turning one on is the user's, checked by hand)");
-            return;
+            return null;
         }
         static Color? Kept(string name) =>
             Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Colors", name, null) is string { } value
@@ -98,6 +118,7 @@ internal sealed partial class WindowScript
             && Kept("HilightText") == colors.HighlightText && Kept("HotTrackingColor") == colors.HotLight && Kept("GrayText") == colors.GrayText
             && Kept("ButtonFace") == colors.ButtonFace && Kept("ButtonText") == colors.ButtonText,
             $"its colors are the theme's, as Control Panel\\Colors keeps them: {colors}");
+        return colors;
     }
 
     /// <summary>Whether the DWM draws the window's frame dark; null where it doesn't say.</summary>
