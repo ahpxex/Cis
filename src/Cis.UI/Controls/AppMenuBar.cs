@@ -34,6 +34,8 @@ public sealed class AppMenuBar : Element
 
     private void Show(MenuBarModel? model)
     {
+        // Run again as a menu comes or goes (whether the bar has titles): the same bar stays, in use or not.
+        if (Strip?.Model == model) return;
         if (Strip is { } old)
         {
             Strip = null;

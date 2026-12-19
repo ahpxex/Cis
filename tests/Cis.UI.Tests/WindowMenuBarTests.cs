@@ -298,6 +298,13 @@ public sealed class WindowMenuBarTests
         Expect(Item(ui, "Show Sidebar")).ToBeChecked();
         app.ShowsSidebar.Value = false;
         Expect(Item(ui, "Show Sidebar")).Not.ToBeChecked();
+        // Another menu coming leaves the open one open: the bar is the same, only a title more.
+        var strip = Strip(ui);
+        app.ShowsDebug.Value = true;
+        Expect(titles).ToHaveLabels("File", "Edit", "Look", "Debug", "Format");
+        Expect(Item(ui, "Show Sidebar")).ToBeVisible();
+        Assert.Same(strip, Strip(ui));
+        Assert.Equal("Look", strip.OpenTitle?.Text);
         // The app's menu bar built again (hot reload) closes the menu, and the bar shows the new one.
         app.App.MenuBar = () => MenuItem("Only", submenu: () => MenuItem("One"));
         Expect(ui.GetByRole(AccessibilityRole.Menu)).ToHaveCount(0);

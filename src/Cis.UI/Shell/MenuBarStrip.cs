@@ -92,6 +92,9 @@ internal sealed class MenuBarStrip : Element
         }
     }
 
+    /// <summary>The app's menu bar it draws.</summary>
+    internal MenuBarModel Model => _model;
+
     /// <summary>The titles of the app's menus, in order, shown or not; the "More" title is apart.</summary>
     internal IReadOnlyList<MenuBarTitle> Titles => _titles;
 

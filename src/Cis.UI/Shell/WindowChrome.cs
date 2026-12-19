@@ -46,6 +46,9 @@ internal sealed class WindowChrome : Element
 
     private void ShowMenuBar(MenuBarModel? model)
     {
+        // The binding runs again as what it reads changes (a menu coming or going changes whether the bar has titles):
+        // the same bar stays, with a menu open from it or the keyboard at it.
+        if (MenuBar?.Model == model) return;
         if (MenuBar is { } old)
         {
             MenuBar = null;
