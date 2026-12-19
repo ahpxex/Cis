@@ -47,6 +47,8 @@ internal enum D3D11CreateDeviceFlags : uint
     Debug = 0x2,
     /// <summary>Supports BGRA formats, which the system's compositor and Direct2D want.</summary>
     BgraSupport = 0x20,
+    /// <summary>Supports video decoding and processing (Media Foundation's), which WARP doesn't.</summary>
+    VideoSupport = 0x800,
 }
 
 /// <summary>Who reads and writes a resource (D3D11_USAGE).</summary>
