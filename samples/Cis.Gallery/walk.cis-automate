@@ -446,7 +446,7 @@ audit
 screenshot path=${OUT}/gallery-menu.png
 click label=200% role=MenuItem
 wait "label=Copied. Lines wrap; zoomed to 200%." role=Text
-click "label=Right-click or Control-click here" role=Text button=secondary
+click label=Right-click role=Text match=prefix button=secondary   # "or Control-click" follows on a Mac
 click label=Rate role=MenuItem
 click label=★★★★ role=MenuItem
 wait "label=Rated 4 of 5." role=Text

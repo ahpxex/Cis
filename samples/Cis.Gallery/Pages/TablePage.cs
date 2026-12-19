@@ -72,7 +72,7 @@ public static class TablePage
                 ("Up, Down, Home, End", "Choose another row, as in a list box; Page Up and Page Down move a page at a time."),
                 ("Tab", "Moves from the rows to the headings, and on."),
                 ("Left, Right in the headings", "Move between headings; Space or Enter sorts by the one with the keyboard."),
-                ("Option or Alt with Left, Right", "Narrow or widen the heading's column."),
+                (UsesCtrl() ? "Alt with Left, Right" : "Option with Left, Right", "Narrow or widen the heading's column."),
                 ("Down in the headings", "Goes back to the rows."));
             ScreenReader("A table reads as a table of its name: the headings first, as column headers saying which way they " +
                 "sort, then each row, its cells numbered by column. Drag a heading's edge to resize its column.");

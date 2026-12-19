@@ -325,7 +325,7 @@ public class GalleryTests
                 KeyBindings = windows ? KeyBindingStyle.Pc : KeyBindingStyle.Apple,
             }),
         });
-        string[] others = windows ? ["VoiceOver", "VO-", "⌘", "Command-"] : ["Narrator", "Ctrl with", "Ctrl+A", "Alt+Tab"];
+        string[] others = windows ? ["VoiceOver", "VO-", "⌘", "Command-", "Control-click", "Option "] : ["Narrator", "Ctrl with", "Ctrl+A", "Alt+Tab", "Alt with"];
         var named = false;
         foreach (var page in Catalog.Pages)
         {
