@@ -53,6 +53,8 @@ public sealed partial class WinPlatform : IPlatform
     private WinLaunchAtLogin? _launchAtLogin;
     private bool _launchAtLoginChecked;
     private WinSpellChecker? _spellChecker;
+    private WinPermissions? _permissions;
+    private WinUserAuthentication? _userAuthentication;
     private bool _spellCheckerChecked;
     private Dispatcher? _dispatcher;
     private FrameClock? _clock;
@@ -711,9 +713,29 @@ public sealed partial class WinPlatform : IPlatform
         }
     }
 
-    public IPermissions? Permissions => null;
+    /// <summary>The camera and microphone switches of Settings' Privacy &amp; security (<see cref="WinPermissions"/>).</summary>
+    public IPermissions? Permissions => _permissions ??= new WinPermissions(this);
 
-    public IUserAuthentication? UserAuthentication => null;
+    /// <summary>Windows Hello's prompt (<see cref="WinUserAuthentication"/>).</summary>
+    public IUserAuthentication? UserAuthentication => _userAuthentication ??= new WinUserAuthentication(this);
+
+    /// <summary>
+    /// The window a prompt of the system's (Windows Hello's) sits over: the app's window last active, else one it shows,
+    /// standard ones first; null when it shows none.
+    /// </summary>
+    internal nint? PromptOwner()
+    {
+        if (_lastActivated is { IsHidden: false } last) return last.Handle;
+        foreach (var view in _views)
+        {
+            if (view.Kind == WindowKind.Standard && !view.IsHidden) return view.Handle;
+        }
+        foreach (var view in _views)
+        {
+            if (view.Kind != WindowKind.Popup && !view.IsHidden) return view.Handle;
+        }
+        return null;
+    }
 
     public IMedia? Media => null;
 
