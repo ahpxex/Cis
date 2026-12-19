@@ -40,6 +40,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -98,6 +99,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -157,6 +159,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -220,6 +223,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -280,6 +284,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -339,6 +344,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -406,6 +412,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -470,6 +477,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -529,6 +537,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -589,6 +598,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -646,6 +656,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -705,6 +716,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -769,6 +781,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -831,6 +844,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -890,6 +904,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -955,6 +970,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -1017,6 +1033,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -1076,6 +1093,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -1145,6 +1163,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -1211,6 +1230,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -1270,6 +1290,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -1338,6 +1359,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -1403,6 +1425,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -1462,6 +1485,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -1530,6 +1554,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -1595,6 +1620,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -1654,6 +1680,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -1722,6 +1749,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -1787,6 +1815,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -1846,6 +1875,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -1915,6 +1945,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -1981,6 +2012,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -2040,6 +2072,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -2108,6 +2141,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -2174,6 +2208,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -2233,6 +2268,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -2293,6 +2329,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -2351,6 +2388,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -2410,6 +2448,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -2472,6 +2511,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -2532,6 +2572,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -2591,6 +2632,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -2653,6 +2695,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -2713,6 +2756,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -2772,6 +2816,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -2833,6 +2878,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -2892,6 +2938,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -2951,6 +2998,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -3011,6 +3059,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -3069,6 +3118,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -3128,6 +3178,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -3191,6 +3242,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -3251,6 +3303,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -3310,6 +3363,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -3373,6 +3427,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -3433,6 +3488,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -3492,6 +3548,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -3553,6 +3610,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -3611,6 +3669,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -3670,6 +3729,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -3738,6 +3798,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -3802,6 +3863,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -3861,6 +3923,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -3929,6 +3992,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -3993,6 +4057,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -4052,6 +4117,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -4113,6 +4179,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -4171,6 +4238,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -4230,6 +4298,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -4292,6 +4361,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -4352,6 +4422,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -4411,6 +4482,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -4475,6 +4547,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -4536,6 +4609,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -4595,6 +4669,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -4662,6 +4737,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -4726,6 +4802,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -4785,6 +4862,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -4848,6 +4926,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -4908,6 +4987,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -4967,6 +5047,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -5030,6 +5111,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -5090,6 +5172,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -5149,6 +5232,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -5211,6 +5295,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -5270,6 +5355,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -5329,6 +5415,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -5390,6 +5477,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -5449,6 +5537,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -5508,6 +5597,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -5571,6 +5661,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -5632,6 +5723,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -5691,6 +5783,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -5752,6 +5845,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -5811,6 +5905,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -5870,6 +5965,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -5931,6 +6027,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -5990,6 +6087,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -6049,6 +6147,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -6118,6 +6217,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -6184,6 +6284,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -6243,6 +6344,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -6311,6 +6413,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -6377,6 +6480,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -6436,6 +6540,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -6504,6 +6609,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -6570,6 +6676,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -6629,6 +6736,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -6691,6 +6799,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -6751,6 +6860,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -6810,6 +6920,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -6872,6 +6983,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -6932,6 +7044,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -6991,6 +7104,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -7053,6 +7167,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -7113,6 +7228,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -7172,6 +7288,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -7236,6 +7353,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -7297,6 +7415,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -7356,6 +7475,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -7420,6 +7540,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -7481,6 +7602,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -7540,6 +7662,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -7606,6 +7729,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -7669,6 +7793,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -7728,6 +7853,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -7794,6 +7920,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -7857,6 +7984,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -7916,6 +8044,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -7982,6 +8111,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -8045,6 +8175,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -8104,6 +8235,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -8171,6 +8303,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -8235,6 +8368,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -8294,6 +8428,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -8356,6 +8491,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -8416,6 +8552,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -8475,6 +8612,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -8538,6 +8676,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -8599,6 +8738,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -8658,6 +8798,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -8723,6 +8864,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -8786,6 +8928,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -8845,6 +8988,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -8919,6 +9063,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -8991,6 +9136,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -9050,6 +9196,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -9126,6 +9273,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -9200,6 +9348,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -9259,6 +9408,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -9327,6 +9477,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -9393,6 +9544,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -9452,6 +9604,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -9517,6 +9670,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -9580,6 +9734,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -9639,6 +9794,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -9705,6 +9861,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -9769,6 +9926,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -9828,6 +9986,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -9892,6 +10051,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -9954,6 +10114,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -10013,6 +10174,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -10078,6 +10240,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -10141,6 +10304,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -10200,6 +10364,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -10264,6 +10429,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -10326,6 +10492,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -10385,6 +10552,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -10451,6 +10619,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -10514,6 +10683,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -10573,6 +10743,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -10633,6 +10804,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -10690,6 +10862,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -10749,6 +10922,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -10810,6 +10984,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -10869,6 +11044,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -10928,6 +11104,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -10993,6 +11170,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -11055,6 +11233,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -11114,6 +11293,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -11187,6 +11367,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -11257,6 +11438,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -11316,6 +11498,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -11379,6 +11562,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -11439,6 +11623,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -11498,6 +11683,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -11559,6 +11745,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -11617,6 +11804,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -11676,6 +11864,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -11745,6 +11934,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -11810,6 +12000,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -11869,6 +12060,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -11938,6 +12130,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -12003,6 +12196,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -12062,6 +12256,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -12130,6 +12325,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -12195,6 +12391,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -12254,6 +12451,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -12320,6 +12518,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -12383,6 +12582,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -12442,6 +12642,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,
@@ -12501,6 +12702,7 @@ public static partial class Markup
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
@@ -12558,6 +12760,7 @@ public static partial class Markup
         bool? focusable = null,
         bool? focusOnPress = null,
         PointerCursor? cursor = null,
+        bool? scalesText = null,
         bool movesWindow = false,
         bool autoFocus = false,
         bool modal = false,
@@ -12617,6 +12820,7 @@ public static partial class Markup
             focusable,
             focusOnPress,
             cursor,
+            scalesText,
             movesWindow,
             autoFocus,
             modal,

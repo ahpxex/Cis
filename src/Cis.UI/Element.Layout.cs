@@ -139,6 +139,64 @@ public abstract partial class Element
         }
     }
 
+    private bool? _scalesText;
+
+    /// <summary>
+    /// Whether text in the element and its subtree grows with the user's text size (<see cref="Window.TextScale"/>):
+    /// true or false for the element and what is in it (unless something in it says otherwise), or null (the default)
+    /// to do as its parent does; at the top of the tree, it does. False keeps sizes as given, for text whose size is part
+    /// of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read: the user's larger
+    /// text is an accessibility need, so keep it for what is read. Followed up through parents only, not from a popup to
+    /// its anchor: a menu opened from a fixed-size dial sets its items as menus do.
+    /// </summary>
+    public bool? ScalesText
+    {
+        get => _scalesText;
+        set
+        {
+            if (_scalesText == value) return;
+            _scalesText = value;
+            InvalidateMeasureTree();
+        }
+    }
+
+    /// <summary>Whether text in the element grows with the user's text size: the nearest <see cref="ScalesText"/> at or above it, else true.</summary>
+    internal bool TextScales
+    {
+        get
+        {
+            for (var element = this; element is not null; element = element.Parent)
+            {
+                if (element._scalesText is { } scales) return scales;
+            }
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// The size text of <paramref name="fontSize"/> logical units shows at in the element: grown by its window's text
+    /// scale (<see cref="Window.TextScale"/>, <see cref="TextScaling.Apply"/>) unless the element keeps sizes as given
+    /// (<see cref="ScalesText"/>); as given outside a window. Not tracked: for an element setting its text as it
+    /// measures, which the window measures again when the text scale changes. A control laying out text of its own
+    /// calls it with its size, as labels and text boxes do.
+    /// </summary>
+    protected internal float ScaleFontSize(float fontSize) =>
+        Window is { } window && window.TextScaleNow is var scale && scale != 1 && TextScales ? TextScaling.Apply(fontSize, scale) : fontSize;
+
+    /// <summary>
+    /// A fixed <paramref name="length"/> of room for text, given for text at the theme's body size, as it is at the
+    /// user's text size: grown in the proportion the body text grows in the element (<see cref="ScaleFontSize"/>), up
+    /// to whole device pixels, so the text still fits; exactly <paramref name="length"/> where text keeps its size. For
+    /// room a control or an app sets aside for a line of text (a list's rows, a calendar's days), as an em in CSS; not
+    /// for icons, borders or spacing, which keep their sizes. Not tracked, as <see cref="ScaleFontSize"/>.
+    /// </summary>
+    protected internal float GrowWithText(float length)
+    {
+        var size = Theme.FontSize;
+        var grown = ScaleFontSize(size);
+        return grown == size ? length : MeasuredLength(length * grown / size, LayoutScale);
+    }
+
     /// <summary>A fixed width, or NaN (the default) for the width the content asks for or the slot gives.</summary>
     public float Width
     {

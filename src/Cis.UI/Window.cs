@@ -825,6 +825,7 @@ public partial class Window : IViewHandler
         SetColorScheme(_view.ColorScheme);
         _scrollBarStyle.Value = _view.ScrollBarStyle;
         _reducesMotion.Value = _view.ReducesMotion;
+        SetTextScale(_view.TextScale);
         if (_isTopmost) _ = _view.TrySetTopmost(true);
         if (_whenOpened is { } waiting)
         {

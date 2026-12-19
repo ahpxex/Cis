@@ -79,9 +79,16 @@ internal sealed class MenuBarStrip : Element
 
     /// <summary>
     /// How tall the bar's own row is in <paramref name="theme"/>, where it isn't in the title bar: a line of the theme's
-    /// text with room above and below, as a control's height is.
+    /// text, at the size it shows at for the user's <paramref name="textScale"/>, with room above and below, as a
+    /// control's height is.
     /// </summary>
-    public static float BandHeight(Theme theme) => (2 * theme.FontSize) + 4;
+    public static float BandHeight(Theme theme, float textScale) => BandHeightFor(TextScaling.Apply(theme.FontSize, textScale));
+
+    /// <summary>The height of the bar's own row as the bar is now, its text at the size it shows at.</summary>
+    private float OwnBandHeight => BandHeightFor(ScaleFontSize(Theme.FontSize));
+
+    /// <summary>The height of a row holding a line of text of <paramref name="textSize"/>.</summary>
+    private static float BandHeightFor(float textSize) => (2 * textSize) + 4;
 
     /// <summary>
     /// Whether it is a row of its own along the top of the window, under the title bar (the window's background, a line
@@ -491,11 +498,11 @@ internal sealed class MenuBarStrip : Element
 
     // ---- Layout and drawing --------------------------------------------------------------------------------------
 
-    private float TitleHeight(float height) => MathF.Max(0, MathF.Min(height, BandHeight(Theme)) - (2 * TitleInset));
+    private float TitleHeight(float height) => MathF.Max(0, MathF.Min(height, OwnBandHeight) - (2 * TitleInset));
 
     protected override Size MeasureOverride(Size available)
     {
-        var height = float.IsFinite(available.Height) ? available.Height : BandHeight(Theme);
+        var height = float.IsFinite(available.Height) ? available.Height : OwnBandHeight;
         var titleHeight = TitleHeight(height);
         var width = LeadingSpace;
         for (var i = 0; i < Children.Length; i++)

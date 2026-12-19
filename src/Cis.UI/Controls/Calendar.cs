@@ -29,11 +29,17 @@ namespace Cis.UI;
 /// </remarks>
 public class Calendar : Element
 {
-    /// <summary>How wide and tall a day is, in logical units.</summary>
+    /// <summary>
+    /// How wide and tall a day is, in logical units, at the standard text size: it grows with the user's text size as
+    /// the day's number does (<see cref="Element.GrowWithText"/>).
+    /// </summary>
     public const float DaySize = 32;
 
     private const int Weeks = 6;
     private const float HeaderGap = 4;
+
+    // DaySize at the user's text size, as last measured.
+    private float _daySize = DaySize;
 
     // The first and last months it can show whole weeks of without leaving the dates there are.
     private static readonly DateOnly s_firstMonth = new(1, 2, 1);
@@ -346,40 +352,41 @@ public class Calendar : Element
 
     protected override Size MeasureOverride(Size available)
     {
-        var width = 7 * DaySize;
-        _previous.Measure(new Size(DaySize, DaySize));
-        _next.Measure(new Size(DaySize, DaySize));
+        _daySize = GrowWithText(DaySize);
+        var width = 7 * _daySize;
+        _previous.Measure(new Size(_daySize, _daySize));
+        _next.Measure(new Size(_daySize, _daySize));
         var buttons = _previous.DesiredSize.Width + _next.DesiredSize.Width;
         _title.Measure(new Size(MathF.Max(0, width - buttons), float.PositiveInfinity));
         var header = MathF.Max(_title.DesiredSize.Height, _previous.DesiredSize.Height);
         var weekday = 0f;
         foreach (var name in _weekdays)
         {
-            name.Measure(new Size(DaySize, float.PositiveInfinity));
+            name.Measure(new Size(_daySize, float.PositiveInfinity));
             weekday = MathF.Max(weekday, name.DesiredSize.Height);
         }
-        foreach (var day in _days) day.Measure(new Size(DaySize, DaySize));
-        return new Size(width, header + HeaderGap + weekday + (Weeks * DaySize));
+        foreach (var day in _days) day.Measure(new Size(_daySize, _daySize));
+        return new Size(width, header + HeaderGap + weekday + (Weeks * _daySize));
     }
 
     protected override void ArrangeOverride(Rect content)
     {
-        var x = content.X + MathF.Max(0, MathF.Round((content.Width - (7 * DaySize)) / 2));
+        var x = content.X + MathF.Max(0, MathF.Round((content.Width - (7 * _daySize)) / 2));
         var y = content.Y;
         var next = _next.DesiredSize;
         var previous = _previous.DesiredSize;
         var header = MathF.Max(_title.DesiredSize.Height, previous.Height);
-        _next.Arrange(new Rect(x + (7 * DaySize) - next.Width, y + MathF.Round((header - next.Height) / 2), next.Width, next.Height));
-        _previous.Arrange(new Rect(x + (7 * DaySize) - next.Width - previous.Width, y + MathF.Round((header - previous.Height) / 2), previous.Width, previous.Height));
+        _next.Arrange(new Rect(x + (7 * _daySize) - next.Width, y + MathF.Round((header - next.Height) / 2), next.Width, next.Height));
+        _previous.Arrange(new Rect(x + (7 * _daySize) - next.Width - previous.Width, y + MathF.Round((header - previous.Height) / 2), previous.Width, previous.Height));
         // The title lines up with the first day's number.
         var titleX = x + 6;
-        _title.Arrange(new Rect(titleX, y, MathF.Max(0, x + (7 * DaySize) - next.Width - previous.Width - titleX), header));
+        _title.Arrange(new Rect(titleX, y, MathF.Max(0, x + (7 * _daySize) - next.Width - previous.Width - titleX), header));
         y += header + HeaderGap;
         var weekday = 0f;
         foreach (var name in _weekdays) weekday = MathF.Max(weekday, name.DesiredSize.Height);
-        for (var i = 0; i < 7; i++) _weekdays[i].Arrange(new Rect(x + (i * DaySize), y, DaySize, weekday));
+        for (var i = 0; i < 7; i++) _weekdays[i].Arrange(new Rect(x + (i * _daySize), y, _daySize, weekday));
         y += weekday;
-        for (var i = 0; i < _days.Length; i++) _days[i].Arrange(new Rect(x + (i % 7 * DaySize), y + (i / 7 * DaySize), DaySize, DaySize));
+        for (var i = 0; i < _days.Length; i++) _days[i].Arrange(new Rect(x + (i % 7 * _daySize), y + (i / 7 * _daySize), _daySize, _daySize));
     }
 
     protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.Group;

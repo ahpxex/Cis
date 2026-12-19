@@ -122,10 +122,15 @@ public partial class Window
 
     /// <summary>
     /// The height of an element's first line, under which a context menu opened from the keyboard goes: a control's
-    /// height in <paramref name="theme"/> (its padding and a line of its text, with room to spare), so that the menu goes
-    /// under a button or a field whole, and under the first line of something taller.
+    /// height in <paramref name="element"/>'s theme (its padding and a line of its text, at the size the text shows at,
+    /// with room to spare), so that the menu goes under a button or a field whole, and under the first line of something
+    /// taller.
     /// </summary>
-    private static float ContextMenuLine(Theme theme) => theme.ControlPadding.Vertical + (2 * theme.FontSize);
+    private static float ContextMenuLine(Element element)
+    {
+        var theme = element.Theme;
+        return theme.ControlPadding.Vertical + (2 * element.ScaleFontSize(theme.FontSize));
+    }
 
     /// <summary>
     /// The element whose context menu shows for <paramref name="element"/>: the nearest of it and its ancestors that

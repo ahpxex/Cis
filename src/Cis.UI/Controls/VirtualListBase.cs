@@ -30,6 +30,8 @@ public abstract class VirtualListBase : Scroller
 {
     private int _count;
     private float _rowHeight = 32;
+    // A row height given, at the user's text size (see RowHeight), as last measured.
+    private float _grownRowHeight = 32;
     // With no row height given: the tallest the rows asked for since the list was last measured.
     private float _measuredHeight;
     // Whether the list is to be measured again because rows laid out asked for more than it had measured.
@@ -95,6 +97,12 @@ public abstract class VirtualListBase : Scroller
     /// <see cref="Label.MinLines"/>, ask for the same). A row that asks for more than the others grows them all; they
     /// shrink back only when the list is measured again.
     /// </summary>
+    /// <remarks>
+    /// A height given is the rows' at the standard text size: where the user's text size grows the rows' text, the
+    /// rows grow in the proportion the body text does (<see cref="Element.GrowWithText"/>), so text that fitted still
+    /// fits, and keep the height given where it doesn't (at the standard size, or under
+    /// <see cref="Element.ScalesText"/> false).
+    /// </remarks>
     public float RowHeight
     {
         get => _rowHeight;
@@ -106,6 +114,7 @@ public abstract class VirtualListBase : Scroller
             }
             if (_rowHeight.Equals(value)) return;
             _rowHeight = value;
+            _grownRowHeight = value;
             InvalidateContentMeasure();
         }
     }
@@ -287,8 +296,11 @@ public abstract class VirtualListBase : Scroller
 
     private protected override bool ViewportSizeDependsOnContent => false;
 
-    /// <summary>The height rows are laid out at: the one given, or the one they ask for (0 before any is made).</summary>
-    private protected float LaidRowHeight => float.IsNaN(_rowHeight) ? _measuredHeight : _rowHeight;
+    /// <summary>
+    /// The height rows are laid out at: the one given, at the user's text size, or the one they ask for (0 before any
+    /// is made).
+    /// </summary>
+    private protected float LaidRowHeight => float.IsNaN(_rowHeight) ? _measuredHeight : _grownRowHeight;
 
     private bool MeasuresRows => float.IsNaN(_rowHeight);
 
@@ -307,6 +319,10 @@ public abstract class VirtualListBase : Scroller
             if (_rowCount == 0 && _count > 0) MakeRow(0);
             if (!grewInLayout) _measuredHeight = 0;
             MeasureRows(Cell(width, columns));
+        }
+        else
+        {
+            _grownRowHeight = GrowWithText(_rowHeight);
         }
         return new(width, Lines(columns) * LaidRowHeight);
     }

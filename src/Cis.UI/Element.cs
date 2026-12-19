@@ -380,7 +380,7 @@ public abstract partial class Element : Owner
     }
 
     /// <summary>Measures and draws the whole subtree again (what it inherits that sizes its text changed).</summary>
-    protected void InvalidateMeasureTree()
+    protected internal void InvalidateMeasureTree()
     {
         InvalidateMeasure();
         InvalidateVisual();

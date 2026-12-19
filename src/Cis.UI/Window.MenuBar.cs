@@ -149,7 +149,7 @@ public partial class Window
             : MayShowMenuBar && Reactive.Reactive.Untracked(() => DrawsOwnMenuBar && Application?.WindowMenuBar is { HasTitles: true });
         if (!drawn) return 0;
         var scale = LayoutScale;
-        return MathF.Ceiling(UI.MenuBarStrip.BandHeight(_theme.Peek()) * scale) / scale;
+        return MathF.Ceiling(UI.MenuBarStrip.BandHeight(_theme.Peek(), _textScale.Peek()) * scale) / scale;
     }
 
     /// <summary>The menu bar's row may have come, gone or changed height: the content's area follows, and the sizes asked of the platform.</summary>

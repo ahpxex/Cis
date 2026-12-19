@@ -97,11 +97,28 @@ public sealed class WindowMenuBarTests
         Expect(ui.GetByRole(AccessibilityRole.MenuBar)).ToBeVisible();
         Expect(ui.GetByRole(AccessibilityRole.MenuBar).GetByRole(AccessibilityRole.MenuItem)).ToHaveLabels("File", "Edit", "View", "Format");
         // The row is the theme's: a line of its text with room; the content is laid out below it, and the view grew by it.
-        var band = MenuBarStrip.BandHeight(ui.Window.Theme);
+        var band = MenuBarStrip.BandHeight(ui.Window.Theme, ui.Window.TextScale);
         Assert.Equal(band, ui.Window.MenuBarBand);
         Assert.Equal(band, ui.Window.ContentArea.Y);
         Assert.Equal(new Size(500, 300 + band), ui.View.Metrics.Size);
         Assert.True(ui.Window.Content!.Bounds.Y >= band);
+        Expect(ui).ToHaveNoLayoutProblems();
+    }
+
+    [Fact]
+    public void The_row_grows_with_the_users_text_size_and_the_view_with_it()
+    {
+        var app = new NotesApp();
+        using var ui = Launch(app);
+        var band = ui.Window.MenuBarBand;
+
+        ui.Step("make text larger", () => ui.View.SetTextScale(1.5f));
+        ui.Frames();
+        var larger = MenuBarStrip.BandHeight(ui.Window.Theme, 1.5f);
+        Assert.True(larger > band);
+        Assert.Equal(MathF.Ceiling(larger * ui.Window.Scale) / ui.Window.Scale, ui.Window.MenuBarBand);
+        Assert.Equal(ui.Window.MenuBarBand, ui.Window.ContentArea.Y);
+        // The titles, at the larger size, still fit in it.
         Expect(ui).ToHaveNoLayoutProblems();
     }
 
@@ -524,7 +541,7 @@ public sealed class WindowMenuBarTests
         ui.Step("show the bar", () => ui.Window.MenuBarVisibility = MenuBarVisibility.Automatic);
         ui.Frames();
         Expect(Title(ui, "File")).ToBeVisible();
-        var band = MenuBarStrip.BandHeight(ui.Window.Theme);
+        var band = MenuBarStrip.BandHeight(ui.Window.Theme, ui.Window.TextScale);
         Assert.Equal(band, ui.Window.MenuBarBand);
         Assert.Equal(band, ui.Window.ContentArea.Y);
 
@@ -591,7 +608,7 @@ public sealed class WindowMenuBarTests
         ui.Step("take the placed bar away", () => app.PlacesBar.Value = false);
         ui.Frames();
         Assert.NotNull(ui.Window.MenuBarStrip);
-        Assert.Equal(MenuBarStrip.BandHeight(ui.Window.Theme), ui.Window.MenuBarBand);
+        Assert.Equal(MenuBarStrip.BandHeight(ui.Window.Theme, ui.Window.TextScale), ui.Window.MenuBarBand);
         Expect(ui.GetByRole(AccessibilityRole.MenuBar)).ToHaveCount(1);
         ui.Press(Key.AltLeft, KeyModifiers.Alt);
         Assert.Same(ui.Window.MenuBarStrip, ui.Window.KeyboardMenuBar);

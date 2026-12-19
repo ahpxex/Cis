@@ -202,7 +202,10 @@ public class Label : Element
         }
     }
 
-    /// <summary>The size of the text in logical units; NaN (the default) for the theme's.</summary>
+    /// <summary>
+    /// The size of the text in logical units; NaN (the default) for the theme's. Either shows larger at the user's
+    /// larger text size (<see cref="Window.TextScale"/>) unless the label keeps sizes as given (<see cref="Element.ScalesText"/>).
+    /// </summary>
     public float FontSize
     {
         get => _fontSize;
@@ -527,7 +530,7 @@ public class Label : Element
         var theme = Theme;
         var font = _font ?? theme.Font;
         var weight = float.IsNaN(_fontWeight) ? DefaultFontWeight(font) : _fontWeight;
-        var size = float.IsNaN(_fontSize) ? DefaultFontSize(theme) : _fontSize;
+        var size = ScaleFontSize(float.IsNaN(_fontSize) ? DefaultFontSize(theme) : _fontSize);
         if (_style is { } style && ReferenceEquals(_styleFont, font) && _styleWeight == weight && style.Size == size && style.Language == _language)
         {
             return style;

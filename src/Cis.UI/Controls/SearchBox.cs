@@ -64,7 +64,7 @@ public sealed class SearchBox : TextBox
 
     private protected override void OnReadOnlyChanged() => ShowClear();
 
-    private float GlassSize => MathF.Round(float.IsNaN(FontSize) ? Theme.FontSize : FontSize);
+    private float GlassSize => MathF.Round(ScaleFontSize(float.IsNaN(FontSize) ? Theme.FontSize : FontSize));
 
     protected override Thickness DefaultPadding
     {

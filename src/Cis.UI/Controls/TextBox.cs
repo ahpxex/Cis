@@ -185,7 +185,10 @@ public partial class TextBox : Element
         }
     }
 
-    /// <summary>The size of the text in logical units, or NaN (the default) for the theme's.</summary>
+    /// <summary>
+    /// The size of the text in logical units, or NaN (the default) for the theme's. Either shows larger at the user's
+    /// larger text size (<see cref="Window.TextScale"/>) unless the box keeps sizes as given (<see cref="Element.ScalesText"/>).
+    /// </summary>
     public float FontSize
     {
         get => _fontSize;
@@ -528,7 +531,7 @@ public partial class TextBox : Element
     {
         var theme = Theme;
         var font = _font ?? theme.Font;
-        var size = float.IsNaN(_fontSize) ? theme.FontSize : _fontSize;
+        var size = ScaleFontSize(float.IsNaN(_fontSize) ? theme.FontSize : _fontSize);
         if (_style is { } style && ReferenceEquals(_styleFont, font) && style.Size == size) return style;
         _styleFont = font;
         return new TextStyle(font, size, "");
