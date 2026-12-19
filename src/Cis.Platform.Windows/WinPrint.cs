@@ -220,6 +220,119 @@ internal sealed unsafe partial class WinPrint
         return sizes;
     }
 
+    /// <summary>
+    /// For the tests, the system's PDF renderer as a reader of what <c>Cis.Pdf</c> writes: page
+    /// <paramref name="page"/> (from 0) of <paramref name="pdf"/> drawn at <paramref name="scale"/> pixels a point into a
+    /// transparent bitmap <paramref name="width"/> × <paramref name="height"/>, its top-left corner at the page's;
+    /// premultiplied B, G, R, A bytes. It draws with Direct3D's software rasterizer (WARP), the same on every machine,
+    /// on a thread of its own in the multithreaded apartment; it throws where the reader can't read the PDF.
+    /// </summary>
+    internal static byte[] RenderPage(byte[] pdf, int page, float scale, int width, int height)
+    {
+        byte[]? pixels = null;
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            var com = SpellChecking.CoInitializeEx(null, SpellChecking.COINIT_MULTITHREADED) >= 0;
+            IPdfDocument* document = null;
+            try
+            {
+                document = Open(pdf, out var count, out var loadFailure);
+                if (document is null) throw new InvalidOperationException(loadFailure);
+                if (page >= count) throw new ArgumentOutOfRangeException(nameof(page), $"The document has {count} pages.");
+                pixels = Draw(document, (uint)page, scale, width, height);
+            }
+            catch (Exception e)
+            {
+                failure = e;
+            }
+            finally
+            {
+                Com.Release(ref document);
+                if (com) SpellChecking.CoUninitialize();
+            }
+        })
+        { IsBackground = true, Name = "Cis print (tests)" };
+        thread.Start();
+        thread.Join();
+        if (failure is not null) throw new InvalidOperationException($"The system's PDF renderer failed: {failure.Message}", failure);
+        return pixels!;
+    }
+
+    // RenderPage's drawing: into a target bitmap, copied to one the processor reads.
+    private static byte[] Draw(IPdfDocument* document, uint index, float scale, int width, int height)
+    {
+        ID3D11Device* d3d = null;
+        IDXGIDevice* dxgi = null;
+        ID2D1Device* d2d = null;
+        ID2D1DeviceContext* context = null;
+        IPdfRendererNative* renderer = null;
+        IPdfPage* page = null;
+        ID2D1Bitmap1* target = null;
+        ID2D1Bitmap1* readable = null;
+        try
+        {
+            d3d = CreateDevice(D3DDriverType.Warp);
+            dxgi = Com.Query<ID3D11Device, IDXGIDevice>(d3d, IDXGIDevice.Iid);
+            if (dxgi is null) throw new WindowsException("The Direct3D device has no IDXGIDevice.");
+            Com.ThrowIfFailed(Direct2D.D2D1CreateDevice(dxgi, null, &d2d), "D2D1CreateDevice");
+            Com.ThrowIfFailed(d2d->CreateDeviceContext(0, &context), "ID2D1Device::CreateDeviceContext");
+            Com.ThrowIfFailed(Pdf.PdfCreateRenderer(dxgi, &renderer), "PdfCreateRenderer");
+            Com.ThrowIfFailed(document->GetPage(index, &page), "IPdfDocument::GetPage");
+            var size = new D2D1SizeU { Width = (uint)width, Height = (uint)height };
+            var properties = new D2D1BitmapProperties1
+            {
+                Format = (uint)DxgiFormat.B8G8R8A8Unorm,
+                AlphaMode = Direct2D.AlphaModePremultiplied,
+                DpiX = 96,
+                DpiY = 96,
+                Options = Direct2D.BitmapOptionsTarget,
+            };
+            Com.ThrowIfFailed(context->CreateBitmap(size, null, 0, &properties, &target), "ID2D1DeviceContext::CreateBitmap");
+            properties.Options = Direct2D.BitmapOptionsCpuRead | Direct2D.BitmapOptionsCannotDraw;
+            Com.ThrowIfFailed(context->CreateBitmap(size, null, 0, &properties, &readable), "ID2D1DeviceContext::CreateBitmap");
+
+            context->SetTarget(target);
+            context->BeginDraw();
+            var clear = default(D2D1ColorF);
+            context->Clear(&clear);
+            // The page is drawn at its own size in device-independent pixels, 96 an inch where a point is 1/72, scaled
+            // to the pixels asked. (Asking the renderer for the page's size in pixels instead smooths images even at one
+            // pixel a point, and a target of 72 × scale dots an inch draws every page wrong.)
+            var points = scale * 72 / 96;
+            var transform = new D2D1Matrix3x2 { M11 = points, M22 = points };
+            context->SetTransform(&transform);
+            var parameters = new PdfRenderParams { IgnoreHighContrast = 1 };
+            var drawn = renderer->RenderPageToDeviceContext(page, context, &parameters);
+            var ended = context->EndDraw();
+            context->SetTarget(null);
+            Com.ThrowIfFailed(drawn, "IPdfRendererNative::RenderPageToDeviceContext");
+            Com.ThrowIfFailed(ended, "ID2D1DeviceContext::EndDraw");
+
+            Com.ThrowIfFailed(readable->CopyFromBitmap(target), "ID2D1Bitmap1::CopyFromBitmap");
+            D2D1MappedRect mapped;
+            Com.ThrowIfFailed(readable->Map(Direct2D.MapOptionsRead, &mapped), "ID2D1Bitmap1::Map");
+            var pixels = new byte[width * height * 4];
+            for (var y = 0; y < height; y++)
+            {
+                new ReadOnlySpan<byte>(mapped.Bits + (y * mapped.Pitch), width * 4).CopyTo(pixels.AsSpan(y * width * 4));
+            }
+            _ = readable->Unmap();
+            return pixels;
+        }
+        finally
+        {
+            Com.Release(ref readable);
+            Com.Release(ref target);
+            Com.Release(ref page);
+            Com.Release(ref renderer);
+            Com.Release(ref context);
+            Com.Release(ref d2d);
+            Com.Release(ref dxgi);
+            Com.Release(ref d3d);
+        }
+    }
+
     /// <summary>What the print dialog answered: what to print, or why it couldn't be asked; neither where the user cancelled.</summary>
     internal sealed record DialogAnswer(Choice? Choice, string? Failure);
 
@@ -676,15 +789,15 @@ internal sealed unsafe partial class WinPrint
     }
 
     /// <summary>
-    /// A device on the hardware adapter, or the software one (WARP) where there is none: what the PDF renderer and
-    /// Direct2D draw with. The caller owns it.
+    /// A device on <paramref name="driver"/>'s adapter, the hardware's by default, or the software one (WARP) where there
+    /// is none: what the PDF renderer and Direct2D draw with. The caller owns it.
     /// </summary>
-    private static ID3D11Device* CreateDevice()
+    private static ID3D11Device* CreateDevice(D3DDriverType driver = D3DDriverType.Hardware)
     {
         var levels = stackalloc D3DFeatureLevel[] { D3DFeatureLevel.Level11_0, D3DFeatureLevel.Level10_1, D3DFeatureLevel.Level10_0 };
         ID3D11Device* device = null;
-        var hr = D3D11.D3D11CreateDevice(null, D3DDriverType.Hardware, 0, D3D11CreateDeviceFlags.BgraSupport, levels, 3, D3D11.SdkVersion, &device, null, null);
-        if (hr < 0) hr = D3D11.D3D11CreateDevice(null, D3DDriverType.Warp, 0, D3D11CreateDeviceFlags.BgraSupport, levels, 3, D3D11.SdkVersion, &device, null, null);
+        var hr = D3D11.D3D11CreateDevice(null, driver, 0, D3D11CreateDeviceFlags.BgraSupport, levels, 3, D3D11.SdkVersion, &device, null, null);
+        if (hr < 0 && driver != D3DDriverType.Warp) hr = D3D11.D3D11CreateDevice(null, D3DDriverType.Warp, 0, D3D11CreateDeviceFlags.BgraSupport, levels, 3, D3D11.SdkVersion, &device, null, null);
         Com.ThrowIfFailed(hr, "D3D11CreateDevice");
         return device;
     }
