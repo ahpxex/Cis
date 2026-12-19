@@ -129,7 +129,7 @@ internal static unsafe class DataObjectReader
     {
         var wanted = Wanted(format);
         STGMEDIUM medium;
-        if (data->GetData(&wanted, &medium) < 0) return null;
+        if (GetData(data, &wanted, &medium) < 0) return null;
         try
         {
             return medium.tymed switch
@@ -142,6 +142,20 @@ internal static unsafe class DataObjectReader
         finally
         {
             Ole32.ReleaseStgMedium(&medium);
+        }
+    }
+
+    // The clipboard's data object opens the clipboard for each read: while another app holds it (a clipboard manager
+    // reading what was just copied) the read fails with CLIPBRD_E_CANT_OPEN, and is tried again for a moment. A drop's
+    // data object never answers it.
+    private static int GetData(IDataObject* data, FORMATETC* wanted, STGMEDIUM* medium)
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            var hr = data->GetData(wanted, medium);
+            if (hr != Ole32.CLIPBRD_E_CANT_OPEN || waited.Elapsed >= WinClipboard.HeldWait) return hr;
+            Thread.Sleep(1);
         }
     }
 

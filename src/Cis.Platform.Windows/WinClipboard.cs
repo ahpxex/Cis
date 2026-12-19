@@ -15,8 +15,9 @@ namespace Cis.Platform.Windows;
 /// <para>
 /// Writing opens the clipboard, empties it, and puts every format at once: nothing is rendered later, so the content
 /// stays after the app exits. Everything is rendered before the clipboard is emptied, so a failure leaves what was
-/// there. The clipboard is held by one app at a time: opening it is tried a few times over a few milliseconds before
-/// giving up, and writing needs an owner window, the platform's message window.
+/// there. The clipboard is held by one app at a time: opening it, and reading each format (the clipboard's data object opens it
+/// for each), is tried again for a moment (<see cref="HeldWait"/>) while another app holds it, and writing needs an
+/// owner window, the platform's message window.
 /// </para>
 /// <para>
 /// An image is decoded off the UI thread, as a large screenshot can take a while; its bytes are read on it.
@@ -149,28 +150,35 @@ internal sealed unsafe class WinClipboard(nint owner) : IClipboard
 
     private delegate T? DataReader<T>(IDataObject* data);
 
+    /// <summary>
+    /// How long a read or write tries again while another app holds the clipboard: clipboard managers (the system's
+    /// clipboard history, a remote desktop's sync) open it to read what was just copied, for a few milliseconds.
+    /// </summary>
+    internal static readonly TimeSpan HeldWait = TimeSpan.FromMilliseconds(250);
+
     /// <summary>The clipboard's data object, trying again for a moment while another app holds the clipboard; null when it can't be had.</summary>
     private static IDataObject* DataObject()
     {
-        for (var attempt = 0; attempt < 10; attempt++)
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
         {
             IDataObject* data;
             var hr = Ole32.OleGetClipboard(&data);
             if (hr >= 0) return data;
-            if (hr != Ole32.CLIPBRD_E_CANT_OPEN) return null;
-            Thread.Sleep(2);
+            if (hr != Ole32.CLIPBRD_E_CANT_OPEN || waited.Elapsed >= HeldWait) return null;
+            Thread.Sleep(1);
         }
-        return null;
     }
 
     /// <summary>Opens the clipboard, trying again for a moment while another app holds it.</summary>
     private bool Open()
     {
-        for (var attempt = 0; attempt < 10; attempt++)
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (OpenClipboard(owner) == 0)
         {
-            if (OpenClipboard(owner) != 0) return true;
-            Thread.Sleep(2);
+            if (waited.Elapsed >= HeldWait) return false;
+            Thread.Sleep(1);
         }
-        return false;
+        return true;
     }
 }
