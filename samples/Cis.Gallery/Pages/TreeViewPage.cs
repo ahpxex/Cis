@@ -43,7 +43,10 @@ public static class TreeViewPage
                 ("Left", "Closes an open folder; in a closed one or an item, goes to the folder holding it."),
                 ("A double-click, or the triangle", "Opens or closes a folder."));
             ScreenReader("A tree view reads as an outline of its name; each row reads as an outline row with its level, and " +
-                "whether it is open, which VoiceOver can open and close. The app gives the rows showing, and only those in view are made.");
+                "whether it is open, which VoiceOver can open and close. The app gives the rows showing, and only those in view are made.",
+                windows: "A tree view reads as a tree of its name; each row reads as a tree item with its level, " +
+                    "expanded or collapsed, which Narrator can expand and collapse. The app gives the rows " +
+                    "showing, and only those in view are made.");
         });
 
     /// <summary>

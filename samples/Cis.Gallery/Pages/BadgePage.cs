@@ -52,6 +52,9 @@ public static class BadgePage
                 Badge("Waiting for the other reviewers to approve", width: 160, horizontalAlignment: Alignment.Start));
             Keyboard(("Tab", "Passes badges by: they can't take the keyboard."));
             ScreenReader("A badge reads as static text, its words its name, so put it after what it tells of: VoiceOver reads " +
-                "“Release checklist, Due today”. Its color isn't read, so the words carry the meaning on their own.");
+                "“Release checklist, Due today”. Its color isn't read, so the words carry the meaning on their own.",
+                windows: "A badge reads as text, its words its name, so put it after what it tells of: Narrator " +
+                    "reads “Release checklist, Due today”. Its color isn't read, so the words carry the meaning on " +
+                    "their own.");
         });
 }

@@ -40,6 +40,9 @@ public static class RadioButtonPage
                 ("Arrow keys", "Move to the next or previous button and choose it, skipping disabled ones."),
                 ("Space", "Chooses the button with the keyboard."));
             ScreenReader("A radio button reads as a radio button, named by its words, and as chosen or not; VoiceOver's press " +
-                "chooses it. The buttons bound to one value are a set: choosing one clears the others.");
+                "chooses it. The buttons bound to one value are a set: choosing one clears the others.",
+                windows: "A radio button reads as a radio button, named by its words, selected or not; Narrator's " +
+                    "primary action selects it. The buttons bound to one value are a set: choosing one clears the " +
+                    "others.");
         });
 }

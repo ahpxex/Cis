@@ -51,6 +51,9 @@ public static class CheckBoxPage
             });
             Keyboard(("Tab", "Moves to the next check box or switch."), ("Space or Enter", "Ticks or clears it; turns a switch on or off."));
             ScreenReader("A check box reads as a check box, named by its words, and as ticked or not; a switch reads as a switch, " +
-                "on or off. VoiceOver's press changes either. A disabled one reads as dimmed.");
+                "on or off. VoiceOver's press changes either. A disabled one reads as dimmed.",
+                windows: "A check box reads as a check box, named by its words, checked or not; a switch reads as " +
+                    "a toggle switch, on or off. Narrator's primary action changes either. A disabled one reads as " +
+                    "unavailable.");
         });
 }

@@ -1,3 +1,4 @@
+using Cis.Platform;
 using Cis.UI;
 using static Cis.UI.Markup;
 
@@ -77,13 +78,28 @@ public static class Components
             });
         });
 
-    /// <summary>How assistive technology (VoiceOver) reads the page's controls, and what it can do with them.</summary>
-    public static void ScreenReader(string text) =>
+    /// <summary>
+    /// How assistive technology reads the page's controls, and what it can do with them: VoiceOver on a Mac, and Narrator
+    /// as <paramref name="windows"/> says where it differs (control types and commands have other names there).
+    /// </summary>
+    public static void ScreenReader(string text, string? windows = null)
+    {
+        var said = windows is not null && DescribesWindows() ? windows : text;
         StackPanel(spacing: 10, content: () =>
         {
             SectionTitle("Screen readers");
-            Label(text, wrapping: TextWrapping.Wrap);
+            Label(said, wrapping: TextWrapping.Wrap);
         });
+    }
+
+    /// <summary>
+    /// Whether the page describes Windows, where the gallery runs there; else a Mac (built before the window opens,
+    /// outside an app, too).
+    /// </summary>
+    public static bool DescribesWindows() => UseWindow().Application?.Platform?.SystemNames == SystemNames.Windows;
+
+    /// <summary>Whether shortcuts take Ctrl where the gallery runs (a PC's key bindings), else ⌘.</summary>
+    public static bool UsesCtrl() => UseWindow().Application?.Platform?.KeyBindings == KeyBindingStyle.Pc;
 
     /// <summary>
     /// A tile tinted with a color, edged in a stronger tint of it, its text in the theme's: what the layout page arranges.

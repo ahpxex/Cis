@@ -41,11 +41,14 @@ public static class TextBoxPage
             Keyboard(
                 ("Arrow keys, Option or Alt", "Move by character, or by word."),
                 ("Shift with a move", "Selects as it goes."),
-                ("⌘ or Ctrl with A, C, X, V, Z", "Select all, copy, cut, paste, undo (with Shift, redo)."),
+                (UsesCtrl() ? "Ctrl with A, C, X, V, Z" : "⌘ with A, C, X, V, Z", "Select all, copy, cut, paste, undo (with Shift, redo)."),
                 ("Enter", "Starts a new line in a box of several lines."),
                 ("Double, triple click", "Select a word, or a paragraph."));
             ScreenReader("A one-line box reads as a text field of its name, a box of several lines as a text area; VoiceOver " +
-                "reads and moves through the text, and its selection. A password box reads its length, not its text.");
+                "reads and moves through the text, and its selection. A password box reads its length, not its text.",
+                windows: "A one-line box reads as an edit field of its name, a box of several lines as a document " +
+                    "to edit; Narrator reads and moves through the text, and its selection. A password box never " +
+                    "gives its text away.");
         });
 
     private static bool IsAddress(string text) => text.IndexOf('@') is > 0 and var at && at < text.Length - 1 && text.IndexOf('.', at) > at + 1;
