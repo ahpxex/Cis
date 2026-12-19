@@ -647,7 +647,26 @@ public sealed partial class WinPlatform : IPlatform
         return true;
     }
 
-    public IRecentDocuments? RecentDocuments => null;
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The jump list's Recent category (<see cref="WinRecentDocuments"/>): null unless the app declares the documents it
+    /// opens and runs as its own executable, allowed to write the shell's keys.
+    /// </remarks>
+    public IRecentDocuments? RecentDocuments
+    {
+        get
+        {
+            if (!_recentDocumentsChecked)
+            {
+                _recentDocumentsChecked = true;
+                _recentDocuments = WinRecentDocuments.Create(Identity.Name);
+            }
+            return _recentDocuments;
+        }
+    }
+
+    private WinRecentDocuments? _recentDocuments;
+    private bool _recentDocumentsChecked;
 
 
     /// <inheritdoc/>

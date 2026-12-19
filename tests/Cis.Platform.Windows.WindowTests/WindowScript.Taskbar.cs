@@ -95,7 +95,9 @@ internal sealed partial class WindowScript
         var executable = Environment.ProcessPath!;
         _jumpListAppId = $"io.github.ahpxex.cis.windowtests.{Environment.ProcessId}";
         var started = DateTime.UtcNow.AddSeconds(-2);
-        var written = tile.WriteList(executable, _jumpListAppId);
+        // With the shell's Recent category among the app's own: appending it is checked to fail in no way but the shell's
+        // refusing categories (shown among the tasks then); what it lists was checked by hand with the published Books.
+        var written = tile.WriteList(executable, _jumpListAppId, recent: true);
         await Until(() => written.IsCompleted, TimeSpan.FromSeconds(10));
         var jumpList = tile.JumpList!;
         Check(written.IsCompletedSuccessfully && jumpList.IsWritten && jumpList.LastFailure is null,
