@@ -173,6 +173,60 @@ jobs:
           CIS_WINDOWS_EXECUTABLES: ${{ github.workspace }}\artifacts\publish\Cis.Counter\release_win-x64\Cis.Counter.exe;${{ github.workspace }}\artifacts\publish\Cis.Counter\release_win-arm64\Cis.Counter.exe
         run: dotnet test tests/Cis.Counter.Tests -c Release -- --filter-method '*Windows_executables*' --minimum-expected-tests 1
 
+  # The gallery's smoke run and short soak on Windows (Direct3D 11 on WARP), then its smoke run published with NativeAOT,
+  # once on Direct3D 11 and once on the CPU renderer, as the macOS job runs them: a job of its own, so the soak's memory
+  # is measured with no tests beside it.
+  windows-gallery:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      # The runner is a machine of its own, but a run of an app's executable writes nothing to its shell all the same
+      # (no entry among the installed apps, URL schemes, document types or jump list), as tests never register anything
+      # with the system.
+      CIS_NO_SHELL_REGISTRATION: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build samples/Cis.Gallery -c Release
+
+      # Opens a real window, renders frames while resizing it, and exits; non-zero on any failure or if it hangs (the
+      # app's own watchdog, then this step's timeout). The log says which renderer drew.
+      - name: Smoke run
+        timeout-minutes: 3
+        run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke
+
+      - name: Soak run
+        timeout-minutes: 12
+        run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --soak 3
+
+      - name: Publish native
+        run: dotnet publish samples/Cis.Gallery -c Release -r win-x64
+
+      # The app's folder, as it ships: a native executable needs no library beside it (the system's it loads from
+      # System32). Bash waits for the executable, which is a windowed program, and shows what it prints.
+      - name: Native smoke run
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          app="artifacts/publish/Cis.Gallery/release_win-x64/Cis Gallery"
+          if find "$app" -iname '*.dll' | grep .; then
+            echo "The native Gallery's folder holds libraries." >&2
+            exit 1
+          fi
+          "$app/Cis.Gallery.exe" --smoke
+
+      - name: Native smoke run on the CPU renderer
+        timeout-minutes: 3
+        shell: bash
+        env:
+          CIS_RENDERER: software
+        run: '"artifacts/publish/Cis.Gallery/release_win-x64/Cis Gallery/Cis.Gallery.exe" --smoke'
+
   # The timing budgets on a Windows machine, as the macOS job runs them (one assembly at a time with nothing beside
   # them), in a job of its own so no other test shares its machine; what each test measured is printed from the
   # reports, failing or not.
