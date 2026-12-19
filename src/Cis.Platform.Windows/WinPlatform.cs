@@ -215,6 +215,7 @@ public sealed partial class WinPlatform : IPlatform
                 StopNotifications();
                 // Recordings end with the run (as Ended.RunEnded), and images still being taken are given up, before the windows they may show close.
                 _screenCapture?.EndWithRun();
+                _media?.EndWithRun();
                 foreach (var view in _views.ToArray()) view.Dispose();
                 _appIcon.Reset();
                 // A drag automation's mouse had is given up with the app.
@@ -739,7 +740,8 @@ public sealed partial class WinPlatform : IPlatform
         return null;
     }
 
-    public IMedia? Media => null;
+    public IMedia? Media => _media ??= new WinMedia(this);
+    private WinMedia? _media;
 
     public IUpdateInstaller? Updates => null;
 

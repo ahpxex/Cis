@@ -16,6 +16,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="../../samples/Cis.Gallery/Assets/sample.mp4" Link="sample.mp4" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/Cis.Platform.Windows/Cis.Platform.Windows.csproj" />
   </ItemGroup>
 
