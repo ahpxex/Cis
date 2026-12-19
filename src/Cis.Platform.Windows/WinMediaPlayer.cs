@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Cis.Graphics;
-using Cis.Threading;
 using Cis.Interop.Windows;
+using Cis.Threading;
 
 namespace Cis.Platform.Windows;
 
