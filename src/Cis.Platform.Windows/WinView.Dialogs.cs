@@ -24,6 +24,12 @@ internal sealed partial class WinView
     // The dialog up, owned by the window, until its answer is posted back; read from the app's message box's thread too.
     private volatile WinDialog? _dialog;
 
+    // The window's share sheet, made as the app first shares from it.
+    private WinShareSheet? _shareSheet;
+
+    /// <summary>The window's share sheet, for the window tests; null until the app shares from the window.</summary>
+    internal WinShareSheet? ShareSheet => _shareSheet;
+
     /// <inheritdoc/>
     /// <remarks>A file dialog or a message box owned by the window, until its answer is in.</remarks>
     public bool IsDialogUp => _dialog is not null;
