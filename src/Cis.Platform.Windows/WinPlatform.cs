@@ -743,7 +743,26 @@ public sealed partial class WinPlatform : IPlatform
     public IMedia? Media => _media ??= new WinMedia(this);
     private WinMedia? _media;
 
-    public IUpdateInstaller? Updates => null;
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The running app's folder's (<see cref="WinUpdateInstaller"/>), read once: null where the process isn't run from
+    /// its app's folder (<see cref="WinAppFolder"/>).
+    /// </remarks>
+    public IUpdateInstaller? Updates
+    {
+        get
+        {
+            if (!_updatesRead)
+            {
+                _updates = WinUpdateInstaller.Create();
+                _updatesRead = true;
+            }
+            return _updates;
+        }
+    }
+
+    private WinUpdateInstaller? _updates;
+    private bool _updatesRead;
 
     private WinScreenCapture? _screenCapture;
 
