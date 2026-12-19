@@ -139,8 +139,8 @@ public interface IUserAuthentication
     /// </summary>
     /// <param name="reason">Why, as the prompt shows it: "unlock your journal".</param>
     /// <param name="biometricsOnly">
-    /// Whether only the biometric sensor will do (no password instead): unavailable where none is enrolled. Windows
-    /// Hello's prompt offers the PIN beside the biometry regardless.
+    /// Whether only the biometric sensor will do (no password instead): unavailable where none is enrolled, and on
+    /// Windows, whose Windows Hello prompt offers the PIN beside the biometry and doesn't say which the user gave.
     /// </param>
     /// <exception cref="ArgumentException"><paramref name="reason"/> is empty.</exception>
     Task<AuthenticationResult> AuthenticateAsync(string reason, bool biometricsOnly = false);

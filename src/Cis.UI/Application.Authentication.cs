@@ -29,8 +29,8 @@ public partial class Application
     /// <summary>
     /// Asks the user to prove they are the device's owner, in the system's prompt saying <paramref name="reason"/>
     /// (completing "… wants to": "reset all settings"), with Touch ID or the device's password (Windows Hello and its
-    /// PIN on Windows), or the biometry only (<paramref name="biometricsOnly"/>; Windows Hello still offers the PIN).
-    /// Completes on the UI thread; unavailable where the user can't be asked.
+    /// PIN on Windows), or the biometry only (<paramref name="biometricsOnly"/>; unavailable on Windows, as Windows
+    /// Hello offers the PIN regardless). Completes on the UI thread; unavailable where the user can't be asked.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="reason"/> is empty.</exception>
     public Task<AuthenticationResult> AuthenticateUserAsync(string reason, bool biometricsOnly = false)

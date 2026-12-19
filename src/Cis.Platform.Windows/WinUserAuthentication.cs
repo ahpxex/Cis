@@ -18,9 +18,10 @@ namespace Cis.Platform.Windows;
 /// a face before a fingerprint, as Windows Hello tries the face first.
 /// </para>
 /// <para>
-/// Windows Hello's prompt always offers the PIN beside the biometry: asking for biometry only, Windows can't keep the PIN
-/// from the user, so it asks only where the user enrolled a face or fingerprint, and is unavailable otherwise. The prompt
-/// sits over the window last active (it needs a window to be modal to); with none shown it can't be asked.
+/// Windows Hello's prompt always offers the PIN beside the biometry, and nothing asks it for the biometry alone, so asking
+/// for biometry only is unavailable: the prompt's answer doesn't say which the user gave, and a PIN typed in its place
+/// would read as the biometry the app asked for. The prompt sits over the window last active (it needs a window to be
+/// modal to); with none shown it can't be asked.
 /// </para>
 /// <para>
 /// The availability check is a Windows Runtime operation, started from a thread-pool thread (in the multithreaded
@@ -93,12 +94,15 @@ internal sealed unsafe partial class WinUserAuthentication(WinPlatform platform)
     }
 
     /// <inheritdoc/>
-    /// <remarks>The prompt's message is the reason in a sentence naming the app: "Cis Todo wants to reset all settings."</remarks>
+    /// <remarks>
+    /// The prompt's message is the reason in a sentence naming the app: "Cis Todo wants to reset all settings."
+    /// Unavailable for biometry only, which Windows Hello can't ask for.
+    /// </remarks>
     public Task<AuthenticationResult> AuthenticateAsync(string reason, bool biometricsOnly = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(reason);
         platform.Dispatcher.VerifyAccess();
-        if (!CanAuthenticate || (biometricsOnly && ReadBiometry() == Biometry.None)) return Task.FromResult(AuthenticationResult.Unavailable);
+        if (biometricsOnly || !CanAuthenticate) return Task.FromResult(AuthenticationResult.Unavailable);
         if (platform.PromptOwner() is not { } owner) return Task.FromResult(AuthenticationResult.Unavailable);
         var answer = new TaskCompletionSource<AuthenticationResult>();
         IUserConsentVerifierInterop* interop;
