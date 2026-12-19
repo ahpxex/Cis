@@ -92,7 +92,8 @@ public sealed class CounterTests
     /// The app published for Windows with NativeAOT (each executable CIS_WINDOWS_EXECUTABLES names, separated by ';',
     /// which CI sets after publishing it for x64 and Arm64) carries its icon, as the shell extracts it, and the
     /// framework's application manifest as it is written (Cis.targets): neither is lost on the way from the managed
-    /// assembly to the native executable.
+    /// assembly to the native executable. It is a windowed program, opening no console window, and the publish wrote
+    /// the app's folder beside it, which describes the app (cis-app.json) as its updates and uninstall read it.
     /// </summary>
     [Fact]
     public void Its_Windows_executables_carry_its_icon_and_the_frameworks_manifest()
@@ -105,6 +106,11 @@ public sealed class CounterTests
             Assert.True(File.Exists(executable), $"{executable} was published");
             AppIconFiles.CheckExecutableIcon(executable, Path.Combine(AppContext.BaseDirectory, "AppIcon.ico"));
             Assert.Equal(manifest.Trim(), AppIconFiles.ExecutableManifest(executable)?.TrimStart('\uFEFF').Trim());
+            Assert.Equal(2, AppIconFiles.ExecutableSubsystem(executable));
+            var folder = Path.Combine(Path.GetDirectoryName(executable)!, "Cis Counter");
+            Assert.True(File.Exists(Path.Combine(folder, "Cis.Counter.exe")), $"{folder} holds the app");
+            Assert.Matches("""^\{"identifier":"io\.github\.ahpxex\.cis\.counter","name":"Cis Counter","version":"[0-9]+(\.[0-9]+){0,2}","executable":"Cis\.Counter\.exe"\}$""",
+                File.ReadAllText(Path.Combine(folder, "cis-app.json")).Trim());
         }
     }
 

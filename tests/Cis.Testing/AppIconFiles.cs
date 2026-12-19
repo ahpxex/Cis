@@ -147,6 +147,19 @@ public static class AppIconFiles
     }
 
     /// <summary>
+    /// The subsystem the executable at <paramref name="executable"/> is built for, from its PE header: 2 for a windowed
+    /// program (no console window opens for it), 3 for a console program.
+    /// </summary>
+    public static int ExecutableSubsystem(string executable)
+    {
+        var bytes = File.ReadAllBytes(executable).AsSpan();
+        var header = BinaryPrimitives.ReadInt32LittleEndian(bytes[0x3C..]);
+        if (!bytes[header..].StartsWith((ReadOnlySpan<byte>)[(byte)'P', (byte)'E', 0, 0])) throw new InvalidDataException($"{executable} has no PE header");
+        // The optional header follows the signature and the 20-byte file header; its subsystem is at 68 in either form.
+        return BinaryPrimitives.ReadUInt16LittleEndian(bytes[(header + 4 + 20 + 68)..]);
+    }
+
+    /// <summary>
     /// <paramref name="read"/> has the opacity of <paramref name="written"/> everywhere and its color wherever it shows:
     /// exactly where opaque, to one level where partly see-through (where a reader may go through premultiplied color).
     /// </summary>

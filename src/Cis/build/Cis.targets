@@ -96,6 +96,18 @@
   </PropertyGroup>
 
   <!--
+    Published for Windows, the app is a windowed program (the Windows subsystem): opened from Explorer, Start or the
+    taskbar, it opens no console window beside its own. A build that isn't published stays a console program, so
+    dotnet run shows what the app writes; an app that is a console program on purpose sets CisWindowsConsole to true.
+    Both makers of the executable are told: the app host, which reads OutputType as it is made, and NativeAOT's linker,
+    whose LinkerSubsystem is read as the project is evaluated, before or after this file is imported.
+  -->
+  <PropertyGroup Condition="'$(_CisForWindows)' == 'true' and '$(OutputType)' == 'Exe' and '$(_IsPublishing)' == 'true' and '$(CisWindowsConsole)' != 'true'">
+    <OutputType>WinExe</OutputType>
+    <LinkerSubsystem>WINDOWS</LinkerSubsystem>
+  </PropertyGroup>
+
+  <!--
     Hot reload under dotnet watch, in a Debug build that isn't being published. PublishAot implies PublishTrimmed, and
     the trimming targets then turn off the runtime's metadata updates and startup hooks for every build, Debug included:
     dotnet watch's changes would reach nothing. An app that sets either itself keeps its choice; a publish (NativeAOT
