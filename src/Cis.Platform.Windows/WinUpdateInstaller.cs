@@ -367,7 +367,7 @@ internal sealed class WinUpdateInstaller : IUpdateInstaller
     }
 
     /// <summary>Moves this process's current folder out of the app's folder, to the folder that is in: a current folder in it can't be moved.</summary>
-    private void LeaveAppFolder()
+    internal void LeaveAppFolder()
     {
         var current = Path.TrimEndingDirectorySeparator(Environment.CurrentDirectory);
         if (string.Equals(current, AppPath, StringComparison.OrdinalIgnoreCase)

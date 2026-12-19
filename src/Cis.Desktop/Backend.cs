@@ -50,11 +50,12 @@ internal abstract class Backend
     public virtual IReadOnlyList<string>? SystemRunArguments => null;
 
     /// <summary>
-    /// When the system started this process for one of the app's commands on its taskbar button (a Windows jump list's
-    /// entry starts a run of the program), hands the command to the run of the app that offered it: true once it took
-    /// it, and this run returns at once; false for any other run, or one no run answers for.
+    /// When the system started this process for something the platform does itself, does it: true once done, and this
+    /// run returns at once, never starting the app; false for any other run. On Windows, one of the app's commands on its
+    /// taskbar button (a jump list's entry starts a run of the program), handed to the run of the app that offered it
+    /// (false if no run answers for it, the run then starting the app), and the app's uninstall from Settings.
     /// </summary>
-    public virtual bool HandOverToRunningApp() => false;
+    public virtual bool HandleSystemRun() => false;
 
     /// <summary>
     /// What <paramref name="arguments"/> a run handed over ask the app to open as the system's (see
@@ -89,7 +90,7 @@ internal abstract class Backend
         public override string LogsFolder(string appName) => WinPlatform.LogsFolder(appName);
         public override string? FindCrashLog(string executable, DateTimeOffset started) => WinPlatform.FindCrashLog(executable, started);
         public override IReadOnlyList<string>? SystemRunArguments => WinPlatform.SystemRunArguments;
-        public override bool HandOverToRunningApp() => WinPlatform.HandOverToRunningApp();
+        public override bool HandleSystemRun() => WinPlatform.HandOverToRunningApp() || WinPlatform.UninstallIfAsked();
         public override bool OpenedBySystem(IReadOnlyList<string> arguments, out IReadOnlyList<PickedFile> files, out IReadOnlyList<Uri> links) =>
             WinPlatform.OpenedBySystem(arguments, out files, out links);
     }

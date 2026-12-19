@@ -149,6 +149,13 @@ public sealed partial class WinPlatform
     }
 
     /// <summary>
+    /// When Settings started this process to uninstall the app (<see cref="WinSystemRun.UninstallSwitch"/>), uninstalls it
+    /// (<see cref="WinUninstall"/>), saying in a message box what went wrong: true for that run, which has nothing more
+    /// to do and doesn't start the app; false for any other. Called before <see cref="Run"/>, from <c>DesktopApp.Run</c>.
+    /// </summary>
+    public static bool UninstallIfAsked() => WinUninstall.RunIfAsked();
+
+    /// <summary>
     /// When the system started this process for an entry of the app's jump list (<see cref="WinSystemRun.TileCommandSwitch"/>),
     /// hands the entry's command to the run of the app that wrote it and lets it come forward: true once it took it, and
     /// this run has nothing more to do. False for any other run, and for an entry no run of the app answers for (one left
