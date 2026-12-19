@@ -23,6 +23,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Cis.Pdf/Cis.Pdf.csproj" />
     <ProjectReference Include="../../src/Cis.Interop.ObjC/Cis.Interop.ObjC.csproj" />
+    <!-- Windows.Data.Pdf's renderer, the reader on Windows (WinPrint.RenderPage). -->
+    <ProjectReference Include="../../src/Cis.Platform.Windows/Cis.Platform.Windows.csproj" />
     <ProjectReference Include="../../src/Cis.Rendering.Software/Cis.Rendering.Software.csproj" />
     <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />
   </ItemGroup>
