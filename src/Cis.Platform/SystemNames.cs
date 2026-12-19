@@ -17,11 +17,15 @@ namespace Cis.Platform;
 /// <param name="RevealFile">The command that shows a file where it is, in the system's file manager: <c>Show in Finder</c>, <c>Show in File Explorer</c>.</param>
 /// <param name="AppTile">Where the app's icon is while it runs (<see cref="IPlatform.AppTile"/>): <c>Dock</c>, <c>taskbar</c>.</param>
 /// <param name="StatusArea">Where status items are (<see cref="IPlatform.CreateStatusItem"/>): <c>menu bar</c>, <c>notification area</c>.</param>
-public sealed record SystemNames(string System, string Device, string Settings, string RevealFile, string AppTile, string StatusArea)
+/// <param name="Password">
+/// What the system's prompt asks the user for where biometry won't do (<see cref="IUserAuthentication"/>): <c>password</c>,
+/// <c>Windows Hello PIN</c>.
+/// </param>
+public sealed record SystemNames(string System, string Device, string Settings, string RevealFile, string AppTile, string StatusArea, string Password)
 {
     /// <summary>macOS's names.</summary>
-    public static SystemNames MacOS { get; } = new("macOS", "Mac", "System Settings", "Show in Finder", "Dock", "menu bar");
+    public static SystemNames MacOS { get; } = new("macOS", "Mac", "System Settings", "Show in Finder", "Dock", "menu bar", "password");
 
     /// <summary>Windows' names.</summary>
-    public static SystemNames Windows { get; } = new("Windows", "PC", "Settings", "Show in File Explorer", "taskbar", "notification area");
+    public static SystemNames Windows { get; } = new("Windows", "PC", "Settings", "Show in File Explorer", "taskbar", "notification area", "Windows Hello PIN");
 }

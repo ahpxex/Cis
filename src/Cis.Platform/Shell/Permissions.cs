@@ -45,6 +45,11 @@ public enum PermissionStatus
 /// The system's permissions for what the user must allow (<see cref="IPlatform.Permissions"/>): whether the app has
 /// each, asking the user, and the system's settings where the user changes them.
 /// </summary>
+/// <remarks>
+/// Windows asks a desktop app's user nothing: the camera and microphone are granted unless the user (or an administrator,
+/// for the whole device) turned them off in Settings, which reads denied, never undetermined, and a request answers at
+/// once; screen recording and accessibility are every desktop app's, granted.
+/// </remarks>
 public interface IPermissions
 {
     /// <summary>Whether the app may use what <paramref name="permission"/> covers, as the system says now. Asks nothing.</summary>
@@ -88,6 +93,12 @@ public enum Biometry
 
     /// <summary>An iris, with Optic ID.</summary>
     OpticId,
+
+    /// <summary>A face, with Windows Hello (whose prompt offers the user's Windows Hello PIN beside it).</summary>
+    WindowsHelloFace,
+
+    /// <summary>A fingerprint, with Windows Hello (whose prompt offers the user's Windows Hello PIN beside it).</summary>
+    WindowsHelloFingerprint,
 }
 
 /// <summary>How asking the user to authenticate went (<see cref="IUserAuthentication.AuthenticateAsync"/>).</summary>
@@ -111,7 +122,8 @@ public enum AuthenticationResult
 
 /// <summary>
 /// Asking the user to prove they are the device's owner before the app does something sensitive (<see cref="IPlatform.UserAuthentication"/>):
-/// with the biometric sensor (Touch ID) or the device's password, in the system's own prompt, which names the reason.
+/// with the biometric sensor (Touch ID; Windows Hello's face or fingerprint) or the device's password (the Windows Hello
+/// PIN), in the system's own prompt, which names the reason.
 /// </summary>
 public interface IUserAuthentication
 {
@@ -126,7 +138,10 @@ public interface IUserAuthentication
     /// the UI thread.
     /// </summary>
     /// <param name="reason">Why, as the prompt shows it: "unlock your journal".</param>
-    /// <param name="biometricsOnly">Whether only the biometric sensor will do (no password instead).</param>
+    /// <param name="biometricsOnly">
+    /// Whether only the biometric sensor will do (no password instead): unavailable where none is enrolled. Windows
+    /// Hello's prompt offers the PIN beside the biometry regardless.
+    /// </param>
     /// <exception cref="ArgumentException"><paramref name="reason"/> is empty.</exception>
     Task<AuthenticationResult> AuthenticateAsync(string reason, bool biometricsOnly = false);
 }
