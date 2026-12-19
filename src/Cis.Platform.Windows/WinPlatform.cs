@@ -213,6 +213,8 @@ public sealed partial class WinPlatform : IPlatform
                 StopTaskbar();
                 StopNotificationArea();
                 StopNotifications();
+                // Recordings end with the run (as Ended.RunEnded), and images still being taken are given up, before the windows they may show close.
+                _screenCapture?.EndWithRun();
                 foreach (var view in _views.ToArray()) view.Dispose();
                 _appIcon.Reset();
                 // A drag automation's mouse had is given up with the app.
@@ -741,7 +743,9 @@ public sealed partial class WinPlatform : IPlatform
 
     public IUpdateInstaller? Updates => null;
 
-    public IScreenCapture? ScreenCapture => null;
+    private WinScreenCapture? _screenCapture;
+
+    public IScreenCapture? ScreenCapture => WinScreenCapture.IsSupported ? _screenCapture ??= new WinScreenCapture(this) : null;
 
     // The app's message box while it is up.
     private WinDialog? _alert;
