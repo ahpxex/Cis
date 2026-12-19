@@ -106,8 +106,9 @@ public abstract partial class Element
     /// </summary>
     /// <remarks>
     /// <para>
-    /// It shows once the pointer has rested on the element for a little over half a second, below the pointer (above it where there is no room), and at
-    /// once on moving to another element with one while one shows or just after. It goes when the pointer leaves the
+    /// It shows once the pointer has rested on the element as long as the user's setting says
+    /// (<see cref="InputSettings.ToolTipDelay"/>), below the pointer (above it where there is no room), and at once on
+    /// moving to another element with one while one shows or just after. It goes when the pointer leaves the
     /// element, presses, scrolls, or a key is pressed, and doesn't come back until the pointer has left the element;
     /// nor does it show while a button is held, for touch, or outside a modal that is shown. It shows for a disabled
     /// element too, which may say why it is. Shown, it draws over the content but takes no input: the pointer reaches

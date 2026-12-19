@@ -8,9 +8,6 @@ namespace Cis.UI;
 /// </summary>
 internal sealed class ToolTipView : Element
 {
-    /// <summary>How long the pointer rests on an element before its tooltip shows.</summary>
-    internal static readonly TimeSpan InitialDelay = TimeSpan.FromMilliseconds(600);
-
     /// <summary>How soon after a tooltip went, the pointer moving off its element, another shows at once.</summary>
     internal static readonly TimeSpan ReshowPeriod = TimeSpan.FromMilliseconds(500);
 

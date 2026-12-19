@@ -1685,7 +1685,7 @@ internal sealed class UIFuzzer : IDisposable
         Note($"rest on {Name(owner)} at {_pointer}");
         _ui.Move(_pointer.X, _pointer.Y, buttons: _down ? PointerButtons.Primary : PointerButtons.None);
         if (_ui.View.IsClosed) return;
-        _ui.Platform.AdvanceTime(ToolTipView.InitialDelay);
+        _ui.Platform.AdvanceTime(InputSettings.Default.ToolTipDelay);
     }
 
     private void PressOrRelease()

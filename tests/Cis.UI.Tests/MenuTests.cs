@@ -257,7 +257,7 @@ public class MenuTests
         ui.Frames();
         Assert.Same(transform, menu.Highlighted);
         Assert.Null(menu.OpenSubmenu);
-        ui.Platform.AdvanceTime(Menu.HoverDelay);
+        ui.Platform.AdvanceTime(InputSettings.Default.SubmenuDelay);
         ui.Frames();
         var submenu = Assert.IsType<Menu>(menu.OpenSubmenu);
         // Nothing in it is highlighted until the pointer gets there.
@@ -274,11 +274,32 @@ public class MenuTests
         ui.Frames();
         Assert.Same(copy, menu.Highlighted);
         Assert.Same(submenu, menu.OpenSubmenu);
-        ui.Platform.AdvanceTime(Menu.HoverDelay);
+        ui.Platform.AdvanceTime(InputSettings.Default.SubmenuDelay);
         ui.Frames();
         Assert.Null(menu.OpenSubmenu);
         Assert.True(submenu.IsDisposed);
         Assert.True(button.IsMenuOpen);
+    }
+
+    [Fact]
+    public void A_submenu_opens_after_the_users_menu_delay()
+    {
+        var log = new List<string>();
+        var (ui, button) = Edit(log);
+        using var _ = ui;
+        ui.Platform.SetInputSettings(InputSettings.Default with { SubmenuDelay = TimeSpan.FromMilliseconds(900) });
+        ui.Click(Center(button).X, Center(button).Y);
+        ui.Frames();
+        var menu = OpenMenu(button);
+        var transform = Item(menu, "Transform");
+        ui.Move(Center(transform).X, Center(transform).Y);
+        ui.Frames();
+        ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(899));
+        ui.Frames();
+        Assert.Null(menu.OpenSubmenu);
+        ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(1));
+        ui.Frames();
+        Assert.IsType<Menu>(menu.OpenSubmenu);
     }
 
     [Fact]

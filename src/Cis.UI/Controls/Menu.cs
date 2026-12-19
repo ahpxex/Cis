@@ -27,9 +27,6 @@ namespace Cis.UI;
 /// </remarks>
 public class Menu : Element, IEnumerable<Element>
 {
-    /// <summary>How long the pointer rests on an item before its submenu opens, or another's closes.</summary>
-    public static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(250);
-
     /// <summary>The space between a menu opened from a control and the control.</summary>
     public const float Gap = 4;
 
@@ -267,7 +264,8 @@ public class Menu : Element, IEnumerable<Element>
         _hovered = item;
         if (Window is not { } window) return;
         _hoverTimer ??= window.Dispatcher.CreateTimer(OnHoverRested);
-        _hoverTimer.Start(HoverDelay);
+        // As long as the user's setting says (InputSettings.SubmenuDelay).
+        _hoverTimer.Start(window.InputSettingsNow.SubmenuDelay);
     }
 
     private void OnHoverRested()

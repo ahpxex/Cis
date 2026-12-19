@@ -29,10 +29,6 @@ public sealed class NumberBox : TextBox
 
     private const float Inset = 4;
 
-    // How long a held half of the stepper waits before it repeats, and then between steps.
-    private static readonly TimeSpan s_repeatDelay = TimeSpan.FromMilliseconds(400);
-    private static readonly TimeSpan s_repeatInterval = TimeSpan.FromMilliseconds(60);
-
     private readonly Stepper _stepper;
     private double _value;
     private double _minimum = double.NegativeInfinity;
@@ -380,7 +376,8 @@ public sealed class NumberBox : TextBox
             if (Window is { } window)
             {
                 _repeat ??= window.Dispatcher.CreateTimer(Repeat);
-                _repeat.Start(s_repeatDelay);
+                // A held half repeats as a held key does (InputSettings.RepeatDelay and RepeatInterval).
+                _repeat.Start(window.InputSettingsNow.RepeatDelay);
             }
         }
 
@@ -392,7 +389,7 @@ public sealed class NumberBox : TextBox
                 return;
             }
             _box.StepBy(_held);
-            _repeat?.Start(s_repeatInterval);
+            if (Window is { } window) _repeat?.Start(window.InputSettingsNow.RepeatInterval);
         }
 
         protected internal override void OnPointerUp(PointerEventArgs e)

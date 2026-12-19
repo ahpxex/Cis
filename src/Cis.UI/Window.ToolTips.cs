@@ -104,7 +104,7 @@ public partial class Window
             return;
         }
         _toolTipTimer ??= Dispatcher.CreateTimer(ShowToolTip);
-        _toolTipTimer.Start(ToolTipView.InitialDelay);
+        _toolTipTimer.Start(InputSettingsNow.ToolTipDelay);
     }
 
     /// <summary>

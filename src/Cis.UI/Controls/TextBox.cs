@@ -24,9 +24,6 @@ namespace Cis.UI;
 /// </remarks>
 public partial class TextBox : Element
 {
-    /// <summary>How long the caret shows, and then hides, while it blinks.</summary>
-    public static readonly TimeSpan CaretBlinkInterval = TimeSpan.FromMilliseconds(530);
-
     // What a password box shows for each grapheme.
     private const char Bullet = '\u2022';
 
@@ -70,11 +67,13 @@ public partial class TextBox : Element
     private float _scrollX;
     // The x moving up and down keeps, so that crossing a short line doesn't lose it.
     private float? _goalX;
-    // The caret's blink: whether it shows now, when it last started showing, and whether activity restarted it.
+    // The caret's blink: whether it shows now, when it last started showing, whether activity restarted it, and the
+    // user's blink it follows (InputSettings.CaretBlink; null for a caret that doesn't blink).
     private Window? _renderingWindow;
     private bool _caretOn = true;
     private bool _blinkRestart = true;
     private TimeSpan _blinkStart;
+    private CaretBlink? _blink;
     private bool _revealCaret;
     // Where the caret was in the view when the platform last heard of it.
     private Rect _toldCaret;
@@ -676,26 +675,50 @@ public partial class TextBox : Element
         InvalidateVisual();
     }
 
-    /// <summary>At the start of each frame while focused: blinks the caret, asking for the frame of its next change.</summary>
+    /// <summary>
+    /// At the start of each frame while focused: blinks the caret as the user's setting says
+    /// (<see cref="InputSettings.CaretBlink"/>), shown first, asking for the frame of its next change; a caret that
+    /// doesn't blink shows steadily and asks for nothing. A changed setting starts the blink again, shown.
+    /// </summary>
     private void OnWindowRendering(FrameTiming timing)
     {
+        if (_renderingWindow is not { } window) return;
+        var blink = window.InputSettingsNow.CaretBlink;
+        if (blink != _blink)
+        {
+            _blink = blink;
+            _blinkRestart = true;
+        }
         if (_blinkRestart)
         {
             _blinkStart = timing.TargetTime;
             _blinkRestart = false;
         }
-        var phase = Math.Max(0, (timing.TargetTime - _blinkStart).Ticks / CaretBlinkInterval.Ticks);
-        var on = phase % 2 == 0;
-        if (on != _caretOn)
+        if (blink is not { } times)
         {
-            _caretOn = on;
-            InvalidateVisual();
+            ShowCaret(true);
+            return;
         }
+        var period = times.Period.Ticks;
+        var elapsed = Math.Max(0, (timing.TargetTime - _blinkStart).Ticks);
+        var cycleStart = _blinkStart.Ticks + (elapsed / period * period);
+        var on = elapsed % period < times.Shown.Ticks;
+        ShowCaret(on);
         // Only a caret blinks: a selection, or a read-only box, has none.
         if (_buffer.Selection.IsEmpty && !_isReadOnly)
         {
-            _renderingWindow?.RequestFrameAt(TimeSpan.FromTicks(_blinkStart.Ticks + CaretBlinkInterval.Ticks * (phase + 1)));
+            window.RequestFrameAt(TimeSpan.FromTicks(on ? cycleStart + times.Shown.Ticks : cycleStart + period));
         }
+    }
+
+    /// <summary>Whether the caret is in the shown part of its blink (or doesn't blink): it is drawn if there is one to draw.</summary>
+    internal bool IsCaretShown => _caretOn;
+
+    private void ShowCaret(bool on)
+    {
+        if (on == _caretOn) return;
+        _caretOn = on;
+        InvalidateVisual();
     }
 
     /// <summary>

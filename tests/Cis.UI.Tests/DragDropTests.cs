@@ -245,6 +245,21 @@ public class DragDropTests
     }
 
     [Fact]
+    public void A_row_drags_once_the_press_moves_past_the_users_drag_threshold_either_way()
+    {
+        var log = new List<string>();
+        using var ui = Rows(log, new Reminder("Milk"),
+            options: new HeadlessOptions { InputSettings = InputSettings.Default with { DragThreshold = new Size(12, 3) } });
+        var row = ui.Driver.Find("Row").Bounds;
+        var at = new Point(row.X + 20, row.Y + 20);
+        ui.Down(at.X, at.Y);
+        ui.Move(at.X + 12, at.Y + 3);
+        Assert.Null(ui.Platform.DragSession);
+        ui.Move(at.X + 2, at.Y + 4);
+        Assert.NotNull(ui.Platform.DragSession);
+    }
+
+    [Fact]
     public void A_press_on_what_takes_the_pointer_itself_or_one_on_what_drags_nothing_drags_nothing()
     {
         var log = new List<string>();

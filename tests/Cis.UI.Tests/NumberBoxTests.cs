@@ -175,6 +175,27 @@ public class NumberBoxTests
     }
 
     [Fact]
+    public void Held_its_stepper_repeats_as_a_held_key_does_by_the_users_setting()
+    {
+        var value = new Signal<double>(10);
+        var (ui, box) = Make(value);
+        using var _ = ui;
+        ui.Platform.SetInputSettings(InputSettings.Default with { RepeatDelay = TimeSpan.FromMilliseconds(250), RepeatInterval = TimeSpan.FromMilliseconds(30) });
+        var bounds = box.BoundsInWindow;
+        var up = new Point(bounds.Right - 12, bounds.Y + (bounds.Height / 4) + 1);
+        ui.Driver.Down(up);
+        Assert.Equal(11, value.Value);
+        ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(249));
+        Assert.Equal(11, value.Value);
+        ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(1));
+        Assert.Equal(12, value.Value);
+        ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(90));
+        Assert.Equal(15, value.Value);
+        ui.Driver.Up(up);
+        ui.Frames();
+    }
+
+    [Fact]
     public void Assistive_technology_increments_and_decrements_the_field()
     {
         var value = new Signal<double>(10);
@@ -256,7 +277,7 @@ public class NumberBoxTests
         {
             for (var i = 0; i < 4; i++)
             {
-                ui.Platform.AdvanceTime(TextBox.CaretBlinkInterval);
+                ui.Platform.AdvanceTime(InputSettings.Default.CaretBlink!.Value.Shown);
                 ui.Platform.RenderFrames();
             }
         }

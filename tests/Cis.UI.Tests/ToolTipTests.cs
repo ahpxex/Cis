@@ -40,7 +40,7 @@ public class ToolTipTests
 
     private static void Rest(UIHarness ui, TimeSpan? time = null)
     {
-        ui.Platform.AdvanceTime(time ?? ToolTipView.InitialDelay);
+        ui.Platform.AdvanceTime(time ?? InputSettings.Default.ToolTipDelay);
         ui.Frames();
     }
 
@@ -53,7 +53,7 @@ public class ToolTipTests
         using var ui = Toolbar(log);
         var sidebar = Center(ui, "Sidebar");
         MoveTo(ui, sidebar);
-        Rest(ui, ToolTipView.InitialDelay - TimeSpan.FromMilliseconds(1));
+        Rest(ui, InputSettings.Default.ToolTipDelay - TimeSpan.FromMilliseconds(1));
         Assert.Null(Shown(ui));
         Rest(ui, TimeSpan.FromMilliseconds(1));
         Assert.Equal("Show or hide the sidebar", Shown(ui));
@@ -104,7 +104,7 @@ public class ToolTipTests
         ui.Frames();
         Assert.Equal(["sidebar"], log);
         Assert.Null(Shown(ui));
-        Rest(ui, ToolTipView.InitialDelay * 3);
+        Rest(ui, InputSettings.Default.ToolTipDelay * 3);
         MoveTo(ui, new Point(sidebar.X + 4, sidebar.Y));
         Rest(ui);
         Assert.Null(Shown(ui));
@@ -325,5 +325,18 @@ public class ToolTipTests
         for (var i = 0; i < 40; i++) Move();
         Allocations.SkipUnlessOptimized();
         Assert.Equal(0, Allocations.Measure(Move));
+    }
+
+    [Fact]
+    public void It_waits_as_long_as_the_user_set()
+    {
+        var log = new List<string>();
+        using var ui = Toolbar(log);
+        ui.Platform.SetInputSettings(InputSettings.Default with { ToolTipDelay = TimeSpan.FromMilliseconds(1500) });
+        MoveTo(ui, Center(ui, "Sidebar"));
+        Rest(ui, TimeSpan.FromMilliseconds(1499));
+        Assert.Null(Shown(ui));
+        Rest(ui, TimeSpan.FromMilliseconds(1));
+        Assert.Equal("Show or hide the sidebar", Shown(ui));
     }
 }

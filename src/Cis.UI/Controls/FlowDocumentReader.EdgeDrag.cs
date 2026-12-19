@@ -25,9 +25,6 @@ public sealed partial class FlowDocumentReader
     /// <summary>The fastest a drag selecting text scrolls a column, in points a second.</summary>
     internal const float MaxEdgeScrollSpeed = 2400;
 
-    /// <summary>How far a press moves from where it was made before it is a drag that turns or scrolls at an edge.</summary>
-    internal const float EdgeDragSlop = 4;
-
     // Where the pointer selecting was pressed and where it is, in the reader, and whether it has gone from there; the timer that turns pages while it rests at an edge (made in the
     // window's dispatcher once needed, let go of when the reader leaves the window); and the window scrolling the
     // column each frame while it is at an edge, with when the last of those frames was.
@@ -68,8 +65,8 @@ public sealed partial class FlowDocumentReader
         _dragPoint = point;
         if (!_dragLeftPress)
         {
-            var (dx, dy) = (point.X - _pressPoint.X, point.Y - _pressPoint.Y);
-            if ((dx * dx) + (dy * dy) < EdgeDragSlop * EdgeDragSlop) return;
+            // A press that hasn't moved past the user's drag threshold is a click, however the hand shakes.
+            if (Window is not { } window || !window.IsPastDragThreshold(_pressPoint, point)) return;
             _dragLeftPress = true;
         }
         var (edge, _) = EdgeAt(point);

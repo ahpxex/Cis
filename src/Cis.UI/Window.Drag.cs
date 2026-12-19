@@ -15,17 +15,15 @@ namespace Cis.UI;
 /// longer is (<see cref="Element.DragLeave"/>): the drag moved where it isn't asked, left, was dropped or given up.
 /// </para>
 /// <para>
-/// An element drags once the primary button pressed on it (or on what is in it) moves <see cref="DragThreshold"/>
-/// points with it held, unless something in it took the pointer for itself (a button being pressed, a slider, a text
-/// box selecting): then the system drags it, and the press is cancelled. Its picture is what the window shows of it,
-/// captured from the window's last frame (on platforms that capture frames) a moment after the drag starts.
+/// An element drags once the primary button pressed on it (or on what is in it) moves further than the user's drag
+/// threshold (<see cref="InputSettings.DragThreshold"/>) with it held, unless something in it took the pointer for
+/// itself (a button being pressed, a slider, a text box selecting): then the system drags it, and the press is
+/// cancelled. Its picture is what the window shows of it, captured from the window's last frame (on platforms that
+/// capture frames) a moment after the drag starts.
 /// </para>
 /// </remarks>
 public partial class Window
 {
-    /// <summary>How far, in logical units, a press moves before what it pressed on starts to drag.</summary>
-    public const float DragThreshold = 4;
-
     /// <summary>A press of the primary button on an element that drags, until it is far enough to start it, or goes up.</summary>
     private readonly record struct DragPress(long PointerId, Point Position, Element Source);
 
@@ -139,9 +137,7 @@ public partial class Window
             _dragPress = null;
             return false;
         }
-        var dx = e.Position.X - press.Position.X;
-        var dy = e.Position.Y - press.Position.Y;
-        if (dx * dx + dy * dy < DragThreshold * DragThreshold) return false;
+        if (!IsPastDragThreshold(press.Position, e.Position)) return false;
         _dragPress = null;
         var source = press.Source;
         if (source.Window != this || !source.IsEffectivelyEnabled || source.DragSource is not { } make || _view is not { } view) return false;

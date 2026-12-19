@@ -111,6 +111,26 @@ public class SystemStateTests
     }
 
     [Fact]
+    public void The_input_settings_follow_what_the_user_set_tracked_and_are_cis_own_before_launch()
+    {
+        Assert.Same(InputSettings.Default, new Application().InputSettings);
+        Assert.Same(InputSettings.Default, new Window().InputSettings);
+        var underlined = InputSettings.Default with { UnderlinesAccessKeys = true };
+        var (app, platform) = Launch(new HeadlessOptions { InputSettings = underlined });
+        var window = app.MainWindow!;
+        Assert.Same(underlined, app.InputSettings);
+        var events = new List<SystemEvent>();
+        app.SystemEventOccurred += events.Add;
+        var seen = new List<bool>();
+        using var watch = new Reactive.Effect(() => seen.Add(window.InputSettings.UnderlinesAccessKeys));
+
+        platform.SetInputSettings(InputSettings.Default);
+        Assert.Equal([true, false], seen);
+        Assert.Same(InputSettings.Default, window.InputSettings);
+        Assert.Equal([SystemEvent.InputSettingsChanged], events);
+    }
+
+    [Fact]
     public void A_window_is_on_the_screen_with_most_of_it_and_tracking_follows_it_across_screens()
     {
         var (app, platform) = Launch();

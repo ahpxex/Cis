@@ -1,6 +1,7 @@
 using Cis.Platform;
 using Cis.Platform.Headless;
 using Cis.Testing;
+using Cis.UI.Testing;
 
 namespace Cis.UI.Tests;
 
@@ -621,7 +622,7 @@ public class TextBoxTests
     {
         var (ui, box) = Open(new TextBox("text"));
         using var opened = ui;
-        var half = TextBox.CaretBlinkInterval;
+        var half = InputSettings.Default.CaretBlink!.Value.Shown;
         ui.Platform.AdvanceTime(half - TimeSpan.FromMilliseconds(20));
         Assert.Equal(0, ui.Frames());
         ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(30));
@@ -652,6 +653,86 @@ public class TextBoxTests
         Assert.Equal(0, ui.Frames());
     }
 
+    private static (UIHarness Ui, TextBox Box) OpenWith(InputSettings settings)
+    {
+        var box = new TextBox("text");
+        var ui = new UIHarness(new Box(box) { Padding = new Thickness(10) }, new Size(300, 200), new HeadlessOptions { InputSettings = settings });
+        ui.Frames();
+        Assert.True(box.Focus());
+        ui.Frames();
+        return (ui, box);
+    }
+
+    [Fact]
+    public void The_caret_shows_and_hides_as_long_as_the_users_setting_says()
+    {
+        var (ui, box) = OpenWith(InputSettings.Default with
+        {
+            CaretBlink = new CaretBlink(TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(700)),
+        });
+        using var opened = ui;
+        Assert.True(box.IsCaretShown);
+        ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(190));
+        Assert.Equal(0, ui.Frames());
+        ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(20));
+        Assert.Equal(1, ui.Frames());
+        Assert.False(box.IsCaretShown);
+        ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(680));
+        Assert.Equal(0, ui.Frames());
+        ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(20));
+        Assert.Equal(1, ui.Frames());
+        Assert.True(box.IsCaretShown);
+    }
+
+    [Fact]
+    public void A_caret_the_user_doesnt_want_blinking_shows_steadily_asking_for_no_frames()
+    {
+        var (ui, box) = OpenWith(InputSettings.Default with { CaretBlink = null });
+        using var opened = ui;
+        ui.Platform.AdvanceTime(TimeSpan.FromSeconds(5));
+        Assert.Equal(0, ui.Frames());
+        Assert.True(box.IsCaretShown);
+        ui.View.SendText("!");
+        ui.Frames();
+        ui.Platform.AdvanceTime(TimeSpan.FromSeconds(5));
+        Assert.Equal(0, ui.Frames());
+        Assert.True(box.IsCaretShown);
+    }
+
+    [Fact]
+    public void The_user_changing_the_blink_starts_it_again_shown()
+    {
+        // The system tells an application of the change: the window is its.
+        var box = new TextBox("text");
+        var app = new Application(() => new Window { InitialSize = new Size(300, 200), Content = new Box(box) { Padding = new Thickness(10) } });
+        using var ui = AppSession.Launch(app, new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions()) });
+        Assert.True(box.Focus());
+        ui.Session.Frames();
+        ui.Platform.AdvanceTime(InputSettings.Default.CaretBlink!.Value.Shown + TimeSpan.FromMilliseconds(10));
+        ui.Session.Frames();
+        Assert.False(box.IsCaretShown);
+
+        // Hidden as the blink stops: it shows, and stays.
+        ui.Platform.SetInputSettings(InputSettings.Default with { CaretBlink = null });
+        Assert.True(ui.Session.Frames() > 0);
+        Assert.True(box.IsCaretShown);
+        // The frame the blink asked for already can't be taken back: it comes, and changes nothing.
+        ui.Platform.AdvanceTime(TimeSpan.FromSeconds(3));
+        Assert.InRange(ui.Session.Frames(), 0, 1);
+        Assert.True(box.IsCaretShown);
+        ui.Platform.AdvanceTime(TimeSpan.FromSeconds(3));
+        Assert.Equal(0, ui.Session.Frames());
+
+        // Blinking again, at the new rate, from now.
+        var fast = new CaretBlink(TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(100));
+        ui.Platform.SetInputSettings(InputSettings.Default with { CaretBlink = fast });
+        ui.Session.Frames();
+        Assert.True(box.IsCaretShown);
+        ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(100));
+        Assert.Equal(1, ui.Session.Frames());
+        Assert.False(box.IsCaretShown);
+    }
+
     [Fact]
     public void Blinking_allocates_nothing_once_warm()
     {
@@ -664,7 +745,7 @@ public class TextBoxTests
         {
             for (var i = 0; i < 8; i++)
             {
-                ui.Platform.AdvanceTime(TextBox.CaretBlinkInterval);
+                ui.Platform.AdvanceTime(InputSettings.Default.CaretBlink!.Value.Shown);
                 if (ui.Platform.RenderFrames() != 1) throw new InvalidOperationException("The caret didn't blink.");
             }
         }

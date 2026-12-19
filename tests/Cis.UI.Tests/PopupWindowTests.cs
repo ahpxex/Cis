@@ -207,7 +207,7 @@ public class PopupWindowTests
         for (var i = 0; i < 3; i++)
         {
             var frames = ui.View.FrameCount;
-            ui.Platform.AdvanceTime(TextBox.CaretBlinkInterval + TimeSpan.FromMilliseconds(5));
+            ui.Platform.AdvanceTime(InputSettings.Default.CaretBlink!.Value.Shown + TimeSpan.FromMilliseconds(5));
             ui.Frames();
             Assert.True(ui.View.FrameCount > frames);
             // The caret went on or off: drawn where it is, the window moved on for the frame it asked for.
@@ -406,7 +406,7 @@ public class PopupWindowTests
         var center = ui.Driver.PointOn(ui.Driver.Find("Sidebar", AccessibilityRole.Button));
         ui.Move(center.X, center.Y);
         ui.Frames();
-        ui.Platform.AdvanceTime(ToolTipView.InitialDelay);
+        ui.Platform.AdvanceTime(InputSettings.Default.ToolTipDelay);
         ui.Frames();
         var popup = Assert.IsType<Popup>(ui.Window.ToolTipPopup);
         Assert.True(popup.IsOnOwnWindow);
