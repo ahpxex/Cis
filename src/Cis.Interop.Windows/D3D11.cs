@@ -346,9 +346,13 @@ internal struct ID3D11Resource { }
 internal struct ID3D11Buffer { }
 
 /// <summary>A 2D texture (ID3D11Texture2D).</summary>
-internal struct ID3D11Texture2D
+internal unsafe struct ID3D11Texture2D
 {
     public static Guid Iid => new(0x6f15aaf2, 0xd208, 0x4e89, 0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c);
+
+    /// <summary>What it is: its size, format and use (slot 10, after ID3D11DeviceChild's and ID3D11Resource's).</summary>
+    public void GetDesc(D3D11Texture2DDesc* desc) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ID3D11Texture2D*, D3D11Texture2DDesc*, void>)Com.Slot(ref this, 10))(Com.This(ref this), desc);
 }
 
 /// <summary>A view of a resource that a shader reads (ID3D11ShaderResourceView).</summary>

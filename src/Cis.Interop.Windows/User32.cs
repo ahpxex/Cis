@@ -316,6 +316,22 @@ internal static unsafe partial class User32
     [LibraryImport("user32.dll")]
     public static partial int IsIconic(nint hwnd);
 
+    /// <summary>How many characters <paramref name="hwnd"/>'s title has; 0 for none (or another process's that doesn't answer).</summary>
+    [LibraryImport("user32.dll")]
+    public static partial int GetWindowTextLengthW(nint hwnd);
+
+    /// <summary>Writes <paramref name="hwnd"/>'s title, cut to <paramref name="capacity"/> characters with its terminator; returns how many were written.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial int GetWindowTextW(nint hwnd, char* text, int capacity);
+
+    /// <summary>Writes the name of <paramref name="hwnd"/>'s class; returns how many characters were written.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial int GetClassNameW(nint hwnd, char* name, int capacity);
+
+    /// <summary>The shell's desktop window: the desktop's own, behind every other.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial nint GetShellWindow();
+
     [LibraryImport("user32.dll")]
     public static partial int IsZoomed(nint hwnd);
 
