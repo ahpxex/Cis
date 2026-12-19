@@ -36,6 +36,13 @@ internal static unsafe partial class Ole32
 
     public const uint CLSCTX_INPROC_SERVER = 0x1;
 
+    /// <summary>
+    /// A stream over memory that grows as it is written (<paramref name="memory"/> 0 for new memory), which the caller
+    /// owns; with <paramref name="deleteOnRelease"/> the memory is freed as the stream is.
+    /// </summary>
+    [LibraryImport("ole32.dll")]
+    public static partial int CreateStreamOnHGlobal(nint memory, int deleteOnRelease, IStream** stream);
+
     /// <summary>Frees what <paramref name="medium"/> holds, as its owner said (its <c>pUnkForRelease</c>, or by its kind).</summary>
     [LibraryImport("ole32.dll")]
     public static partial void ReleaseStgMedium(STGMEDIUM* medium);
@@ -162,10 +169,39 @@ internal unsafe struct IEnumFORMATETC
         ((delegate* unmanaged[Stdcall, MemberFunction]<IEnumFORMATETC*, uint, FORMATETC*, uint*, int>)Com.Slot(ref this, 3))(Com.This(ref this), count, formats, fetched);
 }
 
-/// <summary>A stream of bytes (<c>IStream</c>), as a data object may hand a format on.</summary>
+/// <summary>A stream of bytes (<c>IStream</c>), as a data object may hand a format on, or a print job takes its ticket in.</summary>
 internal unsafe struct IStream
 {
+    // objidl.h: STREAM_SEEK.
+    public const uint STREAM_SEEK_SET = 0;
+    public const uint STREAM_SEEK_END = 2;
+
     /// <summary>Reads up to <paramref name="count"/> bytes; FALSE_RESULT (S_FALSE, or fewer read) at the end.</summary>
     public int Read(void* buffer, uint count, uint* read) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<IStream*, void*, uint, uint*, int>)Com.Slot(ref this, 3))(Com.This(ref this), buffer, count, read);
+
+    /// <summary>Moves to <paramref name="offset"/> from where <paramref name="origin"/> says (<c>STREAM_SEEK_*</c>); the new position in <paramref name="position"/>, if not null.</summary>
+    public int Seek(long offset, uint origin, ulong* position) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IStream*, long, uint, ulong*, int>)Com.Slot(ref this, 5))(Com.This(ref this), offset, origin, position);
+
+    /// <summary>The stream's bytes from its start, read whole; leaves it at its end.</summary>
+    public byte[] ReadAll()
+    {
+        ulong length;
+        Com.ThrowIfFailed(Seek(0, STREAM_SEEK_END, &length), "IStream::Seek");
+        Com.ThrowIfFailed(Seek(0, STREAM_SEEK_SET, null), "IStream::Seek");
+        var bytes = new byte[checked((int)length)];
+        var done = 0;
+        while (done < bytes.Length)
+        {
+            uint read;
+            fixed (byte* at = &bytes[done])
+            {
+                Com.ThrowIfFailed(Read(at, (uint)(bytes.Length - done), &read), "IStream::Read");
+            }
+            if (read == 0) throw new WindowsException("IStream::Read ended before the stream's length.");
+            done += (int)read;
+        }
+        return bytes;
+    }
 }

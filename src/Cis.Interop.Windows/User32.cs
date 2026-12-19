@@ -413,6 +413,9 @@ internal static unsafe partial class User32
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial nint GetWindow(nint hwnd, uint command);
 
+    /// <summary>A dialog's controls were made and it is about to show (<c>WM_INITDIALOG</c>).</summary>
+    public const uint WM_INITDIALOG = 0x0110;
+
     /// <summary>Lets process <paramref name="processId"/> bring a window of its own to the front, as the foreground process may.</summary>
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial int AllowSetForegroundWindow(uint processId);
