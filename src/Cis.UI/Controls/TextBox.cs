@@ -48,6 +48,7 @@ public partial class TextBox : Element
     private TextWrapping _wrapping = TextWrapping.NoWrap;
     private TextBoxStyle _boxStyle;
     private bool _isPassword;
+    private TextInputKind _inputKind;
     private bool _isReadOnly;
     private bool _isInvalid;
 
@@ -277,6 +278,27 @@ public partial class TextBox : Element
     }
 
     /// <summary>
+    /// What the text is (<see cref="TextInputKind"/>: an email address, a web address, a number, a telephone number,
+    /// words to search for; <see cref="TextInputKind.Text"/>, as at first, for anything), so the platform offers the
+    /// keyboard and input methods for it: on Windows, an input method for Chinese or Japanese starts out typing letters
+    /// as they are, and the touch keyboard shows its @, .com or digits. It changes nothing the box itself takes. A
+    /// number box is a <see cref="TextInputKind.Number"/>'s, a search box a <see cref="TextInputKind.Search"/>'s.
+    /// </summary>
+    /// <exception cref="ArgumentException">It is <see cref="TextInputKind.Password"/>: a secret is <see cref="IsPassword"/>'s, as it shows as bullets too.</exception>
+    public TextInputKind InputKind
+    {
+        get => _inputKind;
+        set
+        {
+            if (value == TextInputKind.Password) throw new ArgumentException("A secret is IsPassword's, as it shows as bullets too.", nameof(value));
+            if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value), value, "Not a kind of text.");
+            if (_inputKind == value) return;
+            _inputKind = value;
+            InvalidateTextInput();
+        }
+    }
+
+    /// <summary>
     /// Whether the text isn't acceptable (a form found it wrong): the border, and the focus ring, are drawn in the
     /// theme's <see cref="Theme.Error"/>. Saying why is the app's, in words beside the box.
     /// </summary>
@@ -328,7 +350,7 @@ public partial class TextBox : Element
     protected internal override ITextInputClient? TextInputClient => _client;
 
     protected internal override TextInputOptions TextInputOptions =>
-        new(_isPassword ? TextInputKind.Password : TextInputKind.Text, _isMultiline, _isReadOnly);
+        new(_isPassword ? TextInputKind.Password : _inputKind, _isMultiline, _isReadOnly);
 
     protected internal override bool HitTestCore(Point point) => true;
 

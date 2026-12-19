@@ -51,6 +51,9 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
     private uint _queued;
     private ITextInputClient? _client;
     private TextInputOptions _options;
+    // What the text is, for the text services (GUID_PROP_INPUTSCOPE), and whether they asked for it since it was last given.
+    private readonly WinInputScope _inputScope = new();
+    private bool _inputScopeAsked;
     // The text's length as TSF last heard it.
     private int _knownLength;
     // Whether an input method's composition is under way in the context.
@@ -125,9 +128,11 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
     private void Swap(ITextInputClient? client, TextInputOptions options)
     {
         var same = ReferenceEquals(client, _client) && options == _options;
+        var kindChanged = options.Kind != _options.Kind;
         if (_composing && !ReferenceEquals(client, _client)) EndComposition();
         _client = client;
         _options = options;
+        _inputScope.Kind = options.Kind;
         if (_document is null) return;
         // A password types as plain keys, with the input methods off (the disabled document); no editable has them off too.
         _services.Associate(_view.Handle, client is null ? null : options.Kind == TextInputKind.Password ? _services.Disabled : _document);
@@ -136,6 +141,12 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
         if ((_sinkMask & TS_AS_SEL_CHANGE) != 0 && _sink is not null) _ = _sink->OnSelectionChange();
         if ((_sinkMask & TS_AS_STATUS_CHANGE) != 0 && _sink is not null) _ = _sink->OnStatusChange(0);
         if ((_sinkMask & TS_AS_LAYOUT_CHANGE) != 0 && _sink is not null) _ = _sink->OnLayoutChange(TS_LC_CHANGE, ViewCookie);
+        // Another kind of text (an email address after a name): the input methods ask what it is again.
+        if (kindChanged && (_sinkMask & TS_AS_ATTR_CHANGE) != 0 && _sink is not null)
+        {
+            var scope = GUID_PROP_INPUTSCOPE;
+            _ = _sink->OnAttrsChange(0, _client?.Length ?? 0, 1, &scope);
+        }
     }
 
     /// <summary>What the app changed in the editable without TSF, told to it (once any lock is let go).</summary>
@@ -495,10 +506,22 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
 
     public int InsertEmbeddedAtSelection(uint flags, void* dataObject, int* start, int* end, TS_TEXTCHANGE* change) => Ole32.E_NOTIMPL;
 
-    // The text has no attributes TSF asks of (fonts, reading direction): none are supported, and none come.
-    public int RequestSupportedAttrs(uint flags, uint filterCount, Guid* filter) => Ole32.NOERROR;
+    // Of the attributes TSF asks of, the text has one: what it is (GUID_PROP_INPUTSCOPE), the whole text's. Asked for,
+    // whether as the document's or at a position, it comes with the next retrieval; the others (fonts, reading
+    // direction) are not supported, and none come.
+    public int RequestSupportedAttrs(uint flags, uint filterCount, Guid* filter) => AskForAttributes(filterCount, filter);
 
-    public int RequestAttrsAtPosition(int position, uint filterCount, Guid* filter, uint flags) => Ole32.NOERROR;
+    public int RequestAttrsAtPosition(int position, uint filterCount, Guid* filter, uint flags) => AskForAttributes(filterCount, filter);
+
+    private int AskForAttributes(uint filterCount, Guid* filter)
+    {
+        if (filterCount > 0 && filter is null) return Ole32.E_INVALIDARG;
+        for (var i = 0u; i < filterCount; i++)
+        {
+            if (filter[i] == GUID_PROP_INPUTSCOPE) _inputScopeAsked = true;
+        }
+        return Ole32.NOERROR;
+    }
 
     public int RequestAttrsTransitioningAtPosition(int position, uint filterCount, Guid* filter, uint flags) => Ole32.NOERROR;
 
@@ -515,6 +538,17 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
     {
         if (fetched is null) return Ole32.E_INVALIDARG;
         *fetched = 0;
+        if (!_inputScopeAsked || count == 0) return Ole32.NOERROR;
+        if (values is null) return Ole32.E_INVALIDARG;
+        _inputScopeAsked = false;
+        // The caller owns the reference the VARIANT holds, and releases it (VariantClear).
+        values[0] = new TS_ATTRVAL
+        {
+            idAttr = GUID_PROP_INPUTSCOPE,
+            dwOverlapId = 0,
+            varValue = new Variant { vt = Variant.VT_UNKNOWN, value = (nint)ComInterfaceMarshaller<ITfInputScope>.ConvertToUnmanaged(_inputScope) },
+        };
+        *fetched = 1;
         return Ole32.NOERROR;
     }
 

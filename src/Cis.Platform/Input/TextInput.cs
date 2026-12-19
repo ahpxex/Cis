@@ -28,9 +28,16 @@ public readonly record struct TextRange
     public override string ToString() => $"[{Start}, {End})";
 }
 
-/// <summary>What text an editable takes, so the platform can offer the right keyboard and input methods.</summary>
+/// <summary>
+/// What text an editable takes, so the platform can offer the right keyboard and input methods: on Windows, the input
+/// scope the text services and the touch keyboard read (an input method for Chinese or Japanese starts out typing
+/// letters as they are in an email address, a web address or a number; the touch keyboard shows its @, .com or digits);
+/// on phones, the on-screen keyboard's layout. On macOS, whose keyboards have one layout and whose input methods keep
+/// their own mode, only <see cref="Password"/> changes anything.
+/// </summary>
 public enum TextInputKind : byte
 {
+    /// <summary>Any text: words, a name, a note.</summary>
     Text,
 
     /// <summary>
@@ -38,6 +45,21 @@ public enum TextInputKind : byte
     /// the system guards the keyboard against other apps while it is active.
     /// </summary>
     Password,
+
+    /// <summary>An email address.</summary>
+    Email,
+
+    /// <summary>A web address.</summary>
+    Url,
+
+    /// <summary>A number: digits, a sign and a decimal separator.</summary>
+    Number,
+
+    /// <summary>A telephone number.</summary>
+    Telephone,
+
+    /// <summary>Words to search for.</summary>
+    Search,
 }
 
 /// <summary>How an editable wants its text input.</summary>

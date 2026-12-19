@@ -262,3 +262,27 @@ internal unsafe partial interface ITfContextOwnerCompositionSink
     [PreserveSig]
     int OnEndComposition(ITfCompositionView* composition);
 }
+
+/// <summary>
+/// What a document's text is (<c>ITfInputScope</c>), the value of its <c>GUID_PROP_INPUTSCOPE</c> attribute: input
+/// methods and the touch keyboard read it to choose their mode and layout.
+/// </summary>
+[GeneratedComInterface(ExceptionToUnmanagedMarshaller = typeof(ComCallFailure))]
+[Guid("fde1eaee-6924-4cdf-91e7-da38cff5559d")]
+internal unsafe partial interface ITfInputScope
+{
+    [PreserveSig]
+    int GetInputScopes(int** scopes, uint* count);
+
+    [PreserveSig]
+    int GetPhrase(void*** phrases, uint* count);
+
+    [PreserveSig]
+    int GetRegularExpression(void** expression);
+
+    [PreserveSig]
+    int GetSRGS(void** srgs);
+
+    [PreserveSig]
+    int GetXML(void** xml);
+}

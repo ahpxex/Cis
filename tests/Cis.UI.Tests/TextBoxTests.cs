@@ -17,6 +17,35 @@ public class TextBoxTests
     }
 
     [Fact]
+    public void What_the_text_is_goes_to_the_platform_and_a_secret_stays_the_password_flags()
+    {
+        var (ui, box) = Open(new TextBox("ada@example.com") { InputKind = TextInputKind.Email });
+        Assert.Equal(TextInputKind.Email, ui.View.TextInputOptions.Kind);
+        // Changed while it has focus: text input starts again with the new kind.
+        box.InputKind = TextInputKind.Url;
+        ui.Frames();
+        Assert.Equal(TextInputKind.Url, ui.View.TextInputOptions.Kind);
+        // A password is a secret whatever else the text is said to be, and only IsPassword says so.
+        box.IsPassword = true;
+        ui.Frames();
+        Assert.Equal(TextInputKind.Password, ui.View.TextInputOptions.Kind);
+        Assert.Throws<ArgumentException>(() => box.InputKind = TextInputKind.Password);
+        box.IsPassword = false;
+        ui.Frames();
+        Assert.Equal(TextInputKind.Url, ui.View.TextInputOptions.Kind);
+        ui.Dispose();
+
+        // A number box takes a number, a search box words to search for.
+        var (numbers, number) = Open(new NumberBox());
+        Assert.Equal(TextInputKind.Number, number.InputKind);
+        Assert.Equal(TextInputKind.Number, numbers.View.TextInputOptions.Kind);
+        numbers.Dispose();
+        var (searches, _) = Open(new SearchBox());
+        Assert.Equal(TextInputKind.Search, searches.View.TextInputOptions.Kind);
+        searches.Dispose();
+    }
+
+    [Fact]
     public void A_single_line_box_asks_for_more_height_when_its_text_takes_more()
     {
         var (ui, box) = Open(new TextBox("one"));

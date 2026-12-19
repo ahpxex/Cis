@@ -32,6 +32,7 @@ public sealed class SearchBox : TextBox
     public SearchBox(string text)
         : base(text)
     {
+        InputKind = TextInputKind.Search;
         Placeholder = "Search";
         _glass.Add(_glassIcon);
         _clear = new Button(new SecondaryBox { new Icon { Source = Icons.Close, Size = 10 } })

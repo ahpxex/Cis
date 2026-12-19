@@ -9088,6 +9088,7 @@ public static partial class Markup
     /// <param name="placeholder">What the box shows while empty.</param>
     /// <param name="multiline">Whether Enter starts a new line and lines wrap.</param>
     /// <param name="password">Whether the text shows as dots (and input methods other than Roman ones are off).</param>
+    /// <param name="inputKind">What the text is (<c>Email</c>, <c>Url</c>, <c>Number</c>, <c>Telephone</c>, <c>Search</c>), so the platform offers its keyboard and input methods for it: on Windows an input method for Chinese or Japanese starts out typing letters as they are, and the touch keyboard shows its @, .com or digits. A secret is <c>password:</c>'s.</param>
     /// <param name="readOnly">Whether the text can be selected and copied but not changed.</param>
     /// <param name="invalid">Whether the text isn't acceptable: the border is drawn in the theme's error color (say why in words beside the box).</param>
     /// <param name="wrapping">For one line of text, <c>Wrap</c> shows it over as many lines as the width needs (Enter still submits); several lines always wrap.</param>
@@ -9161,6 +9162,7 @@ public static partial class Markup
         string placeholder = "",
         bool multiline = false,
         bool password = false,
+        TextInputKind inputKind = TextInputKind.Text,
         Prop<bool>? readOnly = null,
         Prop<bool>? invalid = null,
         TextWrapping? wrapping = null,
@@ -9229,7 +9231,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewTextBox(text, placeholder, multiline, password, readOnly, invalid, wrapping, style, font, fontSize, selectAllOnFocus, checksSpelling, spellingLanguage, onTextChanged, onSubmit, onCancel));
+        var element = Builder.Place(NewTextBox(text, placeholder, multiline, password, inputKind, readOnly, invalid, wrapping, style, font, fontSize, selectAllOnFocus, checksSpelling, spellingLanguage, onTextChanged, onSubmit, onCancel));
         ApplyCommon(
             element,
             width,

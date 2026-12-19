@@ -1,3 +1,4 @@
+using Cis.Platform;
 using Cis.Reactive;
 using Cis.UI;
 using static Cis.UI.Markup;
@@ -44,7 +45,7 @@ public static class FormWindow
                 TextBox(form.Name, placeholder: "Ada Lovelace", invalid: Invalid(form, Field.Name), onSubmit: Submit,
                     focused: focus.Is(Field.Name), onLostFocus: () => form.Leave(Field.Name), accessibilityLabel: "Name", autoFocus: true));
             FieldRow(form, Field.Email, "Email", () =>
-                TextBox(form.Email, placeholder: "ada@example.com", invalid: Invalid(form, Field.Email), onSubmit: Submit,
+                TextBox(form.Email, placeholder: "ada@example.com", inputKind: TextInputKind.Email, invalid: Invalid(form, Field.Email), onSubmit: Submit,
                     focused: focus.Is(Field.Email), onLostFocus: () => form.Leave(Field.Email), accessibilityLabel: "Email"));
             FieldRow(form, Field.Password, "Password", () =>
             {

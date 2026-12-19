@@ -1036,6 +1036,7 @@ public static partial class Markup
         string placeholder,
         bool multiline,
         bool password,
+        TextInputKind inputKind,
         Prop<bool>? readOnly,
         Prop<bool>? invalid,
         TextWrapping? wrapping,
@@ -1054,6 +1055,7 @@ public static partial class Markup
         {
             IsMultiline = multiline,
             IsPassword = password,
+            InputKind = inputKind,
             Placeholder = placeholder,
             SelectsAllOnFocus = selectAllOnFocus,
         };

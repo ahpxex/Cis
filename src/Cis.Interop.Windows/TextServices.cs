@@ -39,6 +39,7 @@ internal static class TextServices
     public const uint TS_AS_TEXT_CHANGE = 0x01;
     public const uint TS_AS_SEL_CHANGE = 0x02;
     public const uint TS_AS_LAYOUT_CHANGE = 0x04;
+    public const uint TS_AS_ATTR_CHANGE = 0x08;
     public const uint TS_AS_STATUS_CHANGE = 0x10;
 
     // Locks.
@@ -108,7 +109,22 @@ internal static class TextServices
         public int type;
     }
 
-    /// <summary>An attribute's value (<c>TS_ATTRVAL</c>: its id, an overlap id and a VARIANT); never filled here, as the store has no attributes.</summary>
+    /// <summary>
+    /// The attribute of a document's text saying what it is (<c>GUID_PROP_INPUTSCOPE</c>): its value an
+    /// <c>ITfInputScope</c>, which input methods and the touch keyboard read.
+    /// </summary>
+    public static readonly Guid GUID_PROP_INPUTSCOPE = new(0x1713dd5a, 0x68e7, 0x4a5b, 0x9a, 0xf6, 0x59, 0x2a, 0x59, 0x5c, 0x77, 0x8d);
+
+    // Input scopes (InputScope), as ITfInputScope gives them.
+    public const int IS_DEFAULT = 0;
+    public const int IS_URL = 1;
+    public const int IS_EMAIL_SMTPEMAILADDRESS = 5;
+    public const int IS_NUMBER = 29;
+    public const int IS_PASSWORD = 31;
+    public const int IS_TELEPHONE_FULLTELEPHONENUMBER = 32;
+    public const int IS_SEARCH = 50;
+
+    /// <summary>An attribute's value (<c>TS_ATTRVAL</c>: its id, an overlap id and a VARIANT): the store's only one is its input scope.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct TS_ATTRVAL
     {
@@ -129,6 +145,7 @@ internal static class TextServices
         public nint value2;
 
         public const ushort VT_I4 = 3;
+        public const ushort VT_UNKNOWN = 13;
 
         public static Variant Int32(int value) => new() { vt = VT_I4, value = value };
     }
@@ -358,6 +375,10 @@ internal unsafe struct ITextStoreACPSink
 
     public int OnStatusChange(uint flags) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<ITextStoreACPSink*, uint, int>)Com.Slot(ref this, 6))(Com.This(ref this), flags);
+
+    /// <summary>The attributes <paramref name="attributes"/> of the text from <paramref name="start"/> to <paramref name="end"/> changed (<c>OnAttrsChange</c>).</summary>
+    public int OnAttrsChange(int start, int end, uint count, Guid* attributes) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ITextStoreACPSink*, int, int, uint, Guid*, int>)Com.Slot(ref this, 7))(Com.This(ref this), start, end, count, attributes);
 
     /// <summary>Gives the text services the lock they asked for (<c>RequestLock</c>): they read and edit the store inside this call.</summary>
     public int OnLockGranted(uint flags) =>

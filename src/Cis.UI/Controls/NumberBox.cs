@@ -44,6 +44,7 @@ public sealed class NumberBox : TextBox
 
     public NumberBox()
     {
+        InputKind = TextInputKind.Number;
         _stepper = new Stepper(this);
         AddChild(_stepper);
         ShowValue();
