@@ -135,13 +135,23 @@ public class InfoBarTests
         Assert.Empty(ui.Window.AuditLayout());
     }
 
-    /// <summary>One of each style: with a title and an action, closable, folding a long message.</summary>
+    /// <summary>
+    /// One of each style: with a title and an action, closable, folding a long message; in a high contrast theme of the
+    /// system's (High Contrast Black), in its colors alone, untinted and edged in its text color.
+    /// </summary>
     [Theory]
     [InlineData("light")]
     [InlineData("dark")]
+    [InlineData("high-contrast")]
     public void Bars_draw_in_both_themes(string scheme)
     {
-        using var ui = new UIHarness(Window("Bars", size: new Size(480, 360), theme: scheme == "dark" ? Theme.Dark : Theme.Light, content: () =>
+        var theme = scheme switch
+        {
+            "dark" => Theme.Dark,
+            "high-contrast" => Theme.HighContrast(ContrastThemes.Black),
+            _ => Theme.Light,
+        };
+        using var ui = new UIHarness(Window("Bars", size: new Size(480, 360), theme: theme, content: () =>
             StackPanel(padding: 16, spacing: 10, content: () =>
             {
                 InfoBar(title: "A new version is ready", message: "Restart to use it.", content: () => Button("Restart"));

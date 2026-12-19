@@ -202,6 +202,15 @@ public sealed class InfoBar : Element
     {
         var theme = Theme;
         var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
+        if (theme.HighContrastColors is not null)
+        {
+            // A high contrast theme of the system's has no tints: the window's color, edged in its text's, as the system's
+            // own notices are; the icon and words say which kind it is.
+            if (Background is null) context.FillRectangle(bounds, theme.Surface, CornerRadius);
+            if (BorderBrush is null || BorderWidth == 0) context.DrawBorder(bounds, 1, theme.Border, CornerRadius);
+            base.OnRender(context);
+            return;
+        }
         var tint = Tint(theme);
         if (Background is null)
         {
