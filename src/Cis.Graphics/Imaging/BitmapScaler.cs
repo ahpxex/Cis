@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Cis.Graphics;
 
 /// <summary>
@@ -31,7 +33,8 @@ public static class BitmapScaler
             throw new ArgumentOutOfRangeException(nameof(width),
                 $"A {source.Width} × {source.Height} bitmap shrinks to at least 1 × 1 and at most its own size, not {width} × {height}.");
         }
-        return Bitmap.Create(width, height, (source, width, height), static (pixels, state) => Shrink(state.source, state.width, state.height, pixels));
+        return Bitmap.Create(width, height, (source, width, height), static (pixels, state) =>
+            Shrink(state.source.Pixels, state.source.Width, state.source.Height, state.source.Stride, pixels, state.width, state.height, state.width * 4));
     }
 
     /// <summary>
@@ -48,7 +51,28 @@ public static class BitmapScaler
                 $"A {source.Width} × {source.Height} bitmap shrinks to at least 1 × 1 and at most its own size, not {width} × {height}.");
         }
         if (output.Length != (long)width * height * 4) throw new ArgumentException("The output's size does not match the dimensions.", nameof(output));
-        Shrink(source, width, height, output);
+        Shrink(source.Pixels, source.Width, source.Height, source.Stride, output, width, height, width * 4);
+    }
+
+    /// <summary>
+    /// As <see cref="Downscale(Bitmap, int, int, Span{byte})"/>, from pixels that aren't a bitmap's: four bytes a pixel
+    /// in rows <paramref name="sourceStride"/> bytes apart (a texture mapped to read, say), into rows
+    /// <paramref name="outputStride"/> bytes apart (part of a larger image). The channels are averaged each on its own,
+    /// so their order is the source's: BGRA comes out BGRA. Steady use allocates nothing.
+    /// </summary>
+    public static void Downscale(ReadOnlySpan<byte> source, int sourceWidth, int sourceHeight, int sourceStride, Span<byte> output, int width, int height, int outputStride)
+    {
+        if (sourceWidth < 1 || sourceHeight < 1) throw new ArgumentOutOfRangeException(nameof(sourceWidth), $"A source is at least 1 × 1, not {sourceWidth} × {sourceHeight}.");
+        if (width < 1 || height < 1 || width > sourceWidth || height > sourceHeight)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width),
+                $"A {sourceWidth} × {sourceHeight} image shrinks to at least 1 × 1 and at most its own size, not {width} × {height}.");
+        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(sourceStride, sourceWidth * 4);
+        ArgumentOutOfRangeException.ThrowIfLessThan(outputStride, width * 4);
+        if (source.Length < ((long)(sourceHeight - 1) * sourceStride) + (sourceWidth * 4)) throw new ArgumentException("The source is shorter than its rows.", nameof(source));
+        if (output.Length < ((long)(height - 1) * outputStride) + (width * 4)) throw new ArgumentException("The output is shorter than its rows.", nameof(output));
+        Shrink(source, sourceWidth, sourceHeight, sourceStride, output, width, height, outputStride);
     }
 
     /// <summary>
@@ -73,43 +97,52 @@ public static class BitmapScaler
     /// overlap is the weight, and the weights of one result pixel add up to S. As D ≤ S, a source pixel overlaps at most
     /// two result pixels, so the source is read once, row by row.
     /// </summary>
-    private static void Shrink(Bitmap source, int width, int height, Span<byte> output)
+    private static void Shrink(ReadOnlySpan<byte> pixels, int sourceWidth, int sourceHeight, int stride, Span<byte> output, int width, int height, int outputStride)
     {
-        int sourceWidth = source.Width, sourceHeight = source.Height;
-        var pixels = source.Pixels;
-        var stride = source.Stride;
         // One source row averaged across (unnormalized: each sum's weights add up to sourceWidth), and the sums of the
-        // result row being built (weights add up to sourceWidth × sourceHeight).
-        var across = new long[width * 4];
-        var sums = new long[width * 4];
-        var divisor = (long)sourceWidth * sourceHeight;
-
-        var y = 0;
-        long yEnd = sourceHeight; // Where result row y ends, in the vertical units.
-        for (var row = 0; row < sourceHeight; row++)
+        // result row being built (weights add up to sourceWidth × sourceHeight); lent, as a recording shrinks every frame.
+        var length = width * 4;
+        var acrossArray = ArrayPool<long>.Shared.Rent(length);
+        var sumsArray = ArrayPool<long>.Shared.Rent(length);
+        try
         {
-            Across(pixels.Slice(row * stride, stride), sourceWidth, width, across);
+            var across = acrossArray.AsSpan(0, length);
+            var sums = sumsArray.AsSpan(0, length);
+            sums.Clear();
+            var divisor = (long)sourceWidth * sourceHeight;
 
-            long rowStart = (long)row * height, rowEnd = rowStart + height;
-            if (rowEnd <= yEnd)
+            var y = 0;
+            long yEnd = sourceHeight; // Where result row y ends, in the vertical units.
+            for (var row = 0; row < sourceHeight; row++)
             {
-                // The row lies within result row y.
-                Add(sums, across, height);
-                if (rowEnd == yEnd) Emit(sums, output.Slice(y++ * width * 4, width * 4), divisor, ref yEnd, sourceHeight);
+                Across(pixels.Slice(row * stride, sourceWidth * 4), sourceWidth, width, across);
+
+                long rowStart = (long)row * height, rowEnd = rowStart + height;
+                if (rowEnd <= yEnd)
+                {
+                    // The row lies within result row y.
+                    Add(sums, across, height);
+                    if (rowEnd == yEnd) Emit(sums, output.Slice(y++ * outputStride, length), divisor, ref yEnd, sourceHeight);
+                }
+                else
+                {
+                    // It straddles the end of result row y: the part before goes to y, the rest starts y + 1.
+                    var before = (int)(yEnd - rowStart);
+                    Add(sums, across, before);
+                    Emit(sums, output.Slice(y++ * outputStride, length), divisor, ref yEnd, sourceHeight);
+                    Add(sums, across, height - before);
+                }
             }
-            else
-            {
-                // It straddles the end of result row y: the part before goes to y, the rest starts y + 1.
-                var before = (int)(yEnd - rowStart);
-                Add(sums, across, before);
-                Emit(sums, output.Slice(y++ * width * 4, width * 4), divisor, ref yEnd, sourceHeight);
-                Add(sums, across, height - before);
-            }
+        }
+        finally
+        {
+            ArrayPool<long>.Shared.Return(acrossArray);
+            ArrayPool<long>.Shared.Return(sumsArray);
         }
     }
 
     /// <summary>Writes the finished result row's means into <paramref name="target"/>, and starts the next row's sums.</summary>
-    private static void Emit(long[] sums, Span<byte> target, long divisor, ref long yEnd, int sourceHeight)
+    private static void Emit(Span<long> sums, Span<byte> target, long divisor, ref long yEnd, int sourceHeight)
     {
         var half = divisor / 2;
         for (var i = 0; i < target.Length; i++)
@@ -159,7 +192,7 @@ public static class BitmapScaler
         across[q + 3] += row[p + 3] * weight;
     }
 
-    private static void Add(long[] sums, long[] across, int weight)
+    private static void Add(Span<long> sums, ReadOnlySpan<long> across, int weight)
     {
         for (var i = 0; i < sums.Length; i++) sums[i] += across[i] * weight;
     }
