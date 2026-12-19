@@ -245,15 +245,23 @@ public static class SettingsWindow
         });
     }
 
-    private static string ConfirmResetText(Application app) => !app.CanAuthenticateUser
-        ? $"This {app.Platform.SystemNames.Device} has no password to ask for."
-        : app.Biometry switch
+    private static string ConfirmResetText(Application app)
+    {
+        var names = app.Platform.SystemNames;
+        if (!app.CanAuthenticateUser) return $"This {names.Device} has no {names.Password} to ask for.";
+        var biometry = app.Biometry switch
         {
-            Biometry.TouchId => "Ask for Touch ID or your password before resetting.",
-            Biometry.FaceId => "Ask for Face ID or your password before resetting.",
-            Biometry.OpticId => "Ask for Optic ID or your password before resetting.",
-            _ => "Ask for your password before resetting.",
+            Biometry.TouchId => "Touch ID",
+            Biometry.FaceId => "Face ID",
+            Biometry.OpticId => "Optic ID",
+            Biometry.WindowsHelloFace => "your face",
+            Biometry.WindowsHelloFingerprint => "your fingerprint",
+            _ => null,
         };
+        return biometry is null
+            ? $"Ask for your {names.Password} before resetting."
+            : $"Ask for {biometry} or your {names.Password} before resetting.";
+    }
 
     /// <summary>
     /// Resets the settings, first asking the user to prove they own the computer where they chose so; anything but their
