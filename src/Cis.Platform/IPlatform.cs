@@ -40,7 +40,9 @@ public interface IApplication
     /// </para>
     /// <para>
     /// What this throws is the app's failure, as from any other callback: the platform tells it through
-    /// <see cref="OnUnhandledException"/> and its entry point rethrows it; a logout the system asked for is cancelled.
+    /// <see cref="OnUnhandledException"/> and its entry point rethrows it. On macOS a logout the system asked for is then
+    /// cancelled; on Windows the session ends regardless, as it was decided before the app is told (each view's handler
+    /// was asked first, as the user closing it does, and could keep the session then).
     /// </para>
     /// </remarks>
     void OnExiting();

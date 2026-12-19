@@ -436,11 +436,46 @@ public sealed partial class WinPlatform : IPlatform
         }
     }
 
-    /// <summary>Tells the application it is ending, once, unless it failed.</summary>
+    /// <summary>
+    /// <c>WM_QUERYENDSESSION</c>: Windows asks whether the session may end (logging off, restarting, shutting down), or an
+    /// installer's Restart Manager whether it may close the app. Each view's handler is asked, as the user closing it
+    /// does (an app with unsaved work may say no, and Windows then lists it as preventing the shutdown, for the user to
+    /// decide); nothing closes yet, as another app may still refuse. Where the system says the session ends whatever the
+    /// app answers (<c>ENDSESSION_CRITICAL</c>), nothing is asked.
+    /// </summary>
+    private bool OnSessionEndQueried(nint flags)
+    {
+        if (_stopping || Failed || (flags & ENDSESSION_CRITICAL) != 0) return true;
+        foreach (var view in _views.ToArray())
+        {
+            if (!view.AskToClose()) return false;
+        }
+        // Failed as it was asked (a handler that threw), it ends through Run, which tells it and rethrows.
+        return !Failed;
+    }
+
+    /// <summary>
+    /// <c>WM_ENDSESSION</c> with the session ending (or the Restart Manager closing the app): the process may be ended
+    /// as soon as this returns, so all of the app's ending happens here, as the loop ending would do it after. The views
+    /// close (their handlers having been asked already, or not at all where the end is critical: the system decided),
+    /// posted work stops and the app is told it is ending (<see cref="IApplication.OnExiting"/>); the loop then stops,
+    /// should the process live on. What the app throws there is its failure, which <see cref="Run"/> rethrows if the
+    /// process lives that long: the session can no longer be kept from ending by then.
+    /// </summary>
+    private void OnSessionEnding()
+    {
+        if (_stopping) return;
+        foreach (var view in _views.ToArray()) view.Dispose();
+        TellExiting();
+        Stop();
+    }
+
+    /// <summary>Tells the application it is ending, once, unless it failed. Posted work stops first, as the docs promise.</summary>
     private void TellExiting()
     {
         if (_exited || Failed || !_launched) return;
         _exited = true;
+        _dispatcher?.Shutdown();
         try
         {
             _application.OnExiting();
@@ -916,6 +951,11 @@ public sealed partial class WinPlatform : IPlatform
                     return 1;
                 case WM_WTSSESSION_CHANGE:
                     platform.OnSessionChange();
+                    return 0;
+                case WM_QUERYENDSESSION:
+                    return platform.OnSessionEndQueried(lParam) ? 1 : 0;
+                case WM_ENDSESSION:
+                    if (wParam != 0) platform.OnSessionEnding();
                     return 0;
                 case WM_HOTKEY:
                     platform._globalShortcuts?.Pressed((int)wParam);

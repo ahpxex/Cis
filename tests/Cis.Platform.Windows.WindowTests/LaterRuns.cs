@@ -48,6 +48,43 @@ internal sealed class LaterRuns
                 $"the handler was asked, the view closed, and the application was told it is exiting: {app.Describe()}");
         });
 
+        // Windows ending the session (logging off, shutting down): asked, then told it ends, all of the app's ending done
+        // before the message returns, as the process may be ended right after.
+        Run("the session ending", app => Dispatcher.UIThread.Post(() =>
+        {
+            var sink = ((WinPlatform)app.Platform!).SinkHandle;
+            app.Calls.Add(SendMessageW(sink, WM_QUERYENDSESSION, 0, 0) != 0 ? "may end" : "may not end");
+            _ = SendMessageW(sink, WM_ENDSESSION, 1, 0);
+            app.Calls.Add("ended");
+        }), (app, thrown) =>
+        {
+            Check(thrown is null, $"the run returned: {thrown}");
+            Check(app.Calls.SkipWhile(c => c != "close requested").SequenceEqual(["close requested", "may end", "closed", "exiting", "ended"]),
+                $"the handler was asked, then as the session ended the view closed and the application was told it is exiting, before the message returned: {app.Describe()}");
+            Check(app.Count("exiting") == 1, $"the application was told it is exiting once: {app.Describe()}");
+        });
+
+        Run("the session ending, kept by a view, then ending after all", app =>
+        {
+            app.RefusesClose = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                var sink = ((WinPlatform)app.Platform!).SinkHandle;
+                app.Calls.Add(SendMessageW(sink, WM_QUERYENDSESSION, 0, 0) != 0 ? "may end" : "may not end");
+                // Another app refused, or this one: the session goes on.
+                _ = SendMessageW(sink, WM_ENDSESSION, 0, 0);
+                app.Calls.Add("goes on");
+                // The end the system says is critical isn't asked about.
+                app.Calls.Add(SendMessageW(sink, WM_QUERYENDSESSION, 0, ENDSESSION_CRITICAL) != 0 ? "may end" : "may not end");
+                _ = SendMessageW(sink, WM_ENDSESSION, 1, ENDSESSION_CRITICAL);
+            });
+        }, (app, thrown) =>
+        {
+            Check(thrown is null, $"the run returned: {thrown}");
+            Check(app.Calls.SkipWhile(c => c != "close requested").SequenceEqual(["close requested", "may not end", "goes on", "may end", "closed", "exiting"]),
+                $"a view that refused kept the session, nothing closing; a critical end wasn't asked about and closed it: {app.Describe()}");
+        });
+
         Run("a run that outlives its last view and ends with Quit", app =>
         {
             var platform = app.Platform!;
@@ -468,10 +505,13 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
         return null;
     }
 
+    /// <summary>Whether the handler says no when asked to close.</summary>
+    public bool RefusesClose { get; set; }
+
     public bool OnCloseRequested()
     {
         Calls.Add("close requested");
-        return true;
+        return !RefusesClose;
     }
 
     public void OnClosed()

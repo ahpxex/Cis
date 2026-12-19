@@ -33,6 +33,24 @@ internal static unsafe partial class User32
     public const uint WM_SETTINGCHANGE = 0x001A;
     public const uint WM_ACTIVATEAPP = 0x001C;
 
+    /// <summary>
+    /// The session is to end (logging off, restarting, shutting down) or, with <see cref="ENDSESSION_CLOSEAPP"/>, an
+    /// installer's Restart Manager closes the app: a top-level window answers whether it may (<c>WM_QUERYENDSESSION</c>).
+    /// </summary>
+    public const uint WM_QUERYENDSESSION = 0x0011;
+
+    /// <summary>
+    /// Whether the session ends after all (wParam nonzero) once every app was asked: the process may be ended as soon as
+    /// the window returns (<c>WM_ENDSESSION</c>).
+    /// </summary>
+    public const uint WM_ENDSESSION = 0x0016;
+
+    /// <summary>The app is closed for an installer, the session going on (<c>ENDSESSION_CLOSEAPP</c>, in lParam).</summary>
+    public const nint ENDSESSION_CLOSEAPP = 0x00000001;
+
+    /// <summary>The session ends whatever the app answers (<c>ENDSESSION_CRITICAL</c>, in lParam).</summary>
+    public const nint ENDSESSION_CRITICAL = 0x40000000;
+
     /// <summary>The window's frame is drawn active (wParam 1) or inactive, as it is activated or deactivated (<c>WM_NCACTIVATE</c>).</summary>
     public const uint WM_NCACTIVATE = 0x0086;
 
