@@ -36,6 +36,18 @@ internal static unsafe class Com
     }
 
     /// <summary>
+    /// <paramref name="obj"/>'s interface <paramref name="iid"/>, a reference the caller owns, or null where the object
+    /// has none (as an older Windows' lacks a later version of an interface).
+    /// </summary>
+    public static TResult* Query<T, TResult>(T* obj, Guid iid)
+        where T : unmanaged
+        where TResult : unmanaged
+    {
+        void* found = null;
+        return ((IUnknown*)obj)->QueryInterface(&iid, &found) >= 0 ? (TResult*)found : null;
+    }
+
+    /// <summary>
     /// Throws if <paramref name="hr"/> is a failure, naming <paramref name="call"/> and the code: the message says
     /// what failed even when no one catches it to explain.
     /// </summary>
