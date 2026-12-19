@@ -30,10 +30,12 @@ internal static class FocusRing
 
     /// <summary>
     /// The ring just inside <paramref name="shape"/>, its outer edge on the shape's: for rows of a list, which sit
-    /// edge to edge and in a view that cuts what runs past it.
+    /// edge to edge and in a view that cuts what runs past it. Over a selection (<paramref name="onSelection"/>) in a
+    /// theme with a selection foreground of its own (<see cref="Theme.SelectionForeground"/>), the ring is drawn in that,
+    /// as the ring's own color needn't read on the selection's.
     /// </summary>
-    public static void DrawFocusRingWithin(this DrawingContext context, Theme theme, Rect shape, CornerRadius radius) =>
-        context.DrawBorder(shape, theme.FocusRingWidth, theme.FocusRing, radius);
+    public static void DrawFocusRingWithin(this DrawingContext context, Theme theme, Rect shape, CornerRadius radius, bool onSelection = false) =>
+        context.DrawBorder(shape, theme.FocusRingWidth, onSelection && theme.SelectionForeground is { } over ? over : theme.FocusRing, radius);
 
     /// <summary>The ring's color: the theme's, or its error color at the same opacity while the control is invalid.</summary>
     private static Color RingColor(Theme theme, bool invalid) => invalid ? theme.Error.WithAlpha(theme.FocusRing.A) : theme.FocusRing;

@@ -238,8 +238,9 @@ public class CheckBox : ButtonBase
         var diameter = SwitchHeight - (2 * Inset);
         var knob = new Point(track.X + Inset + (diameter / 2) + (at * (SwitchWidth - SwitchHeight)), track.Y + (SwitchHeight / 2));
         context.FillCircle(new Point(knob.X, knob.Y + 0.5f), (diameter / 2) + 0.5f, new Color(0, 0, 0, 0.18f));
-        // Opaque even while disabled, as it covers the track.
-        context.FillCircle(knob, diameter / 2, enabled ? new Color(1, 1, 1) : theme.ControlFill);
+        // Opaque even while disabled, as it covers the track: in what is drawn on the accent (white, but for a high
+        // contrast theme's highlight text color), which reads on the accent and stands apart from the outline's gray.
+        context.FillCircle(knob, diameter / 2, enabled ? theme.AccentForeground : theme.ControlFill);
         if (enabled && IsPressed) context.FillCircle(knob, diameter / 2, new Color(0, 0, 0, 0.08f));
         if (IsFocusVisible) context.DrawFocusRing(theme, track, radius);
     }

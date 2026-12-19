@@ -453,7 +453,8 @@ internal sealed class ListBoxRow<T> : Element
 
     private void Show((bool Selected, bool Current, bool JoinsAbove, bool JoinsBelow) now)
     {
-        if (now.Selected != _selected)
+        var selectionChanged = now.Selected != _selected;
+        if (selectionChanged)
         {
             _selected = now.Selected;
             IsAccessibilitySelected = now.Selected;
@@ -461,11 +462,20 @@ internal sealed class ListBoxRow<T> : Element
         _current = now.Current;
         _joinsAbove = now.JoinsAbove;
         _joinsBelow = now.JoinsBelow;
-        InvalidateVisual();
+        // What the app made in it takes the selection foreground, where the theme has one.
+        if (selectionChanged && Theme.SelectionForeground is not null) InvalidateVisualTree();
+        else InvalidateVisual();
     }
 
     /// <summary>What the row shows.</summary>
     public Element Content => Children[0];
+
+    /// <summary>The theme's <see cref="Theme.SelectionForeground"/> over the selection while selected, where the theme has one.</summary>
+    protected internal override Brush? ContentForeground =>
+        base.ContentForeground ?? (_selected && Theme.SelectionForeground is { } selected ? selected : null);
+
+    /// <summary>The selection foreground for secondary text in it too, which the secondary color wouldn't read in over the selection.</summary>
+    internal override Brush? SecondaryContentForeground => _selected && Theme.SelectionForeground is { } selected ? selected : null;
 
     protected override Thickness DefaultPadding => _list.RowPadding;
 
@@ -482,7 +492,7 @@ internal sealed class ListBoxRow<T> : Element
                 _joinsBelow ? 0 : radius.BottomRight, _joinsBelow ? 0 : radius.BottomLeft);
             context.FillRectangle(bounds, _list.IsFocused ? theme.Selection : theme.InactiveSelection, fill);
         }
-        if (_current && _list.IsFocusVisible) context.DrawFocusRingWithin(theme, bounds, radius);
+        if (_current && _list.IsFocusVisible) context.DrawFocusRingWithin(theme, bounds, radius, onSelection: _selected);
     }
 
     protected internal override bool HitTestCore(Point point) => true;

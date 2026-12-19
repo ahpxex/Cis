@@ -51,7 +51,7 @@ internal sealed class WindowButtons : Element
     /// <summary>
     /// Draws the buttons in what is under them: the window's theme, unless the app says the title bar's strip is the
     /// other of light and dark (<see cref="Window.Appearance"/>, a dark page running up under the buttons of a window
-    /// whose theme is light), where they take the framework's theme of that (<see cref="Theme.For"/>), as the system's
+    /// whose theme is light), where they take the framework's theme of that (<see cref="Theme.For(ColorScheme)"/>), as the system's
     /// own buttons follow it where the system draws them.
     /// </summary>
     public void FollowAppearance()

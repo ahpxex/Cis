@@ -74,6 +74,28 @@ public abstract partial class Element
     }
 
     /// <summary>
+    /// The brush the element suggests for secondary text and icons inside it (<see cref="LabelStyle.Secondary"/>, a
+    /// count, a caption) that weren't given their own, or null to leave it to its ancestors; at the root, the theme's
+    /// <see cref="UI.Theme.SecondaryForeground"/>. What a selected row of a list picks over its theme's
+    /// <see cref="UI.Theme.SelectionForeground"/>, as text not in it would no longer read on the selection. An override
+    /// calls <see cref="InvalidateVisualTree"/> when what it picks changes.
+    /// </summary>
+    internal virtual Brush? SecondaryContentForeground => null;
+
+    /// <summary>The foreground for secondary text and icons in the element: the nearest suggestion above it, else the theme's secondary foreground.</summary>
+    internal Brush InheritedSecondaryForeground
+    {
+        get
+        {
+            for (var element = InheritsFrom; element is not null; element = element.InheritsFrom)
+            {
+                if (element.SecondaryContentForeground is { } brush) return brush;
+            }
+            return Theme.SecondaryForeground;
+        }
+    }
+
+    /// <summary>
     /// The brush the element suggests for text and icons inside it while they are disabled, when they weren't given
     /// their own: what a control picks to fade its content with itself (a label in a disabled accent button draws in its
     /// accent foreground, faded), or null to leave it to its ancestors; at the root, the theme's

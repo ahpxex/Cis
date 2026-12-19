@@ -48,6 +48,18 @@ public sealed record Theme
     /// <summary>Emphasis: the default button, selection, focus.</summary>
     public Color Accent { get; init; }
 
+    /// <summary>
+    /// Links (<see cref="UI.Link"/>): <see cref="Accent"/> unless set, so a theme in another accent has its links in it
+    /// too. A high contrast theme of the system's sets the system's link color.
+    /// </summary>
+    public Color Link
+    {
+        get => _link ?? Accent;
+        init => _link = value;
+    }
+
+    private readonly Color? _link;
+
     /// <summary>Text and icons drawn on <see cref="Accent"/>.</summary>
     public Color AccentForeground { get; init; }
 
@@ -122,6 +134,22 @@ public sealed record Theme
     public Color InactiveSelection { get; init; }
 
     /// <summary>
+    /// What is drawn over a selection, if not what is drawn there otherwise: null (as in <see cref="Light"/> and
+    /// <see cref="Dark"/>, whose selections are tints the text reads through) leaves text over <see cref="Selection"/>,
+    /// <see cref="InactiveSelection"/> and <see cref="SelectedFill"/> as it is. Set, selected text, and the text and
+    /// icons of a selected row of a list, a tree or a sidebar's navigation, are drawn in it instead (secondary text
+    /// too), as a selection in another color needs: a high contrast theme of the system's fills selections with its
+    /// highlight color, which only the highlight's text color reads on.
+    /// </summary>
+    public Color? SelectionForeground { get; init; }
+
+    /// <summary>
+    /// Whether the theme was made for more contrast than the standard look has (<see cref="WithIncreasedContrast"/>,
+    /// <see cref="HighContrast"/>), which making it again then leaves as it is.
+    /// </summary>
+    public bool HasIncreasedContrast { get; init; }
+
+    /// <summary>
     /// What is wrong: the border of a text box whose text isn't acceptable (<see cref="TextBox.IsInvalid"/>), and the
     /// words saying why. Readable as text on <see cref="Background"/> and <see cref="Surface"/>.
     /// </summary>
@@ -187,6 +215,163 @@ public sealed record Theme
 
     /// <summary>The theme for <paramref name="scheme"/>: <see cref="Light"/> or <see cref="Dark"/>.</summary>
     public static Theme For(ColorScheme scheme) => scheme == ColorScheme.Dark ? Dark : Light;
+
+    /// <summary>
+    /// The theme a window that follows the system shows, for its appearance (<paramref name="scheme"/>) and what the user
+    /// asks of contrast (<paramref name="contrast"/>): a high contrast theme in the system's colors while one is on
+    /// (<see cref="HighContrast"/>, light or dark as they are, whatever the appearance), <see cref="Light"/> or
+    /// <see cref="Dark"/> with more contrast (<see cref="WithIncreasedContrast"/>) while the user asks for more, else
+    /// <see cref="Light"/> or <see cref="Dark"/>. The same instance for the same arguments, so a window given it again
+    /// draws nothing anew; a high contrast theme's as long as no other colors were asked for since.
+    /// </summary>
+    public static Theme For(ColorScheme scheme, ContrastPreference contrast) =>
+        contrast.Colors is { } colors ? HighContrast(colors)
+        : contrast.IsIncreased ? (scheme == ColorScheme.Dark ? s_darkIncreasedContrast : s_lightIncreasedContrast)
+        : For(scheme);
+
+    /// <summary>
+    /// A high contrast theme in the colors of the system's (a Windows contrast theme): <see cref="Light"/>'s type and
+    /// metrics, its colors the system's (see <see cref="WithContrast"/>). Light or dark (<see cref="ColorScheme"/>) as
+    /// <paramref name="colors"/> are. The same instance for the same colors, as long as no other colors were asked for
+    /// since.
+    /// </summary>
+    public static Theme HighContrast(HighContrastColors colors)
+    {
+        if (s_highContrast is { } made && made.Colors == colors) return made.Theme;
+        var theme = Light.InHighContrast(colors);
+        s_highContrast = new HighContrastTheme(colors, theme);
+        return theme;
+    }
+
+    /// <summary>
+    /// This theme for what the user asks of contrast: in the system's colors while a high contrast theme is on (its
+    /// type and metrics kept), with more contrast (<see cref="WithIncreasedContrast"/>) while the user asks for more,
+    /// else this theme. For an app's own theme to follow the user as the system's does:
+    /// <c>Window(..., theme: (scheme, contrast) =&gt; mine.For(scheme).WithContrast(contrast))</c>.
+    /// </summary>
+    /// <remarks>
+    /// In the system's colors, each role is drawn in the color the system gives it: text, secondary text, lines and the
+    /// focus ring in its window text color on its window color (every surface, as the system's themes have no tones of
+    /// their own), links in its link color, what is disabled in its gray text color, controls in its button colors, the
+    /// accent and every selection in its highlight color with the highlight's text over it
+    /// (<see cref="SelectionForeground"/>). Nothing is translucent but what the pointer adds to a control, a tint of the
+    /// text color, and nothing has a shadow. The errors', warnings' and successes' colors are the text color: a system's
+    /// high contrast theme has none of its own, so what is wrong is told by words and icons. A destructive button is
+    /// filled with the text color, the window color on it, apart from the accent's highlight.
+    /// </remarks>
+    public Theme WithContrast(ContrastPreference contrast) =>
+        contrast.Colors is { } colors ? InHighContrast(colors)
+        : contrast.IsIncreased ? WithIncreasedContrast()
+        : this;
+
+    /// <summary>
+    /// This theme with more contrast, for a user who asked for it (macOS's Increase contrast): its lines, outlines and
+    /// quieter texts made stronger by mixing them towards <see cref="Foreground"/> until they reach a contrast ratio on
+    /// <see cref="Background"/>, <see cref="Surface"/> and <see cref="Muted"/> (WCAG 2's, a translucent color first
+    /// composited over each), its tints deepened, and its focus ring solid. The rest (the backgrounds, the text and
+    /// accent colors, which already read, the type and metrics) stays. A theme that already has more contrast
+    /// (<see cref="HasIncreasedContrast"/>) is returned as it is.
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item><see cref="SecondaryForeground"/> reaches 7:1, what WCAG asks of body text at its stricter level.</item>
+    /// <item><see cref="ControlBorder"/> reaches 4.5:1, so what can be acted on stands out from what only separates.</item>
+    /// <item><see cref="Border"/>, <see cref="DisabledForeground"/> and <see cref="ScrollThumb"/> reach 3:1, what WCAG asks of the parts of controls and of graphics.</item>
+    /// <item><see cref="SelectedFill"/>, <see cref="ControlFillHover"/>, <see cref="ControlFillPressed"/>, <see cref="ScrollTrack"/> and <see cref="InactiveSelection"/> are twice as opaque.</item>
+    /// <item><see cref="FocusRing"/> is opaque.</item>
+    /// </list>
+    /// </remarks>
+    public Theme WithIncreasedContrast()
+    {
+        if (HasIncreasedContrast) return this;
+        return this with
+        {
+            HasIncreasedContrast = true,
+            SecondaryForeground = Strengthened(SecondaryForeground, 7f),
+            ControlBorder = Strengthened(ControlBorder, 4.5f),
+            Border = Strengthened(Border, 3f),
+            DisabledForeground = Strengthened(DisabledForeground, 3f),
+            ScrollThumb = Strengthened(ScrollThumb, 3f),
+            SelectedFill = Deepened(SelectedFill),
+            ControlFillHover = Deepened(ControlFillHover),
+            ControlFillPressed = Deepened(ControlFillPressed),
+            ScrollTrack = Deepened(ScrollTrack),
+            InactiveSelection = Deepened(InactiveSelection),
+            FocusRing = FocusRing.WithAlpha(1),
+        };
+    }
+
+    /// <summary>This theme's type and metrics in the colors of a system's high contrast theme (see <see cref="WithContrast"/>).</summary>
+    private Theme InHighContrast(HighContrastColors colors)
+    {
+        var text = colors.WindowText;
+        // The control's face where the window's text reads on it, as the system's themes have it; otherwise the window's,
+        // as the text on controls is the window's here.
+        var face = Color.ContrastRatio(text, colors.ButtonFace) >= 4.5f ? colors.ButtonFace : colors.Window;
+        return this with
+        {
+            ColorScheme = colors.IsDark ? ColorScheme.Dark : ColorScheme.Light,
+            HasIncreasedContrast = true,
+            Background = colors.Window,
+            Surface = colors.Window,
+            Muted = colors.Window,
+            Foreground = text,
+            SecondaryForeground = text,
+            DisabledForeground = colors.GrayText,
+            Accent = colors.Highlight,
+            AccentForeground = colors.HighlightText,
+            Link = colors.HotLight,
+            Border = text,
+            ControlBorder = colors.ButtonText,
+            ControlShadow = null,
+            PopupShadow = default,
+            SelectedFill = colors.Highlight,
+            ControlFill = face,
+            ControlFillHover = text.WithAlpha(0.2f),
+            ControlFillPressed = text.WithAlpha(0.32f),
+            ControlFillDisabled = face,
+            FocusRing = text,
+            ScrollThumb = colors.ButtonText,
+            ScrollTrack = face,
+            Selection = colors.Highlight,
+            InactiveSelection = colors.Highlight,
+            SelectionForeground = colors.HighlightText,
+            Error = text,
+            ErrorFill = text,
+            ErrorForeground = colors.Window,
+            Success = text,
+            Warning = text,
+        };
+    }
+
+    /// <summary>
+    /// <paramref name="color"/>, or the nearest mix of it towards <see cref="Foreground"/> that reaches
+    /// <paramref name="least"/> as a contrast ratio on each of <see cref="Background"/>, <see cref="Surface"/> and
+    /// <see cref="Muted"/>, composited over each.
+    /// </summary>
+    private Color Strengthened(Color color, float least)
+    {
+        const float Step = 1f / 256;
+        var toward = Foreground.WithAlpha(1);
+        for (var t = 0f; t < 1; t += Step)
+        {
+            var mixed = Color.Lerp(color, toward, t);
+            if (Reads(mixed, least)) return mixed;
+        }
+        return toward;
+    }
+
+    private bool Reads(Color color, float least)
+    {
+        foreach (var surface in (ReadOnlySpan<Color>)[Background, Surface, Muted])
+        {
+            if (Color.ContrastRatio(surface.Over(color), surface) < least) return false;
+        }
+        return true;
+    }
+
+    /// <summary>A tint twice as opaque as <paramref name="tint"/>, at most opaque.</summary>
+    private static Color Deepened(Color tint) => tint.WithAlpha(MathF.Min(1, tint.A * 2));
 
     /// <summary>
     /// This theme drawn in <paramref name="accent"/> (the user's system accent color, or the app's brand color): the
@@ -325,4 +510,13 @@ public sealed record Theme
         Success = Color.FromRgb(74, 222, 128),
         Warning = Color.FromRgb(251, 191, 36),
     };
+
+    // Made after Light and Dark, which they are made from.
+    private static readonly Theme s_lightIncreasedContrast = Light.WithIncreasedContrast();
+    private static readonly Theme s_darkIncreasedContrast = Dark.WithIncreasedContrast();
+
+    // The high contrast theme made last, for the colors it was made from: the system's change seldom.
+    private static HighContrastTheme? s_highContrast;
+
+    private sealed record HighContrastTheme(HighContrastColors Colors, Theme Theme);
 }

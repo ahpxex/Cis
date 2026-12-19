@@ -115,6 +115,9 @@ public sealed partial class FlowDocumentReader : Element
     private FlowPaint? _paint;
     private Brush _paintForeground;
     private Theme? _paintTheme;
+    // What selected text is drawn with in a theme with a selection foreground, made from the paint it was made from.
+    private FlowPaint? _selectionPaint;
+    private FlowPaint? _selectionPaintFrom;
 
     public FlowDocumentReader()
     {
@@ -637,6 +640,20 @@ public sealed partial class FlowDocumentReader : Element
 
     private Brush SelectionBrush => IsFocused ? Theme.Selection : Theme.InactiveSelection;
 
+    /// <summary>
+    /// <paramref name="paint"/> with every paint and rule in <paramref name="foreground"/>, the theme's
+    /// <see cref="Theme.SelectionForeground"/>: what selected text is drawn again with, over the selection.
+    /// </summary>
+    private FlowPaint SelectionPaint(FlowPaint paint, Brush foreground)
+    {
+        if (_selectionPaint is not null && ReferenceEquals(_selectionPaintFrom, paint)) return _selectionPaint;
+        var palette = new Brush[paint.Palette.Length];
+        Array.Fill(palette, foreground);
+        _selectionPaintFrom = paint;
+        _selectionPaint = new FlowPaint(palette, foreground, paint.Placeholder, _images);
+        return _selectionPaint;
+    }
+
     /// <summary>Draws page <paramref name="index"/> (none past the ends) into <paramref name="context"/>, the highlights and the selection under its text.</summary>
     private void DrawPage(DrawingContext context, int index)
     {
@@ -649,15 +666,37 @@ public sealed partial class FlowDocumentReader : Element
             DrawHighlights(context, layout, page, origin, pageStart, pageEnd);
         }
         var (start, end) = SelectionRange;
+        var selected = Theme.SelectionForeground;
         if (end > start)
         {
             _rects.Clear();
             layout.GetSelectionBounds(page, start, end, _rects);
-            var brush = SelectionBrush;
-            foreach (var rect in _rects) context.FillRectangle(rect.Offset(origin), brush);
+            // Under the text, which reads through it; or, in a theme with a selection foreground, over it (below).
+            if (selected is null) FillSelection(context, origin);
         }
-        layout.DrawPage(context, origin, page, Paint());
+        var paint = Paint();
+        layout.DrawPage(context, origin, page, paint);
+        if (end > start && selected is { } foreground)
+        {
+            var selectionPaint = SelectionPaint(paint, foreground);
+            foreach (var rect in _rects)
+            {
+                var shown = rect.Offset(origin);
+                using (context.PushClip(shown))
+                {
+                    context.FillRectangle(shown, SelectionBrush);
+                    layout.DrawPage(context, origin, page, selectionPaint);
+                }
+            }
+        }
         layout.FinishDrawing(context);
+    }
+
+    /// <summary>Fills the selection's rectangles (in <see cref="_rects"/>, from <paramref name="origin"/>) under the text.</summary>
+    private void FillSelection(DrawingContext context, Point origin)
+    {
+        var brush = SelectionBrush;
+        foreach (var rect in _rects) context.FillRectangle(rect.Offset(origin), brush);
     }
 
     /// <summary>
@@ -674,19 +713,31 @@ public sealed partial class FlowDocumentReader : Element
         var (first, last) = ColumnRange(layout, flowTop, flowBottom);
         if (_highlights.Count > 0) DrawHighlights(context, layout, null, origin, first, last);
         var (start, end) = SelectionRange;
+        start = Math.Max(start, first);
+        end = Math.Min(end, last);
+        var selected = Theme.SelectionForeground;
         if (end > start)
         {
-            start = Math.Max(start, first);
-            end = Math.Min(end, last);
-            if (end > start)
+            _rects.Clear();
+            layout.GetSelectionBounds(start, end, _rects);
+            // Under the text, which reads through it; or, in a theme with a selection foreground, over it (below).
+            if (selected is null) FillSelection(context, origin);
+        }
+        var paint = Paint();
+        layout.Draw(context, origin, flowTop, flowBottom, paint);
+        if (end > start && selected is { } foreground)
+        {
+            var selectionPaint = SelectionPaint(paint, foreground);
+            foreach (var rect in _rects)
             {
-                _rects.Clear();
-                layout.GetSelectionBounds(start, end, _rects);
-                var brush = SelectionBrush;
-                foreach (var rect in _rects) context.FillRectangle(rect.Offset(origin), brush);
+                var shown = rect.Offset(origin);
+                using (context.PushClip(shown))
+                {
+                    context.FillRectangle(shown, SelectionBrush);
+                    layout.Draw(context, origin, MathF.Max(flowTop, rect.Top), MathF.Min(flowBottom, rect.Bottom), selectionPaint);
+                }
             }
         }
-        layout.Draw(context, origin, flowTop, flowBottom, Paint());
         layout.FinishDrawing(context);
     }
 

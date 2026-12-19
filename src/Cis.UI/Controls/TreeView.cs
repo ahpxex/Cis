@@ -315,13 +315,22 @@ public sealed class TreeViewRow : Element
         {
             _selected = selected;
             IsAccessibilitySelected = selected;
-            InvalidateVisual();
+            // What the app made in it takes the selection foreground, where the theme has one.
+            if (Theme.SelectionForeground is not null) InvalidateVisualTree();
+            else InvalidateVisual();
         }, "whether its item is selected");
         Bind(() => IsPointerOver ? index.Value : -1, hovered => tree.OnRowHover(this, hovered), "which item the pointer is over");
     }
 
     /// <summary>What the app made for the row.</summary>
     public Element Content => _content;
+
+    /// <summary>The theme's <see cref="Theme.SelectionForeground"/> over the selection while selected, where the theme has one.</summary>
+    protected internal override Brush? ContentForeground =>
+        base.ContentForeground ?? (_selected && Theme.SelectionForeground is { } selected ? selected : null);
+
+    /// <summary>The selection foreground for secondary text in it too, which the secondary color wouldn't read in over the selection.</summary>
+    internal override Brush? SecondaryContentForeground => _selected && Theme.SelectionForeground is { } selected ? selected : null;
 
     /// <summary>How deep the row's item lies.</summary>
     public int ItemLevel => _level;
@@ -376,7 +385,7 @@ public sealed class TreeViewRow : Element
         {
             var focused = _tree.IsFocused;
             context.FillRectangle(bounds, focused ? theme.Selection : theme.InactiveSelection, new CornerRadius(4));
-            if (_tree.IsFocusVisible) context.DrawFocusRingWithin(theme, bounds, 4);
+            if (_tree.IsFocusVisible) context.DrawFocusRingWithin(theme, bounds, 4, onSelection: true);
         }
         if (_expanded is { } expanded)
         {
@@ -384,7 +393,7 @@ public sealed class TreeViewRow : Element
             using (context.PushTransform(Matrix3x2.CreateTranslation(MathF.Round(box.X + ((box.Width - 10) / 2)), MathF.Round(box.Y + ((box.Height - 10) / 2)))))
             {
                 context.StrokePath(expanded ? s_expanded : s_collapsed, new StrokeStyle(1.5f, LineCap.Round, LineJoin.Round),
-                    IsEffectivelyEnabled ? theme.SecondaryForeground : theme.DisabledForeground);
+                    !IsEffectivelyEnabled ? theme.DisabledForeground : _selected && theme.SelectionForeground is { } over ? over : theme.SecondaryForeground);
             }
         }
     }

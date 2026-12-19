@@ -403,10 +403,10 @@ public partial class TextBox : Element
             var selection = _buffer.Selection;
             var composition = _buffer.Composition;
             // In a composition the input method's selection is the clause it converts, which is underlined instead.
-            if (!selection.IsEmpty && composition is null)
-            {
-                FillRanges(context, layout, origin, selection, focused ? theme.Selection : theme.InactiveSelection);
-            }
+            var selects = !selection.IsEmpty && composition is null;
+            var selectionFill = focused ? theme.Selection : theme.InactiveSelection;
+            // Under the text, which reads through it; or, in a theme with a selection foreground, over it (below).
+            if (selects && theme.SelectionForeground is null) FillRanges(context, layout, origin, selection, selectionFill);
             var foreground = Foreground ?? (enabled ? InheritedForeground : theme.DisabledForeground);
             if (_buffer.Length == 0 && _placeholder.Length > 0 && PlaceholderLayout() is { } placeholder)
             {
@@ -416,6 +416,7 @@ public partial class TextBox : Element
             {
                 layout.Draw(context, origin, foreground);
                 DrawMisspelled(context, layout, origin, theme);
+                if (selects && theme.SelectionForeground is { } selected) DrawSelectedText(context, layout, origin, selection, selectionFill, selected);
             }
             if (composition is { } composed) Underline(context, layout, origin, composed, selection, foreground);
             if (focused && enabled && _caretOn && selection.IsEmpty && !_isReadOnly)
@@ -436,6 +437,26 @@ public partial class TextBox : Element
         _rects.Clear();
         layout.GetSelectionBounds(ToShown(range.Start), ToShown(range.End), _rects);
         foreach (var rect in _rects) context.FillRectangle(rect.Offset(origin), brush);
+    }
+
+    /// <summary>
+    /// The selection over the text drawn already, for a theme with a selection foreground
+    /// (<see cref="Theme.SelectionForeground"/>): each of its rectangles filled, covering the text there, and the text
+    /// drawn again in <paramref name="foreground"/> within it.
+    /// </summary>
+    private void DrawSelectedText(DrawingContext context, TextLayout layout, Point origin, TextRange range, Brush fill, Brush foreground)
+    {
+        _rects.Clear();
+        layout.GetSelectionBounds(ToShown(range.Start), ToShown(range.End), _rects);
+        foreach (var rect in _rects)
+        {
+            var shown = rect.Offset(origin);
+            using (context.PushClip(shown))
+            {
+                context.FillRectangle(shown, fill);
+                layout.Draw(context, origin, foreground);
+            }
+        }
     }
 
     /// <summary>Underlines a composition: thinly, and thickly under the clause the input method selects in it.</summary>

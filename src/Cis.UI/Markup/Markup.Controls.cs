@@ -73,7 +73,8 @@ public static partial class Markup
     /// A window showing what <paramref name="content"/> builds, its theme worked out from the system's appearance:
     /// <c>theme: scheme =&gt; settings.ThemeFor(scheme)</c>. The function runs again when the system turns light or
     /// dark, and when a signal it reads changes, so an app's own theme (its accent, its type size, the user's choice of
-    /// light, dark or the system's) follows both. Otherwise as the other <c>Window</c>.
+    /// light, dark or the system's) follows both. To follow what the user asks of contrast too, give a function of both
+    /// (the other overload). Otherwise as the other <c>Window</c>.
     /// </summary>
     /// <param name="title">The title.</param>
     /// <param name="theme">The theme of what it shows, for the system's appearance (light or dark) as it is now.</param>
@@ -120,6 +121,60 @@ public static partial class Markup
     {
         ArgumentNullException.ThrowIfNull(theme);
         return NewWindow(title, size, sizeToContent, minSize, placement, topmost, window => Bind(() => theme(window.ColorScheme)), titleBar, extendsIntoSafeArea,
+            new WindowShape(kind, owner, borderless, transparent, backdrop, menuBar), onClosed, content);
+    }
+
+    /// <summary>
+    /// A window showing what <paramref name="content"/> builds, its theme worked out from the system's appearance and
+    /// what the user asks of contrast: <c>theme: (scheme, contrast) =&gt; settings.ThemeFor(scheme).WithContrast(contrast)</c>
+    /// (see <see cref="Theme.WithContrast"/>). The function runs again when the system turns light or dark, when the
+    /// user asks for more contrast or turns a high contrast theme on or off (<see cref="Cis.UI.Window.Contrast"/>), and
+    /// when a signal it reads changes. Otherwise as the other <c>Window</c>.
+    /// </summary>
+    /// <param name="title">The title.</param>
+    /// <param name="theme">The theme of what it shows, for the system's appearance (light or dark) and what the user asks of contrast, as they are now.</param>
+    /// <param name="size">The size it opens at, in logical units; across what <paramref name="sizeToContent"/> fits, the room its content is measured in.</param>
+    /// <param name="sizeToContent">Which of its sides fit its content as it opens; see <see cref="Cis.UI.Window.SizeToContent"/>.</param>
+    /// <param name="minSize">The smallest size the user can resize it to, in logical units; see <see cref="Cis.UI.Window.MinSize"/>.</param>
+    /// <param name="placement">Where it opens and whether in full screen, as kept from its <see cref="Cis.UI.Window.Placement"/>; see <see cref="Cis.UI.Window.InitialPlacement"/>.</param>
+    /// <param name="topmost">Whether it stays above other apps' windows.</param>
+    /// <param name="titleBar">How its title bar is drawn; see <see cref="Cis.UI.Window.TitleBar"/>.</param>
+    /// <param name="extendsIntoSafeArea">
+    /// Whether what it shows fills the whole window, under an overlay title bar; see
+    /// <see cref="Cis.UI.Window.ExtendsIntoSafeArea"/>.
+    /// </param>
+    /// <param name="kind">What kind of window it is; see <see cref="Cis.UI.Window.Kind"/>.</param>
+    /// <param name="owner">The window it belongs to, open when it opens; see <see cref="Cis.UI.Window.Owner"/>.</param>
+    /// <param name="borderless">Whether it has no frame of the system's; see <see cref="Cis.UI.Window.Borderless"/>.</param>
+    /// <param name="transparent">Whether what is behind it shows through; see <see cref="Cis.UI.Window.Transparent"/>.</param>
+    /// <param name="backdrop">A material of the system's under it; see <see cref="Cis.UI.Window.Backdrop"/>.</param>
+    /// <param name="menuBar">
+    /// Whether it draws the app's menu bar itself, where the platform puts menus in the windows (Windows); see
+    /// <see cref="Cis.UI.Window.MenuBarVisibility"/>.
+    /// </param>
+    /// <param name="onClosed">Called once it closed.</param>
+    /// <param name="content">The block that builds the one element it shows.</param>
+    public static Window Window(
+        string title,
+        Func<ColorScheme, ContrastPreference, Theme> theme,
+        Size? size = null,
+        SizeToContent sizeToContent = SizeToContent.None,
+        Size? minSize = null,
+        WindowPlacement? placement = null,
+        bool topmost = false,
+        TitleBarStyle titleBar = TitleBarStyle.Standard,
+        bool extendsIntoSafeArea = false,
+        WindowKind kind = WindowKind.Standard,
+        Window? owner = null,
+        bool borderless = false,
+        bool transparent = false,
+        WindowBackdrop backdrop = WindowBackdrop.None,
+        MenuBarVisibility menuBar = MenuBarVisibility.Automatic,
+        Action? onClosed = null,
+        Content? content = null)
+    {
+        ArgumentNullException.ThrowIfNull(theme);
+        return NewWindow(title, size, sizeToContent, minSize, placement, topmost, window => Bind(() => theme(window.ColorScheme, window.Contrast)), titleBar, extendsIntoSafeArea,
             new WindowShape(kind, owner, borderless, transparent, backdrop, menuBar), onClosed, content);
     }
 

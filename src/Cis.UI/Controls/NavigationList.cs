@@ -245,10 +245,17 @@ public sealed class NavigationItem : Element
             if (_isSelected == value) return;
             _isSelected = value;
             IsAccessibilitySelected = value;
-            // Its icon's color follows.
+            // Its icon's color follows, and its text's where the theme has a selection foreground.
             InvalidateVisualTree();
         }
     }
+
+    /// <summary>The theme's <see cref="Theme.SelectionForeground"/> over its fill while it is the place shown, where the theme has one.</summary>
+    protected internal override Brush? ContentForeground =>
+        base.ContentForeground ?? (_isSelected && Theme.SelectionForeground is { } selected ? selected : null);
+
+    /// <summary>The selection foreground for its count too, which the secondary color wouldn't read in over the fill.</summary>
+    internal override Brush? SecondaryContentForeground => _isSelected && Theme.SelectionForeground is { } selected ? selected : null;
 
     /// <summary>Raised when the user chooses it: a press, the list's arrow keys, assistive technology.</summary>
     public event Action? Chosen;
@@ -273,7 +280,7 @@ public sealed class NavigationItem : Element
         {
             // A tint rather than the accent, so the item reads as the place shown; the list's focus ring says where the keys go.
             context.FillRectangle(bounds, IsActive ? theme.SelectedFill.MultiplyAlpha(1.25f) : theme.SelectedFill, radius);
-            if (List is { IsFocusVisible: true }) context.DrawFocusRingWithin(theme, bounds, radius);
+            if (List is { IsFocusVisible: true }) context.DrawFocusRingWithin(theme, bounds, radius, onSelection: true);
         }
         else if (IsPointerOver && IsEffectivelyEnabled)
         {
@@ -342,7 +349,7 @@ public sealed class NavigationItem : Element
     /// <summary>The count: in the secondary color, a little smaller.</summary>
     private sealed class CountText : Label
     {
-        protected internal override Brush? ContentForeground => base.ContentForeground ?? Theme.SecondaryForeground;
+        protected internal override Brush? ContentForeground => base.ContentForeground ?? InheritedSecondaryForeground;
 
         private protected override float DefaultFontSize(Theme theme) => theme.FontSize - 2;
     }

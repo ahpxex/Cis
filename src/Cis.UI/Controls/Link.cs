@@ -71,7 +71,7 @@ public class Link : ButtonBase
     }
 
     protected internal override Brush? ContentForeground =>
-        base.ContentForeground ?? (IsEffectivelyEnabled ? Theme.Accent : null);
+        base.ContentForeground ?? (IsEffectivelyEnabled ? Theme.Link : null);
 
     protected internal override PointerCursor? CursorAt(Point point) =>
         base.CursorAt(point) ?? (IsEffectivelyEnabled ? PointerCursor.PointingHand : null);

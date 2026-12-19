@@ -537,7 +537,9 @@ public partial class Window : IViewHandler
 
     /// <summary>
     /// The theme of the window's elements, unless they are given their own. Until one is set, it follows the system's
-    /// appearance (<see cref="ColorScheme"/>): <see cref="Theme.Light"/> or <see cref="Theme.Dark"/>. Once one is set,
+    /// appearance (<see cref="ColorScheme"/>) and what the user asks of contrast (<see cref="Contrast"/>):
+    /// <see cref="Theme.Light"/> or <see cref="Theme.Dark"/>, with more contrast while the user asks for it, or a high
+    /// contrast theme in the system's colors while one is on (see <see cref="Theme.For(ColorScheme, ContrastPreference)"/>). Once one is set,
     /// the system draws its own parts of the window (the title bar and its buttons, the dialogs attached to it) as the
     /// theme is light or dark (<see cref="Theme.ColorScheme"/>), whatever the system's appearance.
     /// </summary>
@@ -563,7 +565,7 @@ public partial class Window : IViewHandler
         set
         {
             _themeFollowsSystem = value;
-            if (value) SetTheme(Theme.For(_colorScheme.Peek()));
+            if (value) SetTheme(Theme.For(_colorScheme.Peek(), _contrast.Peek()));
             _view?.SetAppearance(SystemPartsAppearance);
         }
     }
@@ -616,7 +618,7 @@ public partial class Window : IViewHandler
     private void SetColorScheme(ColorScheme scheme)
     {
         _colorScheme.Value = scheme;
-        if (_themeFollowsSystem) SetTheme(Theme.For(scheme));
+        if (_themeFollowsSystem) SetTheme(Theme.For(scheme, _contrast.Peek()));
     }
 
     void IViewHandler.OnColorSchemeChanged(ColorScheme scheme) =>
@@ -625,11 +627,20 @@ public partial class Window : IViewHandler
     /// <summary>
     /// What the user asked the system of contrast (the standard look until the window opens), trackable: more contrast
     /// (macOS's Increase contrast), or a high contrast theme of the system's with the colors to draw in (a Windows
-    /// contrast theme).
+    /// contrast theme). The window's theme follows it while it follows the system (<see cref="ThemeFollowsSystem"/>);
+    /// a theme of the app's own can follow it too, with <see cref="Theme.WithContrast"/>:
+    /// <c>Window(..., theme: (scheme, contrast) =&gt; mine.For(scheme).WithContrast(contrast))</c>.
     /// </summary>
     public ContrastPreference Contrast => _contrast.Value;
 
-    void IViewHandler.OnContrastChanged(in ContrastPreference contrast) => _contrast.Value = contrast;
+    private void SetContrast(ContrastPreference contrast)
+    {
+        _contrast.Value = contrast;
+        if (_themeFollowsSystem) SetTheme(Theme.For(_colorScheme.Peek(), contrast));
+    }
+
+    void IViewHandler.OnContrastChanged(in ContrastPreference contrast) =>
+        Reactive.Reactive.Batch((this, contrast), static state => state.Item1.SetContrast(state.contrast));
 
     /// <summary>
     /// How the system shows scroll bars (overlaid until the window opens): scrollers lay out and draw theirs by it, and
@@ -809,6 +820,7 @@ public partial class Window : IViewHandler
         if (_opensFullScreen && InitialPlacement is null) _ = _view.TrySetFullScreen(true);
         _safeArea.Value = _metrics.SafeArea;
         _scale.Value = LayoutScale;
+        // The contrast first, so the theme the appearance picks is made for it.
         _contrast.Value = _view.Contrast;
         SetColorScheme(_view.ColorScheme);
         _scrollBarStyle.Value = _view.ScrollBarStyle;

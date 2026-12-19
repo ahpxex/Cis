@@ -23,7 +23,8 @@ public enum LabelStyle
     /// <summary>
     /// The theme's <see cref="Theme.SecondaryForeground"/>: what is said about something else, smaller in importance
     /// (a setting's description, a date under a title). Like inherited text, and unlike a foreground of its own, it
-    /// gives way to the theme's disabled foreground while the label is disabled.
+    /// gives way to the theme's disabled foreground while the label is disabled, and to the theme's
+    /// <see cref="Theme.SelectionForeground"/> in a selected row of a list where the theme has one.
     /// </summary>
     Secondary,
 }
@@ -114,10 +115,10 @@ public class Label : Element
     /// </summary>
     internal Brush TextBrush => Foreground ?? (IsEffectivelyEnabled ? InheritedForeground : InheritedDisabledForeground);
 
-    // A secondary label suggests the theme's secondary color for itself, ahead of what the controls around it suggest;
-    // a foreground of its own comes first.
+    // A secondary label suggests the theme's secondary color for itself (or what a selected row it is in picks over a
+    // selection in another color), ahead of what the controls around it suggest; a foreground of its own comes first.
     protected internal override Brush? ContentForeground =>
-        base.ContentForeground ?? (_labelStyle == LabelStyle.Secondary ? Theme.SecondaryForeground : null);
+        base.ContentForeground ?? (_labelStyle == LabelStyle.Secondary ? InheritedSecondaryForeground : null);
 
     /// <summary>
     /// The text. Given as characters (<see cref="SetText(TextBuilder)"/>), it is made into a string the first time it

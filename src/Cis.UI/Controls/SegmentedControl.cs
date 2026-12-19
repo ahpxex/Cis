@@ -239,7 +239,9 @@ public class SegmentedControl : Element
             var pillRadius = new CornerRadius(MathF.Max(0, radius.TopLeft - Inset));
             if (enabled) context.DrawBoxShadow(pill, pillRadius, new BoxShadow(new Color(0, 0, 0, 0.14f), 0, 1, 2.5f), outsideOnly: true);
             context.FillRectangle(pill, enabled ? pillFill : theme.ControlFill, pillRadius);
-            context.DrawBorder(pill, 0.5f, new Color(0, 0, 0, theme.ColorScheme == ColorScheme.Dark ? 0.2f : 0.06f), pillRadius);
+            // Edged as a control is where the theme has more contrast: a high contrast theme's pill and track are one color.
+            if (theme.HasIncreasedContrast) context.DrawBorder(pill, 1, enabled ? theme.ControlBorder : theme.Border, pillRadius);
+            else context.DrawBorder(pill, 0.5f, new Color(0, 0, 0, theme.ColorScheme == ColorScheme.Dark ? 0.2f : 0.06f), pillRadius);
         }
         if (IsFocusVisible) context.DrawFocusRing(theme, bounds, radius);
     }
