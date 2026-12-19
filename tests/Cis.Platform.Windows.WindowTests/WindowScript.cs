@@ -894,6 +894,28 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
             Check(DibOnClipboard() is { } dib && Dib.Decode(dib) is { Width: 2, Height: 2 } plain && plain.GetPixel(0, 0) == image.GetPixel(0, 0) && plain.GetPixel(0, 1).A == 1,
                 "an app reading a plain bitmap (CF_DIB) reads the image too, opaque");
 
+            // Another app holding the clipboard for a moment (a clipboard manager reading what was copied): reading waits for it.
+            using (var held = new ManualResetEventSlim())
+            {
+                var holder = new Thread(() =>
+                {
+                    // It waits its turn too: a clipboard manager may hold it just then.
+                    var waited = Stopwatch.StartNew();
+                    while (OpenClipboard(0) == 0)
+                    {
+                        if (waited.Elapsed >= TimeSpan.FromSeconds(1)) return;
+                        Thread.Sleep(1);
+                    }
+                    held.Set();
+                    Thread.Sleep(40);
+                    _ = CloseClipboard();
+                });
+                holder.Start();
+                Check(held.Wait(TimeSpan.FromSeconds(2)), "another thread holds the clipboard");
+                Check(await clipboard.GetTextAsync() == content.Text, "while another app holds the clipboard for a moment, reading waits for it");
+                holder.Join();
+            }
+
             clipboard.Set(new ClipboardContent { Url = new Uri("https://example.com/a?b=c") });
             Check(clipboard.Formats == (ClipboardFormats.Url | ClipboardFormats.Text) && await clipboard.GetUrlAsync() == new Uri("https://example.com/a?b=c")
                     && await clipboard.GetTextAsync() == "https://example.com/a?b=c",
@@ -905,10 +927,25 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         }
     }
 
+    /// <summary>
+    /// Opens the clipboard as another app reading it would, trying again for a moment while a clipboard manager (the
+    /// system's history, the remote viewer's sync) holds it after a copy.
+    /// </summary>
+    private bool OpenClipboardOnceFree()
+    {
+        var waited = Stopwatch.StartNew();
+        while (OpenClipboard(Hwnd) == 0)
+        {
+            if (waited.Elapsed >= WinClipboard.HeldWait) return false;
+            Thread.Sleep(1);
+        }
+        return true;
+    }
+
     /// <summary>The clipboard's text as an app reading ANSI text reads it.</summary>
     private unsafe string? ReadAnsiText()
     {
-        if (OpenClipboard(Hwnd) == 0) return null;
+        if (!OpenClipboardOnceFree()) return null;
         try
         {
             var memory = GetClipboardData(DataFormats.CF_TEXT);
@@ -932,7 +969,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     /// <summary>The clipboard's <c>CF_DIB</c>, as an app reading a plain bitmap gets it.</summary>
     private unsafe byte[]? DibOnClipboard()
     {
-        if (OpenClipboard(Hwnd) == 0) return null;
+        if (!OpenClipboardOnceFree()) return null;
         try
         {
             var memory = GetClipboardData(DataFormats.CF_DIB);
