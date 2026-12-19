@@ -150,6 +150,24 @@ public sealed class RelaunchTests : IDisposable
     }
 
     [Fact]
+    public void A_folder_whose_program_is_still_held_as_the_process_ends_is_removed_once_it_is_let_go()
+    {
+        var folder = Folder;
+        var program = System.IO.Path.Combine(folder, "app.exe");
+        File.WriteAllText(program, "app");
+        // As the system holds a program's file a moment after its process's handles close.
+        var held = new FileStream(program, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var removal = WinAfterExit.RemoveFolder(folder);
+        removal.CloseAsIfExited();
+        Thread.Sleep(1500);
+        Assert.True(File.Exists(program));
+        held.Dispose();
+
+        Assert.Equal(0, removal.Wait(30_000));
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
     public void Only_full_paths_are_acted_on()
     {
         Assert.Throws<ArgumentException>(() => WinAfterExit.Relaunch("Notes.exe", _root));
