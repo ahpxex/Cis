@@ -40,6 +40,7 @@ public partial class Window : IViewHandler
     private ColorScheme? _appearance;
     private readonly Signal<ScrollBarStyle> _scrollBarStyle = new(ScrollBarStyle.Overlay);
     private readonly Signal<bool> _reducesMotion = new(false);
+    private readonly Signal<ContrastPreference> _contrast = new(ContrastPreference.Standard);
     private readonly Signal<Thickness> _safeArea = new(Thickness.Zero);
     private readonly Signal<float> _scale = new(1);
     private readonly Signal<WindowPlacement?> _placement = new(null);
@@ -622,6 +623,15 @@ public partial class Window : IViewHandler
         Reactive.Reactive.Batch((this, scheme), static state => state.Item1.SetColorScheme(state.scheme));
 
     /// <summary>
+    /// What the user asked the system of contrast (the standard look until the window opens), trackable: more contrast
+    /// (macOS's Increase contrast), or a high contrast theme of the system's with the colors to draw in (a Windows
+    /// contrast theme).
+    /// </summary>
+    public ContrastPreference Contrast => _contrast.Value;
+
+    void IViewHandler.OnContrastChanged(in ContrastPreference contrast) => _contrast.Value = contrast;
+
+    /// <summary>
     /// How the system shows scroll bars (overlaid until the window opens): scrollers lay out and draw theirs by it, and
     /// follow it when it changes.
     /// </summary>
@@ -799,6 +809,7 @@ public partial class Window : IViewHandler
         if (_opensFullScreen && InitialPlacement is null) _ = _view.TrySetFullScreen(true);
         _safeArea.Value = _metrics.SafeArea;
         _scale.Value = LayoutScale;
+        _contrast.Value = _view.Contrast;
         SetColorScheme(_view.ColorScheme);
         _scrollBarStyle.Value = _view.ScrollBarStyle;
         _reducesMotion.Value = _view.ReducesMotion;

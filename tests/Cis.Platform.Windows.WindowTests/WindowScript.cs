@@ -1120,6 +1120,8 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
 
     public void OnReducesMotionChanged(bool reduces) => _settingsHeard.Add($"reduces motion {reduces}");
 
+    public void OnContrastChanged(in ContrastPreference contrast) => _settingsHeard.Add($"contrast {contrast}");
+
     public void OnPlacementChanged(in WindowPlacement placement) => _placements.Add(placement);
 
     public WindowRegion HitTestWindow(Point position) => WindowRegion.Content;
@@ -1351,6 +1353,10 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         }
 
         public void OnReducesMotionChanged(bool reduces)
+        {
+        }
+
+        public void OnContrastChanged(in ContrastPreference contrast)
         {
         }
 

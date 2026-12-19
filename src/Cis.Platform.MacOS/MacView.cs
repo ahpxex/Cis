@@ -283,6 +283,9 @@ internal sealed partial class MacView : IPlatformView
 
     public bool ReducesMotion => _platform.ReducesMotion;
 
+    /// <summary>More contrast while Increase contrast is on; macOS has no theme of colors to give (see <see cref="MacPlatform.Contrast"/>).</summary>
+    public ContrastPreference Contrast => _platform.Contrast;
+
     /// <summary>The <c>NSWindow</c>, for the end-to-end tests that send it events.</summary>
     internal nint Window => _window;
 
@@ -1249,6 +1252,12 @@ internal sealed partial class MacView : IPlatformView
     internal void OnReducesMotionChanged(bool reduces)
     {
         if (_ready && !_closed) _handler.OnReducesMotionChanged(reduces);
+    }
+
+    /// <summary>The user asks for more contrast now, or no longer does (see <see cref="MacPlatform.OnDisplayOptionsChanged"/>).</summary>
+    internal void OnContrastChanged(ContrastPreference contrast)
+    {
+        if (_ready && !_closed) _handler.OnContrastChanged(contrast);
     }
 
     // ---- geometry ------------------------------------------------------------------------------------------

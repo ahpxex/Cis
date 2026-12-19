@@ -74,6 +74,7 @@ public sealed partial class MacPlatform : IPlatform
     private bool _screensAsleep;
     private ScrollBarStyle _scrollBarStyle;
     private bool _reducesMotion;
+    private ContrastPreference _contrast;
     private bool _screenLocked;
     private bool _sessionInactive;
     private bool _iconSet;
@@ -548,8 +549,10 @@ public sealed partial class MacPlatform : IPlatform
         Msg.SendVoid(DefaultCenter(), Sel.Get("addObserver:selector:name:object:"), _delegate, Sel.Get("cisScrollerStyleChanged:"),
             Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSPreferredScrollerStyleDidChangeNotification"), 0);
 
-        // Less motion: one of the display options the workspace announces together (contrast, transparency, motion).
+        // Less motion and more contrast: two of the display options the workspace announces together (contrast,
+        // transparency, motion).
         _reducesMotion = ReadReducesMotion();
+        _contrast = ReadContrast();
         Msg.SendVoid(workspace, Sel.Get("addObserver:selector:name:object:"), _delegate, Sel.Get("cisDisplayOptionsChanged:"),
             Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification"), 0);
 
@@ -629,16 +632,37 @@ public sealed partial class MacPlatform : IPlatform
     private static bool ReadReducesMotion() =>
         Msg.SendBool(Msg.Send(ObjCRuntime.GetClass("NSWorkspace"), Sel.Get("sharedWorkspace")), Sel.Get("accessibilityDisplayShouldReduceMotion"));
 
+    /// <summary>What the user asks of contrast now, as the views report it (<see cref="IPlatformView.Contrast"/>).</summary>
+    internal ContrastPreference Contrast => _contrast;
+
     /// <summary>
-    /// The user changed one of the display options the Accessibility settings have: each view tells its handler if
-    /// asking for less motion was the one.
+    /// <c>-[NSWorkspace accessibilityDisplayShouldIncreaseContrast]</c>: Increase contrast in the Accessibility
+    /// settings. macOS gives no colors for it (AppKit's own controls draw a high contrast variant of their look), so it
+    /// is more contrast in the app's own look.
+    /// </summary>
+    private static ContrastPreference ReadContrast() =>
+        Msg.SendBool(Msg.Send(ObjCRuntime.GetClass("NSWorkspace"), Sel.Get("sharedWorkspace")), Sel.Get("accessibilityDisplayShouldIncreaseContrast"))
+            ? ContrastPreference.Increased
+            : ContrastPreference.Standard;
+
+    /// <summary>
+    /// The user changed one of the display options the Accessibility settings have: each view tells its handler of
+    /// those it follows that changed, asking for less motion and for more contrast.
     /// </summary>
     internal void OnDisplayOptionsChanged()
     {
         var reduces = ReadReducesMotion();
-        if (reduces == _reducesMotion) return;
-        _reducesMotion = reduces;
-        foreach (var view in _views.ToArray()) view.OnReducesMotionChanged(reduces);
+        if (reduces != _reducesMotion)
+        {
+            _reducesMotion = reduces;
+            foreach (var view in _views.ToArray()) view.OnReducesMotionChanged(reduces);
+        }
+        var contrast = ReadContrast();
+        if (contrast != _contrast)
+        {
+            _contrast = contrast;
+            foreach (var view in _views.ToArray()) view.OnContrastChanged(contrast);
+        }
     }
 
     private static nint WorkspaceCenter() =>

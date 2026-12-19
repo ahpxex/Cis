@@ -29,6 +29,8 @@ public partial class HeadlessTests
 
         public void OnReducesMotionChanged(bool reduces) => Calls.Add($"reduces motion {reduces}");
 
+        public void OnContrastChanged(in ContrastPreference contrast) => Calls.Add($"contrast {contrast}");
+
         /// <summary>The placements the view told, apart from <see cref="Calls"/>: a resize tells one after its metrics.</summary>
         public List<WindowPlacement> Placements { get; } = [];
 
@@ -199,6 +201,40 @@ public partial class HeadlessTests
         view.SetReducesMotion(false);
         Assert.Equal(["reduces motion False"], handler.Calls);
         Assert.False(view.ReducesMotion);
+        Assert.Equal(0, platform.RenderFrames());
+    }
+
+    [Fact]
+    public void A_view_says_what_the_user_asks_of_contrast_and_hears_when_that_changes()
+    {
+        var (_, standard, _) = Open();
+        Assert.Equal(ContrastPreference.Standard, standard.Contrast);
+        Assert.False(standard.Contrast.IsIncreased);
+        Assert.Null(standard.Contrast.Colors);
+        var (platform, view, handler) = Open(new HeadlessOptions { Contrast = ContrastPreference.Increased });
+        Assert.True(view.Contrast.IsIncreased);
+        Assert.Null(view.Contrast.Colors);
+        platform.RenderFrames();
+        handler.Calls.Clear();
+
+        view.SetContrast(ContrastPreference.Increased);
+        Assert.Empty(handler.Calls);
+        // A theme of the system's: its colors, and more contrast with them.
+        var black = new HighContrastColors(Colors.Black, Colors.White, Color.FromRgb(0x1A, 0xEB, 0xFF), Colors.Black,
+            Color.FromRgb(0xFF, 0xFF, 0x00), Color.FromRgb(0x3F, 0xF2, 0x3F), Colors.Black, Colors.White);
+        view.SetContrast(ContrastPreference.HighContrast(black));
+        Assert.Equal(["contrast High contrast (dark)"], handler.Calls);
+        Assert.True(view.Contrast.IsIncreased);
+        Assert.Equal(black, view.Contrast.Colors);
+        Assert.True(black.IsDark);
+        // Another theme is another contrast, though both are on.
+        var white = black with { Window = Colors.White, WindowText = Colors.Black, ButtonFace = Colors.White, ButtonText = Colors.Black };
+        Assert.False(white.IsDark);
+        view.SetContrast(ContrastPreference.HighContrast(white));
+        view.SetContrast(ContrastPreference.HighContrast(white));
+        view.SetContrast(ContrastPreference.Standard);
+        Assert.Equal(["contrast High contrast (dark)", "contrast High contrast (light)", "contrast Standard"], handler.Calls);
+        // No frame is asked for: the handler asks if what it shows follows.
         Assert.Equal(0, platform.RenderFrames());
     }
 

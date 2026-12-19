@@ -59,6 +59,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     private int _frames;
     private readonly List<ColorScheme> _schemes = new();
     private readonly List<bool> _motions = new();
+    private readonly List<ContrastPreference> _contrasts = [];
     private TimeSpan _lastFrame;
     private TimeSpan _maxGap;
     private bool _measureGaps;
@@ -298,11 +299,17 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         var workspace = Msg.Send(ObjCRuntime.GetClass("NSWorkspace"), Sel.Get("sharedWorkspace"));
         var reduces = Msg.SendBool(workspace, Sel.Get("accessibilityDisplayShouldReduceMotion"));
         Check(view.ReducesMotion == reduces, $"the view reports Reduce motion as the workspace has it: {view.ReducesMotion}, the workspace {reduces}");
+        // Increase contrast likewise: more contrast without colors, as macOS gives none.
+        var increases = Msg.SendBool(workspace, Sel.Get("accessibilityDisplayShouldIncreaseContrast"));
+        Check(view.Contrast == (increases ? ContrastPreference.Increased : ContrastPreference.Standard),
+            $"the view reports Increase contrast as the workspace has it, without colors: {view.Contrast}, the workspace {increases}");
         Msg.SendVoid(Msg.Send(workspace, Sel.Get("notificationCenter")), Sel.Get("postNotificationName:object:"),
             Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification"), workspace);
         await Frames(2);
         Check(_motions.Count == 0 && view.ReducesMotion == reduces,
             $"display options announced without Reduce motion changing: the handler heard nothing: {string.Join(", ", _motions)}");
+        Check(_contrasts.Count == 0 && view.Contrast.IsIncreased == increases,
+            $"nor of contrast, which didn't change either: {string.Join(", ", _contrasts)}");
 
         await OverlaidTitleBar();
         await OpenPanel();
@@ -891,6 +898,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     }
 
     public void OnReducesMotionChanged(bool reduces) => _motions.Add(reduces);
+
+    public void OnContrastChanged(in ContrastPreference contrast) => _contrasts.Add(contrast);
 
     // The placements the view told, in order.
     private readonly List<WindowPlacement> _placements = [];

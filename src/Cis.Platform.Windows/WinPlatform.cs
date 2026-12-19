@@ -946,6 +946,9 @@ public sealed partial class WinPlatform : IPlatform
                 case WM_SETTINGCHANGE:
                     platform.OnSettingChange(wParam, lParam);
                     return DefWindowProcW(hwnd, message, wParam, lParam);
+                case WM_SYSCOLORCHANGE:
+                    platform.UpdateContrast();
+                    return 0;
                 case WM_POWERBROADCAST:
                     platform.OnPowerBroadcast(wParam, lParam);
                     return 1;

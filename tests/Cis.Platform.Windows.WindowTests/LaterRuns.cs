@@ -458,6 +458,10 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
     {
     }
 
+    public void OnContrastChanged(in ContrastPreference contrast)
+    {
+    }
+
     public void OnPlacementChanged(in WindowPlacement placement)
     {
     }

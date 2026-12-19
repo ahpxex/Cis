@@ -26,6 +26,8 @@ internal sealed partial class WindowScript
         var style = dynamic is 0 ? ScrollBarStyle.Always : ScrollBarStyle.Overlay;
         Check(view.ScrollBarStyle == style, $"its scroll bars show as Always show scrollbars says: {view.ScrollBarStyle}, DynamicScrollbars {dynamic ?? "(none, hiding)"}");
 
+        HighContrast(view);
+
         var light = _platform!.GetSystemColors(ColorScheme.Light);
         var dark = _platform.GetSystemColors(ColorScheme.Dark);
         Check(light is { } l && dark is { } d && l.Accent.A == 1 && d.Accent.A == 1 && Luminance(d.Accent) > Luminance(l.Accent),
@@ -52,6 +54,8 @@ internal sealed partial class WindowScript
             _ = SendMessageW(hidden, WM_SETTINGCHANGE, 0, (nint)area);
         }
         _ = SendMessageW(hidden, WM_SETTINGCHANGE, SPI_SETCLIENTAREAANIMATION, 0);
+        _ = SendMessageW(hidden, WM_SETTINGCHANGE, SPI_SETHIGHCONTRAST, 0);
+        _ = SendMessageW(hidden, WM_SYSCOLORCHANGE, 0, 0);
         Check(_settingsHeard.Count == 0, $"a broadcast that changed nothing tells no one: {string.Join(", ", _settingsHeard)}");
 
         // The frame: dark while the app asks for dark, the user's mode again once it no longer asks.
@@ -67,6 +71,33 @@ internal sealed partial class WindowScript
             $"the app's appearance draws it {other}, the view's color scheme still the user's, nothing told: {view.ColorScheme}, {string.Join(", ", _settingsHeard)}");
         view.SetAppearance(null);
         Check(FrameIsDark(view) == (scheme == ColorScheme.Dark), "without it, the frame is in the user's mode again");
+    }
+
+    /// <summary>
+    /// Whether a contrast theme is on, as the registry keeps it (the <c>Flags</c> of <c>Control Panel\Accessibility\HighContrast</c>,
+    /// <c>HCF_HIGHCONTRASTON</c> its lowest bit), and its colors as <c>Control Panel\Colors</c> keeps them ("R G B"),
+    /// which the system colors are while it is on: the view reports the same.
+    /// </summary>
+    private void HighContrast(WinView view)
+    {
+        var flags = Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Accessibility\HighContrast", "Flags", null) as string;
+        var on = int.TryParse(flags, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var bits) && (bits & 1) != 0;
+        Check(view.Contrast.IsIncreased == on && (view.Contrast.Colors is not null) == on,
+            $"the view reports a contrast theme as the registry has it: {view.Contrast}, HighContrast Flags {flags ?? "(none)"}");
+        if (!on || view.Contrast.Colors is not { } colors)
+        {
+            NotChecked("a contrast theme's colors: none is on (turning one on is the user's, checked by hand)");
+            return;
+        }
+        static Color? Kept(string name) =>
+            Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Colors", name, null) is string { } value
+            && value.Split(' ') is [var r, var g, var b]
+                ? Color.FromRgb(byte.Parse(r, System.Globalization.CultureInfo.InvariantCulture), byte.Parse(g, System.Globalization.CultureInfo.InvariantCulture), byte.Parse(b, System.Globalization.CultureInfo.InvariantCulture))
+                : null;
+        Check(Kept("Window") == colors.Window && Kept("WindowText") == colors.WindowText && Kept("Hilight") == colors.Highlight
+            && Kept("HilightText") == colors.HighlightText && Kept("HotTrackingColor") == colors.HotLight && Kept("GrayText") == colors.GrayText
+            && Kept("ButtonFace") == colors.ButtonFace && Kept("ButtonText") == colors.ButtonText,
+            $"its colors are the theme's, as Control Panel\\Colors keeps them: {colors}");
     }
 
     /// <summary>Whether the DWM draws the window's frame dark; null where it doesn't say.</summary>

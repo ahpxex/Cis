@@ -42,6 +42,7 @@ public sealed partial class WinPlatform
         _darkColors = _settings.GetColors(ColorScheme.Dark);
         _reducesMotion = WinSettings.ReducesMotion;
         _scrollBarStyle = _settings.ScrollBarStyle;
+        StartContrast();
     }
 
     private void StopSettings()
@@ -59,6 +60,7 @@ public sealed partial class WinPlatform
     {
         if (Failed || _settings is null) return;
         if (action == SPI_SETCLIENTAREAANIMATION) UpdateReducesMotion();
+        if (action == SPI_SETHIGHCONTRAST) UpdateContrast();
         if (area != 0 && MemoryMarshal.CreateReadOnlySpanFromNullTerminated((char*)area).SequenceEqual("ImmersiveColorSet"))
         {
             UpdateColors();

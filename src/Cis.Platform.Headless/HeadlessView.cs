@@ -85,6 +85,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         ColorScheme = platform.Options.ColorScheme;
         ScrollBarStyle = platform.Options.ScrollBarStyle;
         ReducesMotion = platform.Options.ReducesMotion;
+        Contrast = platform.Options.Contrast;
         // A new view asks for its first frame itself (see IPlatform.CreateView).
         IsFrameRequested = true;
     }
@@ -536,6 +537,21 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         if (reduces == ReducesMotion) return;
         ReducesMotion = reduces;
         _handler.OnReducesMotionChanged(reduces);
+    }
+
+    public ContrastPreference Contrast { get; private set; }
+
+    /// <summary>
+    /// Asks for <paramref name="contrast"/>, as the user does in the system's settings (turning more contrast or a high
+    /// contrast theme on or off, or choosing another theme), and tells the handler if it differs from what it was.
+    /// </summary>
+    public void SetContrast(ContrastPreference contrast)
+    {
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        if (contrast == Contrast) return;
+        Contrast = contrast;
+        _handler.OnContrastChanged(contrast);
     }
 
     /// <inheritdoc/>

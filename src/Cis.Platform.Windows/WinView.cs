@@ -221,6 +221,9 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
 
     public bool ReducesMotion => _platform.ReducesMotion;
 
+    /// <summary>A contrast theme with its colors while one is on, else the standard look (see <see cref="WinContrast"/>).</summary>
+    public ContrastPreference Contrast => _platform.Contrast;
+
     /// <summary>The user switched between light and dark mode: the frame follows unless the app set the window's appearance, and the handler hears it.</summary>
     internal void OnSystemColorSchemeChanged(ColorScheme scheme)
     {
@@ -232,6 +235,11 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     internal void OnSystemReducesMotionChanged(bool reduces)
     {
         if (_ready && !_closed && !_platform.Failed) _handler.OnReducesMotionChanged(reduces);
+    }
+
+    internal void OnSystemContrastChanged(ContrastPreference contrast)
+    {
+        if (_ready && !_closed && !_platform.Failed) _handler.OnContrastChanged(contrast);
     }
 
     internal void OnSystemScrollBarStyleChanged(ScrollBarStyle style)

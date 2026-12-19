@@ -118,6 +118,13 @@ public interface IPlatformView : IDisposable
     bool ReducesMotion { get; }
 
     /// <summary>
+    /// What the user asked of contrast: the standard look, more contrast (on macOS, Increase contrast in the
+    /// Accessibility settings), or a high contrast theme of the system's with the colors to draw in (on Windows, a
+    /// contrast theme). Changes arrive through <see cref="IViewHandler.OnContrastChanged"/>.
+    /// </summary>
+    ContrastPreference Contrast { get; }
+
+    /// <summary>
     /// Asks for <see cref="IViewHandler.OnFrame"/> at the next display refresh. Requests coalesce; frames are only
     /// produced when requested, so an idle UI costs nothing.
     /// </summary>
@@ -546,6 +553,13 @@ public interface IViewHandler
     /// requested: request one if what is shown follows it.
     /// </summary>
     void OnReducesMotionChanged(bool reduces);
+
+    /// <summary>
+    /// The user now asks for <paramref name="contrast"/> (<see cref="IPlatformView.Contrast"/>): turned more contrast
+    /// or a high contrast theme on or off, or chose another theme, whose colors then differ. No frame is requested:
+    /// request one if what is shown follows it.
+    /// </summary>
+    void OnContrastChanged(in ContrastPreference contrast);
 
     /// <summary>
     /// A desktop window moved, was resized outside full screen, went into or out of full screen, or was maximized,

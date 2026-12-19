@@ -620,6 +620,10 @@ internal sealed partial class WindowScript
         {
         }
 
+        public void OnContrastChanged(in ContrastPreference contrast)
+        {
+        }
+
         public void OnPlacementChanged(in WindowPlacement placement)
         {
         }

@@ -208,6 +208,12 @@ public sealed record HeadlessOptions
     public bool ReducesMotion { get; init; }
 
     /// <summary>
+    /// What new views report the user asks of contrast (the standard look unless set); <see cref="HeadlessView.SetContrast"/>
+    /// switches it for one.
+    /// </summary>
+    public ContrastPreference Contrast { get; init; }
+
+    /// <summary>
     /// The height of the strip a <see cref="TitleBarStyle.Overlay"/> title bar's buttons sit in: added to the top of
     /// such a view's safe area, as on macOS.
     /// </summary>

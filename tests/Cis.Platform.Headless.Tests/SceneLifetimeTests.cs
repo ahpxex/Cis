@@ -76,6 +76,10 @@ public class SceneLifetimeTests
         {
         }
 
+        public void OnContrastChanged(in ContrastPreference contrast)
+        {
+        }
+
         public void OnPlacementChanged(in WindowPlacement placement)
         {
         }

@@ -180,6 +180,11 @@ internal sealed class PopupSurface : IViewHandler
     {
     }
 
+    void IViewHandler.OnContrastChanged(in ContrastPreference contrast)
+    {
+        // The window follows the system itself, as its own view tells it.
+    }
+
     void IViewHandler.OnPlacementChanged(in WindowPlacement placement)
     {
         // Placed by the window; moved with it by the system.
