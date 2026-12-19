@@ -1244,9 +1244,16 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     }
 
     /// <summary>Checks the thread that ran the platform once the run returned: its apartment is the one it had before.</summary>
-    public void CheckAfterRun(ApartmentState before)
+    /// <summary>
+    /// Checks what the run left behind: the main thread back in its apartment (unless <paramref name="heldByOthers"/>
+    /// says COM another component initialized still holds it, see <see cref="ComInitializations"/>), and nothing the
+    /// app put in the shell.
+    /// </summary>
+    public void CheckAfterRun(ApartmentState before, string? heldByOthers)
     {
-        Check(Thread.CurrentThread.GetApartmentState() == before, $"after the run the main thread is a {before} apartment again: {Thread.CurrentThread.GetApartmentState()}");
+        var after = Thread.CurrentThread.GetApartmentState();
+        if (after != before && heldByOthers is not null) NotChecked($"the main thread a {before} apartment again after the run: {heldByOthers}");
+        else Check(after == before, $"after the run the main thread is a {before} apartment again: {after}");
         CheckJumpListGone();
         CheckStatusItemGone();
         CheckToastsGone();

@@ -256,12 +256,14 @@ internal sealed class LaterRuns
         Exception? thrown = null;
         var caller = 0;
         var after = ApartmentState.Unknown;
+        string? heldByOthers = null;
         var before = _failures.Count;
         using (new Timer(_ => Stalled(name), null, s_limit, Timeout.InfiniteTimeSpan))
         {
             var thread = new Thread(() =>
             {
                 caller = Environment.CurrentManagedThreadId;
+                using var initializations = ComInitializations.Start();
                 try
                 {
                     WinPlatform.Run(app);
@@ -271,6 +273,7 @@ internal sealed class LaterRuns
                     thrown = ex;
                 }
                 after = Thread.CurrentThread.GetApartmentState();
+                heldByOthers = initializations.HeldByOthers();
             })
             {
                 Name = name,
@@ -281,7 +284,8 @@ internal sealed class LaterRuns
         }
         Check(app.Count("launched") == 1, $"the application launched once: {app.Describe()}");
         Check(app.LaunchThread == caller, $"the platform ran on the calling thread, a {apartment} apartment before");
-        Check(after == apartment, $"after the run the calling thread is a {apartment} apartment again: {after}");
+        if (after != apartment && heldByOthers is not null) _notChecked.Add($"{name}: the calling thread a {apartment} apartment again after the run: {heldByOthers}");
+        else Check(after == apartment, $"after the run the calling thread is a {apartment} apartment again: {after}");
         check(app, thrown);
         for (var i = before; i < _failures.Count; i++) _failures[i] = $"{name}: {_failures[i]}";
     }

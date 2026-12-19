@@ -22,7 +22,11 @@ namespace Cis.Platform.Windows;
 /// multithreaded one unless <c>Main</c> says <c>[STAThread]</c>, which top-level statements can't. The runtime lets
 /// go of that apartment when asked, so <see cref="Run"/> makes the thread a single-threaded one for the run and puts it
 /// back after; a thread whose apartment something else chose (native code that initialized COM on it) can't be
-/// changed, and <see cref="Run"/> says so rather than running the app elsewhere.
+/// changed, and <see cref="Run"/> says so rather than running the app elsewhere. Putting it back takes COM off the
+/// thread, which only works when nothing else still holds it: Windows' input method initializes COM on the thread when
+/// a window is activated and normally undoes that when the thread's last window closes, but on Windows Server it now
+/// and then doesn't, and the thread then stays a single-threaded apartment (a later <see cref="Run"/> on it is
+/// fine with that).
 /// </para>
 /// <para>
 /// Exceptions never cross into the system. One thrown by the application into the platform (from a window's message,

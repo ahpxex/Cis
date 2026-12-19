@@ -29,6 +29,7 @@ foreach (var software in (ReadOnlySpan<bool>)[false, true])
     Environment.SetEnvironmentVariable("CIS_RENDERER", software ? "software" : "d3d11");
     var apartment = Thread.CurrentThread.GetApartmentState();
     var script = new WindowScript(Environment.CurrentManagedThreadId, software);
+    using var initializations = ComInitializations.Start();
     using (new Timer(_ => script.CheckProgress(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)))
     {
         try
@@ -41,7 +42,7 @@ foreach (var software in (ReadOnlySpan<bool>)[false, true])
             return 2;
         }
     }
-    script.CheckAfterRun(apartment);
+    script.CheckAfterRun(apartment, initializations.HeldByOthers());
     result = Math.Max(result, script.Report());
 }
 Environment.SetEnvironmentVariable("CIS_RENDERER", renderer);
