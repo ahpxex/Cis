@@ -24,13 +24,32 @@ public static class TodoIcons
 
     /// <summary>
     /// <paramref name="icon"/> on a disc in <paramref name="disc"/>, <paramref name="size"/> across, as the sidebar shows
-    /// each list: in white, or in <paramref name="glyph"/>. The icon fills about the middle three fifths of the disc, inside
-    /// a whole number of points of padding, so the disc is exactly its size.
+    /// each list: in white, or in <paramref name="glyph"/> (each worked out from the theme, as it changes). The icon fills
+    /// about the middle three fifths of the disc, inside a whole number of points of padding, so the disc is exactly its
+    /// size.
     /// </summary>
-    public static Icon Disc(VectorIcon icon, float size, BrushValue disc, BrushValue? glyph = null, Alignment? horizontalAlignment = null)
+    /// <remarks>
+    /// In a high contrast theme of the system's, whose colors pair only with its own, the disc is its icon alone, in the
+    /// same place: in <paramref name="highContrastGlyph"/>, else in the foreground around it (the text's, or a chosen
+    /// row's selection foreground).
+    /// </remarks>
+    public static void Disc(VectorIcon icon, float size, Func<Theme, Color> disc, Func<Theme, Color>? glyph = null,
+        Func<Theme, Color>? highContrastGlyph = null, Alignment? horizontalAlignment = null)
     {
         var padding = MathF.Round(size * 0.2f);
-        return Icon(icon, size: size - (2 * padding), padding: padding, background: disc, cornerRadius: size / 2, foreground: glyph ?? Colors.White,
-            horizontalAlignment: horizontalAlignment, verticalAlignment: Alignment.Center);
+        var theme = UseTheme();
+        Switch(() => Palette.InHighContrast(theme.Value), inHighContrast =>
+        {
+            if (inHighContrast)
+            {
+                Icon(icon, size: size - (2 * padding), padding: padding, foreground: highContrastGlyph is null ? null : (BrushValue?)Themed(highContrastGlyph),
+                    horizontalAlignment: horizontalAlignment, verticalAlignment: Alignment.Center);
+            }
+            else
+            {
+                Icon(icon, size: size - (2 * padding), padding: padding, background: Themed(disc), cornerRadius: size / 2,
+                    foreground: glyph is null ? (BrushValue)Colors.White : Themed(glyph), horizontalAlignment: horizontalAlignment, verticalAlignment: Alignment.Center);
+            }
+        });
     }
 }

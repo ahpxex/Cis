@@ -33,7 +33,10 @@ public static class Sidebar
             });
     }
 
-    /// <summary>The smart lists as tiles, two to a row: the one shown is filled with its color.</summary>
+    /// <summary>
+    /// The smart lists as tiles, two to a row: the one shown is filled with its color (in high contrast, with the accent,
+    /// the others edged in the controls' outline).
+    /// </summary>
     private static void SmartTiles(ViewState view, int row)
     {
         var lists = Enum.GetValues<SmartList>();
@@ -45,18 +48,18 @@ public static class Sidebar
 
     private static void SmartTile(ViewState view, SmartList list, int row, int column)
     {
-        var color = Palette.Of(list);
         var shown = Bind(() => view.IsShowing(list));
         Button(row: row, column: column, style: ButtonStyle.Plain, cornerRadius: 10, accessibilityLabel: list.ToString(), accessibilitySelected: shown,
-            background: Themed(t => shown.Value ? color : Palette.Tile(t)), onClick: () => view.Show(list),
-            content: () => Grid(columns: [Fill(), Auto], rows: [Auto, Auto], rowSpacing: 6, padding: new Thickness(9, 8, 10, 7), content: () =>
+            background: Themed(t => Palette.Tile(t, list, shown.Value)), borderWidth: 1, borderBrush: Themed(Palette.TileEdge), onClick: () => view.Show(list),
+            content: () => Grid(columns: [Fill(), Auto], rows: [Auto, Auto], rowSpacing: 6, padding: new Thickness(8, 7, 9, 6), content: () =>
             {
-                TodoIcons.Disc(Palette.IconOf(list), 26, disc: Bind(() => shown.Value ? Colors.White : color),
-                    glyph: Bind(() => shown.Value ? color : Colors.White), horizontalAlignment: Alignment.Start);
+                TodoIcons.Disc(Palette.IconOf(list), 26, disc: t => shown.Value ? Palette.OnTile(t) : Palette.Tile(t, list, shown: true),
+                    glyph: t => shown.Value ? Palette.Tile(t, list, shown: true) : Palette.OnTile(t),
+                    highContrastGlyph: t => shown.Value ? Palette.OnTile(t) : t.Foreground, horizontalAlignment: Alignment.Start);
                 Label(() => $"{view.Store.Count(list)}", column: 1, fontSize: 22, fontWeight: 700, verticalAlignment: Alignment.Center,
-                    foreground: Themed(t => shown.Value ? Colors.White : t.Foreground));
+                    foreground: Themed(t => shown.Value ? Palette.OnTile(t) : t.Foreground));
                 Label(list.ToString(), row: 1, columnSpan: 2, fontWeight: 600,
-                    foreground: Themed(t => shown.Value ? Colors.White : t.SecondaryForeground));
+                    foreground: Themed(t => shown.Value ? Palette.OnTile(t) : t.SecondaryForeground));
             }));
     }
 
@@ -78,7 +81,7 @@ public static class Sidebar
             {
                 var over = new Signal<bool>(false);
                 NavigationItem(chosen, new Showing.Custom(list), Bind(() => list.Name.Value), count: Bind<int?>(() => view.Store.Count(list)),
-                    background: Themed(t => over.Value ? t.SelectedFill : Colors.Transparent),
+                    background: Themed(t => over.Value ? Palette.DropTarget(t) : Colors.Transparent),
                     onDragOver: e => over.Value = Take(e, list), onDragLeave: () => over.Value = false,
                     onDrop: e =>
                     {
@@ -86,7 +89,7 @@ public static class Sidebar
                         if (e.LocalData is Reminder reminder) view.MoveTo(reminder, list);
                         else if (e.Content is { } content) view.Accept(content, list);
                     },
-                    content: () => TodoIcons.Disc(TodoIcons.List, 24, disc: Bind(() => Palette.Of(list.Color.Value))));
+                    content: () => TodoIcons.Disc(TodoIcons.List, 24, disc: t => Palette.Mark(t, Palette.Of(list.Color.Value))));
             }, key: list => list.Id);
         });
     }

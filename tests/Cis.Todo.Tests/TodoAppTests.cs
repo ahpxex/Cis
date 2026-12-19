@@ -2,6 +2,7 @@ using Cis.Platform;
 using Cis.Platform.Headless;
 using Cis.Testing;
 using Cis.UI;
+using Brush = Cis.Graphics.Brush;
 
 namespace Cis.Todo.Tests;
 
@@ -648,6 +649,93 @@ public class TodoAppTests
         ui.View.SetColorScheme(ColorScheme.Light);
         ui.Frames();
         Assert.Equal(ColorScheme.Light, ui.App.MainWindow!.ColorScheme);
+    }
+
+    /// <summary>
+    /// In a high contrast theme of the system's, the app is in its colors alone: the lists' colors give way to its text
+    /// color, the shown tile and the shown list are filled with its highlight (their words in its highlight's text), the
+    /// discs are their icons alone, the tiles are edged, and the chosen reminder is outlined in the highlight. Dark (High
+    /// Contrast Black) on a list with a reminder chosen, and light (High Contrast White) on Today.
+    /// </summary>
+    [Theory]
+    [InlineData("Black")]
+    [InlineData("White")]
+    public void Takes_a_high_contrast_themes_colors(string name)
+    {
+        using var ui = new TodoHarness(contrast: ContrastPreference.HighContrast(ContrastThemes.ByName[name]));
+        if (name == "Black")
+        {
+            ui.ShowList("Groceries");
+            ui.Click("Show Completed", AccessibilityRole.Button);
+            ui.Click(ui.TitleField("Eggs"));
+            ui.Press(Key.Escape);
+        }
+        else
+        {
+            ui.Click(ui.TitleField("Call the dentist about the cleaning"));
+            ui.Press(Key.Escape);
+        }
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"reminders-high-contrast-{name.ToLowerInvariant()}");
+    }
+
+    /// <summary>
+    /// Where the user asks for more contrast without the system's colors, the lists' colors reach the ratios the theme's
+    /// own reach (words 4.5:1, marks 3:1), the tiles are edged in the theme's lines and the chosen reminder's tint is
+    /// deeper.
+    /// </summary>
+    [Fact]
+    public void Takes_more_contrast()
+    {
+        using var ui = new TodoHarness(contrast: ContrastPreference.Increased);
+        ui.ShowList("Groceries");
+        ui.Click("Show Completed", AccessibilityRole.Button);
+        ui.Click(ui.TitleField("Eggs"));
+        ui.Press(Key.Escape);
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "reminders-increased-contrast");
+    }
+
+    /// <summary>
+    /// The window follows what the user asks of contrast as it changes: the title of the list shown in its color, in
+    /// the system's text color while a high contrast theme is on, made to read where more contrast is asked for, and in
+    /// its own again after.
+    /// </summary>
+    [Fact]
+    public void Follows_the_contrast_the_user_asks_for_as_it_changes()
+    {
+        using var ui = new TodoHarness();
+        var window = ui.App.MainWindow!;
+        var title = Descendants(window.Content!).OfType<Label>().Single(label => label.Text == "Today" && label.FontSize == 28);
+        var today = Palette.Of(SmartList.Today);
+        Assert.Same(Theme.Light, window.Theme);
+        Assert.Equal<Brush?>(today, title.Foreground);
+
+        var black = ContrastThemes.Black;
+        ui.View.SetContrast(ContrastPreference.HighContrast(black));
+        ui.Frames();
+        Assert.Same(Theme.HighContrast(black), window.Theme);
+        Assert.Equal<Brush?>(black.WindowText, title.Foreground);
+
+        ui.View.SetContrast(ContrastPreference.Increased);
+        ui.Frames();
+        Assert.Same(Theme.For(ColorScheme.Light, ContrastPreference.Increased), window.Theme);
+        var stronger = window.Theme.EnsureContrast(today, 4.5f);
+        Assert.NotEqual(today, stronger);
+        Assert.Equal<Brush?>(stronger, title.Foreground);
+
+        ui.View.SetContrast(ContrastPreference.Standard);
+        ui.Frames();
+        Assert.Same(Theme.Light, window.Theme);
+        Assert.Equal<Brush?>(today, title.Foreground);
+    }
+
+    private static IEnumerable<Element> Descendants(Element element)
+    {
+        for (var i = 0; i < element.ChildCount; i++)
+        {
+            var child = element.GetChild(i);
+            yield return child;
+            foreach (var below in Descendants(child)) yield return below;
+        }
     }
 
     private static Reminder Reminder(TodoHarness ui, string title) => ui.Store.Reminders.Single(r => r.Title.Value == title);

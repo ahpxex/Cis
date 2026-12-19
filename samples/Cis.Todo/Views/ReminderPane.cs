@@ -44,7 +44,7 @@ public static class ReminderPane
     {
         var list = Untracked(() => view.ShownList);
         var smart = Untracked(() => view.Shown.Value is Showing.Smart shown && !view.IsSearching ? shown.List : SmartList.All);
-        var color = Bind(() => list is null ? Palette.Of(smart) : Palette.Of(list.Color.Value));
+        var color = Themed(t => Palette.Text(t, list is null ? Palette.Of(smart) : Palette.Of(list.Color.Value)));
         var showsDone = list is not null || Untracked(() => view.IsShowing(SmartList.Completed));
         Grid(row: row, columns: [Fill(), Auto], rows: [Auto, Auto, Auto], columnSpacing: 12, margin: new Thickness(0, 0, 0, 10), content: () =>
         {
@@ -85,7 +85,7 @@ public static class ReminderPane
                 verticalAlignment: Alignment.Center, accessibilityLabel: "Color");
             AskFirst(asking, Bind(() => DeleteQuestion(view, list)), confirm: "Delete List", destructive: true, onConfirm: () => view.DeleteList(list),
                 column: 2, verticalAlignment: Alignment.Center,
-                content: () => Button("Delete List", style: ButtonStyle.Borderless, foreground: Palette.Overdue, onClick: () => asking.Value = true));
+                content: () => Button("Delete List", style: ButtonStyle.Borderless, foreground: Themed(Palette.Warning), onClick: () => asking.Value = true));
         });
     }
 
@@ -181,8 +181,8 @@ public static class ReminderPane
                 visible: Bind(() => section.Value?.Title is not null),
                 foreground: Themed(t => section.Value switch
                 {
-                    { List: { } list } => Palette.Of(list.Color.Value),
-                    { Overdue: true } => Palette.Overdue,
+                    { List: { } list } => Palette.Text(t, Palette.Of(list.Color.Value)),
+                    { Overdue: true } => Palette.Warning(t),
                     _ => t.Foreground,
                 }),
                 onPointerDown: e => e.Handled = true);

@@ -49,9 +49,12 @@ public static class ReminderRow
         {
             StackPanel(content: () =>
             {
-                Grid(columns: [Auto, Fill(), Auto, Auto], columnSpacing: 10, padding: new Thickness(8, 7, 8, 7), cornerRadius: 8,
+                // In high contrast the chosen row is outlined, the outline's width taken from the padding so nothing moves.
+                Grid(columns: [Auto, Fill(), Auto, Auto], columnSpacing: 10, cornerRadius: 8,
+                    padding: Themed(t => new Thickness(8 - Palette.RowOutlineWidth(t), 7 - Palette.RowOutlineWidth(t))),
                     focusable: true, focused: view.Focus.Is(new Focus.Row(reminder)),
                     background: Themed(t => chosen.Value ? Palette.RowSelection(t) : Colors.Transparent),
+                    borderWidth: Themed(Palette.RowOutlineWidth), borderBrush: Themed(t => chosen.Value ? Palette.RowOutline(t) : Colors.Transparent),
                     dragSource: () => reminder.IsBlank ? null : new DragData
                     {
                         Content = ReminderTransfer.Content([reminder]),
@@ -71,7 +74,7 @@ public static class ReminderRow
                     content: () =>
                     {
                         CheckBox(new Binding<bool>(() => reminder.IsDone, done => view.SetDone(reminder, done)), style: CheckBoxStyle.Round,
-                            theme: Themed(t => t with { Accent = Palette.Of(reminder.List.Color.Value) }), verticalAlignment: Alignment.Start,
+                            theme: Themed(t => Palette.Accented(t, Palette.Of(reminder.List.Color.Value))), verticalAlignment: Alignment.Start,
                             accessibilityLabel: label);
                         StackPanel(column: 1, spacing: 3, content: () =>
                         {
@@ -82,12 +85,12 @@ public static class ReminderRow
                             Facts(view, reminder);
                             Show(() => chosen.Value, () => Details(view, reminder));
                         });
-                        Icon(Icons.Flag, size: 14, foreground: Palette.FlagColor, column: 2, verticalAlignment: Alignment.Start,
+                        Icon(Icons.Flag, size: 14, foreground: Themed(t => Palette.Mark(t, Palette.FlagColor)), column: 2, verticalAlignment: Alignment.Start,
                             margin: new Thickness(0, 2, 0, 0), visible: reminder.Flagged);
                         Button(column: 3, style: ButtonStyle.Borderless, verticalAlignment: Alignment.Start, padding: new Thickness(2),
                             visible: Bind(() => hovered.Value || chosen.Value), accessibilityLabel: Bind(() => $"Details of {label.Value}"),
                             onClick: () => view.ToggleChosen(reminder),
-                            content: () => Icon(Icons.Info, foreground: Bind(() => Palette.Of(reminder.List.Color.Value)), verticalAlignment: Alignment.Center));
+                            content: () => Icon(Icons.Info, foreground: Themed(t => Palette.Mark(t, Palette.Of(reminder.List.Color.Value))), verticalAlignment: Alignment.Center));
                     });
                 Box(height: 1, margin: new Thickness(TextIndent, 0, 0, 0), background: Themed(Palette.Separator));
             });
@@ -152,7 +155,7 @@ public static class ReminderRow
             // Marks to the eye, words to the ear: "!!!" read out is no help. The gap is a margin: a space ending a line
             // takes no room.
             Label(() => Words.Marks(reminder.Priority.Value), fontWeight: 700, margin: new Thickness(0, 0, 4, 0),
-                foreground: Bind(() => Palette.Of(reminder.List.Color.Value)),
+                foreground: Themed(t => Palette.Text(t, Palette.Of(reminder.List.Color.Value))),
                 visible: Bind(() => reminder.Priority.Value != Priority.None), accessibilityLabel: Bind(() => Words.PriorityName(reminder.Priority.Value)));
             TextBox(reminder.Title, column: 1, style: TextBoxStyle.Plain, wrapping: TextWrapping.Wrap, selectAllOnFocus: true,
                 checksSpelling: true, focused: view.Focus.Is(new Focus.Title(reminder)), accessibilityLabel: "Title",
@@ -193,7 +196,7 @@ public static class ReminderRow
         StackPanel(orientation: Orientation.Horizontal, spacing: 8, visible: Bind(() => showsDay.Value || showsList.Value), content: () =>
         {
             Label(() => reminder.Due.Value is { } due ? Words.Day(due, today.Value) : "", fontSize: 12.5f, visible: showsDay,
-                foreground: Themed(t => reminder.IsOverdue(today.Value) ? Palette.Overdue : t.SecondaryForeground));
+                foreground: Themed(t => reminder.IsOverdue(today.Value) ? Palette.Warning(t) : t.SecondaryForeground));
             Label(() => reminder.List.Name.Value, fontSize: 12.5f, visible: showsList, foreground: Themed(Palette.Secondary));
         });
     }
@@ -217,11 +220,11 @@ public static class ReminderRow
             {
                 Button(() => reminder.Flagged.Value ? "Flagged" : "Flag", onClick: () => reminder.Flagged.Value = !reminder.Flagged.Peek(),
                     style: Bind(() => reminder.Flagged.Value ? ButtonStyle.Accent : ButtonStyle.Standard),
-                    theme: Themed(t => t with { Accent = Palette.FlagColor }));
+                    theme: Themed(t => Palette.Accented(t, Palette.FlagColor)));
                 Button(() => reminder.Priority.Value == Priority.None ? "Priority" : $"Priority {Words.Marks(reminder.Priority.Value)}",
                     onClick: () => reminder.Priority.Value = (Priority)(((int)reminder.Priority.Peek() + 1) % 4),
                     accessibilityLabel: Bind(() => $"Priority: {reminder.Priority.Value}"));
-                Button("Delete", style: ButtonStyle.Borderless, foreground: Palette.Overdue, onClick: () => view.Delete(reminder));
+                Button("Delete", style: ButtonStyle.Borderless, foreground: Themed(Palette.Warning), onClick: () => view.Delete(reminder));
             });
         });
 
