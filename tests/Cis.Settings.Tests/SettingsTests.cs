@@ -22,7 +22,7 @@ public sealed class SettingsTests
         public Harness(ColorScheme colorScheme = ColorScheme.Light, Preferences? preferences = null, PreferencesStorage? storage = null,
             bool hasLaunchAtLogin = true, bool loginNeedsApproval = false, bool refusesLogin = false,
             PermissionKind[]? usageDescriptions = null, Biometry biometry = Biometry.TouchId, bool hasDevicePassword = true,
-            PermissionStatus screenRecording = PermissionStatus.NotDetermined, SystemNames? names = null)
+            PermissionStatus screenRecording = PermissionStatus.NotDetermined, SystemNames? names = null, ContrastPreference contrast = default)
         {
             App = new SettingsApp(preferences ?? new Preferences(), storage);
             Ui = AppSession.Launch(App, new AppSessionOptions
@@ -30,6 +30,7 @@ public sealed class SettingsTests
                 Platform = TestSystemFonts.With(new HeadlessOptions
                 {
                     ColorScheme = colorScheme,
+                    Contrast = contrast,
                     HasLaunchAtLogin = hasLaunchAtLogin,
                     LaunchAtLoginNeedsApproval = loginNeedsApproval,
                     RefusesLaunchAtLogin = refusesLogin,
@@ -151,6 +152,58 @@ public sealed class SettingsTests
         Assert.Equal("18 points", ui.Driver.Find("Text size", AccessibilityRole.Slider).Value);
         Assert.Equal((float)Preferences.MaxTextSize, ui.Window.Theme.FontSize);
         Assert.True(ui.Driver.Find("Accent color", AccessibilityRole.Text).Bounds.Height > title);
+    }
+
+    /// <summary>
+    /// The window follows what the user asks the system of contrast as it changes: a high contrast theme's colors over
+    /// the appearance and accent chosen (which the page says, and can't change meanwhile) in the text size chosen, then
+    /// the theme chosen with more contrast, then as it was.
+    /// </summary>
+    [Fact]
+    public void The_window_follows_the_contrast_the_user_asks_for_the_system_colors_over_the_appearance_and_accent_chosen()
+    {
+        using var ui = new Harness();
+        ui.Preferences.Accent.Value = AccentColor.Purple;
+        ui.Preferences.TextSize.Value = 16;
+        ui.Show(Section.Appearance);
+        var standard = ui.Window.Theme;
+        Assert.Equal(ui.Preferences.ThemeFor(ColorScheme.Light), standard);
+        Assert.False(ui.Driver.Has("A contrast theme is on", AccessibilityRole.Group));
+
+        var black = ContrastThemes.Black;
+        ui.View.SetContrast(ContrastPreference.HighContrast(black));
+        ui.Session.Settle();
+        Assert.Equal(black, ui.Window.Theme.HighContrastColors);
+        Assert.Equal(black.Highlight, ui.Window.Theme.Accent);
+        Assert.Equal(16, ui.Window.Theme.FontSize);
+        Assert.True(ui.Driver.Has("A contrast theme is on", AccessibilityRole.Group));
+        Assert.False(ui.IsEnabled("Dark", AccessibilityRole.RadioButton));
+        Assert.False(ui.IsEnabled("Green", AccessibilityRole.RadioButton));
+        Assert.True(ui.IsEnabled("Text size", AccessibilityRole.Slider));
+        // The sidebar's icons are drawn in the system's colors too: the chosen row's in its highlight's text color.
+        var content = ui.Window.Content!;
+        Assert.DoesNotContain(Descendants(content).OfType<Icon>(), icon => icon.Background is not null);
+
+        ui.View.SetContrast(ContrastPreference.Increased);
+        ui.Session.Settle();
+        Assert.Equal(standard.WithIncreasedContrast(), ui.Window.Theme);
+        Assert.False(ui.Driver.Has("A contrast theme is on", AccessibilityRole.Group));
+        Assert.True(ui.IsEnabled("Green", AccessibilityRole.RadioButton));
+        Assert.Contains(Descendants(content).OfType<Icon>(), icon => icon.Background is not null);
+
+        ui.View.SetContrast(ContrastPreference.Standard);
+        ui.Session.Settle();
+        Assert.Equal(standard, ui.Window.Theme);
+    }
+
+    private static IEnumerable<Element> Descendants(Element element)
+    {
+        for (var i = 0; i < element.ChildCount; i++)
+        {
+            var child = element.GetChild(i);
+            yield return child;
+            foreach (var below in Descendants(child)) yield return below;
+        }
     }
 
     [Fact]
@@ -686,6 +739,33 @@ public sealed class SettingsTests
         ui.Preferences.TextSize.Value = 16;
         ui.Show(Section.Appearance);
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"settings-appearance-{appearance.ToString().ToLowerInvariant()}");
+    }
+
+    /// <summary>
+    /// The appearance page in a high contrast theme of the system's (High Contrast Black), told light and purple at 16
+    /// points: the system's colors, the notice saying so over the rows it disables, the text in the size chosen, and the
+    /// sidebar's icons in the system's colors.
+    /// </summary>
+    [Fact]
+    public void The_appearance_page_looks_right_in_a_high_contrast_theme()
+    {
+        using var ui = new Harness(contrast: ContrastPreference.HighContrast(ContrastThemes.Black));
+        ui.Preferences.Appearance.Value = Appearance.Light;
+        ui.Preferences.Accent.Value = AccentColor.Purple;
+        ui.Preferences.TextSize.Value = 16;
+        ui.Show(Section.Appearance);
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "settings-appearance-high-contrast");
+    }
+
+    /// <summary>The appearance page with more contrast (macOS's Increase contrast), light and purple: the theme chosen, made stronger.</summary>
+    [Fact]
+    public void The_appearance_page_looks_right_with_increased_contrast()
+    {
+        using var ui = new Harness(contrast: ContrastPreference.Increased);
+        ui.Preferences.Appearance.Value = Appearance.Light;
+        ui.Preferences.Accent.Value = AccentColor.Purple;
+        ui.Show(Section.Appearance);
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "settings-appearance-increased-contrast");
     }
 
     [Fact]

@@ -2,6 +2,7 @@ using System.Text;
 using Cis.Platform;
 using Cis.Reactive;
 using Cis.Storage;
+using Cis.Testing;
 using Cis.UI;
 
 namespace Cis.Settings.Tests;
@@ -40,6 +41,48 @@ public sealed class PreferencesTests : IDisposable
         Assert.Equal((17f, Theme.Dark.TitleFontSize + (17 - Theme.Dark.FontSize)), (dark.FontSize, dark.TitleFontSize));
         p.Appearance.Value = Appearance.Light;
         Assert.Equal(ColorScheme.Light, p.ThemeFor(ColorScheme.Dark).ColorScheme);
+    }
+
+    /// <summary>
+    /// With more contrast the theme chosen is made stronger, its accent and size kept; in a high contrast theme of the
+    /// system's, the system's colors are the app's whatever appearance and accent are chosen, and only the text size
+    /// chosen still applies, so changing the others works nothing out again.
+    /// </summary>
+    [Fact]
+    public void The_theme_takes_what_the_user_asks_of_contrast_the_system_colors_over_the_appearance_and_accent_chosen()
+    {
+        var p = new Preferences();
+        p.Accent.Value = AccentColor.Purple;
+        p.TextSize.Value = 17;
+        Assert.Equal(p.ThemeFor(ColorScheme.Light), p.ThemeFor(ColorScheme.Light, ContrastPreference.Standard));
+        var more = p.ThemeFor(ColorScheme.Dark, ContrastPreference.Increased);
+        Assert.Equal(p.ThemeFor(ColorScheme.Dark).WithIncreasedContrast(), more);
+        Assert.Equal(Preferences.ColorOf(AccentColor.Purple, ColorScheme.Dark), more.Accent);
+        Assert.Equal(17, more.FontSize);
+        Assert.Null(more.HighContrastColors);
+
+        var black = ContrastThemes.Black;
+        p.Appearance.Value = Appearance.Light;
+        var high = p.ThemeFor(ColorScheme.Light, ContrastPreference.HighContrast(black));
+        Assert.Equal(Theme.HighContrast(black) with { FontSize = 17, TitleFontSize = Theme.Light.TitleFontSize + 4 }, high);
+        Assert.Equal(black, high.HighContrastColors);
+        Assert.Equal(ColorScheme.Dark, high.ColorScheme);
+        Assert.Equal(black.Highlight, high.Accent);
+
+        var runs = 0;
+        Theme? theme = null;
+        using var effect = new Effect(() =>
+        {
+            theme = p.ThemeFor(ColorScheme.Light, ContrastPreference.HighContrast(ContrastThemes.White));
+            runs++;
+        });
+        p.Accent.Value = AccentColor.Green;
+        p.Appearance.Value = Appearance.Dark;
+        Assert.Equal(1, runs);
+        p.TextSize.Value = 14;
+        Assert.Equal(2, runs);
+        Assert.Equal(14, theme!.FontSize);
+        Assert.Equal(ContrastThemes.White.Window, theme.Background);
     }
 
     [Fact]

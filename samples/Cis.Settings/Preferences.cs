@@ -47,7 +47,8 @@ public enum UpdateChannel
 
 /// <summary>
 /// The app's settings: each a signal the window binds both ways and the file is written from. The theme follows
-/// those of them that say how the app looks (<see cref="ThemeFor"/>). Nothing here knows of the window, so it is
+/// those of them that say how the app looks, and what the user asks the system of contrast
+/// (<see cref="ThemeFor(ColorScheme, ContrastPreference)"/>). Nothing here knows of the window, so it is
 /// tested on its own.
 /// </summary>
 public sealed class Preferences
@@ -114,17 +115,33 @@ public sealed class Preferences
     /// the system's; drawn in the accent chosen (its shade for light or dark), with text of the size chosen. Reading
     /// it tracks the settings it depends on.
     /// </summary>
-    public Theme ThemeFor(ColorScheme system)
+    public Theme ThemeFor(ColorScheme system) => ThemeFor(system, ContrastPreference.Standard);
+
+    /// <summary>
+    /// The theme for the system's appearance, <paramref name="system"/>, and what the user asks the system of contrast,
+    /// <paramref name="contrast"/>: while a high contrast theme of the system's is on, the system's colors, whatever
+    /// appearance and accent are chosen here (as the system's own apps take them over their own), with text of the size
+    /// chosen; otherwise the theme of <see cref="ThemeFor(ColorScheme)"/>, with more contrast while the user asks for
+    /// more (<see cref="Theme.WithIncreasedContrast"/>, which keeps the accent: it reads already). Reading it tracks
+    /// the settings it depends on, and only those: the appearance and accent aren't read in a high contrast theme.
+    /// </summary>
+    public Theme ThemeFor(ColorScheme system, ContrastPreference contrast)
     {
+        if (contrast.Colors is { } colors) return Sized(Theme.HighContrast(colors));
         var scheme = Appearance.Value switch
         {
             Settings.Appearance.Light => ColorScheme.Light,
             Settings.Appearance.Dark => ColorScheme.Dark,
             _ => system,
         };
-        var basis = Theme.For(scheme);
+        return Sized(Theme.For(scheme).WithAccent(AccentColorOf(Accent.Value, scheme))).WithContrast(contrast);
+    }
+
+    /// <summary><paramref name="basis"/> with body text of the size chosen, and titles as much larger or smaller.</summary>
+    private Theme Sized(Theme basis)
+    {
         var size = (float)Math.Clamp(TextSize.Value, MinTextSize, MaxTextSize);
-        return basis.WithAccent(AccentColorOf(Accent.Value, scheme)) with
+        return basis with
         {
             FontSize = size,
             TitleFontSize = basis.TitleFontSize + (size - basis.FontSize),

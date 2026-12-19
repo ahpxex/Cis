@@ -25,7 +25,7 @@ public static class SettingsWindow
     /// accent is picked in <paramref name="app"/>'s color panel, where the system has one.
     /// </summary>
     public static Window Create(Preferences preferences, Signal<Section> section, Application app, Action? onClosed = null) =>
-        Window("Settings", theme: preferences.ThemeFor, size: DefaultSize, minSize: MinSize, placement: preferences.Placement.Peek(), onClosed: onClosed, content: () =>
+        Window("Settings", theme: (scheme, contrast) => preferences.ThemeFor(scheme, contrast), size: DefaultSize, minSize: MinSize, placement: preferences.Placement.Peek(), onClosed: onClosed, content: () =>
             Grid(columns: [Auto, Fill()], content: () =>
             {
                 var window = UseWindow();
@@ -64,9 +64,20 @@ public static class SettingsWindow
                 foreach (var each in Enum.GetValues<Section>()) NavigationItem(section, each, Sections.TitleOf(each), content: () => Tile(each));
             })));
 
-    /// <summary>The section's icon in white on its colored tile, 24 points across: the icon fills the middle two thirds.</summary>
-    private static void Tile(Section section) =>
-        Icon(Sections.IconOf(section), padding: 4, cornerRadius: 6, background: Sections.TileOf(section), foreground: Colors.White);
+    /// <summary>
+    /// The section's icon in white on its colored tile, 24 points across: the icon fills the middle two thirds. In a
+    /// high contrast theme of the system's, whose colors are the only ones drawn, the icon alone in the row's text color
+    /// (the selection's text color on the chosen row), as the system's own sidebars show theirs then.
+    /// </summary>
+    private static void Tile(Section section)
+    {
+        var theme = UseTheme();
+        Switch(() => theme.Value.HighContrastColors is null, tiled =>
+        {
+            if (tiled) Icon(Sections.IconOf(section), padding: 4, cornerRadius: 6, background: Sections.TileOf(section), foreground: Colors.White);
+            else Icon(Sections.IconOf(section), padding: 4);
+        });
+    }
 
     // ---- The parts of a page ----------------------------------------------------------------------------------------
 
@@ -147,23 +158,33 @@ public static class SettingsWindow
         }
     }
 
+    /// <summary>
+    /// How the app looks: light, dark or as the system, the accent, and the text size, over a preview. While a high
+    /// contrast theme of the system's is on, its colors are the app's whatever is chosen here, so the page says so and
+    /// the appearance and accent can't be changed until it is off (as the system's own settings have it); the text size
+    /// still applies.
+    /// </summary>
     private static void Looks(Preferences p, Application app) =>
         Page(Section.Appearance, () =>
         {
+            var window = UseWindow();
+            var ownColors = Bind(() => window.Contrast.Colors is null);
+            InfoBar(title: "A contrast theme is on", message: "The app shows its colors: the appearance and accent chosen here apply once it is off.",
+                visible: Bind(() => !ownColors.Value));
             Group(content: () =>
             {
-                FormRow("Appearance", content: () =>
+                FormRow("Appearance", enabled: ownColors, content: () =>
                     Flex(spacing: 16, content: () =>
                     {
                         RadioButton(p.Appearance, Appearance.System, text: "Auto");
                         RadioButton(p.Appearance, Appearance.Light, text: "Light");
                         RadioButton(p.Appearance, Appearance.Dark, text: "Dark");
                     }));
-                FormRow("Accent color", content: () =>
+                FormRow("Accent color", enabled: ownColors, content: () =>
                     SwatchPicker(p.Accent, Enum.GetValues<AccentColor>(), (accent, theme) => p.AccentColorOf(accent, theme.ColorScheme),
                         swatchSize: 26, spacing: 6, accessibilityLabel: "Accent color"));
                 // The system's color panel, beside the window: each color picked is the accent at once.
-                FormRow("Custom color", description: "Any color, picked in the system's color panel.", visible: app.HasColorPanel, content: () =>
+                FormRow("Custom color", description: "Any color, picked in the system's color panel.", visible: app.HasColorPanel, enabled: ownColors, content: () =>
                     Button("Pick…", accessibilityLabel: "Pick a Custom Accent Color", onClick: () =>
                     {
                         p.Accent.Value = AccentColor.Custom;
