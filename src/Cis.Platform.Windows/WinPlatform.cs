@@ -52,6 +52,8 @@ public sealed partial class WinPlatform : IPlatform
     private WinGlobalShortcuts? _globalShortcuts;
     private WinLaunchAtLogin? _launchAtLogin;
     private bool _launchAtLoginChecked;
+    private WinSpellChecker? _spellChecker;
+    private bool _spellCheckerChecked;
     private Dispatcher? _dispatcher;
     private FrameClock? _clock;
     private WinClipboard? _clipboard;
@@ -692,7 +694,22 @@ public sealed partial class WinPlatform : IPlatform
 
     public IFileBookmarks? FileBookmarks => null;
 
-    public ISpellChecker? SpellChecker => null;
+    /// <summary>
+    /// The system's spell checker (<see cref="WinSpellChecker"/>), the one Windows' own text boxes use; null where the
+    /// system has none.
+    /// </summary>
+    public ISpellChecker? SpellChecker
+    {
+        get
+        {
+            if (!_spellCheckerChecked)
+            {
+                _spellCheckerChecked = true;
+                _spellChecker = WinSpellChecker.IsAvailable ? new WinSpellChecker(this) : null;
+            }
+            return _spellChecker;
+        }
+    }
 
     public IPermissions? Permissions => null;
 
