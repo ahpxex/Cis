@@ -150,6 +150,17 @@ public sealed record Theme
     public bool HasIncreasedContrast { get; init; }
 
     /// <summary>
+    /// The colors of the system's high contrast theme this theme is drawn in (<see cref="HighContrast"/>, or an app's
+    /// theme made with <see cref="WithContrast"/> while one is on), or null for a theme in colors of its own. While it is
+    /// set, an app's own colors defer to the theme's, as each role is the system's color for it and nothing else pairs
+    /// with them: the app's text colors (a tag's, a list's) are <see cref="Foreground"/> or <see cref="Link"/>, its
+    /// tones and tints of surfaces are <see cref="Background"/> or <see cref="SelectedFill"/>, edged in
+    /// <see cref="Border"/> where only the tone told them apart. A theme made from it with <c>with</c> keeps it; set it
+    /// to null when giving such a theme colors of its own.
+    /// </summary>
+    public HighContrastColors? HighContrastColors { get; init; }
+
+    /// <summary>
     /// What is wrong: the border of a text box whose text isn't acceptable (<see cref="TextBox.IsInvalid"/>), and the
     /// words saying why. Readable as text on <see cref="Background"/> and <see cref="Surface"/>.
     /// </summary>
@@ -312,6 +323,7 @@ public sealed record Theme
         {
             ColorScheme = colors.IsDark ? ColorScheme.Dark : ColorScheme.Light,
             HasIncreasedContrast = true,
+            HighContrastColors = colors,
             Background = colors.Window,
             Surface = colors.Window,
             Muted = colors.Window,
@@ -370,6 +382,22 @@ public sealed record Theme
         return true;
     }
 
+    /// <summary>
+    /// <paramref name="color"/> made as much lighter or darker as it takes to reach <paramref name="ratio"/> as a
+    /// contrast ratio (WCAG 2's) on <see cref="Background"/>, <see cref="Surface"/> and <see cref="Muted"/>, keeping its
+    /// hue and saturation, as <see cref="WithAccent"/> fits an accent: for an app's own colors to keep the contrast the
+    /// theme keeps where the user asks for more (<see cref="HasIncreasedContrast"/>), text in a color of the app's at
+    /// 4.5:1, a mark or a line that has to be seen at 3:1 (the ratios <see cref="WithIncreasedContrast"/> gives its
+    /// own). A color that already reaches it, composited over each surface, is returned as it is; one that doesn't is
+    /// made opaque, and where no lightness reaches it on every surface it is <see cref="Foreground"/>.
+    /// </summary>
+    public Color EnsureContrast(Color color, float ratio)
+    {
+        if (Reads(color, ratio)) return color;
+        return NearestInLightness(color.WithAlpha(1), (Theme: this, Ratio: ratio), static (fit, candidate) => fit.Theme.Reads(candidate, fit.Ratio))
+            ?? Foreground.WithAlpha(1);
+    }
+
     /// <summary>A tint twice as opaque as <paramref name="tint"/>, at most opaque.</summary>
     private static Color Deepened(Color tint) => tint.WithAlpha(MathF.Min(1, tint.A * 2));
 
@@ -396,11 +424,17 @@ public sealed record Theme
     /// <paramref name="accent"/>, or the nearest in lightness to it with the same hue and saturation that keeps this
     /// theme's contrast (see <see cref="WithAccent"/>); this theme's own accent if none does.
     /// </summary>
-    private Color FitAccent(Color accent)
+    private Color FitAccent(Color accent) => NearestInLightness(accent, this, static (theme, candidate) => theme.KeepsContrast(candidate)) ?? Accent;
+
+    /// <summary>
+    /// <paramref name="color"/> if it <paramref name="fits"/>, else the nearest in lightness to it with the same hue and
+    /// saturation that does (opaque); null if none does.
+    /// </summary>
+    private static Color? NearestInLightness<TState>(Color color, TState state, Func<TState, Color, bool> fits)
     {
-        if (KeepsContrast(accent)) return accent;
-        var (hue, saturation, lightness) = ToHsl(accent);
-        // Outwards from its lightness, a step at a time either way: the first that keeps the contrast is the nearest.
+        if (fits(state, color)) return color;
+        var (hue, saturation, lightness) = ToHsl(color);
+        // Outwards from its lightness, a step at a time either way: the first that fits is the nearest.
         const float Step = 1f / 512;
         for (var d = Step; d <= 1; d += Step)
         {
@@ -408,10 +442,10 @@ public sealed record Theme
             {
                 if (l is < 0 or > 1) continue;
                 var candidate = Color.FromHsl(hue, saturation, l);
-                if (KeepsContrast(candidate)) return candidate;
+                if (fits(state, candidate)) return candidate;
             }
         }
-        return Accent;
+        return null;
     }
 
     private bool KeepsContrast(Color accent)

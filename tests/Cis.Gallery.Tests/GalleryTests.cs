@@ -308,8 +308,7 @@ public class GalleryTests
         Frame(platform);
         Assert.Equal(Theme.Dark.WithIncreasedContrast(), window.Theme);
 
-        var black = new HighContrastColors(Colors.Black, Colors.White, Color.FromRgb(0x1A, 0xEB, 0xFF), Colors.Black, Color.FromRgb(0xFF, 0xFF, 0x00),
-            Color.FromRgb(0x3F, 0xF2, 0x3F), Colors.Black, Colors.White);
+        var black = ContrastThemes.Black;
         view.SetContrast(ContrastPreference.HighContrast(black));
         Frame(platform);
         Assert.Equal(Theme.HighContrast(black), window.Theme);

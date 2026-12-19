@@ -14,25 +14,11 @@ namespace Cis.UI.Tests;
 /// </summary>
 public class ContrastTests
 {
-    // Colors of Windows' contrast themes: Aquatic and High Contrast Black (dark), Desert and High Contrast White (light),
-    // Night sky (dark, its button text yellow).
-    public static readonly TheoryData<string> SystemThemes = new(["Aquatic", "Black", "Desert", "White", "Night sky"]);
+    public static readonly TheoryData<string> SystemThemes = new(ContrastThemes.ByName.Keys);
 
-    private static readonly Dictionary<string, HighContrastColors> s_systemThemes = new()
-    {
-        ["Aquatic"] = Palette("#202020", "#FFFFFF", "#8EE3F0", "#263B50", "#75E9FC", "#A6A6A6", "#202020", "#FFFFFF"),
-        ["Black"] = Palette("#000000", "#FFFFFF", "#1AEBFF", "#000000", "#FFFF00", "#3FF23F", "#000000", "#FFFFFF"),
-        ["Desert"] = Palette("#FFFAEF", "#3D3D3D", "#903909", "#FFF5E3", "#1C5E75", "#676767", "#FFFAEF", "#202020"),
-        ["White"] = Palette("#FFFFFF", "#000000", "#37006E", "#FFFFFF", "#00009F", "#600000", "#FFFFFF", "#000000"),
-        ["Night sky"] = Palette("#000000", "#FFFFFF", "#D6B4FD", "#2B2B2B", "#8080FF", "#A6A6A6", "#000000", "#FFEE32"),
-    };
+    private static readonly IReadOnlyDictionary<string, HighContrastColors> s_systemThemes = ContrastThemes.ByName;
 
-    private static HighContrastColors Palette(string window, string windowText, string highlight, string highlightText, string hotLight, string grayText,
-        string buttonFace, string buttonText) =>
-        new(Color.Parse(window), Color.Parse(windowText), Color.Parse(highlight), Color.Parse(highlightText), Color.Parse(hotLight), Color.Parse(grayText),
-            Color.Parse(buttonFace), Color.Parse(buttonText));
-
-    private static HighContrastColors Black => s_systemThemes["Black"];
+    private static HighContrastColors Black => ContrastThemes.Black;
 
     /// <summary>
     /// Each role of a high contrast theme takes the system's color for it, so everything drawn is drawn on what the
@@ -161,6 +147,75 @@ public class ContrastTests
         var own = Theme.Light with { Link = Color.FromRgb(120, 0, 120) };
         Assert.Equal(Color.FromRgb(120, 0, 120), (own with { Accent = Color.FromRgb(0, 120, 0) }).Link);
         Assert.NotEqual(Theme.Light, own);
+    }
+
+    /// <summary>
+    /// A theme in a high contrast theme's colors says which, so an app's own colors can defer to the theme's: the
+    /// system's theme and an app's own made with them, kept through <c>with</c>; the light and dark themes, and theirs
+    /// with more contrast, are in colors of their own.
+    /// </summary>
+    [Fact]
+    public void A_theme_in_a_high_contrast_themes_colors_says_which()
+    {
+        Assert.Equal(Black, Theme.HighContrast(Black).HighContrastColors);
+        Assert.Equal(Black, Theme.For(ColorScheme.Light, ContrastPreference.HighContrast(Black)).HighContrastColors);
+        var mine = (Theme.Dark with { FontSize = 18 }).WithContrast(ContrastPreference.HighContrast(ContrastThemes.White));
+        Assert.Equal(ContrastThemes.White, mine.HighContrastColors);
+        Assert.Equal(ContrastThemes.White, (mine with { TitleFontSize = 30 }).HighContrastColors);
+        Assert.All([Theme.Light, Theme.Dark, Theme.For(ColorScheme.Light, ContrastPreference.Increased), Theme.For(ColorScheme.Dark, ContrastPreference.Increased),
+            Theme.Light.WithContrast(ContrastPreference.Standard)], theme => Assert.Null(theme.HighContrastColors));
+    }
+
+    /// <summary>
+    /// An app's color made to reach a contrast ratio on a theme's surfaces keeps its hue and saturation and changes only
+    /// as much lightness as it takes: darker on a light theme, lighter on a dark one; one that reaches it already is
+    /// left as it is, translucent or not.
+    /// </summary>
+    [Theory]
+    [InlineData(ColorScheme.Light)]
+    [InlineData(ColorScheme.Dark)]
+    public void An_apps_color_is_made_to_reach_a_contrast_ratio_on_the_themes_surfaces(ColorScheme scheme)
+    {
+        var theme = Theme.For(scheme, ContrastPreference.Increased);
+        var dark = scheme == ColorScheme.Dark;
+        // A yellow that reads on neither as text, and a deep blue that doesn't on the dark one.
+        foreach (var (color, ratio) in new[] { (Color.FromRgb(240, 186, 0), 4.5f), (Color.FromRgb(240, 186, 0), 3f), (Color.FromRgb(36, 54, 92), 4.5f) })
+        {
+            var made = theme.EnsureContrast(color, ratio);
+            foreach (var surface in new[] { theme.Background, theme.Surface, theme.Muted })
+            {
+                Assert.True(Color.ContrastRatio(made, surface) >= ratio, $"{made} on {surface}: {Color.ContrastRatio(made, surface):0.00}");
+            }
+            if (made == color) continue;
+            Assert.True(made.IsOpaque);
+            var (hue, saturation) = HueAndSaturation(color);
+            var (madeHue, madeSaturation) = HueAndSaturation(made);
+            Assert.Equal(hue, madeHue, 1);
+            Assert.Equal(saturation, madeSaturation, 0.02f);
+            Assert.Equal(dark, made.RelativeLuminance > color.RelativeLuminance);
+            // Only as much as it takes: a little less change falls short.
+            var less = Color.Lerp(color, made, 0.97f);
+            Assert.False(new[] { theme.Background, theme.Surface, theme.Muted }.All(s => Color.ContrastRatio(less, s) >= ratio), $"{less}");
+        }
+        // Reaching it already, as text and as a translucent mark.
+        Assert.Equal(theme.Foreground, theme.EnsureContrast(theme.Foreground, 7));
+        var mark = theme.Foreground.WithAlpha(0.9f);
+        Assert.Equal(mark, theme.EnsureContrast(mark, 4.5f));
+        // Out of reach on every surface at any lightness, it is the theme's text color.
+        Assert.Equal(theme.Foreground, theme.EnsureContrast(Color.FromRgb(128, 128, 128), 20));
+    }
+
+    private static (float Hue, float Saturation) HueAndSaturation(Color color)
+    {
+        var max = MathF.Max(color.R, MathF.Max(color.G, color.B));
+        var min = MathF.Min(color.R, MathF.Min(color.G, color.B));
+        var delta = max - min;
+        var lightness = (max + min) / 2;
+        var saturation = lightness > 0.5f ? delta / (2 - max - min) : delta / (max + min);
+        var hue = max == color.R ? ((color.G - color.B) / delta) + (color.G < color.B ? 6 : 0)
+            : max == color.G ? ((color.B - color.R) / delta) + 2
+            : ((color.R - color.G) / delta) + 4;
+        return (hue * 60, saturation);
     }
 
     /// <summary>
