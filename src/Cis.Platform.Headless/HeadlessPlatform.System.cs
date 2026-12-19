@@ -8,6 +8,7 @@ public sealed partial class HeadlessPlatform
     private SystemColors? _lightColors;
     private SystemColors? _darkColors;
     private bool _colorsSet;
+    private InputSettings? _inputSettings;
     private PowerState? _power;
     private readonly List<HeadlessSleepPrevention> _sleepPreventions = [];
     private readonly List<SystemEvent> _systemEvents = [];
@@ -63,6 +64,22 @@ public sealed partial class HeadlessPlatform
         _darkColors = dark;
         _colorsSet = true;
         TellSystem(SystemEvent.ColorsChanged);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>The options' (<see cref="HeadlessOptions.InputSettings"/>) until <see cref="SetInputSettings"/> changes them.</remarks>
+    public InputSettings InputSettings => _inputSettings ?? Options.InputSettings;
+
+    /// <summary>
+    /// Changes the user's settings of how input behaves, as the user changing one in the system's settings does, and
+    /// tells the application (<see cref="SystemEvent.InputSettingsChanged"/>) if they differ from what they were.
+    /// </summary>
+    public void SetInputSettings(InputSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (settings == InputSettings) return;
+        _inputSettings = settings;
+        TellSystem(SystemEvent.InputSettingsChanged);
     }
 
     /// <inheritdoc/>

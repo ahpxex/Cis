@@ -28,7 +28,7 @@ public sealed partial class MacPlatform
     [
         "cisWillSleep:", "cisDidWake:", "cisSystemColorsChanged:",
         "applicationDidBecomeActive:", "applicationDidResignActive:", "applicationDidHide:", "applicationDidUnhide:",
-        "applicationDidChangeScreenParameters:",
+        "applicationDidChangeScreenParameters:", "cisInputSettingsChanged:",
     ];
 
     private void ObserveSystem()
@@ -38,6 +38,7 @@ public sealed partial class MacPlatform
             Msg.SendVoid(workspace, Sel.Get("addObserver:selector:name:object:"), _delegate, Sel.Get(selector), Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, name), 0);
         Msg.SendVoid(DefaultCenter(), Sel.Get("addObserver:selector:name:object:"), _delegate, Sel.Get("cisSystemColorsChanged:"),
             Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSSystemColorsDidChangeNotification"), 0);
+        ObserveInputSettings();
         _power = MacPower.Read();
         _powerSource = MacPower.Observe();
         _screens = null;
@@ -61,6 +62,14 @@ public sealed partial class MacPlatform
     /// <summary>One of <see cref="SystemEventSelectors"/> was sent to the delegate (its selector names which).</summary>
     internal void OnSystemNotification(nint selector)
     {
+        if (selector == Sel.Get("cisInputSettingsChanged:"))
+        {
+            UpdateInputSettings();
+            return;
+        }
+        // The user may have changed one in System Settings meanwhile, which macOS doesn't announce (MacInputSettings).
+        if (selector == Sel.Get("applicationDidBecomeActive:")) UpdateInputSettings();
+        if (Failed) return;
         SystemEvent e;
         if (selector == Sel.Get("cisWillSleep:")) e = SystemEvent.WillSleep;
         else if (selector == Sel.Get("cisDidWake:")) e = SystemEvent.Woke;

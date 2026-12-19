@@ -885,6 +885,8 @@ public sealed partial class WinPlatform : IPlatform
     {
         _foreground = active;
         UpdateActive(GetForegroundWindow());
+        // The user may have changed what Windows doesn't broadcast (the caret's blink rate) in another app meanwhile.
+        if (active && !Failed) UpdateInputSettings();
     }
 
     /// <summary>One of the app's views was activated (<c>WM_ACTIVATE</c>), which follows <see cref="OnActivateApp"/> as the app becomes active.</summary>

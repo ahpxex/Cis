@@ -191,4 +191,23 @@ public partial class HeadlessTests
         Assert.Equal(1, platform.Beeps);
         Assert.Null(new HeadlessPlatform(new HeadlessOptions { LightSystemColors = null }).GetSystemColors(ColorScheme.Light));
     }
+
+    [Fact]
+    public void Input_settings_are_the_options_and_a_change_is_told_once_it_is_one()
+    {
+        Assert.Same(InputSettings.Default, new HeadlessPlatform().InputSettings);
+        var slow = InputSettings.Default with { ToolTipDelay = TimeSpan.FromSeconds(2) };
+        var platform = new HeadlessPlatform(new HeadlessOptions { InputSettings = slow });
+        Assert.Same(slow, platform.InputSettings);
+        var app = new RecordingApplication { ViewCount = 0 };
+        platform.Launch(app);
+
+        var steady = slow with { CaretBlink = null, UnderlinesAccessKeys = true };
+        platform.SetInputSettings(steady);
+        Assert.Same(steady, platform.InputSettings);
+        // The same settings again change nothing, and aren't told.
+        platform.SetInputSettings(steady with { });
+        Assert.Equal(["launched", "system InputSettingsChanged"], app.Calls);
+        Assert.Equal([SystemEvent.InputSettingsChanged], platform.SystemEvents);
+    }
 }

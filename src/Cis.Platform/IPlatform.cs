@@ -288,6 +288,14 @@ public interface IPlatform
     /// </summary>
     SystemColors? GetSystemColors(ColorScheme scheme);
 
+    /// <summary>
+    /// The user's settings of how input behaves: the caret's blink, the drag threshold, the delays of tooltips and
+    /// submenus, the repeat of a held key or button, and whether access keys are always underlined. Changes are told
+    /// through <see cref="IApplication.OnSystemEvent"/> (<see cref="SystemEvent.InputSettingsChanged"/>). What a
+    /// platform has no setting of is <see cref="InputSettings.Default"/>'s; each platform says what it reads.
+    /// </summary>
+    InputSettings InputSettings { get; }
+
     /// <summary>Whether the app is the active one, in front, taking the keyboard.</summary>
     bool IsActive { get; }
 

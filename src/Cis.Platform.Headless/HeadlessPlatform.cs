@@ -195,6 +195,12 @@ public sealed record HeadlessOptions
     /// <summary>What powers the computer at first (<see cref="IPlatform.Power"/>): the mains, without a battery, unless set.</summary>
     public PowerState Power { get; init; } = new(PowerSource.External, null, false);
 
+    /// <summary>
+    /// The user's settings of how input behaves at first (<see cref="IPlatform.InputSettings"/>):
+    /// <see cref="InputSettings.Default"/>'s unless set; <see cref="HeadlessPlatform.SetInputSettings"/> changes them.
+    /// </summary>
+    public InputSettings InputSettings { get; init; } = InputSettings.Default;
+
     /// <summary>Safe-area insets of every new view (a simulated notch or system bars).</summary>
     public Thickness SafeArea { get; init; }
 

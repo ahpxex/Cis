@@ -962,4 +962,37 @@ internal static unsafe partial class User32
 
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial int UnregisterHotKey(nint window, int id);
+
+    // ---- the user's input settings -----------------------------------------------------------------------
+
+    /// <summary>
+    /// How long the caret shows, and then hides, as it blinks, in milliseconds (Keyboard in Control Panel, Cursor blink
+    /// rate); <c>INFINITE</c> when it doesn't blink, 0 on failure.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial uint GetCaretBlinkTime();
+
+    /// <summary>How far, in pixels either side of a press, the pointer moves before a drag begins, across (<c>SM_CXDRAG</c>).</summary>
+    public const int SM_CXDRAG = 68;
+
+    /// <summary>The same, down (<c>SM_CYDRAG</c>).</summary>
+    public const int SM_CYDRAG = 69;
+
+    /// <summary>How long, in milliseconds, the pointer rests for it to hover (<c>SPI_GETMOUSEHOVERTIME</c>, a <c>UINT</c>).</summary>
+    public const uint SPI_GETMOUSEHOVERTIME = 0x0066;
+
+    /// <summary>How long, in milliseconds, the pointer rests on a menu item before its submenu opens (<c>SPI_GETMENUSHOWDELAY</c>, a <c>DWORD</c>).</summary>
+    public const uint SPI_GETMENUSHOWDELAY = 0x006A;
+
+    /// <summary>The keyboard's repeat delay, 0 (about 250 milliseconds) to 3 (about a second) (<c>SPI_GETKEYBOARDDELAY</c>, an <c>int</c>).</summary>
+    public const uint SPI_GETKEYBOARDDELAY = 0x0016;
+
+    /// <summary>
+    /// The keyboard's repeat rate, 0 (about 2.5 repeats a second) to 31 (about 30) (<c>SPI_GETKEYBOARDSPEED</c>, a
+    /// <c>DWORD</c>).
+    /// </summary>
+    public const uint SPI_GETKEYBOARDSPEED = 0x000A;
+
+    /// <summary>Whether access keys are always underlined (Underline access keys; <c>SPI_GETKEYBOARDCUES</c>, a <c>BOOL</c>).</summary>
+    public const uint SPI_GETKEYBOARDCUES = 0x100A;
 }

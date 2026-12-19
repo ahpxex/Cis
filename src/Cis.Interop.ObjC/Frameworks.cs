@@ -24,6 +24,7 @@ internal static class Frameworks
     public const string CoreMedia = "/System/Library/Frameworks/CoreMedia.framework/CoreMedia";
     public const string CoreVideo = "/System/Library/Frameworks/CoreVideo.framework/CoreVideo";
     public const string PDFKit = "/System/Library/Frameworks/PDFKit.framework/PDFKit";
+    public const string Accessibility = "/System/Library/Frameworks/Accessibility.framework/Accessibility";
 
     private static readonly Lazy<nint> s_appKit = new(() => NativeLibrary.Load(AppKit));
     private static readonly Lazy<nint> s_foundation = new(() => NativeLibrary.Load(Foundation));
@@ -42,6 +43,7 @@ internal static class Frameworks
     private static readonly Lazy<nint> s_applicationServices = new(() => NativeLibrary.Load(ApplicationServices));
     private static readonly Lazy<nint> s_screenCaptureKit = new(() => NativeLibrary.Load(ScreenCaptureKit));
     private static readonly Lazy<nint> s_pdfKit = new(() => NativeLibrary.Load(PDFKit));
+    private static readonly Lazy<nint> s_accessibility = new(() => NativeLibrary.TryLoad(Accessibility, out var handle) ? handle : 0);
 
     /// <summary>Loads AppKit (which pulls in Foundation) so its classes become visible to <c>objc_getClass</c>.</summary>
     public static void EnsureAppKitLoaded() => _ = s_appKit.Value;
@@ -84,6 +86,12 @@ internal static class Frameworks
     /// screens (macOS 12.3 and later); loading it makes its classes visible, and asks the user nothing.
     /// </summary>
     public static nint ScreenCaptureKitHandle => s_screenCaptureKit.Value;
+
+    /// <summary>
+    /// Accessibility, whose <c>AXSettings</c> functions answer the user's accessibility settings apps follow (macOS 14
+    /// and later, some later still: look each export up); 0 where it doesn't load.
+    /// </summary>
+    public static nint AccessibilityHandle => s_accessibility.Value;
 
     public static nint AppKitHandle => s_appKit.Value;
     public static nint FoundationHandle => s_foundation.Value;

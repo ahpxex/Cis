@@ -66,6 +66,12 @@ public enum SystemEvent : byte
 
     /// <summary>What powers the computer changed, or its battery's charge: <see cref="IPlatform.Power"/> changed.</summary>
     PowerChanged,
+
+    /// <summary>
+    /// The user changed how input behaves (the caret's blink, the drag threshold, a delay, the key repeat, the
+    /// underlining of access keys): <see cref="IPlatform.InputSettings"/> changed.
+    /// </summary>
+    InputSettingsChanged,
 }
 
 /// <summary>What powers the computer (<see cref="PowerState.Source"/>).</summary>

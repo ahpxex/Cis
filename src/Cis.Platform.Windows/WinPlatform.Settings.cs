@@ -43,6 +43,7 @@ public sealed partial class WinPlatform
         _reducesMotion = WinSettings.ReducesMotion;
         _scrollBarStyle = _settings.ScrollBarStyle;
         StartContrast();
+        _inputSettings = WinInputSettings.Read();
     }
 
     private void StopSettings()
@@ -59,6 +60,9 @@ public sealed partial class WinPlatform
     private unsafe void OnSettingChange(nuint action, nint area)
     {
         if (Failed || _settings is null) return;
+        // Whichever setting changed: reading them all again is cheap, and tells only a change.
+        UpdateInputSettings();
+        if (Failed) return;
         if (action == SPI_SETCLIENTAREAANIMATION) UpdateReducesMotion();
         if (action == SPI_SETHIGHCONTRAST) UpdateContrast();
         if (area != 0 && MemoryMarshal.CreateReadOnlySpanFromNullTerminated((char*)area).SequenceEqual("ImmersiveColorSet"))

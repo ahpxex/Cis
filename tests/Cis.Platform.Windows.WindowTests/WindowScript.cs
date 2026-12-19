@@ -195,6 +195,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         await OverlaidTitleBar(view);
         await WindowShapes(view);
         UserSettings(view);
+        InputSettingsStep();
         await Dispatching();
         await Clipboard();
         await FilesWithTheSystem();
