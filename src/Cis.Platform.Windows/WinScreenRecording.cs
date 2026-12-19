@@ -34,8 +34,11 @@ internal sealed class WinScreenRecording : ScreenRecording
     /// <summary>Starts the system's capture: frames come from now.</summary>
     public void Start() => _capture.Start();
 
-    /// <summary>The platform's run ended: the recording stops without telling the app.</summary>
-    public void EndRun() => EndWithRun();
+    /// <summary>
+    /// Stops the recording without telling the app: as the platform's run ends, or as the system's capture failed to start
+    /// (the app is told by the task it awaits failing, the recording never handed to it).
+    /// </summary>
+    public void EndUntold() => EndWithRun();
 
     /// <inheritdoc/>
     protected override void StopCapture()
@@ -54,10 +57,12 @@ internal sealed class WinScreenRecording : ScreenRecording
 }
 
 /// <summary>
-/// Which of the frames a system sends a recording takes, at no more than a rate: a frame is taken once the next is due,
-/// one interval after the last taken (less two milliseconds, for the display's own jitter), so a 60 Hz display recorded
-/// at 30 frames a second gives every other frame. After a pause (a still screen sends nothing) the next frame is taken
-/// at once, and the ones after it at the rate again.
+/// Which of the frames a system sends a recording takes, at no more than a rate: the first frame at or after each due
+/// time (less two milliseconds, for the display's own jitter), the due times an interval apart, so a 60 Hz display
+/// recorded at 30 frames a second gives every other frame. As frames come at the display's refreshes, one may come late
+/// for its due time and the next on time for its own: the rate holds over a span, not between two frames (frames k
+/// apart span more than k - 1 intervals, less the jitter). After a pause (a still screen sends nothing) the next frame is
+/// taken at once, and the due times start again from it.
 /// </summary>
 internal struct FramePacer(double framesPerSecond)
 {

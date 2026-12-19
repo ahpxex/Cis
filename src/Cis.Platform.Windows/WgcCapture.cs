@@ -133,8 +133,9 @@ internal sealed unsafe class CaptureDevice
 /// thread it arrived on, one at a time.
 /// </summary>
 /// <remarks>
-/// Made and closed on the UI thread; frames arrive on the system's threads. Closing waits for a frame being read to be
-/// done with, then lets go of everything; frames arriving after find it closed.
+/// Opened, started and closed on the UI thread (its device made beforehand off it); frames arrive on the system's
+/// threads. Closing waits for a frame being read to be done with, then lets go of everything;
+/// frames arriving after find it closed.
 /// </remarks>
 internal sealed unsafe partial class WgcCapture
 {
@@ -181,14 +182,22 @@ internal sealed unsafe partial class WgcCapture
     /// the pool, the pointer shown or not, without the border where the user allows it, and frames no more often than
     /// <paramref name="framesPerSecond"/> where the system takes that (Windows 11 24H2).
     /// </summary>
+    /// <param name="device">The device to capture on, with a use the capture takes over: ended as it closes, or here if it fails.</param>
     /// <exception cref="CaptureSourceGoneException">The monitor or window is gone.</exception>
     /// <exception cref="WindowsException">The system couldn't capture it.</exception>
-    public static WgcCapture Open(WinScreenCapture owner, CaptureSource source, int buffers, bool showsCursor, bool borderless, double? framesPerSecond)
+    /// <remarks>
+    /// On the UI thread: the item made of a window there hears the window close (<see cref="SourceClosed"/>), where one
+    /// made on a thread pool's thread never did on Windows 11.
+    /// </remarks>
+    public static WgcCapture Open(CaptureDevice device, CaptureSource source, int buffers, bool showsCursor, bool borderless, double? framesPerSecond)
     {
-        var handle = WinCaptureSources.HandleOf(source) ?? throw new CaptureSourceGoneException(source);
-        if (!WinCaptureSources.Exists(source)) throw new CaptureSourceGoneException(source);
+        if (WinCaptureSources.HandleOf(source) is not { } handle || !WinCaptureSources.Exists(source))
+        {
+            device.Release();
+            throw new CaptureSourceGoneException(source);
+        }
         var scale = WinScreens.ScaleOf(WinScreens.DpiOf(source.Kind == CaptureSourceKind.Display ? handle : MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST)));
-        var capture = new WgcCapture(source, owner.RentDevice(), buffers, scale);
+        var capture = new WgcCapture(source, device, buffers, scale);
         try
         {
             capture.Make(handle, showsCursor, borderless, framesPerSecond);
