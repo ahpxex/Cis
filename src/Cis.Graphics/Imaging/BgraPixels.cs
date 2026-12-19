@@ -1,18 +1,20 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 
-namespace Cis.Platform.MacOS;
+namespace Cis.Graphics;
 
-/// <summary>Pixels of the screens as the system hands them over, made into a <see cref="Cis.Graphics.Bitmap"/>'s.</summary>
-internal static class ScreenPixels
+/// <summary>
+/// Pixels in the order the systems hand over what the screens show (premultiplied BGRA: B, G, R, A in memory, as
+/// CoreVideo's <c>32BGRA</c> and Direct3D's <c>B8G8R8A8</c> have them), made into a <see cref="Bitmap"/>'s RGBA.
+/// </summary>
+public static class BgraPixels
 {
     /// <summary>
-    /// Writes premultiplied BGRA pixels (CoreVideo's <c>32BGRA</c>: B, G, R, A in memory, rows
-    /// <paramref name="sourceStride"/> bytes apart, which may be more than four bytes a pixel) as premultiplied RGBA in
-    /// rows of <paramref name="width"/> pixels. Where the source is smaller than the destination the rest is cleared;
-    /// where larger, what runs past is cut.
+    /// Writes premultiplied BGRA pixels (rows <paramref name="sourceStride"/> bytes apart, which may be more than four
+    /// bytes a pixel) as premultiplied RGBA in rows of <paramref name="width"/> pixels. Where the source is smaller than
+    /// the destination the rest is cleared; where larger, what runs past is cut.
     /// </summary>
-    public static void BgraToRgba(ReadOnlySpan<byte> source, int sourceWidth, int sourceHeight, int sourceStride, Span<byte> destination, int width, int height)
+    public static void ToRgba(ReadOnlySpan<byte> source, int sourceWidth, int sourceHeight, int sourceStride, Span<byte> destination, int width, int height)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(sourceWidth);
         ArgumentOutOfRangeException.ThrowIfNegative(sourceHeight);
@@ -29,6 +31,18 @@ internal static class ScreenPixels
             var to = MemoryMarshal.Cast<byte, uint>(destination.Slice(y * width * 4, columns * 4));
             SwapRedBlue(from, to);
         }
+    }
+
+    /// <summary>
+    /// Writes the pixels of <paramref name="from"/> into <paramref name="to"/> with the first and third byte of each
+    /// swapped: BGRA becomes RGBA, and RGBA BGRA. The two may be the same memory, which swaps in place; partly
+    /// overlapping, they may not.
+    /// </summary>
+    public static void SwapRedBlue(ReadOnlySpan<byte> from, Span<byte> to)
+    {
+        if (from.Length % 4 != 0) throw new ArgumentException("Pixels are four bytes each.", nameof(from));
+        if (to.Length != from.Length) throw new ArgumentException("The destination's length differs from the source's.", nameof(to));
+        SwapRedBlue(MemoryMarshal.Cast<byte, uint>(from), MemoryMarshal.Cast<byte, uint>(to));
     }
 
     /// <summary>
