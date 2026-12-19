@@ -6,8 +6,9 @@ namespace Cis.UI;
 /// <summary>
 /// The app's menu bar as a window draws it, where it belongs in the windows (<see cref="IPlatform.MenuBarInWindows"/>,
 /// Windows): a row of the menus' titles, each opening its menu (<see cref="WindowMenus"/>) below it. Part of the window's
-/// chrome (<see cref="WindowChrome"/>): in the title bar's strip, before the window's buttons, where the title bar is
-/// overlaid; else a row of its own along the top, above the content (<see cref="BandHeight"/>).
+/// chrome (<see cref="WindowChrome"/>), where the window draws it itself (<see cref="Window.MenuBarVisibility"/>): in the
+/// title bar's strip, before the window's buttons, where the title bar is overlaid; else a row of its own along the top,
+/// above the content (<see cref="BandHeight"/>). Or where the app placed it in the content (<see cref="AppMenuBar"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -43,7 +44,7 @@ internal sealed class MenuBarStrip : Element
     private readonly MenuBarModel _model;
     private readonly List<MenuBarTitle> _titles = new();
     private readonly MenuBarTitle _more;
-    private bool _inTitleBar;
+    private bool _hasOwnRow;
     // The title whose menu is open, the menu and the popup it shows in.
     private MenuBarTitle? _open;
     private Menu? _openMenu;
@@ -75,14 +76,18 @@ internal sealed class MenuBarStrip : Element
     /// </summary>
     public static float BandHeight(Theme theme) => (2 * theme.FontSize) + 4;
 
-    /// <summary>Whether it is laid out in the title bar's strip (no background of its own) rather than a row of its own.</summary>
-    public bool InTitleBar
+    /// <summary>
+    /// Whether it is a row of its own along the top of the window, under the title bar (the window's background, a line
+    /// under it), rather than laid out in the title bar's strip or where the content placed it (<see cref="AppMenuBar"/>),
+    /// with no background of its own.
+    /// </summary>
+    public bool HasOwnRow
     {
-        get => _inTitleBar;
+        get => _hasOwnRow;
         set
         {
-            if (_inTitleBar == value) return;
-            _inTitleBar = value;
+            if (_hasOwnRow == value) return;
+            _hasOwnRow = value;
             InvalidateVisual();
         }
     }
@@ -526,7 +531,7 @@ internal sealed class MenuBarStrip : Element
 
     protected override void OnRender(DrawingContext context)
     {
-        if (_inTitleBar) return;
+        if (!_hasOwnRow) return;
         // A row of its own: the window's background, a line under it.
         var theme = Theme;
         var line = 1 / LayoutScale;
@@ -539,7 +544,7 @@ internal sealed class MenuBarStrip : Element
     internal override void AddDetails(ElementDetails details)
     {
         details.Add("Titles", ElementDetails.Number(_titles.Count));
-        details.Add("InTitleBar", ElementDetails.Bool(_inTitleBar));
+        details.Add("OwnRow", ElementDetails.Bool(_hasOwnRow));
         if (_open is not null) details.Add("Open", ElementDetails.Quote(_open.Text));
         if (_selected is not null) details.Add("Selected", ElementDetails.Quote(_selected.Text));
     }

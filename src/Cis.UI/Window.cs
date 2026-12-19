@@ -790,6 +790,7 @@ public partial class Window : IViewHandler
         if (_documentEdited) _ = _view.TrySetDocumentEdited(true);
         _metrics = _view.Metrics;
         _placement.Value = _view.Placement;
+        _menuBarApplication.Value = MayShowMenuBar ? application : null;
         if (_view.HandlerDrawsWindowButtons || MayShowMenuBar)
         {
             _chrome = new WindowChrome(this, _view.HandlerDrawsWindowButtons, MayShowMenuBar);
@@ -1165,6 +1166,7 @@ public partial class Window : IViewHandler
         _main.Clear();
         Array.Clear(_animated, 0, _animatedCount);
         _animatedCount = 0;
+        _menuBarApplication.Value = null;
         Application?.OnWindowClosed(this);
         Application = null;
         Closed?.Invoke();

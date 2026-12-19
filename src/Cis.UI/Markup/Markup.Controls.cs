@@ -41,6 +41,11 @@ public static partial class Markup
     /// <param name="borderless">Whether it has no frame of the system's; see <see cref="Cis.UI.Window.Borderless"/>.</param>
     /// <param name="transparent">Whether what is behind it shows through; see <see cref="Cis.UI.Window.Transparent"/>.</param>
     /// <param name="backdrop">A material of the system's under it; see <see cref="Cis.UI.Window.Backdrop"/>.</param>
+    /// <param name="menuBar">
+    /// Whether it draws the app's menu bar itself, where the platform puts menus in the windows (Windows): under the
+    /// system's title bar by default, not in an overlaid one (place <c>AppMenuBar()</c> there instead); see
+    /// <see cref="Cis.UI.Window.MenuBarVisibility"/>.
+    /// </param>
     /// <param name="onClosed">Called once it closed.</param>
     /// <param name="content">The block that builds the one element it shows.</param>
     public static Window Window(
@@ -58,10 +63,11 @@ public static partial class Markup
         bool borderless = false,
         bool transparent = false,
         WindowBackdrop backdrop = WindowBackdrop.None,
+        MenuBarVisibility menuBar = MenuBarVisibility.Automatic,
         Action? onClosed = null,
         Content? content = null) =>
         NewWindow(title, size, sizeToContent, minSize, placement, topmost, theme is null ? null : _ => theme.Value, titleBar, extendsIntoSafeArea,
-            new WindowShape(kind, owner, borderless, transparent, backdrop), onClosed, content);
+            new WindowShape(kind, owner, borderless, transparent, backdrop, menuBar), onClosed, content);
 
     /// <summary>
     /// A window showing what <paramref name="content"/> builds, its theme worked out from the system's appearance:
@@ -86,6 +92,11 @@ public static partial class Markup
     /// <param name="borderless">Whether it has no frame of the system's; see <see cref="Cis.UI.Window.Borderless"/>.</param>
     /// <param name="transparent">Whether what is behind it shows through; see <see cref="Cis.UI.Window.Transparent"/>.</param>
     /// <param name="backdrop">A material of the system's under it; see <see cref="Cis.UI.Window.Backdrop"/>.</param>
+    /// <param name="menuBar">
+    /// Whether it draws the app's menu bar itself, where the platform puts menus in the windows (Windows): under the
+    /// system's title bar by default, not in an overlaid one (place <c>AppMenuBar()</c> there instead); see
+    /// <see cref="Cis.UI.Window.MenuBarVisibility"/>.
+    /// </param>
     /// <param name="onClosed">Called once it closed.</param>
     /// <param name="content">The block that builds the one element it shows.</param>
     public static Window Window(
@@ -103,16 +114,17 @@ public static partial class Markup
         bool borderless = false,
         bool transparent = false,
         WindowBackdrop backdrop = WindowBackdrop.None,
+        MenuBarVisibility menuBar = MenuBarVisibility.Automatic,
         Action? onClosed = null,
         Content? content = null)
     {
         ArgumentNullException.ThrowIfNull(theme);
         return NewWindow(title, size, sizeToContent, minSize, placement, topmost, window => Bind(() => theme(window.ColorScheme)), titleBar, extendsIntoSafeArea,
-            new WindowShape(kind, owner, borderless, transparent, backdrop), onClosed, content);
+            new WindowShape(kind, owner, borderless, transparent, backdrop, menuBar), onClosed, content);
     }
 
-    /// <summary>What kind of window, and what frame and background, a <c>Window</c> opens with.</summary>
-    private readonly record struct WindowShape(WindowKind Kind, Window? Owner, bool Borderless, bool Transparent, WindowBackdrop Backdrop);
+    /// <summary>What kind of window, what frame and background, and whether it draws the app's menu bar, a <c>Window</c> opens with.</summary>
+    private readonly record struct WindowShape(WindowKind Kind, Window? Owner, bool Borderless, bool Transparent, WindowBackdrop Backdrop, MenuBarVisibility MenuBar);
 
     private static Window NewWindow(string title, Size? size, SizeToContent sizeToContent, Size? minSize, WindowPlacement? placement, bool topmost, Func<Window, Prop<Theme>>? theme, TitleBarStyle titleBar,
         bool extendsIntoSafeArea, WindowShape shape, Action? onClosed, Content? content)
@@ -129,6 +141,7 @@ public static partial class Markup
             Borderless = shape.Borderless,
             Transparent = shape.Transparent,
             Backdrop = shape.Backdrop,
+            MenuBarVisibility = shape.MenuBar,
         };
         if (size is { } s) window.InitialSize = s;
         if (minSize is { } least) window.MinSize = least;

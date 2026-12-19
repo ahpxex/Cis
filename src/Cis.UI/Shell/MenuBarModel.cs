@@ -17,6 +17,22 @@ internal sealed class MenuBarModel : INativeMenuBar
 
     public Menu ApplicationItems { get; } = new();
 
+    /// <summary>
+    /// Whether a window's bar has a title to show: a menu, the Edit menu or a command, shown. Tracked. Without one (the
+    /// app's commands all in the application menu, say), windows draw no bar.
+    /// </summary>
+    public bool HasTitles
+    {
+        get
+        {
+            foreach (var item in Menus.Items)
+            {
+                if (WindowMenus.HasTitle(item) && item.IsVisible) return true;
+            }
+            return false;
+        }
+    }
+
     INativeMenu INativeMenuBar.Menus => Menus;
 
     INativeMenu INativeMenuBar.ApplicationItems => ApplicationItems;

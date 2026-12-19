@@ -5,7 +5,8 @@ namespace Cis.UI;
 /// <summary>
 /// What a window draws of itself rather than the system, over its content and its popups: its minimize, maximize and
 /// close buttons, where the system draws none over an overlaid title bar (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>),
-/// and the app's menu bar, where it belongs in the windows (<see cref="IPlatform.MenuBarInWindows"/>). A root of the
+/// and the app's menu bar, where it belongs in the windows (<see cref="IPlatform.MenuBarInWindows"/>) and the window
+/// draws it itself (<see cref="Window.MenuBarVisibility"/>). A root of the
 /// window's of its own, laid out across the title bar's strip (the top of the safe area), the buttons at its right end
 /// and the menu bar before them; where the title bar isn't overlaid, the menu bar is a row of its own under the strip
 /// (<see cref="Window.MenuBarBand"/>), which the content is laid out below.
@@ -22,7 +23,10 @@ internal sealed class WindowChrome : Element
     private Rect _band;
 
     /// <param name="drawsButtons">Whether it draws the window's buttons.</param>
-    /// <param name="showsMenuBar">Whether it shows the app's menu bar (<see cref="Application.WindowMenuBar"/>), following it.</param>
+    /// <param name="showsMenuBar">
+    /// Whether it may show the app's menu bar (<see cref="Window.DrawableMenuBar"/>): it does while the window draws its
+    /// own (<see cref="Window.DrawsOwnMenuBar"/>), following both.
+    /// </param>
     public WindowChrome(Window window, bool drawsButtons, bool showsMenuBar)
     {
         _window = window;
@@ -31,7 +35,7 @@ internal sealed class WindowChrome : Element
             Buttons = new WindowButtons(window);
             AddChild(Buttons);
         }
-        if (showsMenuBar && window.Application is { } app) Bind(() => app.WindowMenuBar, ShowMenuBar);
+        if (showsMenuBar) Bind(() => window.DrawsOwnMenuBar ? window.DrawableMenuBar : null, ShowMenuBar);
     }
 
     /// <summary>The window's buttons, where it draws them.</summary>
@@ -76,9 +80,9 @@ internal sealed class WindowChrome : Element
         Buttons?.Measure(new Size(float.PositiveInfinity, _strip.Height));
         if (MenuBar is { } bar)
         {
-            bar.InTitleBar = _band.Height <= 0;
+            bar.HasOwnRow = _band.Height > 0;
             var buttons = Buttons?.DesiredSize.Width ?? 0;
-            bar.Measure(bar.InTitleBar ? new Size(MathF.Max(0, _strip.Width - buttons), _strip.Height) : _band.Size);
+            bar.Measure(!bar.HasOwnRow ? new Size(MathF.Max(0, _strip.Width - buttons), _strip.Height) : _band.Size);
         }
         return new Size(MathF.Max(_strip.Right, _band.Right), MathF.Max(_strip.Bottom, _band.Bottom));
     }
@@ -92,7 +96,7 @@ internal sealed class WindowChrome : Element
             buttons.Arrange(new Rect(_strip.Right - buttonsWidth, _strip.Y, buttonsWidth, _strip.Height));
         }
         if (MenuBar is not { } bar) return;
-        if (bar.InTitleBar) bar.Arrange(new Rect(_strip.X, _strip.Y, MathF.Max(0, _strip.Width - buttonsWidth), _strip.Height));
+        if (!bar.HasOwnRow) bar.Arrange(new Rect(_strip.X, _strip.Y, MathF.Max(0, _strip.Width - buttonsWidth), _strip.Height));
         else bar.Arrange(_band);
     }
 }

@@ -30,13 +30,28 @@ public sealed class WindowMenuBarTests
         public int LostFocus;
         public int GotFocus;
 
-        public NotesApp(TitleBarStyle titleBar = TitleBarStyle.Standard, Size? size = null, SizeToContent sizeToContent = SizeToContent.None, Size? minSize = null)
+        public readonly Signal<bool> PlacesBar = new(false);
+
+        /// <param name="placesBar">Whether the content places the app's menu bar itself (<c>AppMenuBar()</c>), along its top, while <see cref="PlacesBar"/> says so.</param>
+        public NotesApp(TitleBarStyle titleBar = TitleBarStyle.Standard, Size? size = null, SizeToContent sizeToContent = SizeToContent.None, Size? minSize = null,
+            MenuBarVisibility menuBar = MenuBarVisibility.Automatic, bool placesBar = false)
         {
-            App = new Application(() => Window("Notes", size: size ?? new Size(500, 300), sizeToContent: sizeToContent, minSize: minSize, titleBar: titleBar, content: () =>
-            {
-                TextBox(Text, autoFocus: true, width: 200, onGotFocus: () => GotFocus++, onLostFocus: () => LostFocus++);
-                Confirm(Asking, "Discard the note?");
-            }));
+            PlacesBar.Value = placesBar;
+            App = new Application(() => Window("Notes", size: size ?? new Size(500, 300), sizeToContent: sizeToContent, minSize: minSize, titleBar: titleBar, menuBar: menuBar,
+                extendsIntoSafeArea: placesBar, content: () =>
+                {
+                    if (!placesBar)
+                    {
+                        Note();
+                        return;
+                    }
+                    StackPanel(content: () =>
+                    {
+                        // Where the app draws its own title bar: the bar in its strip, the window's buttons clear of it.
+                        Show(() => PlacesBar.Value, () => StackPanel(orientation: Orientation.Horizontal, height: 32, content: () => AppMenuBar()));
+                        Note();
+                    });
+                }));
             App.MenuBar = () =>
             {
                 ApplicationMenu(() => MenuItem("About Notes", onClick: () => Log.Add("about")));
@@ -55,6 +70,12 @@ public sealed class WindowMenuBarTests
         }
 
         public Application App { get; }
+
+        private void Note()
+        {
+            TextBox(Text, autoFocus: true, width: 200, onGotFocus: () => GotFocus++, onLostFocus: () => LostFocus++);
+            Confirm(Asking, "Discard the note?");
+        }
     }
 
     private static AppSession Launch(NotesApp app, bool drawsButtons = false) =>
@@ -340,7 +361,7 @@ public sealed class WindowMenuBarTests
     [Fact]
     public void Over_an_overlaid_title_bar_the_titles_are_in_its_strip_before_the_windows_buttons()
     {
-        var app = new NotesApp(TitleBarStyle.Overlay);
+        var app = new NotesApp(TitleBarStyle.Overlay, menuBar: MenuBarVisibility.Visible);
         using var ui = Launch(app, drawsButtons: true);
         Assert.Equal(0, ui.Window.MenuBarBand);
         Assert.Equal(new Size(500, 300), ui.View.Metrics.Size);
@@ -436,6 +457,153 @@ public sealed class WindowMenuBarTests
         Assert.Contains(Strip(ui).Titles, t => t.Text == "View");
     }
     [Fact]
+    public void An_overlaid_title_bars_window_draws_no_bar_of_its_own_and_the_commands_shortcuts_still_work()
+    {
+        var app = new NotesApp(TitleBarStyle.Overlay);
+        using var ui = Launch(app, drawsButtons: true);
+        // Its app draws the top of the window: nothing put there, and nothing read.
+        Assert.Null(ui.Window.MenuBarStrip);
+        Assert.Equal(0, ui.Window.MenuBarBand);
+        Expect(ui.GetByRole(AccessibilityRole.MenuBar)).ToHaveCount(0);
+        IViewHandler handler = ui.Window;
+        Assert.Equal(WindowRegion.TitleBar, handler.HitTestWindow(new Point(20, 10)));
+        // Alt and F10 find no bar, and the keys go on as they would.
+        ui.Press(Key.AltLeft, KeyModifiers.Alt);
+        ui.Press(Key.F10);
+        Expect(ui.GetByRole(AccessibilityRole.Menu)).ToHaveCount(0);
+        // The commands are the app's still: their shortcuts work.
+        ui.Press(Key.N, KeyModifiers.Control);
+        Assert.Equal(["new"], app.Log);
+    }
+
+    [Fact]
+    public void A_hidden_bar_takes_no_row_and_the_window_follows_its_visibility_changing()
+    {
+        var app = new NotesApp(menuBar: MenuBarVisibility.Hidden);
+        using var ui = Launch(app);
+        Assert.Null(ui.Window.MenuBarStrip);
+        Assert.Equal(0, ui.Window.MenuBarBand);
+        Assert.Equal(new Size(500, 300), ui.View.Metrics.Size);
+        ui.Press(Key.N, KeyModifiers.Control);
+        Assert.Equal(["new"], app.Log);
+
+        ui.Step("show the bar", () => ui.Window.MenuBarVisibility = MenuBarVisibility.Automatic);
+        ui.Frames();
+        Expect(Title(ui, "File")).ToBeVisible();
+        var band = MenuBarStrip.BandHeight(ui.Window.Theme);
+        Assert.Equal(band, ui.Window.MenuBarBand);
+        Assert.Equal(band, ui.Window.ContentArea.Y);
+
+        ui.Step("hide it again", () => ui.Window.MenuBarVisibility = MenuBarVisibility.Hidden);
+        ui.Frames();
+        Expect(ui.GetByRole(AccessibilityRole.MenuBar)).ToHaveCount(0);
+        Assert.Equal(0, ui.Window.MenuBarBand);
+        Expect(ui).ToHaveNoLayoutProblems();
+    }
+
+    [Fact]
+    public void A_bar_the_app_places_in_its_title_bar_is_the_one_the_keyboard_and_pointer_reach_and_the_window_draws_none()
+    {
+        var app = new NotesApp(TitleBarStyle.Overlay, placesBar: true);
+        using var ui = Launch(app, drawsButtons: true);
+        Assert.Null(ui.Window.MenuBarStrip);
+        Assert.Equal(0, ui.Window.MenuBarBand);
+        Expect(ui.GetByRole(AccessibilityRole.MenuBar)).ToHaveCount(1);
+        var file = ui.Driver.Find("File", AccessibilityRole.MenuItem);
+        Assert.True(file.Bounds.Bottom <= 32 && file.Bounds.Y >= 0);
+        IViewHandler handler = ui.Window;
+        // The titles use presses; beside them the strip moves the window still.
+        Assert.Equal(WindowRegion.Content, handler.HitTestWindow(ui.Driver.PointOn(file)));
+        Assert.Equal(WindowRegion.TitleBar, handler.HitTestWindow(new Point(320, 10)));
+
+        var box = ui.GetByRole(AccessibilityRole.TextField);
+        Title(ui, "File").Click();
+        Item(ui, "New").Click();
+        Assert.Equal(["new"], app.Log);
+        Expect(box).ToBeFocused();
+
+        // Alt alone moves the keyboard to it; an access key opens a menu.
+        ui.Press(Key.AltLeft, KeyModifiers.Alt);
+        var placed = ui.Window.KeyboardMenuBar!;
+        Assert.Equal("File", placed.SelectedTitle?.Text);
+        ui.Press(Key.Escape);
+        Assert.Null(placed.SelectedTitle);
+        ui.Press(Key.F, KeyModifiers.Alt);
+        Expect(Item(ui, "New")).ToBeVisible();
+        ui.Press(Key.Escape);
+        ui.Press(Key.Escape);
+        Expect(box).ToBeFocused();
+
+        // Under a dialog it is inert, as the window's own is.
+        ui.Step("ask", () => app.Asking.Value = true);
+        Expect(ui.GetByRole(AccessibilityRole.Dialog, "Discard the note?")).ToBeVisible();
+        Assert.True(placed.IsInert);
+        ui.Press(Key.Escape);
+        Expect(ui.GetByRole(AccessibilityRole.Dialog, "Discard the note?")).ToHaveCount(0);
+        Assert.False(placed.IsInert);
+        Expect(ui).ToHaveNoLayoutProblems();
+    }
+
+    [Fact]
+    public void A_standard_window_draws_its_own_bar_only_while_the_content_places_none()
+    {
+        var app = new NotesApp(placesBar: true);
+        using var ui = Launch(app);
+        Assert.Null(ui.Window.MenuBarStrip);
+        Assert.Equal(0, ui.Window.MenuBarBand);
+        Expect(ui.GetByRole(AccessibilityRole.MenuBar)).ToHaveCount(1);
+
+        // The placed one goes: the window's own row comes back, under the title bar.
+        ui.Step("take the placed bar away", () => app.PlacesBar.Value = false);
+        ui.Frames();
+        Assert.NotNull(ui.Window.MenuBarStrip);
+        Assert.Equal(MenuBarStrip.BandHeight(ui.Window.Theme), ui.Window.MenuBarBand);
+        Expect(ui.GetByRole(AccessibilityRole.MenuBar)).ToHaveCount(1);
+        ui.Press(Key.AltLeft, KeyModifiers.Alt);
+        Assert.Same(ui.Window.MenuBarStrip, ui.Window.KeyboardMenuBar);
+        ui.Press(Key.Escape);
+
+        ui.Step("place it again", () => app.PlacesBar.Value = true);
+        ui.Frames();
+        Assert.Null(ui.Window.MenuBarStrip);
+        Assert.Equal(0, ui.Window.MenuBarBand);
+
+        // Visible draws the window's own as well.
+        ui.Step("ask for the window's own", () => ui.Window.MenuBarVisibility = MenuBarVisibility.Visible);
+        ui.Frames();
+        Assert.NotNull(ui.Window.MenuBarStrip);
+        Expect(ui.GetByRole(AccessibilityRole.MenuBar)).ToHaveCount(2);
+        Expect(ui).ToHaveNoLayoutProblems();
+    }
+
+    [Fact]
+    public void A_placed_bar_is_hidden_where_the_menu_bar_is_the_systems_and_where_the_app_has_no_menu_to_show()
+    {
+        // The menu bar along the top of the screen (macOS): the placed bar takes no room.
+        var app = new NotesApp(placesBar: true);
+        using (var ui = AppSession.Launch(app.App, new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions()) }))
+        {
+            Expect(ui.GetByRole(AccessibilityRole.MenuBar)).ToHaveCount(0);
+            var row = ui.Window.Content!.Children[0];
+            Assert.Equal(0, row.Children[0].DesiredSize.Height);
+            Assert.False(row.Children[0].IsVisible);
+        }
+
+        // Commands only in the application menu: no title to show, so no bar, placed or the window's.
+        var bare = new Application(() => Window("Bare", size: new Size(300, 200), content: () => StackPanel(content: () =>
+        {
+            AppMenuBar();
+            Label("Nothing to show");
+        })));
+        bare.MenuBar = () => ApplicationMenu(() => MenuItem("About", onClick: () => { }));
+        using var none = AppSession.Launch(bare, new AppSessionOptions { Platform = Options() });
+        Expect(none.GetByRole(AccessibilityRole.MenuBar)).ToHaveCount(0);
+        Assert.Null(none.Window.MenuBarStrip);
+        Assert.Equal(0, none.Window.MenuBarBand);
+        Assert.Equal(new Size(300, 200), none.View.Metrics.Size);
+    }
+
+    [Fact]
     public void The_bar_looks_like_a_row_of_titles_with_the_open_one_pressed_and_access_keys_under_the_keyboard()
     {
         var app = new NotesApp(size: new Size(360, 150));
@@ -454,7 +622,7 @@ public sealed class WindowMenuBarTests
         }
 
         // In the title bar, before the buttons the window draws.
-        var overlay = new NotesApp(TitleBarStyle.Overlay, size: new Size(360, 150));
+        var overlay = new NotesApp(TitleBarStyle.Overlay, size: new Size(360, 150), menuBar: MenuBarVisibility.Visible);
         using var inTitleBar = Launch(overlay, drawsButtons: true);
         Expect(inTitleBar).ToMatchScreenshot("menu-bar-title-bar");
     }
