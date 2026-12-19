@@ -187,8 +187,36 @@ public sealed partial class FlowDocumentReaderTests
         Assert.Equal(0, Allocations.Measure(Turns));
     }
 
-    /// <summary>How many pixels in <paramref name="area"/> (logical units) are the markers' yellow: red and green high, blue low.</summary>
-    private static int Yellow(UIHarness ui, Rect area)
+    /// <summary>
+    /// A highlight with a foreground is drawn over the text, and the text it covers again in its foreground, on pages
+    /// and in a column: a mark in a pair of colors, as a high contrast theme's highlight and its text are; without one,
+    /// the text reads through it in its own color.
+    /// </summary>
+    [Theory]
+    [InlineData(ReadingMode.Paged)]
+    [InlineData(ReadingMode.Scroll)]
+    public void A_highlight_with_a_foreground_draws_the_text_it_covers_in_it(ReadingMode mode)
+    {
+        var (ui, reader) = Open(new Size(400, 300), Book(paragraphs: 3), mode: mode);
+        using var _ = ui;
+        var document = reader.Layout!.Document;
+        var range = new TextRange(document.BlockStart(0), document.BlockStart(0) + 40);
+        var blue = Brush.Solid(Color.FromRgb(0, 0, 255));
+        reader.Highlights = [new TextHighlight(range, blue, Brush.Solid(Color.FromRgb(255, 0, 0)))];
+        ui.Settle();
+        var whole = new Rect(0, 0, 400, 300);
+        Assert.True(Count(ui, whole, (r, g, b) => r < 30 && g < 30 && b > 225) > 200);
+        Assert.True(Count(ui, whole, (r, g, b) => r > 225 && g < 30 && b < 30) > 20);
+
+        // Without, the text is drawn over it in its own color.
+        reader.Highlights = [new TextHighlight(range, blue)];
+        ui.Settle();
+        Assert.True(Count(ui, whole, (r, g, b) => r < 30 && g < 30 && b > 225) > 200);
+        Assert.Equal(0, Count(ui, whole, (r, g, b) => r > 225 && g < 30 && b < 30));
+    }
+
+    /// <summary>How many pixels in <paramref name="area"/> (logical units) <paramref name="matches"/> takes, by their red, green and blue.</summary>
+    private static int Count(UIHarness ui, Rect area, Func<byte, byte, byte, bool> matches)
     {
         var view = ui.View;
         var scale = view.PixelWidth / ui.Window.ContentArea.Width;
@@ -200,9 +228,12 @@ public sealed partial class FlowDocumentReaderTests
             {
                 var i = ((y * view.PixelWidth) + x) * 4;
                 // BGRA.
-                if (pixels[i + 2] > 200 && pixels[i + 1] > 180 && pixels[i] < 170) count++;
+                if (matches(pixels[i + 2], pixels[i + 1], pixels[i])) count++;
             }
         }
         return count;
     }
+
+    /// <summary>How many pixels in <paramref name="area"/> (logical units) are the markers' yellow: red and green high, blue low.</summary>
+    private static int Yellow(UIHarness ui, Rect area) => Count(ui, area, static (r, g, b) => r > 200 && g > 180 && b < 170);
 }

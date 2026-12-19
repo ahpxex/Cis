@@ -115,9 +115,10 @@ public sealed partial class FlowDocumentReader : Element
     private FlowPaint? _paint;
     private Brush _paintForeground;
     private Theme? _paintTheme;
-    // What selected text is drawn with in a theme with a selection foreground, made from the paint it was made from.
-    private FlowPaint? _selectionPaint;
-    private FlowPaint? _selectionPaintFrom;
+    // What text is drawn with again in a color of its own (selected text, in a theme with a selection foreground; a
+    // highlight's), one for each color, made from the paint they were made from.
+    private readonly List<(Brush Foreground, FlowPaint Paint)> _foregroundPaints = new();
+    private FlowPaint? _foregroundPaintsFrom;
 
     public FlowDocumentReader()
     {
@@ -641,17 +642,30 @@ public sealed partial class FlowDocumentReader : Element
     private Brush SelectionBrush => IsFocused ? Theme.Selection : Theme.InactiveSelection;
 
     /// <summary>
-    /// <paramref name="paint"/> with every paint and rule in <paramref name="foreground"/>, the theme's
-    /// <see cref="Theme.SelectionForeground"/>: what selected text is drawn again with, over the selection.
+    /// <paramref name="paint"/> with every paint and rule in <paramref name="foreground"/>: what text is drawn again with
+    /// over what is drawn behind it in another color, the selection in a theme with a
+    /// <see cref="Theme.SelectionForeground"/> or a highlight with a <see cref="TextHighlight.Foreground"/>. Kept for each
+    /// color while the paint is the same.
     /// </summary>
-    private FlowPaint SelectionPaint(FlowPaint paint, Brush foreground)
+    private FlowPaint ForegroundPaint(FlowPaint paint, Brush foreground)
     {
-        if (_selectionPaint is not null && ReferenceEquals(_selectionPaintFrom, paint)) return _selectionPaint;
+        // A few colors at most (the selection's, the highlights'); more is a list of highlights in ever new colors, kept
+        // no longer than it is drawn with.
+        const int Most = 8;
+        if (!ReferenceEquals(_foregroundPaintsFrom, paint) || _foregroundPaints.Count >= Most)
+        {
+            _foregroundPaints.Clear();
+            _foregroundPaintsFrom = paint;
+        }
+        foreach (var (color, made) in _foregroundPaints)
+        {
+            if (color == foreground) return made;
+        }
         var palette = new Brush[paint.Palette.Length];
         Array.Fill(palette, foreground);
-        _selectionPaintFrom = paint;
-        _selectionPaint = new FlowPaint(palette, foreground, paint.Placeholder, _images);
-        return _selectionPaint;
+        var again = new FlowPaint(palette, foreground, paint.Placeholder, _images);
+        _foregroundPaints.Add((foreground, again));
+        return again;
     }
 
     /// <summary>Draws page <paramref name="index"/> (none past the ends) into <paramref name="context"/>, the highlights and the selection under its text.</summary>
@@ -676,9 +690,17 @@ public sealed partial class FlowDocumentReader : Element
         }
         var paint = Paint();
         layout.DrawPage(context, origin, page, paint);
+        if (_highlights.Count > 0)
+        {
+            var (pageStart, pageEnd) = PageRange(layout, index);
+            DrawHighlightsOverText(context, layout, page, origin, pageStart, pageEnd, paint, 0, 0);
+        }
         if (end > start && selected is { } foreground)
         {
-            var selectionPaint = SelectionPaint(paint, foreground);
+            // The selection's rectangles again: drawing the highlights over the text used the list.
+            _rects.Clear();
+            layout.GetSelectionBounds(page, start, end, _rects);
+            var selectionPaint = ForegroundPaint(paint, foreground);
             foreach (var rect in _rects)
             {
                 var shown = rect.Offset(origin);
@@ -725,9 +747,13 @@ public sealed partial class FlowDocumentReader : Element
         }
         var paint = Paint();
         layout.Draw(context, origin, flowTop, flowBottom, paint);
+        if (_highlights.Count > 0) DrawHighlightsOverText(context, layout, null, origin, first, last, paint, flowTop, flowBottom);
         if (end > start && selected is { } foreground)
         {
-            var selectionPaint = SelectionPaint(paint, foreground);
+            // The selection's rectangles again: drawing the highlights over the text used the list.
+            _rects.Clear();
+            layout.GetSelectionBounds(start, end, _rects);
+            var selectionPaint = ForegroundPaint(paint, foreground);
             foreach (var rect in _rects)
             {
                 var shown = rect.Offset(origin);
