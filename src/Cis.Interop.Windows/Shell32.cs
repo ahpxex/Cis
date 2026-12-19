@@ -54,6 +54,15 @@ internal static unsafe partial class Shell32
     /// <summary>The items <see cref="SHChangeNotify"/> is given are item id lists (<c>SHCNF_IDLIST</c>), here none.</summary>
     public const uint SHCNF_IDLIST = 0;
 
+    /// <summary>A file or folder changed (<c>SHCNE_UPDATEITEM</c>): Explorer reads its icon again.</summary>
+    public const int SHCNE_UPDATEITEM = 0x00002000;
+
+    /// <summary>A folder's contents changed (<c>SHCNE_UPDATEDIR</c>).</summary>
+    public const int SHCNE_UPDATEDIR = 0x00001000;
+
+    /// <summary>The items <see cref="SHChangeNotify"/> is given are full paths (<c>SHCNF_PATHW</c>).</summary>
+    public const uint SHCNF_PATHW = 0x0005;
+
     /// <summary>
     /// Has Explorer show the folder <paramref name="folder"/> (an ID list) with <paramref name="count"/> of its items
     /// selected, or, given none, the folder's parent with the folder selected; in a window of its own, brought forward.
