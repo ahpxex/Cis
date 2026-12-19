@@ -256,6 +256,33 @@ public sealed class WindowMenuBarTests
     }
 
     [Fact]
+    public void Access_keys_are_underlined_always_where_the_user_has_them_so_and_only_while_in_use_where_not()
+    {
+        var app = new NotesApp();
+        using var ui = Launch(app);
+        var strip = Strip(ui);
+        IEnumerable<int> Underlined() => strip.Titles.Where(t => t.IsVisible).Select(t => t.UnderlinedAccessKey);
+
+        Assert.All(Underlined(), index => Assert.Equal(-1, index));
+        ui.Step("underline access keys", () => ui.Platform.SetInputSettings(InputSettings.Default with { UnderlinesAccessKeys = true }));
+        ui.Frames();
+        Assert.True(strip.ShowsAccessKeys);
+        Assert.All(Underlined(), index => Assert.True(index >= 0));
+        // Using the bar and leaving it doesn't take them away; a title coming has its own underlined.
+        ui.Press(Key.F10);
+        ui.Press(Key.Escape);
+        Assert.Null(strip.SelectedTitle);
+        Assert.All(Underlined(), index => Assert.True(index >= 0));
+        app.ShowsDebug.Value = true;
+        ui.Frames();
+        Assert.Equal(5, Underlined().Count(index => index >= 0));
+        ui.Step("don't underline access keys", () => ui.Platform.SetInputSettings(InputSettings.Default));
+        ui.Frames();
+        Assert.False(strip.ShowsAccessKeys);
+        Assert.All(Underlined(), index => Assert.Equal(-1, index));
+    }
+
+    [Fact]
     public void Alt_and_a_titles_access_key_opens_its_menu_each_title_having_its_first_letter_no_title_before_has()
     {
         var app = new NotesApp();

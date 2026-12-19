@@ -58,6 +58,8 @@ internal sealed class MenuBarStrip : Element
     // Whether Alt went down with nothing else since: let go, it moves the keyboard to the bar.
     private bool _altAlone;
     private bool _cues;
+    // Whether the user has access keys underlined always (Windows' "Underline access keys"): then they are, held or not.
+    private bool _alwaysCues;
 
     public MenuBarStrip(Window window, MenuBarModel model)
     {
@@ -68,6 +70,11 @@ internal sealed class MenuBarStrip : Element
         _more.IsPutAway = true;
         AddChild(_more);
         Bind(() => Titled(_model.Menus), Follow);
+        Bind(() => window.InputSettings.UnderlinesAccessKeys, always =>
+        {
+            _alwaysCues = always;
+            ApplyCues();
+        });
     }
 
     /// <summary>
@@ -107,8 +114,11 @@ internal sealed class MenuBarStrip : Element
     /// <summary>The title the keyboard is at, while it is at the bar with no menu open.</summary>
     internal MenuBarTitle? SelectedTitle => _selected;
 
-    /// <summary>Whether the access keys are underlined: Alt is held, or the keyboard is at the bar.</summary>
-    internal bool ShowsAccessKeys => _cues;
+    /// <summary>
+    /// Whether the access keys are underlined: Alt is held, or the keyboard is at the bar, or the user has them underlined
+    /// always (<see cref="InputSettings.UnderlinesAccessKeys"/>).
+    /// </summary>
+    internal bool ShowsAccessKeys => _cues || _alwaysCues;
 
     /// <summary>Whether the bar is in use: a menu of it is open, or the keyboard is at it.</summary>
     internal bool IsActive => _open is not null || _selected is not null;
@@ -205,7 +215,13 @@ internal sealed class MenuBarStrip : Element
     {
         if (_cues == show) return;
         _cues = show;
-        foreach (var title in _titles) title.ShowAccessKey(show);
+        ApplyCues();
+    }
+
+    private void ApplyCues()
+    {
+        var shows = ShowsAccessKeys;
+        foreach (var title in _titles) title.ShowAccessKey(shows);
     }
 
     // ---- Menus ---------------------------------------------------------------------------------------------------
@@ -612,6 +628,9 @@ internal sealed class MenuBarTitle : ButtonBase
     }
 
     internal void ShowAccessKey(bool show) => _label.AccessKeyIndex = show ? _accessKeyIndex : -1;
+
+    /// <summary>Where in the title its access key is underlined, or -1 where it isn't.</summary>
+    internal int UnderlinedAccessKey => _label.AccessKeyIndex;
 
     private bool IsOpen => _strip.OpenTitle == this;
 
