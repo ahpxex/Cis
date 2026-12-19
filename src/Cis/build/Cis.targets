@@ -444,4 +444,47 @@
     <Message Importance="high" Text="$(MSBuildProjectName) -&gt; $(_CisBundle)" />
   </Target>
 
+  <!--
+    Published for Windows (a win-* runtime identifier), an app that sets CisAppBundle gets its folder beside the
+    published files: <CisAppName>\, holding what was published (not the debug symbols, which stay beside it) and
+    cis-app.json, which describes the app as Info.plist does a bundle: its identifier (CisBundleIdentifier), name,
+    version (CisAppVersion, its numbers) and executable. The folder is the app as it is handed out (zipped with its
+    folder) and run, and what its updates replace (IPlatform.Updates): the description makes it the app's own, so an
+    executable copied out of it, onto the desktop say, isn't updated.
+  -->
+  <Target Name="CisAppFolder" AfterTargets="Publish" Condition="'$(CisAppBundle)' == 'true' and $(RuntimeIdentifier.StartsWith('win'))">
+    <Error Condition="'$(CisBundleIdentifier)' == ''"
+           Text="An app's folder needs an identifier: set CisBundleIdentifier, a reverse-DNS name such as org.example.books." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(CisBundleIdentifier)', '^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$')) or $(CisBundleIdentifier.Length) &gt; 128"
+           Text="CisBundleIdentifier '$(CisBundleIdentifier)' is not an identifier: letters, digits and hyphens, in parts joined by dots, at most 128 characters." />
+    <Error Condition="$([System.Text.RegularExpressions.Regex]::IsMatch($(CisAppName), '[\x00-\x1F;\\/:*?&quot;&lt;&gt;|]|[. ]$|^ ')) or $([System.Text.RegularExpressions.Regex]::IsMatch($(CisAppName), '^(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$'))"
+           Text="CisAppName '$(CisAppName)' can't name a folder on Windows: it has one of ; \ / : * ? &quot; &lt; &gt; |, ends in a dot or a space, or is a name Windows keeps for a device." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(CisAppVersion)', '^\d+(\.\d+){0,2}$'))"
+           Text="CisAppVersion '$(CisAppVersion)' isn't a version's numbers: one to three numbers joined by dots." />
+
+    <PropertyGroup>
+      <_CisPublishDir>$([MSBuild]::NormalizeDirectory('$(PublishDir)'))</_CisPublishDir>
+      <_CisAppFolder>$(_CisPublishDir)$(CisAppName)</_CisAppFolder>
+      <_CisAppExecutable>$(AssemblyName).exe</_CisAppExecutable>
+      <!-- The values are checked to need no escaping in JSON: none holds a quotation mark, a backslash or a control character. -->
+      <_CisAppDescription>{"identifier":"$(CisBundleIdentifier)","name":"$(CisAppName)","version":"$(CisAppVersion)","executable":"$(_CisAppExecutable)"}</_CisAppDescription>
+    </PropertyGroup>
+    <Error Condition="$(_CisAppExecutable.Contains('&quot;')) or $(_CisAppExecutable.Contains('\'))" Text="The app's executable '$(_CisAppExecutable)' isn't a file's name." />
+    <Error Condition="!Exists('$(_CisPublishDir)$(_CisAppExecutable)')" Text="The published executable $(_CisPublishDir)$(_CisAppExecutable) isn't there to put in the app's folder." />
+
+    <ItemGroup>
+      <!-- What was published, but not the app's folder made before, nor the debug symbols; where each goes is metadata,
+           as a path in a transform's quotes would end at an apostrophe in the app's name. -->
+      <_CisAppFile Include="$(_CisPublishDir)**/*" Exclude="$(_CisAppFolder)/**;$(_CisPublishDir)**/*.pdb" />
+      <_CisAppFile>
+        <Destination>$(_CisAppFolder)/%(_CisAppFile.RecursiveDir)%(_CisAppFile.Filename)%(_CisAppFile.Extension)</Destination>
+      </_CisAppFile>
+    </ItemGroup>
+
+    <RemoveDir Directories="$(_CisAppFolder)" />
+    <Copy SourceFiles="@(_CisAppFile)" DestinationFiles="@(_CisAppFile->'%(Destination)')" />
+    <WriteLinesToFile File="$(_CisAppFolder)/cis-app.json" Lines="$(_CisAppDescription)" Overwrite="true" WriteOnlyWhenDifferent="false" />
+    <Message Importance="high" Text="$(MSBuildProjectName) -&gt; $(_CisAppFolder)" />
+  </Target>
+
 </Project>
