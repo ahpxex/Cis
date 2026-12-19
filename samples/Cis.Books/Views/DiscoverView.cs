@@ -1,6 +1,5 @@
 using System.Globalization;
 using Cis.Books.Online;
-using Cis.Graphics;
 using Cis.Platform;
 using Cis.Reactive;
 using Cis.Text;
@@ -114,7 +113,7 @@ public static class DiscoverView
     /// </summary>
     private static void SignInProblem(AppState state) =>
         Show(() => state.SignInProblem.Value is not null, () =>
-            Label(() => state.SignInProblem.Value ?? "", wrapping: TextWrapping.Wrap, fontSize: 12, foreground: Palette.Problem));
+            Label(() => state.SignInProblem.Value ?? "", wrapping: TextWrapping.Wrap, fontSize: 12, foreground: Themed(Palette.ProblemText)));
 
     /// <summary>What the books shown are: those featured, or how many a search found.</summary>
     private static string Count(CatalogBrowser catalog)
@@ -130,7 +129,7 @@ public static class DiscoverView
         Show(() => catalog.Problem.Value is not null, () =>
             Grid(row: row, columns: [Fill(), Auto], columnSpacing: 12, margin: new Thickness(0, 0, 32, 0), content: () =>
             {
-                Label(() => catalog.Problem.Value ?? "", wrapping: TextWrapping.Wrap, foreground: Palette.Problem, verticalAlignment: Alignment.Center);
+                Label(() => catalog.Problem.Value ?? "", wrapping: TextWrapping.Wrap, foreground: Themed(Palette.ProblemText), verticalAlignment: Alignment.Center);
                 Button("Try Again", column: 1, onClick: () => _ = catalog.Retry());
             }));
 
@@ -195,7 +194,7 @@ public static class DiscoverView
             {
                 GetButton(state, book);
                 Show(() => failed.Value, () =>
-                    Label("Failed", fontSize: 11, maxLines: 1, foreground: Palette.Problem,
+                    Label("Failed", fontSize: 11, maxLines: 1, foreground: Themed(Palette.ProblemText),
                         accessibilityLabel: Bind(() => $"Failed: {DownloadOf(state, book.Value)?.Problem.Value}")));
             });
         });
@@ -285,7 +284,7 @@ public static class DiscoverView
                         Grid(content: () =>
                         {
                             ProgressRing(Bind(() => download.Value is { } d ? d.Fraction : 0), diameter: RingSize);
-                            Box(width: 7, height: 7, cornerRadius: 1, background: Palette.Accent,
+                            Box(width: 7, height: 7, cornerRadius: 1, background: Themed(Palette.AccentMark),
                                 horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center);
                         });
                         return;
@@ -298,9 +297,10 @@ public static class DiscoverView
                         _ => "Get",
                     }, fontWeight: 600, foreground: now switch
                     {
-                        Standing.Owned => Colors.White,
+                        // In the accent button's color for words on it.
+                        Standing.Owned => Themed(t => t.AccentForeground),
                         Standing.Adding => Themed(Palette.Secondary),
-                        _ => Palette.Accent,
+                        _ => Themed(Palette.AccentText),
                     });
                 }));
     }
@@ -333,7 +333,7 @@ public static class DiscoverView
         Grid(columnSpan: columnSpan, columns: [CoverWidth, Fill()], rows: [Auto, Auto], columnSpacing: 24, rowSpacing: 20,
             width: CardWidth, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center, padding: 24, cornerRadius: 12,
             background: Themed(t => t.Surface), borderBrush: Themed(t => t.Border), borderWidth: 1, accessibilityLabel: $"About {book.Title}",
-            modal: true, shadow: new BoxShadow(new Color(0, 0, 0, 0.28f), 0, 12, 36),
+            modal: true, shadow: Themed(BookDetails.CardShadow),
             onPointerDown: e => e.Handled = true,
             onKeyDown: e =>
             {
@@ -363,7 +363,7 @@ public static class DiscoverView
                     // Why a download failed, beside the button that tries again.
                     Show(() => StandingOf(state, shown.Value) == Standing.Failed, () =>
                         Label(() => DownloadOf(state, shown.Value)?.Problem.Value ?? "", wrapping: TextWrapping.Wrap, fontSize: 12,
-                            verticalAlignment: Alignment.Center, foreground: Palette.Problem));
+                            verticalAlignment: Alignment.Center, foreground: Themed(Palette.ProblemText)));
                     GetButton(state, shown, column: 1);
                     Button("Done", column: 2, autoFocus: true, verticalAlignment: Alignment.Start, onClick: () => state.CatalogDetails.Value = null);
                 });

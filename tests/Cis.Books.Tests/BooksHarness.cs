@@ -25,9 +25,10 @@ internal sealed class BooksHarness : IDisposable
     /// <param name="opened">Files the app is launched to open, as the Finder launches it with them (the system tells it once it has launched).</param>
     /// <param name="secrets">The user's keychain, in memory: one given to several runs keeps what one kept for the next; a new one by default.</param>
     /// <param name="hasSecrets">Whether the system keeps secrets at all.</param>
+    /// <param name="contrast">What the user asks of contrast: the standard look by default.</param>
     public BooksHarness(string folder, IReadOnlyList<string>? imports = null, Size? size = null, ColorScheme colorScheme = ColorScheme.Light,
         HttpMessageHandler? http = null, bool checkFrames = true, bool weights = false, IReadOnlyList<string>? opened = null,
-        HeadlessSecretStore? secrets = null, bool hasSecrets = true)
+        HeadlessSecretStore? secrets = null, bool hasSecrets = true, ContrastPreference contrast = default)
     {
         App = new BooksApp(folder, imports, http ?? new FakeHttp((_, _) => Task.FromException<HttpResponseMessage>(new HttpRequestException("No network in tests."))));
         Ui = AppSession.Launch(App, new AppSessionOptions
@@ -36,6 +37,7 @@ internal sealed class BooksHarness : IDisposable
             {
                 StartTime = new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero),
                 ColorScheme = colorScheme,
+                Contrast = contrast,
                 Secrets = hasSecrets ? secrets ?? new() : null,
             }, weights ? TestSystemFonts.SansWeights : TestSystemFonts.Sans, [TestSystemFonts.Cjk]),
             Size = size,

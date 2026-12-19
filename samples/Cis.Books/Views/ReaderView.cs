@@ -211,7 +211,7 @@ public static class ReaderView
                     if (pageShown.Peek() is { } shown) _ = session.ToggleBookmark(shown.Start, shown.End);
                 },
                 content: () => Switch(() => marked.Value, isMarked => Icon(isMarked ? BooksIcons.Bookmarked : Icons.Bookmark, size: 15,
-                    foreground: isMarked ? Palette.Bookmark : null, verticalAlignment: Alignment.Center)));
+                    foreground: isMarked ? (BrushValue?)Themed(Palette.BookmarkMark) : null, verticalAlignment: Alignment.Center)));
             settings = Button("Aa", column: 7, style: Bind(() => settingsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless), foreground: chrome,
                 focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, accessibilityLabel: "Reading Settings", onClick: () =>
                 {
@@ -243,6 +243,9 @@ public static class ReaderView
             LookButton(preferences, windowTheme, PageLook.Sepia, "Sepia", 1);
             LookButton(preferences, windowTheme, PageLook.Night, "Night", 2);
         });
+        // A high contrast theme of the system's sets the page's colors whichever look is chosen, as it does the window's.
+        Label("Your contrast theme sets the page's colors while it is on.", fontSize: 12, style: LabelStyle.Secondary, wrapping: TextWrapping.Wrap,
+            visible: Bind(() => windowTheme.Value.HighContrastColors is not null));
         SegmentedControl(preferences.Face, [BookFace.Serif, BookFace.Sans], itemText: static face => face == BookFace.Serif ? "Serif" : "Sans Serif",
             horizontalAlignment: Alignment.Stretch, accessibilityLabel: "Font");
         // Any other family, picked in the system's font panel beside the window: each pick sets the book at once.
@@ -271,7 +274,7 @@ public static class ReaderView
         SearchBox(search.Query, placeholder: "Search Book", selectAllOnFocus: true, autoFocus: true, margin: new Thickness(0, 0, 8, 0),
             accessibilityLabel: "Search for", onSubmit: () => _ = search.Run());
         Label(() => Status(search), fontSize: 12, wrapping: TextWrapping.Wrap, margin: new Thickness(4, 0, 8, 0),
-                    foreground: Bind(() => search.Problem.Value is null ? page.Value.Chrome : Palette.Problem),
+                    foreground: Themed(t => search.Problem.Value is null ? page.Value.Chrome : Palette.ProblemText(t)),
                     visible: Bind(() => Status(search).Length > 0));
         // A row holds where the match is, in one line, and two lines around it, within its padding; the list as long as
         // its rows, up to seven of them. The row's padding is its own, not a button's, which sizes a control rather than
@@ -324,17 +327,18 @@ public static class ReaderView
     private static void LookButton(ReadingPreferences preferences, IReadOnlySignal<Theme> windowTheme, PageLook look, string name, int column)
     {
         var theme = UseTheme();
-        var colors = Bind(() => Palette.Page(windowTheme.Value, look));
+        var colors = Bind(() => Palette.Look(windowTheme.Value, look));
         var chosen = Bind(() => preferences.Look.Value == look);
         Button(style: ButtonStyle.Plain, column: column, accessibilityLabel: name, accessibilitySelected: chosen, onClick: () => preferences.Look.Value = look,
             content: () => StackPanel(spacing: 4, content: () =>
             {
                 Box(height: 40, cornerRadius: 8, background: Bind(() => colors.Value.Ground), borderWidth: Bind(() => chosen.Value ? 2f : 1f),
-                    borderBrush: Bind(() => chosen.Value ? Palette.Accent : colors.Value.Border),
+                    // Ringed in the accent once chosen; in a high contrast theme, whose page isn't the look's, each edged as its lines are.
+                    borderBrush: Themed(t => chosen.Value ? Palette.AccentMark(t) : Palette.HasEdges(t) ? t.Border : colors.Value.Border),
                     content: () => Label("Aa", fontSize: 15, fontWeight: 600, foreground: Bind(() => colors.Value.Ink),
                         horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center));
                 Label(name, fontSize: 11, horizontalAlignment: Alignment.Center,
-                    foreground: Bind(() => chosen.Value ? Palette.Accent : theme.Value.SecondaryForeground));
+                    foreground: Bind(() => chosen.Value ? Palette.AccentText(theme.Value) : theme.Value.SecondaryForeground));
             }));
     }
 
@@ -342,7 +346,9 @@ public static class ReaderView
     private static void Contents(ReadingSession session, Signal<bool> contentsOpen)
     {
         var page = UsePage();
-        ScrollView(width: ContentsWidth, rowSpan: 2, background: Bind(() => page.Value.Panel), accessibilityLabel: "Contents", content: () =>
+        // Set apart from the page by its tone; in a high contrast theme, whose page and panels are one color, by a line.
+        ScrollView(width: ContentsWidth, rowSpan: 2, background: Bind(() => page.Value.Panel), borderWidth: Themed(Palette.CardEdge),
+            borderBrush: Bind(() => page.Value.Border), accessibilityLabel: "Contents", content: () =>
             StackPanel(spacing: 0, padding: new Thickness(8, 8, 8, 16), content: () =>
             {
                 // The entry the reader is in is marked, and the list opens scrolled to it.
@@ -444,6 +450,7 @@ public static class ReaderView
         Signal<bool> selected, Signal<long?> editing)
     {
         var page = UsePage();
+        var theme = UseTheme();
         var window = UseWindow();
         var reader = FlowDocumentReader(
             layout: Bind(() => session.Shown.Value?.Layout),
@@ -460,7 +467,7 @@ public static class ReaderView
             pageMargins: PageMargins,
             maxColumnWidth: MaxColumnWidth,
             palette: Bind(() => (IReadOnlyList<Brush>)[page.Value.Ink, page.Value.Link]),
-            highlights: Bind<IReadOnlyList<TextHighlight>>(() => Marks(session, searchOpen.Value, page.Value)),
+            highlights: Bind<IReadOnlyList<TextHighlight>>(() => Marks(session, searchOpen.Value, theme.Value, page.Value)),
             // The links that lead somewhere in the book: followed by a click, or with assistive technology.
             links: Bind<IReadOnlyList<TextLink>>(() => Links(session)),
             onLinkActivated: link => session.FollowLink(link.Range.Start, link.Range.End),
@@ -491,16 +498,17 @@ public static class ReaderView
 
     /// <summary>
     /// What is marked on the part shown: the reader's highlights, and while the search is open its places over them,
-    /// the one gone to last (so it is drawn over any it touches). Made again only when one of those changes.
+    /// the one gone to last (so it is drawn over any it touches), as <paramref name="theme"/> has them drawn. Made again
+    /// only when one of those changes.
     /// </summary>
-    private static TextHighlight[] Marks(ReadingSession session, bool searching, Palette.PageColors page)
+    private static TextHighlight[] Marks(ReadingSession session, bool searching, Theme theme, Palette.PageColors page)
     {
         if (session.Shown.Value is not { } shown) return [];
         var marks = new List<TextHighlight>();
         foreach (var highlight in session.Highlights.Value)
         {
             // One going on into the next part is cut at this one's end by the reader.
-            if (highlight.Part == shown.Part) marks.Add(new TextHighlight(new TextRange(highlight.Start, highlight.End), Palette.HighlightMark(highlight.Color, page)));
+            if (highlight.Part == shown.Part) marks.Add(Palette.HighlightMark(theme, highlight.Color, page, new TextRange(highlight.Start, highlight.End)));
         }
         if (searching)
         {
@@ -509,9 +517,9 @@ public static class ReaderView
             foreach (var hit in search.Hits.Value)
             {
                 if (hit.Position.Part != shown.Part || hit == chosen) continue;
-                marks.Add(new TextHighlight(Range(hit), Palette.SearchMark(page, chosen: false)));
+                marks.Add(Palette.SearchMark(theme, page, Range(hit), chosen: false));
             }
-            if (chosen is not null && chosen.Position.Part == shown.Part) marks.Add(new TextHighlight(Range(chosen), Palette.SearchMark(page, chosen: true)));
+            if (chosen is not null && chosen.Position.Part == shown.Part) marks.Add(Palette.SearchMark(theme, page, Range(chosen), chosen: true));
         }
         return marks.Count == 0 ? [] : [.. marks];
 
@@ -556,7 +564,7 @@ public static class ReaderView
                     });
                 TextBox(note, placeholder: "Add a note", multiline: true, wrapping: TextWrapping.Wrap, height: 88, autoFocus: true,
                     accessibilityLabel: "Note", onTextChanged: text => _ = session.Annotate(id, text));
-                Button("Remove Highlight", style: ButtonStyle.Borderless, foreground: Palette.Problem, horizontalAlignment: Alignment.Start,
+                Button("Remove Highlight", style: ButtonStyle.Borderless, foreground: Themed(Palette.ProblemText), horizontalAlignment: Alignment.Start,
                     focusOnPress: false, onClick: () =>
                     {
                         editing.Value = null;

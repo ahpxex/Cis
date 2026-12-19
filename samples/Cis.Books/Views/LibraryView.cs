@@ -54,6 +54,8 @@ public static class LibraryView
         }, content: () =>
         {
             Sidebar(state);
+            // Set apart from the shelf by its tone; in a high contrast theme, whose one background has none, by a line.
+            Separator(Orientation.Vertical, horizontalAlignment: Alignment.End, visible: Themed(Palette.HasEdges));
             Switch(() => state.Searching ? null : state.Browsing.Value, catalog =>
             {
                 if (catalog is not null)
@@ -180,7 +182,7 @@ public static class LibraryView
     {
         Problems.Announce(() => state.Problem.Value);
         Show(() => state.Problem.Value is not null, () =>
-            Label(() => state.Problem.Value ?? "", row: row, wrapping: TextWrapping.Wrap, foreground: Palette.Problem));
+            Label(() => state.Problem.Value ?? "", row: row, wrapping: TextWrapping.Wrap, foreground: Themed(Palette.ProblemText)));
     }
 
     private static void ShelfPage(AppState state, BookLibrary library, Shelf shelf)
@@ -228,7 +230,7 @@ public static class LibraryView
                                 onClick: () => _ = state.SearchCatalog(catalog, query.Peek()),
                                 content: () => StackPanel(orientation: Orientation.Horizontal, spacing: 6, content: () =>
                                 {
-                                    Icon(BooksIcons.Catalog, size: 13, foreground: Palette.Accent, verticalAlignment: Alignment.Center);
+                                    Icon(BooksIcons.Catalog, size: 13, foreground: Themed(Palette.AccentMark), verticalAlignment: Alignment.Center);
                                     Label($"Search {catalog.Catalog.Name}", fontSize: 12, verticalAlignment: Alignment.Center);
                                 })));
                     }
@@ -313,7 +315,7 @@ public static class LibraryView
             {
                 Label(() => Status(book.Value), fontSize: 11, fontWeight: 600, maxLines: 1,
                     accessibilityLabel: Bind(() => Spoken(Status(book.Value))),
-                    foreground: Themed(t => book.Value is { } b && b.Position.Value is null ? Palette.Accent : Palette.Secondary(t)));
+                    foreground: Themed(t => book.Value is { } b && b.Position.Value is null ? Palette.AccentText(t) : Palette.Secondary(t)));
                 Spacer();
                 MoreButton(state, book);
             });
@@ -413,7 +415,8 @@ public static class LibraryView
     {
         Element? card = null;
         card = Box(verticalAlignment: Alignment.Start, margin: new Thickness(0, 0, 0, CardSpacing), cornerRadius: 12,
-            background: Themed(Palette.Card), accessibilityLabel: Bind(() => book.Value?.Title ?? ""),
+            background: Themed(Palette.Card), borderWidth: Themed(Palette.CardEdge), borderBrush: Themed(t => t.Border),
+            accessibilityLabel: Bind(() => book.Value?.Title ?? ""),
             contextMenu: () => BookMenu(state, book, card), content: () =>
             {
                 Button(style: ButtonStyle.Plain, cornerRadius: 12,

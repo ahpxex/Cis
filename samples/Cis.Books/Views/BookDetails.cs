@@ -20,6 +20,14 @@ public static class BookDetails
     private const float CardWidth = 620;
     private const float CoverWidth = 180, CoverHeight = 270;
 
+    private static readonly BoxShadow s_cardShadow = new(new Color(0, 0, 0, 0.28f), 0, 12, 36);
+
+    /// <summary>
+    /// The shadow under a card of details over the dimmed shelf; none in a high contrast theme, whose surfaces have no
+    /// shadows (its edge sets it apart).
+    /// </summary>
+    public static BoxShadow CardShadow(Theme theme) => theme.HighContrastColors is not null ? default : s_cardShadow;
+
     public static void Create(AppState state, Book book, int columnSpan)
     {
         var confirming = new Signal<bool>(false);
@@ -34,7 +42,7 @@ public static class BookDetails
         Grid(columnSpan: columnSpan, columns: [CoverWidth, Fill()], rows: [Auto, Auto], columnSpacing: 24, rowSpacing: 20,
             width: CardWidth, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center, padding: 24, cornerRadius: 12,
             background: Themed(t => t.Surface), borderBrush: Themed(t => t.Border), borderWidth: 1, accessibilityLabel: $"About {book.Title}",
-            modal: true, shadow: new BoxShadow(new Color(0, 0, 0, 0.28f), 0, 12, 36),
+            modal: true, shadow: Themed(CardShadow),
             onPointerDown: e => e.Handled = true,
             onKeyDown: e =>
             {
@@ -91,7 +99,7 @@ public static class BookDetails
             onConfirm: () => _ = state.Delete(book), row: row, columnSpan: 2, content: () =>
                 Grid(columns: [Auto, Fill(), Auto, Auto], columnSpacing: 8, content: () =>
                 {
-                    Button("Delete…", style: ButtonStyle.Borderless, foreground: Palette.Problem, onClick: () => confirming.Value = true);
+                    Button("Delete…", style: ButtonStyle.Borderless, foreground: Themed(Palette.ProblemText), onClick: () => confirming.Value = true);
                     Button(() => book.Position.Value is null ? "Read" : "Continue Reading", column: 2, style: ButtonStyle.Accent,
                         onClick: () =>
                         {
