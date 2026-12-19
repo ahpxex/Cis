@@ -52,6 +52,10 @@ internal unsafe struct ICustomDestinationList
     public int AppendCategory(char* name, void* items) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<ICustomDestinationList*, char*, void*, int>)Com.Slot(ref this, 5))(Com.This(ref this), name, items);
 
+    /// <summary>Appends one of the categories the shell keeps itself (<c>KDC_RECENT</c>: the documents opened lately).</summary>
+    public int AppendKnownCategory(int category) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ICustomDestinationList*, int, int>)Com.Slot(ref this, 6))(Com.This(ref this), category);
+
     /// <summary>Adds the app's tasks, <paramref name="items"/> (an <see cref="IObjectArray"/> of shell links), at the list's end.</summary>
     public int AddUserTasks(void* items) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<ICustomDestinationList*, void*, int>)Com.Slot(ref this, 7))(Com.This(ref this), items);
