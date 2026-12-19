@@ -201,6 +201,7 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         await RecentDocumentsStep();
         await Spelling();
         await Sharing();
+        PermissionsAndHello();
         await SystemState();
         await GlobalShortcuts();
         await TaskbarButton();
