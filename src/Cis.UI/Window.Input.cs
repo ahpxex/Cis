@@ -76,7 +76,8 @@ public partial class Window
     /// </summary>
     public Element? HitTest(Point point)
     {
-        // The popups are over the content: where one is, the content isn't hit.
+        // What the window draws of itself is over everything; the popups over the content: where one is, the content isn't hit.
+        if (_chrome is { } chrome && HitTest(chrome, point) is { } own) return own;
         if (_popups.Count > 0 && HitTestPopups(point) is { Covered: true } popup) return popup.Hit;
         return _content is { } content ? HitTest(content, point) : null;
     }
@@ -108,6 +109,7 @@ public partial class Window
     /// </summary>
     WindowRegion IViewHandler.HitTestWindow(Point position)
     {
+        if (_chrome?.Buttons?.RegionAt(position) is { } button) return button;
         var titleBarStrip = TitleBar == TitleBarStyle.Overlay && !Borderless && position.Y < _metrics.SafeArea.Top;
         for (var element = HitTest(position); element is not null; element = element.Parent)
         {
@@ -206,6 +208,19 @@ public partial class Window
                 }
             case PointerEventKind.Down:
                 {
+                    if (_chrome?.MenuBar is { } menuBar)
+                    {
+                        menuBar.OnPointerPressed();
+                        // A press on another of the menu bar's titles while one of its menus is open opens that one at
+                        // once, rather than only closing the one open.
+                        if (captured is null && e.ChangedButton == PointerButtons.Primary && menuBar.SwitchOnPress(HitTest(e.Position)))
+                        {
+                            _dismissingPointers.Add(id);
+                            SetHovered(id, HitTest(e.Position));
+                            RaiseHoverChanges();
+                            break;
+                        }
+                    }
                     // A press outside popups dismissed lightly closes them, and does nothing else.
                     if (captured is null && _popups.Count > 0 && DismissPopupsOutside(e.Position))
                     {
@@ -554,6 +569,8 @@ public partial class Window
     private bool DispatchKey(in KeyEvent e)
     {
         _lastInputWasKeyboard = true;
+        // The menu bar the window draws sees Alt go up alone, and has the keys while the keyboard is at it.
+        if (_chrome?.MenuBar is { } menuBar && menuBar.OnKeyBeforeElements(e)) return true;
         var target = _focused ?? _content;
         var handled = false;
         if (target is not null && target.IsEffectivelyEnabled)
@@ -584,6 +601,8 @@ public partial class Window
         // A key the elements left may be a menu bar command's shortcut, which the window offers the app's commands
         // where the platform shows no menu bar to take it (as it does before text input sees it).
         if (!handled && Application is { } app) handled = app.PerformMenuShortcut(e);
+        // Alt and a menu's access key, or F10, nothing took: the menu bar the window draws.
+        if (!handled && _chrome?.MenuBar is { } bar) handled = bar.OnKeyAfterElements(e);
         // Shift+F10 or the Menu key nothing took shows the context menu for where focus is, under its first line.
         if (!handled && e.Kind == KeyEventKind.Down && !e.IsRepeat && _focused is { } focused
             && ((e.Key == Key.ContextMenu && e.Modifiers == KeyModifiers.None) || (e.Key == Key.F10 && e.Modifiers == KeyModifiers.Shift)))
@@ -608,6 +627,33 @@ public partial class Window
             }
         }
         return handled;
+    }
+
+    /// <summary>
+    /// Whether the Edit menu's <paramref name="command"/> does something for what has focus now, for an Edit menu the
+    /// window draws (<see cref="MenuBarStrip"/>): the text being edited, as its options allow and as it is (Cut and Copy
+    /// with a selection, Paste with a clipboard, Select All with text); else the focused element, asked as the system's
+    /// Edit menu asks it (<see cref="Element.OnEditCommand"/>).
+    /// </summary>
+    internal bool CanPerformEditCommand(EditCommand command)
+    {
+        if (_textInputClient is not { } client) return DispatchEditCommand(command, perform: false);
+        if (!_textInputOptions.Allows(EditCommands.ToTextCommand(command))) return false;
+        return command switch
+        {
+            EditCommand.Cut or EditCommand.Copy => !client.Selection.IsEmpty,
+            EditCommand.Paste => Clipboard is not null,
+            EditCommand.SelectAll => client.Length > 0,
+            _ => true,
+        };
+    }
+
+    /// <summary>Does the Edit menu's <paramref name="command"/> for what has focus now, where it does something (<see cref="CanPerformEditCommand"/>).</summary>
+    internal void PerformEditCommand(EditCommand command)
+    {
+        if (!CanPerformEditCommand(command)) return;
+        if (_textInputClient is { } client) _ = client.OnCommand(new TextInputCommand(EditCommands.ToTextCommand(command)));
+        else _ = DispatchEditCommand(command, perform: true);
     }
 
     bool IViewHandler.OnEditCommand(EditCommand command, bool perform)
@@ -659,6 +705,8 @@ public partial class Window
         {
             DismissToolTip();
             if (_popups.Count > 0) CloseLightPopups(PopupCloseReason.WindowDeactivated);
+            // The keyboard leaves the menu bar with the window (Alt+Tab away doesn't come back to it).
+            _chrome?.MenuBar?.OnWindowDeactivated();
         }
         _viewFocused = focused;
         UpdateToastTimers();
@@ -840,12 +888,12 @@ public partial class Window
         popup.FocusBefore = from.HostPopup is { TakesFocus: false, FocusBefore: { } earlier } ? earlier : previous;
     }
 
-    /// <summary>The anchor that holds focus for <paramref name="element"/>, in an open popup that holds its anchor's focus; null if none does.</summary>
+    /// <summary>The element that holds focus for <paramref name="element"/>, in an open popup that keeps another's focus (<see cref="Popup.FocusKeeper"/>); null if none does.</summary>
     private static Element? FocusHolderOf(Element element)
     {
         var root = element;
         while (root.Parent is { } parent) root = parent;
-        return root.HostPopup is { HoldsAnchorFocus: true, IsOpen: true } popup ? popup.Anchor : null;
+        return root.HostPopup is { IsOpen: true, FocusKeeper: { } keeper } ? keeper : null;
     }
 
     /// <summary>

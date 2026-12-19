@@ -60,6 +60,23 @@ public class WindowsPageTests
     }
 
     [Fact]
+    public void Where_the_system_shows_no_file_or_unsaved_changes_with_a_window_the_page_says_so_instead_of_offering_them()
+    {
+        using var ui = AppSession.Launch(new GalleryApp(null),
+            new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions { Scale = 2, ShowsWindowDocuments = false }) });
+        ui.GetByRole(AccessibilityRole.ListItem, "Windows").Click();
+        Expect(ui.GetByText("Windows shows neither the file a window shows nor its unsaved changes", LabelMatch.Prefix)).ToBeVisible();
+        Expect(ui.GetByRole(AccessibilityRole.Switch, "Unsaved changes")).Not.ToBeVisible();
+        Expect(ui.GetByRole(AccessibilityRole.Button, "Show a File…")).Not.ToBeVisible();
+        // Keys as a PC has them, and documents in windows of their own, with no tabs.
+        // Further down the page: there, if not scrolled to.
+        Expect(ui.GetByText("Alt+F4")).ToHaveCount(1);
+        Expect(ui.GetByText("F11")).ToHaveCount(1);
+        Expect(ui.GetByText("Command-W")).ToHaveCount(0);
+        Expect(ui.GetByText("Pressed again, the documents' button opens another: Windows has no tabs of its own.", LabelMatch.Contains)).ToHaveCount(1);
+    }
+
+    [Fact]
     public void Windows_of_other_shapes_open_once_each_and_close_as_the_page_goes()
     {
         using var ui = Launch();
@@ -93,9 +110,9 @@ public class WindowsPageTests
         Assert.False(note.IsOpen);
         ui.SwitchTo(gallery);
 
-        // Documents: pressed again, a second as a tab of the first.
-        ui.GetByRole(AccessibilityRole.Button, "Documents in Tabs").Click();
-        ui.GetByRole(AccessibilityRole.Button, "Documents in Tabs").Click();
+        // Documents: pressed again, a second, which would be a tab of the first where windows have tabs.
+        ui.GetByRole(AccessibilityRole.Button, "Document Windows").Click();
+        ui.GetByRole(AccessibilityRole.Button, "Document Windows").Click();
         var documents = ui.Windows.Where(w => w.TabGroup == WindowsPage.DocumentGroup).ToList();
         Assert.Equal(2, documents.Count);
         Assert.Equal([$"{WindowsPage.DocumentTitle} 1", $"{WindowsPage.DocumentTitle} 2"], documents.Select(w => w.Title));
@@ -119,7 +136,7 @@ public class WindowsPageTests
         ui.GetByRole(AccessibilityRole.Button, "Play the Alert Sound").Click();
         Assert.Equal(1, ui.Platform.Beeps);
 
-        ui.GetByRole(AccessibilityRole.RadioButton, "Menu bar only").Click();
+        ui.GetByRole(AccessibilityRole.RadioButton, "Notification area only").Click();
         Assert.Equal(ActivationPolicy.Accessory, ui.Platform.ActivationPolicy);
 
         ui.Platform.SetActive(false);

@@ -69,6 +69,13 @@ public sealed record HeadlessOptions
     /// </summary>
     public bool SupportsPopupWindows { get; init; }
 
+    /// <summary>
+    /// Whether the system is taken to show a window's file and unsaved changes (<see cref="IPlatform.ShowsWindowDocuments"/>):
+    /// on, as at first, recording what the app sets (<see cref="HeadlessView.RepresentedFile"/>, <see cref="HeadlessView.IsDocumentEdited"/>),
+    /// as macOS shows them; off, as on Windows, refusing them.
+    /// </summary>
+    public bool ShowsWindowDocuments { get; init; } = true;
+
     /// <summary>The materials views can show under them (<see cref="ViewOptions.Backdrop"/>): all of them unless set.</summary>
     public IReadOnlyCollection<WindowBackdrop> Backdrops { get; init; } = [WindowBackdrop.Window, WindowBackdrop.Sidebar, WindowBackdrop.Menu, WindowBackdrop.Hud];
 
@@ -207,6 +214,13 @@ public sealed record HeadlessOptions
     public float OverlayTitleBarHeight { get; init; } = 28;
 
     /// <summary>
+    /// Whether the handler of a view with an overlaid title bar draws the window's buttons
+    /// (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>), as on Windows: false, as at first, for the system's,
+    /// as on macOS. Ignored where views are screens.
+    /// </summary>
+    public bool HandlerDrawsWindowButtons { get; init; }
+
+    /// <summary>
     /// Whether to check every frame's damage: the frame is also drawn in full by a second renderer, and a pixel that
     /// differs from the image drawn with only the damage repainted (something changed outside the damage the handler
     /// reported) fails the frame with an <see cref="InvalidOperationException"/>. It doubles the cost of a frame.
@@ -262,6 +276,12 @@ public sealed record HeadlessOptions
     public KeyBindingStyle KeyBindings { get; init; } = KeyBindingStyle.Pc;
 
     /// <summary>
+    /// What the platform says the system and its places are called (<see cref="IPlatform.SystemNames"/>): Windows' by
+    /// default, alongside its PC key conventions, whatever system the tests run on, so they read the same everywhere.
+    /// </summary>
+    public SystemNames SystemNames { get; init; } = SystemNames.Windows;
+
+    /// <summary>
     /// The wall-clock time the platform's clock starts at, as its dispatcher's <see cref="Dispatcher.Time"/> reports
     /// it (whose local time zone is UTC, so a test's days don't depend on the machine's zone): 2026-01-01 unless given.
     /// </summary>
@@ -269,6 +289,13 @@ public sealed record HeadlessOptions
 
     /// <summary>Whether the platform has a menu bar (<see cref="IPlatform.MenuBar"/>), as desktops do; phones don't.</summary>
     public bool HasMenuBar { get; init; } = true;
+
+    /// <summary>
+    /// Whether the app's menu bar shows in its windows, drawn by the app, as on Windows
+    /// (<see cref="IPlatform.MenuBarInWindows"/>); with it, the platform has no menu bar of its own
+    /// (<see cref="HasMenuBar"/> must be false).
+    /// </summary>
+    public bool MenuBarInWindows { get; init; }
 
     /// <summary>Whether the platform shows the app's icon while it runs (<see cref="IPlatform.AppTile"/>).</summary>
     public bool HasAppTile { get; init; } = true;
@@ -348,6 +375,8 @@ public sealed partial class HeadlessPlatform : IPlatform
         Dispatcher = new Dispatcher(WakeUp, _clock);
         _context = new DispatcherSynchronizationContext(Dispatcher);
         _runPending = () => Dispatcher.RunPending();
+        if (Options.MenuBarInWindows && Options.HasMenuBar)
+            throw new ArgumentException("The app's menu bar shows in its windows or along the top of the screen, not both: give HasMenuBar = false with MenuBarInWindows.", nameof(options));
         if (Options.HasMenuBar) MenuBar = new HeadlessMenuBar(this);
         if (Options.HasAppTile) AppTile = new HeadlessAppTile(this);
         if (Options.NotificationsAvailable) Notifications = new HeadlessNotifications(this);
@@ -368,7 +397,15 @@ public sealed partial class HeadlessPlatform : IPlatform
 
     public bool SupportsPopupWindows => Options.SupportsPopupWindows && Options.SupportsMultipleViews;
 
+    public bool ShowsWindowDocuments => Options.ShowsWindowDocuments && Options.SupportsMultipleViews;
+
+    /// <inheritdoc/>
+    /// <remarks>False: tabs are left to the platforms that have them; the tab group a view asks for is recorded (<see cref="HeadlessView.TabGroup"/>).</remarks>
+    public bool SupportsWindowTabs => false;
+
     public KeyBindingStyle KeyBindings => Options.KeyBindings;
+
+    public SystemNames SystemNames => Options.SystemNames;
 
     public bool HasInstalledIcon => Options.HasInstalledIcon;
 
@@ -402,6 +439,9 @@ public sealed partial class HeadlessPlatform : IPlatform
     public HeadlessMenuBar? MenuBar { get; }
 
     INativeMenuBar? IPlatform.MenuBar => MenuBar;
+
+    /// <inheritdoc/>
+    public bool MenuBarInWindows => Options.MenuBarInWindows;
 
     /// <summary>The app's icon, kept in memory; null without <see cref="HeadlessOptions.HasAppTile"/>.</summary>
     public HeadlessAppTile? AppTile { get; }

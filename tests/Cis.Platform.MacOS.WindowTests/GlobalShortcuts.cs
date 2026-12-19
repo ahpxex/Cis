@@ -76,7 +76,7 @@ internal sealed partial class WindowScript
         foreach (var (code, modifiers) in MacGlobalShortcuts.SystemShortcuts())
         {
             var key = KeyCodes.Physical((ushort)code);
-            if (key == Key.Unidentified || KeyCodes.TypesCharacter(key)) continue;
+            if (key == Key.Unidentified || LayoutKeys.TypesCharacter(key)) continue;
             var keys = new MenuShortcut(key, ModifiersOf(modifiers));
             if (MacGlobalShortcuts.ModifiersOf(keys.Modifiers) != modifiers) continue;
             try

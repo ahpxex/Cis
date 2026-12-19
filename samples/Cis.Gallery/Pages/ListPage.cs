@@ -26,7 +26,10 @@ public static class ListPage
                 VirtualList(ItemCount, rowHeight: 40, height: 440, template: Row, minRowWidth: RowMinWidth, accessibilityLabel: $"{ItemCount:N0} items"));
             Keyboard(("Tab", "Passes a virtual list by: it scrolls with the wheel, the trackpad and its scroll bar, and the controls in its rows take the keyboard. A list to choose from is a list box."));
             ScreenReader("A virtual list reads as a list of its name with the number of items it has, all of them, though only the rows " +
-                "in view exist; each row reads as a list item. A row that comes back into view showing another item is a new item to VoiceOver.");
+                "in view exist; each row reads as a list item. A row that comes back into view showing another item is a new item to VoiceOver.",
+                windows: "A virtual list reads as a list of its name with the number of items it has, all of them, " +
+                    "though only the rows in view exist; each row reads as a list item. A row that comes back into " +
+                    "view showing another item is a new item to Narrator.");
         });
 
     /// <summary>A row of the list; rows are reused as it scrolls, so the item it shows is a signal.</summary>

@@ -82,12 +82,14 @@ public interface IApplication
 
     /// <summary>
     /// The system asked the app to open <paramref name="files"/>: on macOS, the user opened documents of a type the app
-    /// declares (double-clicked them in the Finder, chose the app in Open With) or dropped them on its Dock icon. On the
-    /// UI thread, after <see cref="OnLaunched"/>: files that launched the app come once it has launched, in the order
-    /// the system gave them. Never empty.
+    /// declares (double-clicked them in the Finder, chose the app in Open With) or dropped them on its Dock icon; on
+    /// Windows, the same in Explorer, which starts a run of the app for each file (with a single instance, that run hands
+    /// it over to this one). On the UI thread, after <see cref="OnLaunched"/>: files that launched the app come once it
+    /// has launched, in the order the system gave them. Never empty.
     /// </summary>
     /// <remarks>
-    /// The arguments the process was started with are the app's own to read: none of them comes here.
+    /// The arguments the process was started with are the app's own to read: none of them comes here (on Windows, a run
+    /// the system started has none of the app's).
     /// </remarks>
     void OnOpenFiles(IReadOnlyList<PickedFile> files);
 
@@ -115,7 +117,8 @@ public interface IApplication
     /// <remarks>
     /// Any process of the user's can hand a run over: read the arguments as untrusted input, as from a command line.
     /// Files and links the system itself opens with the app go to <see cref="OnOpenFiles"/> and
-    /// <see cref="OnOpenUrls"/> of the run that has them, as ever.
+    /// <see cref="OnOpenUrls"/> of the run that has them, as ever; on Windows, where the system starts a run of the app
+    /// for each link, that run hands the link over to this one's <see cref="OnOpenUrls"/>, not here.
     /// </remarks>
     void OnSecondInstance(SecondInstance instance);
 
@@ -159,6 +162,12 @@ public interface IPlatform
     KeyBindingStyle KeyBindings { get; }
 
     /// <summary>
+    /// What the system and the places in it are called here, for what the app writes to the user about them: its file
+    /// manager's “Show in Finder”, “this Mac” (see <see cref="Cis.Platform.SystemNames"/>).
+    /// </summary>
+    SystemNames SystemNames { get; }
+
+    /// <summary>
     /// The UI thread's work queue: post work to it from any thread, and run timers on it
     /// (<see cref="Dispatcher.PostDelayed"/>, <see cref="Dispatcher.StartTimer"/>). On a test platform its timers run on
     /// the platform's clock.
@@ -198,8 +207,19 @@ public interface IPlatform
     /// <exception cref="ArgumentException">The URL is relative.</exception>
     bool OpenUrl(Uri url);
 
-    /// <summary>The menus along the top of the screen while the app is in front; null where the platform has no such bar (phones).</summary>
+    /// <summary>
+    /// The menus along the top of the screen while the app is in front; null where the platform has no such bar: phones,
+    /// and where the app's menu bar belongs in its windows (<see cref="MenuBarInWindows"/>).
+    /// </summary>
     INativeMenuBar? MenuBar { get; }
+
+    /// <summary>
+    /// Whether the app's menu bar shows in each of its windows, along their tops, drawn by the app (Windows): the
+    /// platform draws none itself (<see cref="MenuBar"/> is null), and its own keys for one (Alt and F10, which on Windows
+    /// would open the window's system menu otherwise) reach the views' handlers. False where the system shows the menu
+    /// bar (macOS) and where there is none (phones).
+    /// </summary>
+    bool MenuBarInWindows { get; }
 
     /// <summary>The app's icon where the system shows the running app (the Dock on macOS), and what it shows on it; null where there is none.</summary>
     IAppTile? AppTile { get; }
@@ -219,6 +239,20 @@ public interface IPlatform
     /// the platform can't; creating one there throws <see cref="NotSupportedException"/>.
     /// </summary>
     bool SupportsPopupWindows { get; }
+
+    /// <summary>
+    /// Whether the system shows a desktop window's file and its unsaved changes with the window
+    /// (<see cref="IPlatformView.TrySetRepresentedFile"/>, <see cref="IPlatformView.TrySetDocumentEdited"/>): on macOS, in
+    /// its title bar. Where it doesn't (Windows, whose apps mark them in their own titles), those return false, and an app
+    /// that wants them seen shows them itself.
+    /// </summary>
+    bool ShowsWindowDocuments { get; }
+
+    /// <summary>
+    /// Whether desktop windows can be the tabs of one window (<see cref="IPlatformView.TryAddTab"/>): on macOS. Where they
+    /// can't, each stays a window of its own.
+    /// </summary>
+    bool SupportsWindowTabs { get; }
 
     /// <summary>Whether the platform has a bar the app can keep items in (<see cref="CreateStatusItem"/>).</summary>
     bool SupportsStatusItems { get; }
@@ -369,8 +403,9 @@ public interface IPlatform
     /// <summary>
     /// The URL schemes the system sends the app links of (<see cref="IApplication.OnOpenUrls"/>), in lower case: on
     /// macOS, those its bundle declares (<c>CFBundleURLTypes</c>, which <c>Cis.targets</c> writes from the app's
-    /// <c>CisUrlScheme</c> items). Empty where the app declares none, or runs outside its bundle (the system then sends
-    /// it none).
+    /// <c>CisUrlScheme</c> items); on Windows, those of the same items whose key among the user's classes runs the app's
+    /// executable (the app points them at itself as it starts, and leaves one another program holds alone). Empty where
+    /// the app declares none, or runs outside its bundle or by the <c>dotnet</c> host (the system then sends it none).
     /// </summary>
     IReadOnlyList<string> UrlSchemes { get; }
 
@@ -679,10 +714,11 @@ public enum TitleBarStyle : byte
     Standard,
 
     /// <summary>
-    /// None drawn: the view fills the window, and the window's buttons (on macOS, at the top left) sit over it. The
-    /// strip they are in is covered by the view's top safe-area inset, so content kept inside the safe area stays clear
-    /// of it; a press there moves the window where the handler says nothing of its content uses it
-    /// (<see cref="IViewHandler.HitTestWindow"/>).
+    /// None drawn: the view fills the window, and the window's buttons sit over it: on macOS the system's, at the top
+    /// left; on Windows, where the system draws none over the view, the handler's, at the top right
+    /// (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>). The strip they are in is covered by the view's top
+    /// safe-area inset, so content kept inside the safe area stays clear of it; a press there moves the window where
+    /// the handler says nothing of its content uses it (<see cref="IViewHandler.HitTestWindow"/>).
     /// </summary>
     Overlay,
 

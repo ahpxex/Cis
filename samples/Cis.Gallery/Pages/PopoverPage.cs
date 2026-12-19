@@ -71,6 +71,8 @@ public static class PopoverPage
                 ("Tab", "Moves through what is in it, staying in it while it is open."),
                 ("Escape", "Closes it; the keyboard goes back to the button. A press outside or another window closes it too."));
             ScreenReader("A pop-over reads as a group of its name, in front of the window's content while it is open; closing it " +
-                "puts VoiceOver back on the button that opened it.");
+                "puts VoiceOver back on the button that opened it.",
+                windows: "A pop-over reads as a group of its name, in front of the window's content while it is " +
+                    "open; closing it puts Narrator back on the button that opened it.");
         });
 }

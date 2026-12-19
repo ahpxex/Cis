@@ -6,13 +6,20 @@ namespace Cis.Rendering.D3D11.Tests;
 
 /// <summary>
 /// The scene contract on Direct3D 11 (the same checks the CPU reference and the Metal renderer pass), and the frame
-/// mechanics every GPU backend shares (<see cref="GpuFrameMechanicsTests"/>). Skipped frames and presenting come with
-/// the swap chain (roadmap 2.2).
+/// mechanics every GPU backend shares (<see cref="GpuFrameMechanicsTests"/>), presenting into a stand-in for a swap
+/// chain (<see cref="TestPresenter"/>). A real window's swap chain is in <see cref="SwapChainTests"/>.
 /// </summary>
 public sealed class ContractTests : GpuFrameMechanicsTests
 {
     protected override GpuTestRenderer CreateRenderer(MaskAtlas? atlas = null, MaskAtlas? colorAtlas = null) =>
         Gpu.ForSharedTests(atlas, colorAtlas);
+
+    protected override (GpuTestRenderer Renderer, ITestDisplay Display) CreatePresenting()
+    {
+        var presenter = new TestPresenter();
+        var renderer = Gpu.CreateRenderer(presenter: presenter);
+        return (new GpuTestRenderer(renderer, renderer.Core, renderer.TryReadPixels), presenter);
+    }
 
     public static TheoryData<string> Operations => [.. RendererContracts.Operations];
 

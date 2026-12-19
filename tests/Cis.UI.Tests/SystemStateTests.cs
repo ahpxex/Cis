@@ -39,6 +39,20 @@ public class SystemStateTests
     }
 
     [Fact]
+    public void A_window_knows_what_its_platform_calls_the_system_once_it_opens()
+    {
+        var window = Window("Names", size: new Size(300, 200), content: () => Label("Hello"));
+        Assert.Throws<InvalidOperationException>(() => window.SystemNames);
+        var (app, _) = Launch(new HeadlessOptions { SystemNames = SystemNames.MacOS });
+        window.Open(app);
+        Assert.Same(SystemNames.MacOS, window.SystemNames);
+        Assert.Same(SystemNames.MacOS, app.Platform.SystemNames);
+        Assert.Equal("Show in Finder", window.SystemNames.RevealFile);
+        // The headless platform's own, whatever system the tests run on: Windows', as its keys are a PC's.
+        Assert.Same(SystemNames.Windows, Launch().Platform.SystemNames);
+    }
+
+    [Fact]
     public void The_tracked_state_follows_what_the_system_tells_and_the_event_comes_after_it()
     {
         var (app, platform) = Launch();

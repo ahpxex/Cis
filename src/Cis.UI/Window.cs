@@ -45,6 +45,7 @@ public partial class Window : IViewHandler
     private readonly Signal<WindowPlacement?> _placement = new(null);
     private bool _extendsIntoSafeArea;
     private Dispatcher? _dispatcher;
+    private SystemNames? _systemNames;
     // What waits for the window to open to know its dispatcher (data a block loads), in the order it came.
     private List<Action<Dispatcher>>? _whenOpened;
     private bool _themeFollowsSystem = true;
@@ -117,6 +118,15 @@ public partial class Window : IViewHandler
     public KeyBindingStyle KeyBindings { get; private set; }
 
     /// <summary>
+    /// What the system the window's platform runs on, and the places in it, are called (<see cref="IPlatform.SystemNames"/>),
+    /// for what the window tells its user about them: “Show in Finder”, “this Mac”. Known once the window opens, so it is
+    /// read where it is said (a toast, a handler), not as the window's content is built before that; an app's own code
+    /// that builds the content has it from its platform (<see cref="Application.Platform"/>).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The window hasn't opened.</exception>
+    public SystemNames SystemNames => _systemNames ?? throw new InvalidOperationException("The window hasn't opened: what the system is called is its platform's.");
+
+    /// <summary>
     /// The size of the window's content in logical units, asked of the platform when it opens; across what
     /// <see cref="SizeToContent"/> fits, only the room the content is measured in.
     /// </summary>
@@ -138,7 +148,7 @@ public partial class Window : IViewHandler
                 throw new ArgumentOutOfRangeException(nameof(value), value, "A minimum size has finite sides, none negative.");
             if (_minSize == value) return;
             _minSize = value;
-            _ = _view?.TrySetMinSize(value);
+            _ = _view?.TrySetMinSize(WithMenuBar(value));
         }
     }
 
@@ -160,7 +170,7 @@ public partial class Window : IViewHandler
                 throw new ArgumentOutOfRangeException(nameof(value), value, "A maximum size has sides that are numbers, none negative.");
             if (_maxSize == value) return;
             _maxSize = value;
-            _ = _view?.TrySetMaxSize(value);
+            _ = _view?.TrySetMaxSize(WithMenuBar(value));
         }
     }
 
@@ -179,10 +189,20 @@ public partial class Window : IViewHandler
             if (_abilities == value) return;
             _abilities = value;
             _ = _view?.TrySetAbilities(value);
+            _chrome?.Buttons?.Update();
         }
     }
 
     private WindowAbilities _abilities = WindowAbilities.All;
+
+    // What the window draws of itself (its buttons, where the system draws none): while it is open, where it draws any.
+    private WindowChrome? _chrome;
+
+    /// <summary>What the window draws of itself rather than the system, while it is open: a root of its own, over the content and the popups.</summary>
+    internal WindowChrome? Chrome => _chrome;
+
+    /// <summary>The window's minimize, maximize and close buttons, where the window draws them rather than the system (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>).</summary>
+    internal WindowButtons? WindowButtons => _chrome?.Buttons;
 
     /// <summary>
     /// Whether the app hid the window (<see cref="IPlatformView.TrySetHidden"/>): off screen and out of the window list,
@@ -561,6 +581,7 @@ public partial class Window : IViewHandler
             if (_appearance == value) return;
             _appearance = value;
             _view?.SetAppearance(SystemPartsAppearance);
+            _chrome?.Buttons?.FollowAppearance();
         }
     }
 
@@ -579,6 +600,10 @@ public partial class Window : IViewHandler
         if (ReferenceEquals(_theme.Peek(), theme)) return;
         _theme.Value = theme;
         _content?.InvalidateTheme();
+        _chrome?.InvalidateTheme();
+        _chrome?.Buttons?.FollowAppearance();
+        // The menu bar's row is as tall as the theme's text asks.
+        UpdateMenuBarBand();
         // The popups on the window take its theme; the others follow their anchors.
         foreach (var popup in _popups)
         {
@@ -620,7 +645,21 @@ public partial class Window : IViewHandler
     /// <summary><see cref="ReducesMotion"/>, untracked: for animations deciding as they move.</summary>
     internal bool ReducesMotionNow => _reducesMotion.Peek();
 
-    void IViewHandler.OnPlacementChanged(in WindowPlacement placement) => _placement.Value = placement;
+    void IViewHandler.OnPlacementChanged(in WindowPlacement placement)
+    {
+        _placement.Value = placement;
+        // Maximize turns to restore, and back.
+        _chrome?.Buttons?.Update();
+    }
+
+    /// <summary><see cref="IsMaximized"/>, untracked.</summary>
+    internal bool IsMaximizedNow => _placement.Peek()?.IsMaximized ?? false;
+
+    /// <summary>Closes the window as the user does with its close button: if the app lets them (<see cref="OnCloseRequested"/>).</summary>
+    internal void CloseAsUser()
+    {
+        if (_view is not null && OnCloseRequested()) Close();
+    }
 
     /// <summary><see cref="Theme"/>, as a signal: what the content blocks built for this window read as their theme.</summary>
     internal IReadOnlySignal<Theme> ThemeSource => _theme;
@@ -694,8 +733,7 @@ public partial class Window : IViewHandler
     public void Open(Application application)
     {
         ArgumentNullException.ThrowIfNull(application);
-        Open(application.Platform, application.Fonts);
-        Application = application;
+        OpenCore(application.Platform, application.Fonts, application);
         application.OnWindowOpened(this);
     }
 
@@ -704,7 +742,10 @@ public partial class Window : IViewHandler
 
     /// <summary>Opens the window in a new view of <paramref name="platform"/>, setting its text in <paramref name="fonts"/>.</summary>
     /// <exception cref="InvalidOperationException">The window is already open.</exception>
-    public void Open(IPlatform platform, FontLibrary fonts)
+    public void Open(IPlatform platform, FontLibrary fonts) => OpenCore(platform, fonts, null);
+
+    /// <summary>Opens the window as <see cref="Open(IPlatform, FontLibrary)"/> does, in <paramref name="application"/> (known as it opens: its menu bar, the window shows) if given.</summary>
+    private void OpenCore(IPlatform platform, FontLibrary fonts, Application? application)
     {
         ArgumentNullException.ThrowIfNull(platform);
         ArgumentNullException.ThrowIfNull(fonts);
@@ -712,23 +753,27 @@ public partial class Window : IViewHandler
         if (IsOffScreen) throw new InvalidOperationException("A window that lays out pages never opens.");
         _fonts = fonts;
         _platform = platform;
+        Application = application;
         Clipboard = platform.Clipboard;
         KeyBindings = platform.KeyBindings;
+        _systemNames = platform.SystemNames;
         _dispatcher = platform.Dispatcher;
         // A modal in the tree before the window opened is settled now that there is a dispatcher to settle it on.
         if (HasModals) OnModalsChanged();
         _main.FullDamage = true;
         // The view requests its first frame itself.
         _frameRequested = true;
+        // The sizes asked are the content's: the menu bar's row, where the window has one, is added.
+        _menuBarBand = CurrentMenuBarBand();
         _view = platform.CreateView(new ViewOptions
         {
             Title = Title,
-            Size = InitialSize,
-            MinSize = _minSize,
+            Size = WithMenuBar(InitialSize),
+            MinSize = WithMenuBar(_minSize),
             Placement = _opensFullScreen && InitialPlacement is { } kept ? kept with { IsFullScreen = true } : InitialPlacement,
             TitleBar = TitleBar,
             Appearance = SystemPartsAppearance,
-            MaxSize = _maxSize,
+            MaxSize = WithMenuBar(_maxSize),
             Abilities = _abilities,
             Hidden = _hidden,
             TabGroup = TabGroup,
@@ -745,6 +790,11 @@ public partial class Window : IViewHandler
         if (_documentEdited) _ = _view.TrySetDocumentEdited(true);
         _metrics = _view.Metrics;
         _placement.Value = _view.Placement;
+        if (_view.HandlerDrawsWindowButtons || MayShowMenuBar)
+        {
+            _chrome = new WindowChrome(this, _view.HandlerDrawsWindowButtons, MayShowMenuBar);
+            _chrome.Attach(this);
+        }
         if (_opensFullScreen && InitialPlacement is null) _ = _view.TrySetFullScreen(true);
         _safeArea.Value = _metrics.SafeArea;
         _scale.Value = LayoutScale;
@@ -779,10 +829,11 @@ public partial class Window : IViewHandler
         if (size != _metrics.Size) _ = _view!.TryResize(size);
     }
 
-    /// <summary>Arranges each root (the content, the popups' elements) again: the area they are laid out in changed.</summary>
+    /// <summary>Arranges each root (the content, the popups' elements, what the window draws of itself) again: the area they are laid out in changed.</summary>
     private void InvalidateRootsArrange()
     {
         _content?.InvalidateArrange();
+        _chrome?.InvalidateMeasure();
         foreach (var popup in _popups) popup.Content.InvalidateArrange();
     }
 
@@ -1054,11 +1105,14 @@ public partial class Window : IViewHandler
             window._safeArea.Value = window._metrics.SafeArea;
             window._scale.Value = window.LayoutScale;
         });
+        // In whole device pixels at the new scale; in the title bar's strip, or not, as the strip comes and goes (full screen).
+        UpdateMenuBarBand();
         // The platform requests a frame itself; the content gets a new size to measure in, or new insets. Elements
         // are measured in whole device pixels and placed on them, so a new scale measures and places all of them again.
         if (rescaled)
         {
             _content?.InvalidateLayoutTree();
+            _chrome?.InvalidateLayoutTree();
             foreach (var popup in _popups) popup.Content.InvalidateLayoutTree();
         }
         else
@@ -1098,6 +1152,12 @@ public partial class Window : IViewHandler
         CloseKeptSurfaces();
         ReleaseToolTips();
         ResetInput();
+        if (_chrome is { } chrome)
+        {
+            _chrome = null;
+            chrome.Detach();
+            chrome.Dispose();
+        }
         var content = _content;
         Content = null;
         content?.Dispose();
@@ -1252,8 +1312,9 @@ public partial class Window : IViewHandler
     }
 
     /// <summary>
-    /// The area the content is laid out in: the view inside its safe area (unless <see cref="ExtendsIntoSafeArea"/>)
-    /// and above an on-screen keyboard.
+    /// The area the content is laid out in: the view inside its safe area (unless <see cref="ExtendsIntoSafeArea"/>),
+    /// above an on-screen keyboard, and below the app's menu bar where the window shows it in a row of its own (on
+    /// Windows, in a window whose title bar isn't overlaid).
     /// </summary>
     public Rect ContentArea
     {
@@ -1261,8 +1322,10 @@ public partial class Window : IViewHandler
         {
             var safe = _extendsIntoSafeArea ? Thickness.Zero : _metrics.SafeArea;
             var keyboard = _metrics.Keyboard;
+            // Under the menu bar's row, which is under the title bar's strip, extending into the safe area or not.
+            var top = _menuBarBand > 0 ? _metrics.SafeArea.Top + _menuBarBand : 0;
             var insets = new Thickness(
-                MathF.Max(safe.Left, keyboard.Left), MathF.Max(safe.Top, keyboard.Top),
+                MathF.Max(safe.Left, keyboard.Left), MathF.Max(MathF.Max(safe.Top, keyboard.Top), top),
                 MathF.Max(safe.Right, keyboard.Right), MathF.Max(safe.Bottom, keyboard.Bottom));
             return new Rect(0, 0, _metrics.Size.Width, _metrics.Size.Height).Deflate(insets);
         }
@@ -1287,7 +1350,7 @@ public partial class Window : IViewHandler
 
     private void UpdateLayout()
     {
-        if (_content is null && _popups.Count == 0) return;
+        if (_content is null && _popups.Count == 0 && _chrome is null) return;
         var area = ContentArea;
         for (var pass = 0; pass < MaxLayoutPasses; pass++)
         {
@@ -1298,6 +1361,17 @@ public partial class Window : IViewHandler
             }
             // The popups go where the content's layout put their anchors.
             if (_popups.Count > 0) LayOutPopups(area);
+            // What the window draws of itself across the title bar's strip, whatever the content's area is, and the
+            // menu bar's row under it where it has one.
+            if (_chrome is { } chrome)
+            {
+                var strip = new Rect(0, 0, _metrics.Size.Width, _metrics.SafeArea.Top);
+                var band = _menuBarBand > 0 ? new Rect(0, strip.Bottom, _metrics.Size.Width, _menuBarBand) : default;
+                chrome.Place(strip, band);
+                var size = new Size(_metrics.Size.Width, MathF.Max(strip.Bottom, band.Bottom));
+                chrome.Measure(size);
+                chrome.Arrange(new Rect(Point.Zero, size));
+            }
             if (!IsLayoutDirty) return;
         }
         // Layout keeps invalidating itself: show it as it is, and carry on in the next frame.
@@ -1331,6 +1405,8 @@ public partial class Window : IViewHandler
         {
             if (_popups[i].Surface is null) _ = _main.Compose(_popups[i].Content, 0, 0, view, 1);
         }
+        // What the window draws of itself over everything, as the system's buttons are.
+        if (_chrome is { } chrome) _ = _main.Compose(chrome, 0, 0, view, 1);
         _main.LeaveUndrawn();
         if (_overlay is { } overlay) ComposeOverlay(overlay, view);
         return _main.Finish(target, background);

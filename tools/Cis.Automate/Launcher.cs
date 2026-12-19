@@ -113,11 +113,6 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
     public async Task<int> LaunchAsync(string? name, TimeSpan timeout, IReadOnlyList<string> command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (OperatingSystem.IsWindows())
-        {
-            error.WriteLine("cis-automate: launch starts apps on macOS and Linux only; on Windows start the app with CIS_AUTOMATION set.");
-            return 2;
-        }
         if (command.Count == 0)
         {
             error.WriteLine("cis-automate: say what to launch after \"--\": cis-automate launch -- dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll");
@@ -221,14 +216,16 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
         var socket = Path.Combine(folder, "s");
         var closed = await CloseWindowsAsync(socket).ConfigureAwait(false);
 
-        // Wait for it to end; a process that outlives its windows by a second (a dotnet watch waiting for a change, an
-        // app that doesn't quit with its last window) is killed with what it started.
+        // Wait for it to end. An app quitting with its last window runs its exit hooks (saving what it has, which can
+        // take a while) before it stops serving, the last thing it does: so it is given until then, up to ten seconds,
+        // and a second after; a process still there a second after its app stopped serving (a dotnet watch waiting
+        // for a change) is killed with what it started, as is one that goes on serving without windows.
         var clock = Stopwatch.StartNew();
-        TimeSpan? windowless = closed ? clock.Elapsed : null;
+        TimeSpan? unserved = null;
         while (!process.HasExited && clock.Elapsed < TimeSpan.FromSeconds(10))
         {
-            if (windowless is null && !File.Exists(socket)) windowless = clock.Elapsed;
-            if (windowless is { } since && clock.Elapsed - since > TimeSpan.FromSeconds(1)) break;
+            if (unserved is null && !File.Exists(socket)) unserved = clock.Elapsed;
+            if (unserved is { } since && clock.Elapsed - since > TimeSpan.FromSeconds(1)) break;
             await Task.Delay(100).ConfigureAwait(false);
         }
         if (process.HasExited)
@@ -236,6 +233,9 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
             output.WriteLine($"Stopped {name} (pid {record.Pid}): its windows closed and it exited.");
             return 0;
         }
+        // Whether it still serves automation, though its windows closed: an app that ends its server with them but
+        // doesn't exit, or one that goes on serving.
+        var serving = File.Exists(socket);
         try
         {
             process.Kill(entireProcessTree: true);
@@ -250,7 +250,7 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
             return 1;
         }
         File.Delete(socket);
-        output.WriteLine($"Stopped {name} (pid {record.Pid}): {(closed ? "it outlived its windows, so it was killed" : "it didn't answer to close its windows, so it was killed")}, with what it started.");
+        output.WriteLine($"Stopped {name} (pid {record.Pid}): {(closed ? $"it outlived its windows{(serving ? ", still serving automation" : "")}, so it was killed" : "it didn't answer to close its windows, so it was killed")}, with what it started.");
         return 0;
     }
 
@@ -309,7 +309,6 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
         return names.Count == 0 ? " Nothing has been." : $" Launched: {string.Join(", ", names)}.";
     }
 
-    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     private string MakeFolder(string name)
     {
         // Each folder on the way made the user's alone, and checked to be: one that was there already and isn't (a
@@ -317,6 +316,12 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
         var folders = FoldersTo(Path.Combine(root, name));
         foreach (var path in folders)
         {
+            if (OperatingSystem.IsWindows())
+            {
+                // Made with an access list of the user's alone; one there already is checked, not changed.
+                if (!PrivateFolder.TryCreate(path, out var problem)) throw new IOException($"{problem}: not launching in it.");
+                continue;
+            }
             Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var info = new DirectoryInfo(path);
             if (info.LinkTarget is null && (info.UnixFileMode & ~(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute)) != 0)
@@ -327,17 +332,30 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
     }
 
     /// <summary>
+    /// The variable that keeps the app from writing to the user's shell (on Windows, its URL schemes' and document
+    /// types' keys, its jump list): an agent's run leaves the user's system as it found it, as it leaves their data.
+    /// </summary>
+    private const string NoShellRegistration = "CIS_NO_SHELL_REGISTRATION";
+
+    /// <summary>
     /// Starts <paramref name="command"/> apart from this process (it runs on when this one exits), its output and
     /// errors written to <paramref name="log"/>, its input empty, and <c>CIS_AUTOMATION</c> set to <paramref name="socket"/>.
     /// </summary>
     /// <remarks>
     /// A process started here with <see cref="Process"/> writes into pipes this process reads, which close when it exits
-    /// (and keep whoever runs this one waiting for them); only a shell redirects a child's output into a file. It starts
-    /// the command in the background under <c>nohup</c>, which ignores the hangup of a closing terminal and then becomes
-    /// the command, so the process id the shell prints is the app's.
+    /// (and keep whoever runs this one waiting for them); only a shell redirects a child's output into a file. On Unix
+    /// it starts the command in the background under <c>nohup</c>, which ignores the hangup of a closing terminal and
+    /// then becomes the command, so the process id the shell prints is the app's. On Windows it is made directly,
+    /// detached (<see cref="DetachedProcess"/>).
     /// </remarks>
     private static int StartDetached(IReadOnlyList<string> command, string log, string socket)
     {
+        if (OperatingSystem.IsWindows())
+        {
+            return DetachedProcess.Start(command, log, Environment.CurrentDirectory,
+                new Dictionary<string, string> { ["CIS_AUTOMATION"] = socket, [NoShellRegistration] = "1" });
+        }
+
         var start = new ProcessStartInfo("/bin/sh")
         {
             UseShellExecute = false,
@@ -350,6 +368,7 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
         start.ArgumentList.Add(log);
         foreach (var word in command) start.ArgumentList.Add(word);
         start.Environment["CIS_AUTOMATION"] = socket;
+        start.Environment[NoShellRegistration] = "1";
         using var shell = Process.Start(start) ?? throw new InvalidOperationException("the shell didn't start.");
         var printed = shell.StandardOutput.ReadToEnd();
         shell.WaitForExit();
@@ -400,9 +419,14 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
     private static string Tail(string log)
     {
         if (!File.Exists(log)) return "    (no log)";
-        var lines = File.ReadAllLines(log);
-        if (lines.Length == 0) return "    (the log is empty)";
-        return string.Join('\n', lines.Skip(Math.Max(0, lines.Length - LogLines)).Select(l => "    " + l));
+        // The app may still be writing it: read alongside (Windows refuses a reader that doesn't share writing).
+        var lines = new List<string>();
+        using (var reader = new StreamReader(new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)))
+        {
+            while (reader.ReadLine() is { } line) lines.Add(line);
+        }
+        if (lines.Count == 0) return "    (the log is empty)";
+        return string.Join('\n', lines.Skip(Math.Max(0, lines.Count - LogLines)).Select(l => "    " + l));
     }
 
     private readonly record struct Record(int Pid, long Started);

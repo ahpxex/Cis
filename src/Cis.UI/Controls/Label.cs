@@ -286,6 +286,25 @@ public class Label : Element
     }
 
     /// <summary>
+    /// The character drawn underlined as an access key, the one that with Alt chooses what the label names (a menu bar's
+    /// title, while Alt is held down on Windows), or -1 (the default) for none: a UTF-16 index into the text. It changes
+    /// nothing of the label's size, and isn't drawn in a label whose text has weights of its own.
+    /// </summary>
+    internal int AccessKeyIndex
+    {
+        get => _accessKey;
+        set
+        {
+            if (_accessKey == value) return;
+            _accessKey = value;
+            _textChanged = true;
+            InvalidateVisual();
+        }
+    }
+
+    private int _accessKey = -1;
+
+    /// <summary>
     /// The most lines the label shows; 0 (the default) for all of them. Text that needs more shows as much of itself
     /// as fits in them, cut at a grapheme boundary (within a word if need be), and an ellipsis ("…") where the last
     /// line ends, which is its left end in right-to-left text. A last line allowed that has no text of its own (an empty
@@ -440,6 +459,17 @@ public class Label : Element
     {
         var style = _style!;
         var text = _content;
+        if (_accessKey >= 0 && _accessKey < text.Length && !text.HasWeights)
+        {
+            // The access key underlined, the text before and after it as the rest of the label is.
+            if (_styleRuns.Length < 3) _styleRuns = new TextStyleRun[3];
+            var runs = 0;
+            if (_accessKey > 0) _styleRuns[runs++] = new TextStyleRun(0, style, Decoration: _decoration);
+            _styleRuns[runs++] = new TextStyleRun(_accessKey, style, Decoration: _decoration | TextDecoration.Underline);
+            if (_accessKey + 1 < text.Length) _styleRuns[runs++] = new TextStyleRun(_accessKey + 1, style, Decoration: _decoration);
+            layout.SetText(text.Span, _styleRuns.AsSpan(0, runs), default);
+            return;
+        }
         if (!text.HasWeights && _decoration == TextDecoration.None)
         {
             // A string given is laid out as it is; characters are copied into the layout's buffer.

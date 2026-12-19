@@ -304,7 +304,7 @@ public class ShellTests
             Assert.Equal(GlobalShortcutStatus.TakenBySystem, ui.App.SetQuickAdd(true));
             ui.Frames();
             Assert.False(ui.App.QuickAdd);
-            Assert.Equal("Quick Add is off. Ctrl+Alt+Space is one of the system's shortcuts. Turn it off in System Settings > Keyboard > Keyboard Shortcuts to use it here.",
+            Assert.Equal("Quick Add is off. Ctrl+Alt+Space is one of the system's shortcuts.",
                 Assert.Single(ui.App.MainWindow!.Toasts).Message);
         }
     }

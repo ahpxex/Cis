@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Cis.Platform.Headless;
@@ -22,6 +24,8 @@ public sealed class AutomationPopupWindowTests : IDisposable
     private readonly Application _app;
     private readonly Window _window;
     private readonly Signal<string> _choice = new("Banana");
+    // How long each request took to answer, for a reply that never comes to say.
+    private readonly List<TimeSpan> _took = new();
 
     public AutomationPopupWindowTests()
     {
@@ -87,21 +91,49 @@ public sealed class AutomationPopupWindowTests : IDisposable
     /// <summary>A connection to the server, as any client's: a socket, a named pipe on Windows.</summary>
     private Stream Connect() => PrivateChannel.TryConnect(SocketPath) ?? throw new InvalidOperationException($"Nothing serves at {SocketPath}.");
 
-    /// <summary>Sends <paramref name="request"/> and waits for the reply, pumping the app's UI thread meanwhile, the clock standing still.</summary>
+    /// <summary>
+    /// Sends <paramref name="request"/> and waits for the reply, pumping the app's UI thread meanwhile, the clock standing
+    /// still. A reply that never comes says how far the exchange got: on Windows CI it has stalled now and then (never
+    /// on macOS, nor on a Windows machine run after run), at a different request each time.
+    /// </summary>
     private JsonElement Send(Stream client, string request)
     {
         string? reply = null;
+        var written = 0;
+        var read = 0;
+        var posted = 0;
+        var clock = Stopwatch.StartNew();
         _ = Task.Run(() =>
         {
             client.Write(Encoding.UTF8.GetBytes(request + "\n"));
             client.Flush();
+            Volatile.Write(ref written, 1);
             var bytes = new List<byte>();
             var one = new byte[1];
-            while (client.Read(one, 0, 1) == 1 && one[0] != (byte)'\n') bytes.Add(one[0]);
+            while (client.Read(one, 0, 1) == 1 && one[0] != (byte)'\n')
+            {
+                bytes.Add(one[0]);
+                Interlocked.Increment(ref read);
+            }
             var text = Encoding.UTF8.GetString(bytes.ToArray());
+            Volatile.Write(ref posted, 1);
             _platform.Dispatcher.Post(() => reply = text);
         }, TestContext.Current.CancellationToken);
-        _platform.RunUntil(() => reply is not null, TimeSpan.FromSeconds(20));
+        try
+        {
+            _platform.RunUntil(() => reply is not null, TimeSpan.FromSeconds(20));
+        }
+        catch (TimeoutException e)
+        {
+            ThreadPool.GetAvailableThreads(out var workers, out var ports);
+            throw new TimeoutException(string.Create(CultureInfo.InvariantCulture,
+                $"No reply to {request} after {clock.Elapsed.TotalSeconds:0.#} s: the request was {(Volatile.Read(ref written) == 1 ? "written" : "not written")}, " +
+                $"{Volatile.Read(ref read)} bytes of the reply read, the reply {(Volatile.Read(ref posted) == 1 ? "posted" : "not posted")}; " +
+                $"earlier requests took {string.Join(", ", _took.Select(each => each.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture)))} s; " +
+                $"{_window.Popups.Count} popups open; the pool has {ThreadPool.ThreadCount} threads, {ThreadPool.PendingWorkItemCount} items waiting, " +
+                $"{workers} workers and {ports} I/O threads available."), e);
+        }
+        _took.Add(clock.Elapsed);
         return JsonDocument.Parse(reply!).RootElement.Clone();
     }
 

@@ -161,6 +161,13 @@ public enum AccessibilityRole : byte
     /// </summary>
     Disclosure,
 
+    /// <summary>
+    /// The row of an app's menus along the top of a window, where the app draws them in its windows (Windows): its
+    /// children are the menus' titles, each a <see cref="MenuItem"/> that opens its <see cref="Menu"/>, expanded while it
+    /// is open.
+    /// </summary>
+    MenuBar,
+
     /// <summary>A list of <see cref="MenuItem"/>s to choose one from, open over the window: what a <see cref="PopUpButton"/> opens.</summary>
     Menu,
 
@@ -216,7 +223,18 @@ public enum AccessibilitySortDirection : byte
 /// <see cref="AccessibilityRole.Splitter"/>, and
 /// the bounds it lies within (<paramref name="Minimum"/> ≤ <paramref name="Value"/> ≤ <paramref name="Maximum"/>).
 /// </summary>
-public readonly record struct AccessibilityRange(double Value, double Minimum, double Maximum);
+public readonly record struct AccessibilityRange(double Value, double Minimum, double Maximum)
+{
+    /// <summary>
+    /// How far one step moves the number, as <see cref="AccessibilityActions.Increment"/> and the arrow keys do; 0 for
+    /// a number the user doesn't step (a progress indicator's). Assistive technology that sets the number a step on
+    /// (Narrator) steps by it.
+    /// </summary>
+    public double SmallChange { get; init; }
+
+    /// <summary>How far a page moves the number, as Page Up and Page Down do; 0 for none but the small step.</summary>
+    public double LargeChange { get; init; }
+}
 
 /// <summary>The states of an accessible node.</summary>
 [Flags]
@@ -296,6 +314,14 @@ public enum AccessibilityActions : ushort
 
     /// <summary>Shows the node's context menu, the commands for it, as a secondary click or the Menu key does.</summary>
     ShowMenu = 1 << 9,
+
+    /// <summary>
+    /// Sets what the node holds, as the user editing it would: an editable's whole text
+    /// (<see cref="IAccessibilityNode.SetValue(string)"/>), a slider's or splitter's number
+    /// (<see cref="IAccessibilityNode.SetValue(double)"/>). Not carried out through <see cref="IAccessibilityNode.Perform"/>,
+    /// which takes no value; without it the node's value is read-only to assistive technology.
+    /// </summary>
+    SetValue = 1 << 10,
 }
 
 /// <summary>What changed in an accessible node, told through <see cref="IPlatformView.NotifyAccessibilityChanged"/>.</summary>
@@ -457,6 +483,20 @@ public interface IAccessibilityNode
 
     /// <summary>Carries out one of <see cref="Actions"/>; returns whether it did.</summary>
     bool Perform(AccessibilityActions action);
+
+    /// <summary>
+    /// Replaces a <see cref="AccessibilityRole.TextField"/>'s or <see cref="AccessibilityRole.TextArea"/>'s whole text
+    /// with <paramref name="value"/>, as the user selecting it all and typing would (one step to undo; a single line folds
+    /// line breaks into spaces); returns whether it did, never without <see cref="AccessibilityActions.SetValue"/>.
+    /// </summary>
+    bool SetValue(string value);
+
+    /// <summary>
+    /// Sets a <see cref="AccessibilityRole.Slider"/>'s or <see cref="AccessibilityRole.Splitter"/>'s number to
+    /// <paramref name="value"/>, kept within its bounds and on its steps as the user's dragging keeps it; returns whether
+    /// it did, never without <see cref="AccessibilityActions.SetValue"/> or for a number that isn't finite.
+    /// </summary>
+    bool SetValue(double value);
 }
 
 /// <summary>
@@ -480,6 +520,13 @@ public interface IAccessibilityText
 
     /// <summary>The range of line <paramref name="line"/>, its line break included.</summary>
     TextRange GetLine(int line);
+
+    /// <summary>
+    /// The word the character at <paramref name="offset"/> belongs to, by Unicode's word boundaries (UAX #29) as a double
+    /// click selects one: a word's letters and digits, or a run of spaces, or a mark of punctuation between words; the
+    /// empty range at the text's end for <see cref="Length"/>. Assistive technology reads and moves by words with it.
+    /// </summary>
+    TextRange GetWord(int offset);
 
     /// <summary>The offset nearest to <paramref name="point"/>, in the view's logical coordinates, or null when it isn't over the text.</summary>
     int? GetOffsetAt(Point point);

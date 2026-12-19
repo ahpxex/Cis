@@ -410,7 +410,7 @@ public class TodoAppTests
             Assert.Equal([path], Directory.GetFiles(folder));
 
             // The toast can show the file where it went.
-            ui.Click("Show in Finder", AccessibilityRole.Button);
+            ui.Click("Show in File Explorer", AccessibilityRole.Button);
             Assert.Equal([path], ui.Platform.RevealedFiles);
         }
         finally

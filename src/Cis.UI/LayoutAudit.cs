@@ -193,7 +193,7 @@ internal static class LayoutDescription
 {
     private const int MaxText = 60;
 
-    public static string Describe(Window window, Size size, Element? root, IReadOnlyList<Popup> popups, IReadOnlyList<LayoutProblem> problems)
+    public static string Describe(Window window, Size size, Element? root, IReadOnlyList<Popup> popups, Element? chrome, IReadOnlyList<LayoutProblem> problems)
     {
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"Window {LayoutAuditor.Number(size.Width)}×{LayoutAuditor.Number(size.Height)}");
@@ -216,6 +216,11 @@ internal static class LayoutDescription
             if (popup.Surface is { } surface) text.Append(", on a window of its own over ").Append(Rectangle(surface.Area));
             text.Append(":\n");
             Append(text, popup.Content, window, byElement, truncated, "", true, true);
+        }
+        if (chrome is not null)
+        {
+            text.Append("Drawn by the window itself:\n");
+            Append(text, chrome, window, byElement, truncated, "", true, true);
         }
         if (truncated.Count > 0)
         {

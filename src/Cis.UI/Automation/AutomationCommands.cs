@@ -16,7 +16,9 @@ namespace Cis.UI.Automation;
 /// Things in a window are found by what assistive technology reads them as: <c>"label"</c> (exactly, or with
 /// <c>"match"</c> "prefix" or "contains"), and when the label alone is ambiguous (or instead of it) <c>"role"</c>
 /// (<see cref="AccessibilityRole"/>), <c>"value"</c>, <c>"checked"</c>, <c>"selected"</c>, <c>"expanded"</c> (an item of a tree
-/// with items under it, showing them or not) and <c>"level"</c> (how deep an item of a tree lies, 0 at the top); or a point, <c>"x"</c> and <c>"y"</c> in
+/// with items under it, showing them or not), <c>"level"</c> (how deep an item of a tree lies, 0 at the top) and
+/// <c>"inside"</c> (an object seeking a node the one sought lies under, in the same words, itself perhaps inside another:
+/// <c>{"label": "Close", "inside": {"label": "Tip", "role": "Group"}}</c>); or a point, <c>"x"</c> and <c>"y"</c> in
 /// logical units from the window's top left; or an element, <c>"element"</c>, by the id <c>elements</c> and <c>element</c>
 /// gave it (ids are the channel's own: an element gets one when first reported and keeps it while it lives, and ids are
 /// never used again). A node sought that isn't there is refused with those close to it (another case, a role
@@ -47,7 +49,7 @@ namespace Cis.UI.Automation;
 /// <item><term>focus</term><description>Gives the window the keyboard (<see cref="IViewInput.TakeFocus"/>); <c>press</c> and <c>type</c> do it themselves. Naming a node, an element or a point also moves focus there (to the nearest that takes it) as the keyboard does: its focus ring shows, as after Tab.</description></item>
 /// <item><term>press</term><description>Presses and releases <c>key</c>, with modifiers before it: "Enter", "Shift+Tab", "Shortcut+N" (Shortcut is Command on the Mac, Control elsewhere).</description></item>
 /// <item><term>type</term><description>Commits <c>text</c> to what has focus, as an input method does.</description></item>
-/// <item><term>perform</term><description>Does <c>action</c> (<see cref="AccessibilityActions"/>: Press, Focus, Increment…) on a node, as assistive technology does.</description></item>
+/// <item><term>perform</term><description>Does <c>action</c> (<see cref="AccessibilityActions"/>: Press, Focus, Increment…) on a node, as assistive technology does; SetValue sets it <c>to</c> a value (a field's text, a slider's or splitter's number).</description></item>
 /// <item><term>resize</term><description>Gives the window's content <c>width</c> by <c>height</c> logical units.</description></item>
 /// <item><term>screenshot</term><description>Writes what the window's renderer drew to the PNG file at <c>path</c> (absolute, its folder made if need be); covered or hidden windows too. Popups on windows of their own are drawn over it where they are, the image reaching as far as they do (transparent around the window there). A highlight or flashing drawn over the window is left out, unless <c>overlay</c> is true. Naming an element (<c>element</c>, <c>label</c>, <c>role</c>) takes only it and <c>pad</c> logical units around it (8), each pixel made <c>zoom</c> by <c>zoom</c> (1 to 8; kept under 2000 pixels a side).</description></item>
 /// <item><term>wait</term><description>Waits until a node is there as sought (<c>value</c>: its text, or a slider's number as the tree writes it; <c>checked</c>: true or false), or with <c>gone</c> true until none is; for up to <c>timeout</c> seconds (10). Scripts check what input did with it.</description></item>
@@ -134,7 +136,7 @@ internal sealed partial class AutomationCommands : IDisposable
     }
 
     // What names a node (and, with x and y, a point or an element): the arguments of every command that aims at one.
-    private static readonly string[] s_target = ["label", "match", "role", "value", "checked", "selected", "expanded", "level", "element", "x", "y"];
+    private static readonly string[] s_target = ["label", "match", "role", "value", "checked", "selected", "expanded", "level", "inside", "element", "x", "y"];
 
     /// <summary>
     /// The arguments each command reads, beside <c>command</c>, <c>id</c>, <c>window</c>, <c>windowId</c> and
@@ -163,9 +165,9 @@ internal sealed partial class AutomationCommands : IDisposable
         ["focus"] = [.. s_target, "reveal", "settle"],
         ["press"] = ["key", "settle"],
         ["type"] = ["text", "settle"],
-        ["perform"] = [.. s_target, "action", "settle"],
+        ["perform"] = [.. s_target, "action", "to", "settle"],
         ["resize"] = ["width", "height", "settle"],
-        ["screenshot"] = ["path", "overlay", "settle", "label", "match", "role", "value", "checked", "selected", "expanded", "level", "element", "reveal", "pad", "zoom"],
+        ["screenshot"] = ["path", "overlay", "settle", "label", "match", "role", "value", "checked", "selected", "expanded", "level", "inside", "element", "reveal", "pad", "zoom"],
         ["wait"] = [.. s_target, "gone", "timeout"],
         ["settle"] = ["timeout"],
         ["frames"] = [],
@@ -183,6 +185,7 @@ internal sealed partial class AutomationCommands : IDisposable
             var takes = known.Count == 0 ? "only which window (\"window\" or \"windowId\")" : string.Join(", ", known.Order(StringComparer.Ordinal));
             throw new AutomationException($"\"{command}\" doesn't take \"{name}\". It takes {takes}.");
         }
+        CheckInside(request);
     }
 
     private async Task RunAsync(string command, JsonElement request, AutomationConnection connection, Reply reply, CancellationToken cancellation)
@@ -253,6 +256,11 @@ internal sealed partial class AutomationCommands : IDisposable
                                 }
                                 json.WriteEndArray();
                             });
+                        }
+                        // What the window draws of itself (its buttons, where the system draws none): a root of its own, over the rest.
+                        if (Int(request, "element") is null && Current(window).Chrome is { } chrome)
+                        {
+                            reply.Json("chrome", json => ElementInspector.WriteTree(json, chrome, window, _ids, depth, ref count));
                         }
                         reply.Number("count", count);
                         return 0;
@@ -350,7 +358,7 @@ internal sealed partial class AutomationCommands : IDisposable
                     {
                         var current = Current(window);
                         var query = Query(request, "find");
-                        var found = FindNodes(current, query, out _, out _);
+                        var found = FindNodes(current, request, query, out _, out _);
                         if (found.Count == 0) FindNode(current, request);
                         return (string.Join("\n", found.Select(WindowDriver.DescribeNode)), found.Count);
                     }, cancellation).ConfigureAwait(false);

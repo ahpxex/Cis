@@ -21,6 +21,7 @@ public partial class Window
         var problems = _content is { } content ? LayoutAuditor.Audit(content, ContentArea, LayoutScale) : [];
         // Each popup in the room it was placed in.
         foreach (var popup in _popups) problems.AddRange(LayoutAuditor.Audit(popup.Content, popup.Content.ArrangedSlot, LayoutScale));
+        if (_chrome is { } chrome) problems.AddRange(LayoutAuditor.Audit(chrome, chrome.ArrangedSlot, LayoutScale));
         return problems;
     }
 
@@ -35,7 +36,7 @@ public partial class Window
     /// without seeing it.
     /// </summary>
     /// <exception cref="InvalidOperationException">The window isn't open, or its layout is out of date (a frame will lay it out).</exception>
-    public string DescribeLayout() => LayoutDescription.Describe(this, _metrics.Size, _content, _popups, AuditLayout());
+    public string DescribeLayout() => LayoutDescription.Describe(this, _metrics.Size, _content, _popups, _chrome, AuditLayout());
 
     /// <summary>
     /// Why the window asks for frames, as text: for a window that keeps asking (a test waiting for it to be idle, an

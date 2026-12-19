@@ -12,7 +12,7 @@ public static class Printout
     /// <summary>
     /// Asks <paramref name="window"/>'s user where to save, then writes what <paramref name="view"/> shows there as a
     /// PDF, as it is when they chose (made into pages on the UI thread, written off it: all or nothing where the
-    /// platform gives a path and the folder allows). A toast says how it went and can show the file in the Finder;
+    /// platform gives a path and the folder allows). A toast says how it went and can show the file in the system's file manager;
     /// cancelling the dialog does nothing, and so does asking while one of the window's dialogs is up.
     /// </summary>
     public static Task SavePdf(Window window, ViewState view)
@@ -50,7 +50,7 @@ public static class Printout
             }
             var saved = $"Saved “{title}” as “{destination.Name}”.";
             Export.Tell(window, destination.Path is { } path
-                ? new Toast(saved) { Style = NoticeStyle.Success, ActionText = "Show in Finder", Action = () => window.RevealFile(path) }
+                ? new Toast(saved) { Style = NoticeStyle.Success, ActionText = window.SystemNames.RevealFile, Action = () => window.RevealFile(path) }
                 : new Toast(saved) { Style = NoticeStyle.Success });
         }
     }

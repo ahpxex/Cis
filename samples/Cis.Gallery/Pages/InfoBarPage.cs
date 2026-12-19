@@ -17,7 +17,7 @@ public static class InfoBarPage
                     InfoBar(title: "Heads up", message: "A new version is ready; it installs when you quit.");
                     InfoBar(title: "Saved", message: "Every change is in the file.", style: NoticeStyle.Success);
                     InfoBar(title: "Running low", message: "Less than a gigabyte of the disk is free.", style: NoticeStyle.Warning);
-                    InfoBar(title: "Couldn't sync", message: "The server didn't answer. Your changes stay on this Mac until it does.",
+                    InfoBar(title: "Couldn't sync", message: "The server didn't answer. Your changes stay on this device until it does.",
                         style: NoticeStyle.Error);
                 }));
             Example("Closing", () =>

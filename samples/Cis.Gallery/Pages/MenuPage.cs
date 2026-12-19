@@ -12,8 +12,11 @@ public static class MenuPage
     /// <summary>The menu button's text and name, which the walk and the tests find it by.</summary>
     public const string EditName = "Edit";
 
-    /// <summary>The words on the area whose context menu the page shows, which the walk and the tests press.</summary>
-    public const string AreaText = "Right-click or Control-click here";
+    /// <summary>
+    /// How the words on the area whose context menu the page shows start, which the walk and the tests press them by:
+    /// on a Mac they go on to name the Control-click, which is a secondary press only there.
+    /// </summary>
+    public const string AreaText = "Right-click";
 
     public static void Build() =>
         Page(GalleryPage.Menu, () =>
@@ -63,7 +66,7 @@ public static class MenuPage
                 var last = new Signal<string>("");
                 StackPanel(spacing: 10, content: () =>
                 {
-                    // The menu belongs to the area: a right click (or a Control-click) anywhere on it opens it where pressed.
+                    // The menu belongs to the area: a right click (or on a Mac a Control-click) anywhere on it opens it where pressed.
                     Box(height: 120, cornerRadius: 8, background: Themed(t => t.Background), borderBrush: Themed(t => t.Border), borderWidth: 1,
                         contextMenu: () =>
                         {
@@ -79,7 +82,7 @@ public static class MenuPage
                                 }
                             });
                         },
-                        content: () => Label(AreaText, style: LabelStyle.Secondary,
+                        content: () => Label(DescribesWindows() ? $"{AreaText} here" : $"{AreaText} or Control-click here", style: LabelStyle.Secondary,
                             horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center));
                     Note(() => $"{last.Value} {(rating.Value == 0 ? "Not rated." : $"Rated {rating.Value} of 5.")}".TrimStart());
                 });
@@ -92,6 +95,9 @@ public static class MenuPage
                 ("Enter or Space", "Runs the item: the menu closes, the keyboard goes back where it was, then the item runs."),
                 ("Shift+F10 or the Menu key", "Opens the context menu of what has the keyboard, under it."));
             ScreenReader("A menu button reads as a pop-up button that opens a menu; the menu reads as a menu of menu items, " +
-                "ticked ones as ticked, with their shortcuts. VoiceOver's Show Menu opens an element's context menu.");
+                "ticked ones as ticked, with their shortcuts. VoiceOver's Show Menu opens an element's context menu.",
+                windows: "A menu button reads as a combo box that opens a menu; the menu reads as a menu of menu " +
+                    "items, checked ones as checked, with their shortcuts. Shift+F10 opens the focused element's " +
+                    "context menu, and so do tools that ask for it through UI Automation.");
         });
 }

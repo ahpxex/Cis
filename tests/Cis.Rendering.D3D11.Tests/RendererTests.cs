@@ -17,7 +17,7 @@ public class RendererTests
     public void A_validating_renderer_runs_on_the_debug_layer_where_it_is_installed()
     {
         using var validating = Gpu.CreateRenderer();
-        using var plain = D3D11Renderer.TryCreate(new MaskAtlas()) ?? throw new InvalidOperationException("The Direct3D 11 device went away.");
+        using var plain = D3D11Renderer.TryCreate(null, new MaskAtlas()) ?? throw new InvalidOperationException("The Direct3D 11 device went away.");
         var installed = IsDebugLayerInstalled();
         TestContext.Current.TestOutputHelper?.WriteLine($"The debug layer is {(installed ? "" : "not ")}installed.");
         Assert.Equal(installed, validating.OnDebugLayer);

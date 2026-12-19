@@ -1,39 +1,14 @@
 namespace Cis.Platform.MacOS;
 
-/// <summary>Maps macOS virtual key codes (<c>kVK_*</c> in Carbon's Events.h) and layout characters to <see cref="Key"/>.</summary>
+/// <summary>
+/// Maps macOS virtual key codes (<c>kVK_*</c> in Carbon's Events.h) to <see cref="Key"/>; a layout's characters name
+/// logical keys through <see cref="LayoutKeys"/>.
+/// </summary>
 /// <remarks>The physical names follow the mapping browsers use on macOS, so the same key has the same name everywhere.</remarks>
 internal static class KeyCodes
 {
-
     /// <summary>The key at the position of <paramref name="keyCode"/>.</summary>
     public static Key Physical(ushort keyCode) => keyCode < s_physical.Length ? s_physical[keyCode] : Key.Unidentified;
-
-    /// <summary>
-    /// Whether the meaning of the key at this position depends on the keyboard layout (it types a character). Its
-    /// logical key then comes from the layout's character; every other key means what its position says.
-    /// </summary>
-    public static bool TypesCharacter(Key physical) =>
-        physical is >= Key.A and <= Key.IntlRo;
-
-    /// <summary>The logical key for the character a layout gives a key without modifiers, or Unidentified.</summary>
-    public static Key FromCharacter(char c) => c switch
-    {
-        >= 'a' and <= 'z' => (Key)((int)Key.A + (c - 'a')),
-        >= 'A' and <= 'Z' => (Key)((int)Key.A + (c - 'A')),
-        >= '0' and <= '9' => (Key)((int)Key.Digit0 + (c - '0')),
-        '-' => Key.Minus,
-        '=' => Key.Equal,
-        '[' => Key.BracketLeft,
-        ']' => Key.BracketRight,
-        '\\' => Key.Backslash,
-        ';' => Key.Semicolon,
-        '\'' => Key.Quote,
-        '`' => Key.Backquote,
-        ',' => Key.Comma,
-        '.' => Key.Period,
-        '/' => Key.Slash,
-        _ => Key.Unidentified,
-    };
 
     /// <summary>
     /// The modifier a modifier key changes, and the device-dependent flag that is set while that particular key (left
@@ -72,12 +47,12 @@ internal static class KeyCodes
         return -1;
     }
 
-    /// <summary>The virtual key codes of the keys that type a character from the layout (<see cref="TypesCharacter"/>).</summary>
+    /// <summary>The virtual key codes of the keys that type a character from the layout (<see cref="LayoutKeys.TypesCharacter"/>).</summary>
     public static IEnumerable<int> CharacterCodes()
     {
         foreach (var (code, key) in s_table)
         {
-            if (TypesCharacter(key)) yield return code;
+            if (LayoutKeys.TypesCharacter(key)) yield return code;
         }
     }
 

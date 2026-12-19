@@ -33,6 +33,10 @@ public class AccessibilityCheckTests
         public void GetChildren(List<IAccessibilityNode> children) => children.AddRange(Children);
 
         public bool Perform(AccessibilityActions action) => false;
+
+        public bool SetValue(string value) => false;
+
+        public bool SetValue(double value) => false;
     }
 
     private sealed class Handler : IViewHandler, IAccessibilityTree

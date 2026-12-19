@@ -84,7 +84,7 @@ public class SplitViewTests
         Assert.Equal(49, view.EffectivePosition);
         Assert.Equal(new Rect(0, 0, 49, 200), first.Bounds);
         Assert.Equal(new Rect(50, 0, 0, 200), second.Bounds);
-        Assert.Equal(new AccessibilityRange(49, 49, 49), view.GetChild(view.ChildCount - 1).AccessibilityRange);
+        Assert.Equal(new AccessibilityRange(49, 49, 49) { SmallChange = SplitView.KeyStep }, view.GetChild(view.ChildCount - 1).AccessibilityRange);
         Assert.Equal(380, view.Position);
         Assert.Empty(changes);
         // The band that takes the pointer stays within the split view at its ends, the line still where the divider is.
@@ -332,26 +332,35 @@ public class SplitViewTests
         Assert.Equal(AccessibilityRole.Splitter, node.Role);
         Assert.Equal("Sidebar", node.Label);
         Assert.Equal(150.ToString(CultureInfo.CurrentCulture), node.Value);
-        Assert.Equal(new AccessibilityRange(150, 60, 319), node.Range);
-        Assert.Equal(AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.Focus, node.Actions);
+        Assert.Equal(new AccessibilityRange(150, 60, 319) { SmallChange = SplitView.KeyStep }, node.Range);
+        Assert.Equal(AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.SetValue | AccessibilityActions.Focus, node.Actions);
 
         // The harness checks each change below was told.
         Assert.True(node.Perform(AccessibilityActions.Increment));
         Assert.Equal(160, view.Position);
         ui.Frames();
         Assert.True(node.Perform(AccessibilityActions.Decrement));
-        Assert.Equal(new AccessibilityRange(150, 60, 319), node.Range);
+        Assert.Equal(new AccessibilityRange(150, 60, 319) { SmallChange = SplitView.KeyStep }, node.Range);
         ui.Frames();
         // The room changing moves the greatest; the label changing is read out.
         ui.View.Resize(new Size(500, 200));
         ui.Frames();
-        Assert.Equal(new AccessibilityRange(150, 60, 419), node.Range);
+        Assert.Equal(new AccessibilityRange(150, 60, 419) { SmallChange = SplitView.KeyStep }, node.Range);
         view.AccessibilityLabel = "Inspector";
         ui.Frames();
         Assert.Equal("Inspector", node.Label);
         view.MinFirst = 200;
         ui.Frames();
-        Assert.Equal(new AccessibilityRange(200, 200, 419), node.Range);
+        Assert.Equal(new AccessibilityRange(200, 200, 419) { SmallChange = SplitView.KeyStep }, node.Range);
+
+        // Set, the first pane takes the length asked within its bounds, as dragging the divider there does.
+        Assert.True(node.SetValue(260.4));
+        Assert.Equal(260, view.Position);
+        ui.Frames();
+        Assert.True(node.SetValue(1000));
+        Assert.Equal(new AccessibilityRange(419, 200, 419) { SmallChange = SplitView.KeyStep }, node.Range);
+        ui.Frames();
+        Assert.False(node.SetValue(double.NaN));
     }
 
     [Fact]

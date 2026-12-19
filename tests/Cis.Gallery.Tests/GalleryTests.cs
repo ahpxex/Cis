@@ -248,7 +248,7 @@ public class GalleryTests
                     // The level's slider and bar read the state's level.
                     var sliders = nodes.Where(n => n.Role == AccessibilityRole.Slider).ToList();
                     Assert.Equal(3, sliders.Count);
-                    Assert.Equal(new AccessibilityRange(state.Level.Value, 0, 100), sliders[0].Range);
+                    Assert.Equal(new AccessibilityRange(state.Level.Value, 0, 100) { SmallChange = 1, LargeChange = 10 }, sliders[0].Range);
                     var level = Assert.Single(nodes, n => n.Role == AccessibilityRole.ProgressIndicator);
                     Assert.Equal(new AccessibilityRange(state.Level.Value / 100, 0, 1), level.Range);
                     break;
@@ -306,6 +306,35 @@ public class GalleryTests
         var alive = shown.Where(p => p.Root.TryGetTarget(out _)).Select(p => p.Page).ToList();
         Assert.True(alive.Count == 0, $"pages still alive: {string.Join(", ", alive)}");
         GC.KeepAlive(window);
+    }
+
+    /// <summary>
+    /// Every page tells of the system it runs on: on Windows Narrator and Ctrl, on a Mac VoiceOver and ⌘, never the
+    /// other's.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Every_page_names_the_screen_reader_and_keys_of_the_system_it_runs_on(bool windows)
+    {
+        using var ui = AppSession.Launch(new GalleryApp(null), new AppSessionOptions
+        {
+            Platform = TestSystemFonts.With(new HeadlessOptions
+            {
+                SystemNames = windows ? SystemNames.Windows : SystemNames.MacOS,
+                KeyBindings = windows ? KeyBindingStyle.Pc : KeyBindingStyle.Apple,
+            }),
+        });
+        string[] others = windows ? ["VoiceOver", "VO-", "⌘", "Command-", "Control-click", "Option "] : ["Narrator", "Ctrl with", "Ctrl+A", "Alt+Tab", "Alt with"];
+        var named = false;
+        foreach (var page in Catalog.Pages)
+        {
+            ui.GetByRole(AccessibilityRole.ListItem, page.Title).Click();
+            var layout = ui.Window.DescribeLayout();
+            foreach (var other in others) Assert.False(layout.Contains(other, StringComparison.Ordinal), $"{page.Title} tells of {other}:\n{layout}");
+            named |= layout.Contains(windows ? "Narrator" : "VoiceOver", StringComparison.Ordinal);
+        }
+        Assert.True(named, "some page names the screen reader");
     }
 
     /// <summary>

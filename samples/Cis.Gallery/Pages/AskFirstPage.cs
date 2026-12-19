@@ -38,7 +38,7 @@ public static class AskFirstPage
                 StackPanel(spacing: 10, content: () =>
                 {
                     // Not destructive: the keyboard goes to the button that continues.
-                    AskFirst(asking, "Sign out of this Mac?", confirm: "Sign Out", onConfirm: () => signedIn.Value = false,
+                    AskFirst(asking, "Sign out of your account?", confirm: "Sign Out", onConfirm: () => signedIn.Value = false,
                         horizontalAlignment: Alignment.Start,
                         content: () => Button(() => signedIn.Value ? "Sign Out…" : "Sign In", onClick: () =>
                         {
@@ -53,6 +53,8 @@ public static class AskFirstPage
                 ("Tab", "Moves between Cancel and the button that continues."),
                 ("Escape", "Cancels while the keyboard is in the question; the keyboard goes back to the button."));
             ScreenReader("The question reads as a group named by it, holding its two buttons; answering it puts VoiceOver back " +
-                "on the button that asked, before the app hears the answer.");
+                "on the button that asked, before the app hears the answer.",
+                windows: "The question reads as a group named by it, holding its two buttons; answering it puts " +
+                    "Narrator back on the button that asked, before the app hears the answer.");
         });
 }

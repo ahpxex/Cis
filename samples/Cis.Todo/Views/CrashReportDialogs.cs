@@ -22,9 +22,10 @@ public static class CrashReportDialogs
 
     /// <summary>
     /// Builds the dialogs in the window's content block, shown at once if there are reports among
-    /// <paramref name="pending"/> (the app's <see cref="Application.CrashReports"/>), which are those it tells of.
+    /// <paramref name="pending"/> (the app's <see cref="Application.CrashReports"/>), which are those it tells of; the
+    /// message says the report stays on the computer by <paramref name="names"/>' name for it.
     /// </summary>
-    public static void Build(IReadOnlyList<CrashReport> pending)
+    public static void Build(IReadOnlyList<CrashReport> pending, SystemNames names)
     {
         // Those there as the window is built: read once, as a block reads.
         var reports = Reactive.Reactive.Untracked(pending.ToArray);
@@ -39,7 +40,7 @@ public static class CrashReportDialogs
             foreach (var report in reports) report.MarkHandled();
         }
 
-        Dialog(asking, Title, message: Message(reports), confirm: "Show Report", onConfirm: () => showing.Value = true, cancel: "Dismiss", onCancel: Handled);
+        Dialog(asking, Title, message: Message(reports, names), confirm: "Show Report", onConfirm: () => showing.Value = true, cancel: "Dismiss", onCancel: Handled);
         Dialog(showing, ReportTitle, cancel: "Done", onCancel: Handled,
             message: "Nothing is sent: copy it to include in a bug report.",
             content: () => ScrollView(height: 280, content: () =>
@@ -56,19 +57,19 @@ public static class CrashReportDialogs
             }));
     }
 
-    private static string Message(CrashReport[] reports)
+    private static string Message(CrashReport[] reports, SystemNames names)
     {
         var newest = reports[^1];
         var what = newest.Kind == CrashReportKind.Failed
             ? $"It stopped on an error: {newest.Summary}"
-            : "It was ended from outside (force-quit or killed), or crashed outside its own code.";
+            : "It was ended from outside (by the user, another app or the system), or crashed outside its own code.";
         var earlier = reports.Length switch
         {
             1 => "",
             2 => " It had quit unexpectedly once before too.",
             _ => $" It had quit unexpectedly {reports.Length - 1} times before too.",
         };
-        return $"{what}{earlier} The report stays on this Mac.";
+        return $"{what}{earlier} The report stays on this {names.Device}.";
     }
 
     /// <summary>The reports' text, the newest first.</summary>

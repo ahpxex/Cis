@@ -9,8 +9,8 @@ namespace Cis.Gallery;
 /// <summary>
 /// Windows: what the gallery's own window shows of a document (its file and unsaved changes) and lets the user do with
 /// it; windows of other shapes (a utility panel, a panel over other apps on the system's material, a borderless window
-/// drawn in any shape, documents as tabs); and the app as a whole: the alert sound, whether it is in the Dock, and what
-/// the system tells it.
+/// drawn in any shape, documents as tabs); and the app as a whole: the alert sound, whether it is in the Dock (the
+/// taskbar, as the platform calls it), and what the system tells it.
 /// </summary>
 public static class WindowsPage
 {
@@ -30,20 +30,39 @@ public static class WindowsPage
         Page(GalleryPage.Windows, () =>
         {
             var window = UseWindow();
-            ThisWindow(window);
-            OtherShapes(window);
-            TheApp(window);
-            Keyboard(
-                ("Command-W", "Closes the window in front: a panel, a document tab, or the gallery."),
-                ("Command-Shift-\\", "Shows all the tabs of the documents' window, as any window of tabs does."),
-                ("Escape", "Closes the sticky note and the panel over other apps when they have the keyboard."));
+            // Built before the window opens, outside an app (a bare window), it describes a Mac.
+            var platform = window.Application?.Platform;
+            var names = platform?.SystemNames ?? SystemNames.MacOS;
+            ThisWindow(window, names, platform?.ShowsWindowDocuments ?? true);
+            OtherShapes(window, names, platform?.SupportsWindowTabs ?? true);
+            TheApp(window, names);
+            if (platform?.KeyBindings == KeyBindingStyle.Pc)
+            {
+                Keyboard(
+                    ("Alt+F4", "Closes the window in front: a panel, a document, or the gallery."),
+                    ("F11", "Puts the gallery in full screen, and takes it out again."),
+                    ("Escape", "Closes the sticky note and the panel over other apps when they have the keyboard."));
+            }
+            else
+            {
+                Keyboard(
+                    ("Command-W", "Closes the window in front: a panel, a document tab, or the gallery."),
+                    ("Command-Shift-\\", "Shows all the tabs of the documents' window, as any window of tabs does."),
+                    ("Escape", "Closes the sticky note and the panel over other apps when they have the keyboard."));
+            }
             ScreenReader("Each window reads as a window of its title. The utility panel and the panel over other apps are panels: " +
                 "VoiceOver reaches them with VO-F2 as it does the app's other windows; the panel over other apps reads in " +
-                "front of whatever app is active.");
+                "front of whatever app is active.",
+                windows: "Each window reads as a window of its title. The utility panel and the panel over other " +
+                    "apps are windows of their own, which Alt+Tab reaches as it does the app's other windows; the " +
+                    "panel over other apps stays in front of whatever app is active.");
         });
 
-    /// <summary>The gallery's window as a document's: the file it shows, its unsaved changes, and what the user may do with it. Put back as the page goes.</summary>
-    private static void ThisWindow(Window window)
+    /// <summary>
+    /// The gallery's window as a document's: the file it shows and its unsaved changes, where the system shows them with a
+    /// window, and what the user may do with it. Put back as the page goes.
+    /// </summary>
+    private static void ThisWindow(Window window, SystemNames names, bool showsDocuments)
     {
         Example("This window", () =>
         {
@@ -68,16 +87,24 @@ public static class WindowsPage
 
             StackPanel(spacing: 12, content: () =>
             {
-                CheckBox(edited, text: "Unsaved changes", style: CheckBoxStyle.Switch);
-                Note("The close button shows a dot, as a document's does before it is saved.");
-                StackPanel(orientation: Orientation.Horizontal, spacing: 8, content: () =>
+                if (showsDocuments)
                 {
-                    Button("Show a File…", onClick: () => _ = window.Dispatcher.Observe(ChooseFile(window, file)));
-                    Button("No File", enabled: Bind(() => file.Value is not null), onClick: () => file.Value = null);
-                });
-                Note(() => file.Value is { } path
-                    ? $"The title bar shows {Path.GetFileName(path)} and its icon: Command-click the title for the folders it is in, or drag the icon to another app."
-                    : "Shown with a file, the title bar has its icon: dragged, it is the file; Command-clicked, the folders it is in.");
+                    CheckBox(edited, text: "Unsaved changes", style: CheckBoxStyle.Switch);
+                    Note("The close button shows a dot, as a document's does before it is saved.");
+                    StackPanel(orientation: Orientation.Horizontal, spacing: 8, content: () =>
+                    {
+                        Button("Show a File…", onClick: () => _ = window.Dispatcher.Observe(ChooseFile(window, file)));
+                        Button("No File", enabled: Bind(() => file.Value is not null), onClick: () => file.Value = null);
+                    });
+                    Note(() => file.Value is { } path
+                        ? $"The title bar shows {Path.GetFileName(path)} and its icon: Command-click the title for the folders it is in, or drag the icon to another app."
+                        : "Shown with a file, the title bar has its icon: dragged, it is the file; Command-clicked, the folders it is in.");
+                }
+                else
+                {
+                    Note($"{names.System} shows neither the file a window shows nor its unsaved changes: an app that has them " +
+                        "says so itself, in its title or its toolbar.");
+                }
                 Label("What the user may do", fontWeight: 600);
                 Flex(wrap: true, spacing: 16, content: () =>
                 {
@@ -96,8 +123,8 @@ public static class WindowsPage
         if (picked.Count > 0 && picked[0].Path is { } path) file.Value = path;
     }
 
-    /// <summary>Windows of other shapes, each opened once (pressed again, the open one comes forward).</summary>
-    private static void OtherShapes(Window window)
+    /// <summary>Windows of other shapes, each opened once (pressed again, the open one comes forward), and documents, tabs of one window where windows have tabs.</summary>
+    private static void OtherShapes(Window window, SystemNames names, bool tabs)
     {
         Example("Windows of other shapes", () =>
         {
@@ -134,7 +161,7 @@ public static class WindowsPage
                     Button("Utility Panel", onClick: () => Show(ref inspector, () => Inspector(window)));
                     Button("Panel over Other Apps", onClick: () => Show(ref overlay, Overlay));
                     Button("Borderless Window", onClick: () => Show(ref badge, Badge));
-                    Button("Documents in Tabs", onClick: () =>
+                    Button(tabs ? "Documents in Tabs" : "Document Windows", onClick: () =>
                     {
                         if (app is null) return;
                         documents.RemoveAll(document => !document.IsOpen);
@@ -148,11 +175,13 @@ public static class WindowsPage
                 Note("The utility panel floats over the gallery's windows, belongs to this one (moving, hiding and closing with " +
                     "it) and hides while the app isn't in front. The panel over other apps stays in front of whatever app is, on " +
                     "every desktop, without bringing the gallery forward, on the system's HUD material. The borderless window " +
-                    "has no frame at all: it is the shape it draws, and moves by its top. Pressed again, the documents' button " +
-                    "adds a tab.");
+                    "has no frame at all: it is the shape it draws, and moves by its top. " +
+                    (tabs ? "Pressed again, the documents' button adds a tab." : $"Pressed again, the documents' button opens another: {names.System} has no tabs of its own."));
             });
         });
     }
+
+    private static string Capitalized(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];
 
     private static Window Inspector(Window owner) =>
         Window(InspectorTitle, size: new Size(260, 200), kind: WindowKind.Utility, owner: owner, content: () =>
@@ -231,13 +260,17 @@ public static class WindowsPage
         return window;
     }
 
-    /// <summary>The app as a whole: the alert sound, whether it is in the Dock, and what the system told it while the page was shown.</summary>
-    private static void TheApp(Window window)
+    /// <summary>
+    /// The app as a whole: the alert sound, whether it is in the Dock (named as the platform names it, and put back where
+    /// the platform can't take it out), and what the system told it while the page was shown.
+    /// </summary>
+    private static void TheApp(Window window, SystemNames names)
     {
         Example("The app", () =>
         {
             var app = window.Application;
             var policy = new Signal<ActivationPolicy>(app?.ActivationPolicy ?? ActivationPolicy.Regular);
+            var kept = new Signal<bool>(false);
             var told = new Signal<string>("Nothing yet: switch to another app and back, or lock the screen.");
             var recent = new List<string>();
             void Told(SystemEvent e)
@@ -252,7 +285,7 @@ public static class WindowsPage
                 OnCleanup(() =>
                 {
                     app.SystemEventOccurred -= Told;
-                    // Back in the Dock as the page goes: an app without its Dock icon is hard to find again.
+                    // Back in the Dock as the page goes: an app without its icon there is hard to find again.
                     app.ActivationPolicy = ActivationPolicy.Regular;
                 });
             }
@@ -260,12 +293,22 @@ public static class WindowsPage
             StackPanel(spacing: 12, content: () =>
             {
                 Button("Play the Alert Sound", horizontalAlignment: Alignment.Start, onClick: () => app?.Beep());
-                Note("The sound the user chose in System Settings, at its volume: for a key that does nothing here.");
-                Label("In the Dock", fontWeight: 600);
-                SegmentedControl(policy, s_policies, itemText: p => p == ActivationPolicy.Regular ? "In the Dock" : "Menu bar only",
+                Note($"The sound the user chose in {names.Settings}, at its volume: for a key that does nothing here.");
+                Label($"In the {names.AppTile}", fontWeight: 600);
+                SegmentedControl(policy, s_policies, itemText: p => p == ActivationPolicy.Regular ? $"In the {names.AppTile}" : $"{Capitalized(names.StatusArea)} only",
                     horizontalAlignment: Alignment.Start, accessibilityLabel: "Activation policy",
-                    onChanged: p => app?.ActivationPolicy = p);
-                Note("Menu bar only takes the gallery out of the Dock and the app switcher, as an app of the menu bar's right is; its windows stay.");
+                    onChanged: p =>
+                    {
+                        if (app is null) return;
+                        app.ActivationPolicy = p;
+                        if (app.ActivationPolicy == p) return;
+                        // The platform keeps it as it was: the control shows so, once this change is done.
+                        kept.Value = true;
+                        window.Dispatcher.Post(() => policy.Value = app.ActivationPolicy);
+                    });
+                Note($"{Capitalized(names.StatusArea)} only takes the gallery out of the {names.AppTile} and the app switcher, as an app " +
+                    $"of the {names.StatusArea}'s icons is; its windows stay.");
+                Show(() => kept.Value, () => Note($"{names.System} keeps every app with windows in the {names.AppTile}."));
                 Label("What the system told the app", fontWeight: 600);
                 Label(told, style: LabelStyle.Secondary, wrapping: TextWrapping.Wrap, minLines: 2);
             });

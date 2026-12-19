@@ -10,7 +10,8 @@ internal sealed partial class WindowScript
     /// Drags onto the window: the view takes the standard kinds and the app's own it registered, and its dragging methods
     /// (called with a stand-in for AppKit's dragging info over a private pasteboard, as a real drag can't be synthesized)
     /// tell the handler where the drag is and what it allows, answer AppKit with what the handler said, and hand what
-    /// the drag carries over at the drop. Then a drag the app starts (<see cref="DragsOut"/>).
+    /// the drag carries over at the drop. Then a drag the app starts (<see cref="DragsOut"/>); one it starts from
+    /// automation's mouse is checked with the automation steps (<see cref="FromAutomation"/>).
     /// </summary>
     private async Task Dragging(MacView view)
     {
@@ -20,6 +21,62 @@ internal sealed partial class WindowScript
         {
             var effect = await Completes(session.Completion, "the drag's completion") ? session.Completion.Result : DropEffects.None;
             Check(effect == DropEffects.Move, $"the app hears what the destination did: {effect}");
+        }
+    }
+
+    // The drag the next press starts, and the session it started.
+    private DragStart? _dragOnPress;
+    private IDragSession? _dragSession;
+
+    /// <summary>
+    /// A drag the app starts from automation's mouse (<see cref="MacView.SendMouse"/>), which AppKit's drag, following
+    /// the user's own mouse, can't run: it follows automation's mouse within the app and drops where its button is let
+    /// go; another is given up with Escape.
+    /// </summary>
+    private async Task FromAutomation(MacView view)
+    {
+        Step("automation: a drag");
+        var local = new object();
+        _drags.Clear();
+        _pointers.Clear();
+        _dropAnswer = DropEffects.Copy | DropEffects.Move;
+        _dragSession = null;
+        _dragOnPress = new DragStart { Content = new ClipboardContent { Text = "by automation" }, LocalData = local, AllowedWithin = DropEffects.Move, ImageBounds = new Rect(10, 10, 40, 20) };
+        try
+        {
+            view.SendMouse(PointerEventKind.Down, new Point(20, 60), PointerButtons.Primary, KeyModifiers.None, 1);
+            Check(_dragSession is InAppDrag && MacDragSession.Current is null,
+                $"pressed by automation's mouse, the handler started a drag within the app, not AppKit's: {_dragSession?.GetType().Name ?? "none"}");
+            if (_dragSession is not { } session) return;
+            Check(_pointers.Select(p => p.Kind).SkipWhile(k => k != PointerEventKind.Down).Take(2).SequenceEqual([PointerEventKind.Down, PointerEventKind.Cancel]),
+                $"the press is let go for the handler as the drag takes the mouse: {string.Join(" ", _pointers.Select(p => p.Kind))}");
+            view.SendMouse(PointerEventKind.Move, new Point(60, 80), PointerButtons.None, KeyModifiers.None, 0);
+            Check(_drags is [{ Kind: DragEventKind.Over, Allowed: DropEffects.Move, Formats: ClipboardFormats.Text } over] && ReferenceEquals(over.LocalData, local),
+                $"moved over the window, it hears the drag, allowing what it allows within the app: {Describe(_drags)}");
+            view.SendMouse(PointerEventKind.Up, new Point(60, 80), PointerButtons.Primary, KeyModifiers.None, 1);
+            var effect = await Completes(session.Completion, "the drag's completion") ? session.Completion.Result : DropEffects.None;
+            Check(effect == DropEffects.Move && _drags[^1] is { Kind: DragEventKind.Drop, Content.Text: "by automation" } drop && ReferenceEquals(drop.LocalData, local),
+                $"let go there, it was dropped there with what was dragged, a move: {effect}, {Describe(_drags)}");
+
+            _drags.Clear();
+            _dragSession = null;
+            _dragOnPress = new DragStart { LocalData = local, Allowed = DropEffects.None, ImageBounds = new Rect(10, 10, 40, 20) };
+            _ = view.TakeFocus();
+            view.SendMouse(PointerEventKind.Down, new Point(20, 60), PointerButtons.Primary, KeyModifiers.None, 1);
+            if (_dragSession is not { } given) return;
+            view.SendMouse(PointerEventKind.Move, new Point(60, 80), PointerButtons.None, KeyModifiers.None, 0);
+            Check(view.SendKey(KeyEventKind.Down, Key.Escape, KeyModifiers.None), "Escape was taken, by the drag");
+            var cancelled = await Completes(given.Completion, "the given-up drag's completion") ? given.Completion.Result : DropEffects.Copy;
+            view.SendMouse(PointerEventKind.Up, new Point(60, 80), PointerButtons.Primary, KeyModifiers.None, 1);
+            Check(cancelled == DropEffects.None && _drags.Count > 0 && _drags[^1].Kind == DragEventKind.Leave && !_drags.Exists(d => d.Kind == DragEventKind.Drop),
+                $"given up with Escape, it did nothing, and left the window: {cancelled}, {Describe(_drags)}");
+        }
+        finally
+        {
+            view.ReleaseFocus();
+            _dragOnPress = null;
+            _dragSession = null;
+            _drags.Clear();
         }
     }
 

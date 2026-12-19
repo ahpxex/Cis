@@ -110,19 +110,20 @@ public static class SettingsWindow
 
     /// <summary>
     /// Whether the system opens the app at login: the system's own setting, which the switch shows and asks to change
-    /// (it isn't kept with the app's settings, as the user can change it in System Settings too). Where the user has to
-    /// allow it there first, the row says so and a button takes them there.
+    /// (it isn't kept with the app's settings, as the user can change it in the system's settings too). Where the user
+    /// has to allow it there first, the row says so and a button takes them there.
     /// </summary>
     private static void Startup(Application app) =>
         Group(header: "Startup", content: () =>
         {
             var window = UseWindow();
+            var names = app.Platform.SystemNames;
             FormRow("Open at login",
                 description: Bind(() => app.LaunchAtLogin switch
                 {
-                    null => "Only the app installed from its .app can open at login.",
-                    LaunchAtLoginStatus.NeedsApproval => "Allow it in System Settings, in General > Login Items.",
-                    _ => "Start the app when you log in to your Mac.",
+                    null => "Only the installed app can open at login.",
+                    LaunchAtLoginStatus.NeedsApproval => $"Allow it in {names.Settings}.",
+                    _ => $"Start the app when you log in to your {names.Device}.",
                 }),
                 enabled: Bind(() => app.LaunchAtLogin is not null),
                 content: () => CheckBox(
@@ -130,7 +131,7 @@ public static class SettingsWindow
                     style: CheckBoxStyle.Switch, accessibilityLabel: "Open at login"));
             FormRow("Login items", description: "Where the system keeps the apps that open at login.",
                 visible: Bind(() => app.LaunchAtLogin == LaunchAtLoginStatus.NeedsApproval), content: () =>
-                    Button("Open Login Items…", onClick: app.OpenLoginItemsSettings));
+                    Button($"Open {names.Settings}…", accessibilityLabel: $"Open {names.Settings} for login items", onClick: app.OpenLoginItemsSettings));
         });
 
     /// <summary>Asks the system to open the app at login or not; a refusal is said in the window.</summary>
@@ -244,18 +245,26 @@ public static class SettingsWindow
         });
     }
 
-    private static string ConfirmResetText(Application app) => !app.CanAuthenticateUser
-        ? "This Mac has no password to ask for."
-        : app.Biometry switch
+    private static string ConfirmResetText(Application app)
+    {
+        var names = app.Platform.SystemNames;
+        if (!app.CanAuthenticateUser) return $"This {names.Device} has no {names.Password} to ask for.";
+        var biometry = app.Biometry switch
         {
-            Biometry.TouchId => "Ask for Touch ID or your password before resetting.",
-            Biometry.FaceId => "Ask for Face ID or your password before resetting.",
-            Biometry.OpticId => "Ask for Optic ID or your password before resetting.",
-            _ => "Ask for your password before resetting.",
+            Biometry.TouchId => "Touch ID",
+            Biometry.FaceId => "Face ID",
+            Biometry.OpticId => "Optic ID",
+            Biometry.WindowsHelloFace => "your face",
+            Biometry.WindowsHelloFingerprint => "your fingerprint",
+            _ => null,
         };
+        return biometry is null
+            ? $"Ask for your {names.Password} before resetting."
+            : $"Ask for {biometry} or your {names.Password} before resetting.";
+    }
 
     /// <summary>
-    /// Resets the settings, first asking the user to prove they own the Mac where they chose so; anything but their
+    /// Resets the settings, first asking the user to prove they own the computer where they chose so; anything but their
     /// say-so leaves the settings as they are, and a failure is said in the window.
     /// </summary>
     private static async Task ResetAsync(Preferences p, Application app, Window window)
@@ -281,10 +290,10 @@ public static class SettingsWindow
     /// <summary>
     /// What the system lets the app use once the user allows it, each with whether they have: the camera and microphone
     /// are asked for in the system's prompt; screen recording and accessibility, and anything the user said no to, are
-    /// allowed in System Settings, which a button opens. The statuses are read again as the app comes back from there.
+    /// allowed in the system's settings, which a button opens. The statuses are read again as the app comes back from there.
     /// </summary>
     private static void Permissions(Application app, Window window) =>
-        Group(header: "Permissions", footer: "The system keeps your answers in System Settings, in Privacy & Security.",
+        Group(header: "Permissions", footer: $"The system keeps your answers in {app.Platform.SystemNames.Settings}.",
             visible: app.Permissions.AsksPermissions, content: () =>
             {
                 PermissionRow(app, window, PermissionKind.Camera, "Camera");
@@ -298,20 +307,21 @@ public static class SettingsWindow
 
     /// <summary>
     /// A screenshot of the main display, scaled down to the page and kept only while the page shows it, never saved:
-    /// once the user allowed screen recording in System Settings, as the app never asks for it itself. Until then the
+    /// once the user allowed screen recording in the system's settings, as the app never asks for it itself. Until then the
     /// row says what it needs, and pressing the button says so too and leads there.
     /// </summary>
     private static void Screenshot(Application app, Window window)
     {
         var shot = new Signal<Bitmap?>(null);
+        var settings = app.Platform.SystemNames.Settings;
         Group(header: "Screenshot", visible: app.ScreenCapture.IsAvailable, content: () =>
         {
             FormRow("Take a screenshot",
                 description: Bind(() => app.ScreenCapture.IsAllowed
                     ? "Capture the main display and show it here, scaled down. It isn't saved."
-                    : "Needs screen recording: allow it in System Settings first."),
+                    : $"Needs screen recording: allow it in {settings} first."),
                 content: () => Button("Take a Screenshot",
-                    toolTip: Bind(() => app.ScreenCapture.IsAllowed ? "" : "Needs screen recording, allowed in System Settings"),
+                    toolTip: Bind(() => app.ScreenCapture.IsAllowed ? "" : $"Needs screen recording, allowed in {settings}"),
                     onClick: () => window.Dispatcher.Observe(TakeScreenshotAsync(app, window, shot))));
             Show(() => shot.Value is not null, () =>
                 Box(padding: 16, content: () =>
@@ -323,7 +333,7 @@ public static class SettingsWindow
 
     /// <summary>
     /// Captures the main display, fitted within <see cref="s_screenshotSize"/> at the window's scale, into
-    /// <paramref name="shot"/>; without screen recording allowed it says what is needed and offers System Settings.
+    /// <paramref name="shot"/>; without screen recording allowed it says what is needed and offers the system's settings.
     /// </summary>
     private static async Task TakeScreenshotAsync(Application app, Window window, Signal<Bitmap?> shot)
     {
@@ -357,24 +367,26 @@ public static class SettingsWindow
     private static void NeedsScreenRecording(Application app, Window window)
     {
         if (!window.IsOpen) return;
-        window.ShowToast(new Toast("Taking a screenshot needs screen recording. Allow it in System Settings, in Privacy & Security.")
+        var settings = app.Platform.SystemNames.Settings;
+        window.ShowToast(new Toast($"Taking a screenshot needs screen recording. Allow it in {settings}.")
         {
             Style = NoticeStyle.Warning,
-            ActionText = "Open System Settings",
+            ActionText = $"Open {settings}",
             Action = () => app.Permissions.OpenSettings(PermissionKind.ScreenRecording),
         });
     }
 
     private static void PermissionRow(Application app, Window window, PermissionKind kind, string title)
     {
-        // The system's prompt asks for these; for the others it only points to System Settings.
+        // The system's prompt asks for these; for the others it only points to the system's settings.
         var asksInPrompt = kind is PermissionKind.Camera or PermissionKind.Microphone;
+        var names = app.Platform.SystemNames;
         FormRow(title, description: Bind(() => app.Permissions.Status(kind) switch
         {
             PermissionStatus.Granted => "The app may use it.",
-            PermissionStatus.Denied => "Not allowed. Allow it in System Settings.",
-            PermissionStatus.Restricted => "Not allowed on this Mac: the person who manages it decides.",
-            _ => asksInPrompt ? "Not asked yet." : "Not allowed. Allow it in System Settings.",
+            PermissionStatus.Denied => $"Not allowed. Allow it in {names.Settings}.",
+            PermissionStatus.Restricted => $"Not allowed on this {names.Device}: the person who manages it decides.",
+            _ => asksInPrompt ? "Not asked yet." : $"Not allowed. Allow it in {names.Settings}.",
         }), content: () =>
             Flex(spacing: 8, alignItems: Alignment.Center, content: () =>
             {
@@ -382,7 +394,7 @@ public static class SettingsWindow
                 Button("Allow…", accessibilityLabel: $"Allow {title}",
                     visible: Bind(() => asksInPrompt && app.Permissions.Status(kind) == PermissionStatus.NotDetermined),
                     onClick: () => window.Dispatcher.Observe(RequestAsync(app, window, kind, title)));
-                Button("Open System Settings…", accessibilityLabel: $"Open System Settings for {title}",
+                Button($"Open {names.Settings}…", accessibilityLabel: $"Open {names.Settings} for {title}",
                     visible: Bind(() => app.Permissions.Status(kind) is PermissionStatus.Denied
                         || (!asksInPrompt && app.Permissions.Status(kind) == PermissionStatus.NotDetermined)),
                     onClick: () => app.Permissions.OpenSettings(kind));

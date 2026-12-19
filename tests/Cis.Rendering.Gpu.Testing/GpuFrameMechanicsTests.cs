@@ -7,11 +7,14 @@ using static Cis.Testing.TestScenes;
 namespace Cis.Rendering.Gpu.Testing;
 
 /// <summary>
-/// The frame mechanics of a GPU renderer that need no window: atlas pages evicted mid-frame, images wider than a
-/// tile, buffers growing within a frame, reading back.
+/// The frame mechanics of a GPU renderer: atlas pages evicted mid-frame, images wider than a tile, buffers growing
+/// within a frame, reading back, and presenting to a display (a stand-in for a window, <see cref="ITestDisplay"/>).
 /// </summary>
 public abstract class GpuFrameMechanicsTests : GpuRendererTests
 {
+    /// <summary>A renderer that presents its frames to a new display stand-in (<see cref="ITestDisplay"/>).</summary>
+    protected abstract (GpuTestRenderer Renderer, ITestDisplay Display) CreatePresenting();
+
     /// <summary>Many distinct glyph sizes inside layers nested three deep, enough to fill a small atlas several times.</summary>
     private static void ManyGlyphs(DrawingContext ctx)
     {
@@ -158,5 +161,106 @@ public abstract class GpuFrameMechanicsTests : GpuRendererTests
         Assert.Throws<ArgumentOutOfRangeException>(() => renderer.Render(new Scene(), new Size(10, 10), 0, null));
         renderer.Dispose();
         Assert.Throws<ObjectDisposedException>(() => renderer.Render(new Scene(), new Size(10, 10), 1, null));
+    }
+
+    // ---- presenting --------------------------------------------------------------------------------------
+
+    [Fact]
+    public void A_skipped_frame_is_drawn_with_the_next_one()
+    {
+        var size = new Size(60, 40);
+        var background = Record(c => c.FillRectangle(new Rect(0, 0, 60, 40), Colors.Gray), Colors.White);
+        var withRed = Record(c =>
+        {
+            c.FillRectangle(new Rect(0, 0, 60, 40), Colors.Gray);
+            c.FillRectangle(new Rect(5, 5, 10, 10), Colors.Red);
+        }, Colors.White);
+        var withBoth = Record(c =>
+        {
+            c.FillRectangle(new Rect(0, 0, 60, 40), Colors.Gray);
+            c.FillRectangle(new Rect(5, 5, 10, 10), Colors.Red);
+            c.FillRectangle(new Rect(40, 20, 10, 10), Colors.Blue);
+        }, Colors.White);
+
+        var (presenting, display) = CreatePresenting();
+        using var shown = display;
+        using var renderer = presenting;
+        Assert.Equal(RenderResult.Presented, renderer.Render(background, size, 2, null));
+        display.Available = false;
+        Assert.Equal(RenderResult.Skipped, renderer.Render(withRed, size, 2, new Rect(5, 5, 10, 10)));
+        Assert.Equal(1, display.Presented);
+        display.Available = true;
+        // Only the blue square is new, but the red one was never shown.
+        Assert.Equal(RenderResult.Presented, renderer.Render(withBoth, size, 2, new Rect(40, 20, 10, 10)));
+        Assert.Equal(2, display.Presented);
+
+        using var reference = CreateRenderer();
+        Assert.Equal(RenderResult.Presented, reference.Render(withBoth, size, 2, null));
+        var expected = reference.Read();
+        Assert.Equal(expected.Pixels, renderer.Read().Pixels);
+        Assert.Equal(expected.Pixels, display.Read(renderer.PixelWidth, renderer.PixelHeight));
+    }
+
+    [Fact]
+    public void A_skipped_frame_is_shown_by_the_next_one_even_without_damage()
+    {
+        var size = new Size(60, 40);
+        var first = Record(c => c.FillRectangle(new Rect(0, 0, 60, 40), Colors.Gray), Colors.White);
+        var second = Record(c => c.FillRectangle(new Rect(0, 0, 60, 40), Colors.Green), Colors.White);
+
+        var (presenting, display) = CreatePresenting();
+        using var shown = display;
+        using var renderer = presenting;
+        Assert.Equal(RenderResult.Presented, renderer.Render(first, size, 1, null));
+        display.Available = false;
+        Assert.Equal(RenderResult.Skipped, renderer.Render(second, size, 1, null));
+        Assert.Equal(RenderResult.Skipped, renderer.Render(second, size, 1, new Rect(0, 0, 0, 0)));
+        display.Available = true;
+        Assert.Equal(RenderResult.Presented, renderer.Render(second, size, 1, new Rect(0, 0, 0, 0)));
+        Assert.Equal(2, display.Presented);
+        Assert.Equal(renderer.Read().Pixels, display.Read(renderer.PixelWidth, renderer.PixelHeight));
+        // Shown: an idle frame presents nothing again.
+        Assert.Equal(RenderResult.Presented, renderer.Render(second, size, 1, new Rect(0, 0, 0, 0)));
+        Assert.Equal(2, display.Presented);
+    }
+
+    [Fact]
+    public void A_frame_with_nothing_damaged_presents_nothing()
+    {
+        var scene = Record(Everything, Colors.White);
+        var (presenting, display) = CreatePresenting();
+        using var shown = display;
+        using var renderer = presenting;
+        Assert.Equal(RenderResult.Presented, renderer.Render(scene, new Size(100, 76), 1, null));
+        Assert.Equal(RenderResult.Presented, renderer.Render(scene, new Size(100, 76), 1, new Rect(0, 0, 0, 0)));
+        Assert.Equal(1, display.Presented);
+    }
+
+    /// <summary>
+    /// A frame of a new size is shown whole at that size: the display's image follows the frames (a swap chain resizes
+    /// its buffers, which the backend lets go of first), and only what the new frame drew is shown.
+    /// </summary>
+    [Fact]
+    public void Frames_of_a_new_size_are_shown_whole_at_that_size()
+    {
+        var small = Record(c => c.FillRectangle(new Rect(0, 0, 60, 40), Colors.Gray), Colors.White);
+        var large = Record(c =>
+        {
+            c.FillRectangle(new Rect(0, 0, 90, 70), Colors.Green);
+            c.FillRectangle(new Rect(10, 10, 20, 20), Colors.Red);
+        }, Colors.White);
+
+        var (presenting, display) = CreatePresenting();
+        using var shown = display;
+        using var renderer = presenting;
+        var frames = new[] { (small, new Size(60, 40)), (large, new Size(90, 70)), (small, new Size(60, 40)), (large, new Size(90, 70)) };
+        for (var i = 0; i < frames.Length; i++)
+        {
+            var (scene, size) = frames[i];
+            Assert.Equal(RenderResult.Presented, renderer.Render(scene, size, 2, null));
+            Assert.Equal(i + 1, display.Presented);
+            Assert.Equal(((int)size.Width * 2, (int)size.Height * 2), (renderer.PixelWidth, renderer.PixelHeight));
+            Assert.Equal(renderer.Read().Pixels, display.Read(renderer.PixelWidth, renderer.PixelHeight));
+        }
     }
 }

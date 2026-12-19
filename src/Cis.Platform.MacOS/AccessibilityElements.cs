@@ -71,6 +71,7 @@ internal static unsafe class AccessibilityElements
             .AddMethod("accessibilityDisclosureLevel", (nint)(delegate* unmanaged<nint, nint, nint>)&DisclosureLevel, Integer)
             .AddMethod("isAccessibilityDisclosed", (nint)(delegate* unmanaged<nint, nint, byte>)&IsDisclosed, Bool)
             .AddMethod("setAccessibilityDisclosed:", (nint)(delegate* unmanaged<nint, nint, byte, void>)&SetDisclosed, "v@:c")
+            .AddMethod("setAccessibilityValue:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&SetValue, "v@:@")
             .AddMethod("accessibilityDisclosedRows", (nint)(delegate* unmanaged<nint, nint, nint>)&DisclosedRows, Object)
             .AddMethod("accessibilityDisclosedByRow", (nint)(delegate* unmanaged<nint, nint, nint>)&DisclosedByRow, Object)
             .AddMethod("isAccessibilityProtectedContent", (nint)(delegate* unmanaged<nint, nint, byte>)&IsProtected, Bool)
@@ -531,6 +532,21 @@ internal static unsafe class AccessibilityElements
         try
         {
             if (Resolve(self, out var node, out _)) AccessibilityBridge.SetDisclosed(node, disclosed != 0);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void SetValue(nint self, nint cmd, nint value)
+    {
+        try
+        {
+            if (!Resolve(self, out var node, out _) || value == 0) return;
+            if (Msg.SendBool(value, Sel.Get("isKindOfClass:"), ObjCRuntime.GetClass("NSString"))) AccessibilityBridge.SetText(node, NSString.ToManaged(value));
+            else if (Msg.SendBool(value, Sel.Get("isKindOfClass:"), ObjCRuntime.GetClass("NSNumber"))) AccessibilityBridge.SetNumber(node, Msg.SendDouble(value, Sel.Get("doubleValue")));
         }
         catch (Exception ex)
         {

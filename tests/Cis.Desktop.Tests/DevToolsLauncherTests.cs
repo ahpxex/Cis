@@ -17,6 +17,9 @@ public sealed class DevToolsLauncherTests : IDisposable
     private readonly ShortFolder _folder = new();
     private readonly HeadlessPlatform _platform = new(new HeadlessOptions());
     private readonly List<int> _activated = new();
+    // ERROR_SHARING_VIOLATION as an HRESULT: another process has the file open in a way that shuts this one out.
+    private const int SharingViolation = unchecked((int)0x80070020);
+
     private readonly List<DevToolsLauncher> _launchers = new();
     private bool _finishedLaunching = true;
 
@@ -72,15 +75,37 @@ public sealed class DevToolsLauncherTests : IDisposable
         var limit = DateTime.UtcNow + HeadlessPlatform.DefaultWait;
         while (true)
         {
-            var runs = Directory.GetFiles(Runs, "*.run").Order(StringComparer.Ordinal).Select(File.ReadAllLines).ToList();
-            if (runs.Count >= count)
+            var runs = ReadRuns();
+            if (runs is not null && runs.Count >= count)
             {
                 foreach (var run in runs) Assert.Equal("end", run[^1]);
                 return runs.Select(run => run[..^1].ToList()).ToList();
             }
-            Assert.True(DateTime.UtcNow < limit, $"DevTools didn't start {count} times; it wrote: {string.Join(" | ", runs.Select(run => string.Join(" ", run)))}");
+            Assert.True(DateTime.UtcNow < limit, $"DevTools didn't start {count} times; it wrote: {(runs is null ? "a run still held by another process" : string.Join(" | ", runs.Select(run => string.Join(" ", run))))}");
             Thread.Sleep(20);
         }
+    }
+
+    /// <summary>
+    /// The runs written so far; null while one can't be read yet. A run is renamed into place once whole, yet on Windows
+    /// another process may still hold it a moment (the system's scanning of new files, as seen on CI), shutting a reader
+    /// out: it is read on the next try.
+    /// </summary>
+    private List<string[]>? ReadRuns()
+    {
+        var runs = new List<string[]>();
+        foreach (var file in Directory.GetFiles(Runs, "*.run").Order(StringComparer.Ordinal))
+        {
+            try
+            {
+                runs.Add(File.ReadAllLines(file));
+            }
+            catch (IOException e) when (e.HResult == SharingViolation)
+            {
+                return null;
+            }
+        }
+        return runs;
     }
 
     [Fact]

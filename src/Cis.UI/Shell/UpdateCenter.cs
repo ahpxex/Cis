@@ -139,13 +139,13 @@ public sealed class UpdateCenter
     public Version? SystemNeeded => _systemNeeded.Value;
 
     /// <summary>
-    /// Why the app can't install an update here, for the user, read as asked: run outside its bundle, opened from a
+    /// Why the app can't install an update here, for the user, read as asked: not run as the installed app (outside its bundle on macOS), opened from a
     /// disk image or a folder the user can't change; null where it can. It can still check for one.
     /// </summary>
     public string? Refusal => _platform is null
         ? "The app hasn't launched yet."
         : _platform.Updates is not { } installer
-            ? "This copy of the app can't update itself: it doesn't run from an app bundle."
+            ? "This copy of the app can't update itself: it isn't run as the installed app."
             : installer.Refusal;
 
     /// <summary>Whether the app can install an update here (<see cref="Refusal"/> is null).</summary>

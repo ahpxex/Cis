@@ -54,6 +54,19 @@ internal static class MacDragging
         return allowed;
     }
 
+    /// <summary>
+    /// What a drop may do of <paramref name="allowed"/> with <paramref name="modifiers"/> held, as AppKit narrows a
+    /// source's mask: Control asks for a link, Option for a copy, Command for a move (AppKit's generic drop).
+    /// </summary>
+    public static DropEffects NarrowedByKeys(DropEffects allowed, KeyModifiers modifiers)
+    {
+        var asked = (modifiers & KeyModifiers.Control) != 0 ? DropEffects.Link
+            : (modifiers & KeyModifiers.Alt) != 0 ? DropEffects.Copy
+            : (modifiers & KeyModifiers.Meta) != 0 ? DropEffects.Move
+            : allowed;
+        return allowed & asked;
+    }
+
     /// <summary>The operation mask a source offers for what it <paramref name="allows"/>.</summary>
     public static nuint Mask(DropEffects allows)
     {

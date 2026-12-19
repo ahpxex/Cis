@@ -45,6 +45,9 @@ public static class ToggleButtonPage
                 }));
             Keyboard(("Tab", "Moves to the next button."), ("Space or Enter", "Presses it in, or lets it out."));
             ScreenReader("A toggle button reads as a toggle button, named by its words, its value whether it is pressed in; " +
-                "VoiceOver's press toggles it. Pressed in, it is drawn held down and its words take the accent color.");
+                "VoiceOver's press toggles it. Pressed in, it is drawn held down and its words take the accent color.",
+                windows: "A toggle button reads as a button, named by its words, on or off as it is pressed in or " +
+                    "not; Narrator's primary action toggles it. Pressed in, it is drawn held down and its words " +
+                    "take the accent color.");
         });
 }

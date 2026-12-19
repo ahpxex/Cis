@@ -41,7 +41,7 @@ public sealed class PrintingTests
                 "Groceries · Page 1 of 1",
             ], page.Split('\n'));
 
-            ui.Click("Show in Finder", AccessibilityRole.Button);
+            ui.Click("Show in File Explorer", AccessibilityRole.Button);
             Assert.Equal([path], ui.Platform.RevealedFiles);
         }
         finally

@@ -514,6 +514,8 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
 
     public ScrollBarStyle ScrollBarStyle { get; private set; }
 
+    public bool HandlerDrawsWindowButtons => _overlaidTitleBar && _platform.Options.HandlerDrawsWindowButtons;
+
     /// <summary>Switches how the system shows scroll bars, as the user does in the system's settings, and tells the handler.</summary>
     public void SetScrollBarStyle(ScrollBarStyle style)
     {
@@ -685,7 +687,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     {
         ThrowIfClosed();
         if (path is not null && !System.IO.Path.IsPathFullyQualified(path)) throw new ArgumentException("The path of a window's file is absolute.", nameof(path));
-        if (!_platform.SupportsMultipleViews) return false;
+        if (!_platform.ShowsWindowDocuments) return false;
         RepresentedFile = path;
         return true;
     }
@@ -698,7 +700,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     public bool TrySetDocumentEdited(bool edited)
     {
         ThrowIfClosed();
-        if (!_platform.SupportsMultipleViews) return false;
+        if (!_platform.ShowsWindowDocuments) return false;
         IsDocumentEdited = edited;
         return true;
     }
@@ -759,7 +761,12 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         }
         if ((_overlaidTitleBar || _movesFromAnywhere) && e.ChangedButton == PointerButtons.Primary && e.Kind == PointerEventKind.Down)
         {
-            _pressOnTitleBar = _handler.HitTestWindow(e.Position) == WindowRegion.TitleBar;
+            var region = _handler.HitTestWindow(e.Position);
+            if (region is WindowRegion.MinimizeButton or WindowRegion.MaximizeButton or WindowRegion.CloseButton && !HandlerDrawsWindowButtons)
+            {
+                throw new InvalidOperationException($"The handler answered {region} at {e.Position}, but the window's buttons are the system's to draw here.");
+            }
+            _pressOnTitleBar = region == WindowRegion.TitleBar;
             if (_pressOnTitleBar)
             {
                 TitleBarPresses++;
@@ -953,6 +960,12 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         if (!IsFocused) throw new InvalidOperationException("Key events go to the focused view; call SetFocus(true) first.");
+        // Escape gives up a drag the app started, as the systems' drags have it; the key goes no further.
+        if (e.Kind == KeyEventKind.Down && e.Key == Key.Escape && _platform.DragSession is { IsEnded: false } drag)
+        {
+            drag.Cancel();
+            return true;
+        }
         if (TextInput is { Composition: { } composition } composing)
         {
             // An input method that is composing text takes every key first, as on a real backend: Enter commits what

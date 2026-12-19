@@ -379,4 +379,16 @@ public partial class HeadlessTests
         Assert.Null(platform.AppTile);
         Assert.Null(platform.Notifications);
     }
+
+    [Fact]
+    public void The_menu_bar_is_in_the_windows_or_along_the_screen_not_both()
+    {
+        IPlatform inWindows = new HeadlessPlatform(new HeadlessOptions { HasMenuBar = false, MenuBarInWindows = true });
+        Assert.True(inWindows.MenuBarInWindows);
+        Assert.Null(inWindows.MenuBar);
+        IPlatform onScreen = new HeadlessPlatform();
+        Assert.False(onScreen.MenuBarInWindows);
+        Assert.NotNull(onScreen.MenuBar);
+        Assert.Throws<ArgumentException>(() => new HeadlessPlatform(new HeadlessOptions { MenuBarInWindows = true }));
+    }
 }

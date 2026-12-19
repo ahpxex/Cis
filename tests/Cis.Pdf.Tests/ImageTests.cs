@@ -10,6 +10,7 @@ namespace Cis.Pdf.Tests;
 /// pixels included, and a part of an image is that part.
 /// </summary>
 [SupportedOSPlatform("macos")]
+[SupportedOSPlatform("windows")]
 public class ImageTests
 {
     /// <summary>Pixels of every color and alpha, the same every run.</summary>
@@ -20,23 +21,29 @@ public class ImageTests
     [InlineData(2f)]
     public void An_image_at_its_own_size_matches_pixel_for_pixel(float scale)
     {
-        Pdfs.RequireQuartz();
+        Pdfs.RequireReader();
+        // Windows.Data.Pdf smooths an image drawn at a device pixel per pixel at two pixels a point (by up to 177 levels,
+        // measured on Windows 11 24H2), at one it draws the pixels: the PDF's pixels are the image's, as CoreGraphics
+        // shows at both scales.
+        if (OperatingSystem.IsWindows() && scale != 1) Assert.Skip("Windows.Data.Pdf resamples images drawn at more than a pixel a point.");
         var size = new Size(80 / scale, 24 / scale);
         var draw = Draw(scale, flip: false);
         var expected = Pdfs.RenderCpu(Record(draw, Colors.White), size, scale);
-        var actual = Pdfs.RenderQuartz(Pdfs.Write(Record(draw, Colors.White), size), size, scale);
-        // Unpremultiplying for PDF and premultiplying again rounds translucent pixels by up to a level.
-        var (flat, edge) = ImageComparison.Match(actual, expected, new SnapshotTolerance(1, 1), withinPixel: false, Pdfs.OutputDirectory(), $"image_{scale}x");
+        var actual = Pdfs.RenderReader(Pdfs.Write(Record(draw, Colors.White), size), size, scale);
+        // Unpremultiplying for PDF and premultiplying again rounds translucent pixels by up to a level; Windows.Data.Pdf
+        // rounds the half-transparent image's by up to two.
+        var tolerance = OperatingSystem.IsWindows() ? new SnapshotTolerance(1, 2) : new SnapshotTolerance(1, 1);
+        var (flat, edge) = ImageComparison.Match(actual, expected, tolerance, withinPixel: false, Pdfs.OutputDirectory(), $"image_{scale}x");
         TestContext.Current.SendDiagnosticMessage($"{scale}x: flat {flat}, edge {edge}");
 
-        var flipped = Pdfs.RenderQuartz(Pdfs.Write(Record(Draw(scale, flip: true), Colors.White), size), size, scale);
-        Assert.NotEqual(0, ImageComparison.Compare(flipped, expected, new SnapshotTolerance(1, 1), withinPixel: false).Mismatched);
+        var flipped = Pdfs.RenderReader(Pdfs.Write(Record(Draw(scale, flip: true), Colors.White), size), size, scale);
+        Assert.NotEqual(0, ImageComparison.Compare(flipped, expected, tolerance, withinPixel: false).Mismatched);
     }
 
     [Fact]
     public void A_video_frame_comes_out_as_the_bitmap_of_its_pixels_written_once_a_picture()
     {
-        Pdfs.RequireQuartz();
+        Pdfs.RequireReader();
         // The noise as a surface holds it: premultiplied B, G, R, A.
         var bgra = s_noise.Pixels.ToArray();
         for (var i = 0; i < bgra.Length; i += 4) (bgra[i], bgra[i + 2]) = (bgra[i + 2], bgra[i]);
@@ -46,8 +53,8 @@ public class ImageTests
         Assert.NotNull(first);
 
         var size = new Size(80, 24);
-        var bitmap = Pdfs.RenderQuartz(Pdfs.Write(Record(Draw(1, flip: false), Colors.White), size), size, 1);
-        var video = Pdfs.RenderQuartz(Pdfs.Write(Record(ctx =>
+        var bitmap = Pdfs.RenderReader(Pdfs.Write(Record(Draw(1, flip: false), Colors.White), size), size, 1);
+        var video = Pdfs.RenderReader(Pdfs.Write(Record(ctx =>
         {
             ctx.DrawVideoFrame(first, new Rect(4, 4, 24, 16), new Rect(0, 0, 24, 16), 1);
             ctx.DrawVideoFrame(first, new Rect(32, 4, 10, 8), new Rect(5, 3, 10, 8), 1);

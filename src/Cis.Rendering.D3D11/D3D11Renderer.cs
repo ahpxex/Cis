@@ -4,8 +4,8 @@ using Cis.Graphics.Rasterization;
 namespace Cis.Rendering.D3D11;
 
 /// <summary>
-/// Renders scenes with Direct3D 11 into an offscreen image (<see cref="TryCreate()"/>, read back with
-/// <see cref="TryReadPixels"/>). Presenting to a window is the Windows backend's (roadmap 2.2).
+/// Renders scenes with Direct3D 11, into an offscreen image (<see cref="TryCreate()"/>, read back with
+/// <see cref="TryReadPixels"/>) or for a display (a window's swap chain, <see cref="SwapChainPresenter"/>).
 /// </summary>
 /// <remarks>
 /// The scene is recorded, batched and cached by the renderer core shared with the other GPU backends
@@ -29,16 +29,18 @@ public sealed class D3D11Renderer : IRenderer
     public static bool IsSupported => D3D11Device.IsSupported;
 
     /// <summary>Creates a renderer that draws offscreen, or returns null when there is no device at feature level 11_0.</summary>
-    public static D3D11Renderer? TryCreate() => TryCreate(new MaskAtlas());
+    public static D3D11Renderer? TryCreate() => TryCreate(null, new MaskAtlas());
 
     /// <summary>
-    /// Creates a renderer whose glyph and path masks live in <paramref name="atlas"/>, and its color glyphs in
-    /// <paramref name="colorAtlas"/> (an RGBA atlas of two 1024-pixel pages by default). Tests ask it to
+    /// Creates a renderer that shows its frames through <paramref name="presenter"/> (null to draw offscreen), whose
+    /// glyph and path masks live in <paramref name="atlas"/>, and its color glyphs in <paramref name="colorAtlas"/> (an
+    /// RGBA atlas of two 1024-pixel pages by default). The renderer owns the presenter once made and disposes it; when
+    /// none is made (null), the caller still does. Tests ask it to
     /// <paramref name="validate"/> that the core keeps the backend's contract (<see cref="ValidatingGpuBackend"/>), and
     /// that the backend keeps Direct3D's: the device is then on the debug layer where it is installed, and the renderer
     /// throws on anything the layer tells of, or on objects left alive when it is disposed.
     /// </summary>
-    internal static D3D11Renderer? TryCreate(MaskAtlas atlas, MaskAtlas? colorAtlas = null, bool validate = false)
+    internal static D3D11Renderer? TryCreate(ID3D11Presenter? presenter, MaskAtlas atlas, MaskAtlas? colorAtlas = null, bool validate = false)
     {
         ArgumentNullException.ThrowIfNull(atlas);
         var device = D3D11Device.TryCreate(debugLayer: validate);
@@ -46,7 +48,7 @@ public sealed class D3D11Renderer : IRenderer
         D3D11Backend backend;
         try
         {
-            backend = new D3D11Backend(device);
+            backend = new D3D11Backend(device, presenter);
         }
         catch
         {

@@ -73,6 +73,11 @@ internal enum AutomationEventKinds
 /// the server writes to it off the UI thread. The queue is bounded: a client that doesn't keep up loses the oldest
 /// events, and is told how many before the next one it gets.
 /// </summary>
+/// <remarks>
+/// The connection counts the events queued and those written (or lost), so a reply can wait for the events queued
+/// before it (<see cref="CaughtUpAsync"/>): a client then hears what a command caused before the command's reply, and
+/// no event of a kind it unsubscribed from after the reply saying so.
+/// </remarks>
 internal sealed class AutomationConnection
 {
     private const int Capacity = 256;
@@ -80,39 +85,96 @@ internal sealed class AutomationConnection
     private long _dropped;
     // An event read after some were lost, sent after the note that says so: only the one reader touches it.
     private byte[]? _held;
+    // Events queued, and events written or lost: every one queued is one or the other in the end.
+    private long _queued;
+    private long _gone;
+    // Replies waiting for the events queued before them, each with how many had been queued; under the lock.
+    private readonly List<(long Queued, TaskCompletionSource Done)> _waiting = [];
+    private bool _completed;
 
     public AutomationConnection()
     {
         _events = Channel.CreateBounded<byte[]>(
             new BoundedChannelOptions(Capacity) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true },
-            _ => Interlocked.Increment(ref _dropped));
+            _ =>
+            {
+                Interlocked.Increment(ref _dropped);
+                Gone();
+            });
     }
 
     /// <summary>What it subscribed to; read and written under the hub's lock.</summary>
     public AutomationEventKinds Kinds { get; set; }
 
     /// <summary>Queues an event line (with its line break), without waiting.</summary>
-    public void Post(byte[] line) => _events.Writer.TryWrite(line);
+    public void Post(byte[] line)
+    {
+        Interlocked.Increment(ref _queued);
+        // The connection ended: it is gone as it comes.
+        if (!_events.Writer.TryWrite(line)) Gone();
+    }
 
-    /// <summary>The next line to write: a note of events lost, if some were, else the next event.</summary>
-    /// <remarks>One reader at a time (the connection's sender).</remarks>
-    public async ValueTask<byte[]> NextAsync(CancellationToken cancellation)
+    /// <summary>The next line to write, and whether it is an event (rather than a note of events lost, which comes first if some were).</summary>
+    /// <remarks>One reader at a time (the connection's sender), which calls <see cref="Written"/> after writing an event.</remarks>
+    public async ValueTask<(byte[] Line, bool IsEvent)> NextAsync(CancellationToken cancellation)
     {
         if (_held is { } held)
         {
             _held = null;
-            return held;
+            return (held, true);
         }
         var line = await _events.Reader.ReadAsync(cancellation).ConfigureAwait(false);
         var dropped = Interlocked.Exchange(ref _dropped, 0);
-        if (dropped == 0) return line;
+        if (dropped == 0) return (line, true);
         // The lost ones came before this one: say so first, then send it, ahead of the events queued after it.
         _held = line;
-        return AutomationEvents.Line("dropped", json => json.WriteNumber("count", dropped));
+        return (AutomationEvents.Line("dropped", json => json.WriteNumber("count", dropped)), false);
     }
 
-    /// <summary>No more events: the connection ended.</summary>
-    public void Complete() => _events.Writer.TryComplete();
+    /// <summary>An event <see cref="NextAsync"/> gave was written.</summary>
+    public void Written() => Gone();
+
+    /// <summary>
+    /// Completes once every event queued so far was written (or lost, or the connection ended): a reply written then
+    /// comes after them.
+    /// </summary>
+    public Task CaughtUpAsync()
+    {
+        lock (_waiting)
+        {
+            var queued = Interlocked.Read(ref _queued);
+            if (_completed || Interlocked.Read(ref _gone) >= queued) return Task.CompletedTask;
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _waiting.Add((queued, done));
+            return done.Task;
+        }
+    }
+
+    /// <summary>No more events: the connection ended, and nothing waits for them.</summary>
+    public void Complete()
+    {
+        _events.Writer.TryComplete();
+        lock (_waiting)
+        {
+            _completed = true;
+            foreach (var (_, done) in _waiting) done.TrySetResult();
+            _waiting.Clear();
+        }
+    }
+
+    private void Gone()
+    {
+        var gone = Interlocked.Increment(ref _gone);
+        lock (_waiting)
+        {
+            for (var i = _waiting.Count - 1; i >= 0; i--)
+            {
+                if (_waiting[i].Queued > gone) continue;
+                _waiting[i].Done.TrySetResult();
+                _waiting.RemoveAt(i);
+            }
+        }
+    }
 }
 
 /// <summary>

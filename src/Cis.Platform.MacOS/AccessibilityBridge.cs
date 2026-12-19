@@ -293,6 +293,24 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         if (expanded != disclosed) node.Perform(disclosed ? AccessibilityActions.Expand : AccessibilityActions.Collapse);
     }
 
+    /// <summary>
+    /// Sets an editable's text as AppKit's setter of the value asks (<c>setAccessibilityValue:</c> with a string), for a
+    /// text field or area that offers it; other nodes ignore it.
+    /// </summary>
+    public static void SetText(IAccessibilityNode node, string text)
+    {
+        if (node.Role is AccessibilityRole.TextField or AccessibilityRole.TextArea) node.SetValue(text);
+    }
+
+    /// <summary>
+    /// Sets a slider's or splitter's number as AppKit's setter of the value asks (<c>setAccessibilityValue:</c> with a
+    /// number); other nodes, a progress indicator's included, ignore it.
+    /// </summary>
+    public static void SetNumber(IAccessibilityNode node, double number)
+    {
+        if (node.Role is AccessibilityRole.Slider or AccessibilityRole.Splitter) node.SetValue(number);
+    }
+
     /// <summary>The element of the deepest node at a point on the screen, or 0.</summary>
     public nint HitTest(CGPoint screen) => host.Tree is { } tree ? ElementOf(tree.NodeAt(host.FromScreen(screen))) : 0;
 
@@ -414,6 +432,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         // An NSButton that pushes on and off reads so: a check box of the toggle subrole.
         AccessibilityRole.ToggleButton => "NSAccessibilityCheckBoxRole",
         AccessibilityRole.PopUpButton => "NSAccessibilityPopUpButtonRole",
+        AccessibilityRole.MenuBar => "NSAccessibilityMenuBarRole",
         AccessibilityRole.Menu => "NSAccessibilityMenuRole",
         AccessibilityRole.MenuItem => "NSAccessibilityMenuItemRole",
         AccessibilityRole.Table => "NSAccessibilityTableRole",
@@ -549,8 +568,8 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
     /// <summary>
     /// Whether AppKit may ask <paramref name="node"/> for what <paramref name="selector"/> reads or does
     /// (<c>isAccessibilitySelectorAllowed:</c>): text methods only for editable text, list methods only for lists and
-    /// their items (a table's rows, columns and cells only for tables and their parts), numbers and their bounds only for sliders and progress, pressing and stepping only where the node
-    /// does them. Null for methods not named here: those are AppKit's to decide.
+    /// their items (a table's rows, columns and cells only for tables and their parts), numbers and their bounds only for sliders and progress, pressing, stepping and setting the value only
+    /// where the node does them. Null for methods not named here: those are AppKit's to decide.
     /// </summary>
     public static bool? Allows(IAccessibilityNode node, string selector)
     {
@@ -582,6 +601,8 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
                 "accessibilityFrameForRange:" or "accessibilityRangeForPosition:" => text,
             "isAccessibilityProtectedContent" => (node.States & AccessibilityStates.Protected) != 0,
             "setAccessibilityFocused:" => (node.Actions & AccessibilityActions.Focus) != 0,
+            "setAccessibilityValue:" => (node.Actions & AccessibilityActions.SetValue) != 0 &&
+                role is AccessibilityRole.TextField or AccessibilityRole.TextArea or AccessibilityRole.Slider or AccessibilityRole.Splitter,
             _ => null,
         };
     }

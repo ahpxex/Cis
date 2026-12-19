@@ -13,7 +13,8 @@ using Cis.UI.Automation;
 //
 // The app serves automation when it allows it (DesktopOptions.AllowAutomation) and CIS_AUTOMATION names a socket in a
 // folder only you can open. launch does that for you: it starts the program with CIS_AUTOMATION set to a socket in a
-// private folder ($TMPDIR/cis-<user>/launched/NAME), apart from this process and its output in a log there, and waits
+// private folder ($TMPDIR/cis-<user>/launched/NAME; %TEMP%\cis-<user>\launched\NAME on Windows, where the "socket"
+// is the file naming its pipe), apart from this process and its output in a log there, and waits
 // up to --wait seconds (120) for a window; when the app exits first it prints the end of the log. NAME is the
 // project's or assembly's (Cis.Gallery) unless --app gives one; launching a name that runs stops it first. stop closes
 // the app's windows (its own way out) and kills it, with what it started, only if that doesn't end it. apps lists them.
@@ -32,9 +33,11 @@ using Cis.UI.Automation;
 //   click label=Save role=Button            click x=40 y=120 count=2     move label=Books
 //   press key=Shortcut+N                    type "text=Buy milk"         scroll label=Books dy=600
 //   drag from.label=Volume to.x=300 to.y=80 perform label=Volume action=Increment
+//   perform label=Volume action=SetValue to=40  perform label=Name action=SetValue "to=Ada Lovelace"
 //   wait label=Saved timeout=5              wait label=Loading gone=true
 //   wait label=Name value="Ada Lovelace"    wait label=Volume value=40   wait label=Notify checked=true
 //   click label=Autumn: match=prefix       click label=Title role=TextField value="Buy milk"
+//   click label=Close role=Button inside.label=Tip inside.role=Group (the one inside the tip, when the window has others)
 //   screenshot path=/tmp/window.png         resize width=800 height=600  close
 //   elements depth=2 (the element tree as JSON, with ids)              element element=12 (one in detail)
 //   element x=40 y=120 (what is drawn there)  click element=12

@@ -30,6 +30,13 @@ public interface IViewInput
     /// releases <paramref name="button"/> there. The view keeps which buttons are down, so a move between a press and
     /// its release drags.
     /// </summary>
+    /// <remarks>
+    /// A drag the app starts from a press or move sent here (<see cref="IPlatformView.StartDrag"/>) isn't the system's,
+    /// which follows the user's own pointer and button: it follows this mouse within the app, as every drag does on the
+    /// Headless platform. Moves sent to any of the app's views take it over them (the one it was over hears it leave),
+    /// releasing the primary button drops it where it is (a leave, and nothing, where the last answer there was
+    /// nothing), and Escape sent to a view gives it up. Other apps never see it, and the user's pointer isn't moved.
+    /// </remarks>
     /// <param name="kind"><see cref="PointerEventKind.Move"/>, <see cref="PointerEventKind.Down"/> or <see cref="PointerEventKind.Up"/>.</param>
     /// <param name="button">For a press or release, the button: <see cref="PointerButtons.Primary"/> or <see cref="PointerButtons.Secondary"/>.</param>
     /// <param name="clickCount">For a press or release, which press in a row it is: 1, or 2 for a double click's second.</param>

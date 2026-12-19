@@ -176,6 +176,8 @@ public sealed partial class MacPlatform : IPlatform
 
     public KeyBindingStyle KeyBindings => KeyBindingStyle.Apple;
 
+    public SystemNames SystemNames => SystemNames.MacOS;
+
     public IClipboard Clipboard => _clipboard ??= MacClipboard.General();
 
     public ISystemFonts Fonts => InstalledFonts;
@@ -252,6 +254,10 @@ public sealed partial class MacPlatform : IPlatform
     public INativeMenuBar? MenuBar => _menuBar;
 
     /// <inheritdoc/>
+    /// <remarks>False: the system shows the app's menus along the top of the screen (<see cref="MenuBar"/>).</remarks>
+    public bool MenuBarInWindows => false;
+
+    /// <inheritdoc/>
     public IAppTile? AppTile => _appTile;
 
     /// <inheritdoc/>
@@ -267,6 +273,10 @@ public sealed partial class MacPlatform : IPlatform
     /// <inheritdoc/>
     /// <remarks>Borderless non-activating panels, child windows of their owners' (see <see cref="WindowKind.Popup"/>).</remarks>
     public bool SupportsPopupWindows => true;
+
+    public bool ShowsWindowDocuments => true;
+
+    public bool SupportsWindowTabs => true;
 
     public bool SupportsStatusItems => true;
 
@@ -478,6 +488,9 @@ public sealed partial class MacPlatform : IPlatform
             // Quit closes them all first), and it is told before they close.
             TellFailure();
             foreach (var view in _views.ToArray()) view.Dispose();
+            // A drag automation's mouse had is given up with the app.
+            InAppDrag?.Cancel();
+            InAppDrag = null;
             // What the app showed outside its windows comes down, so the next run starts from the platform's own.
             TakeDownShell();
             // The event loop is over, so no AppKit callback is running: what is left can go now.
@@ -805,6 +818,9 @@ public sealed partial class MacPlatform : IPlatform
             ReportFailure(ex);
         }
     }
+
+    /// <summary>The drag the app started from automation's mouse that follows it (<see cref="InAppDrag"/>), until it is dropped or given up.</summary>
+    internal InAppDrag? InAppDrag { get; set; }
 
     private bool CloseAllViews()
     {

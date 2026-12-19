@@ -9,12 +9,6 @@ namespace Cis.Platform.MacOS;
 /// </summary>
 internal static class EventTranslation
 {
-    /// <summary>The pointer id of the mouse (and trackpad); there is one per system.</summary>
-    public const long MousePointerId = 1;
-
-    /// <summary>The pointer id of a graphics tablet's pen.</summary>
-    public const long PenPointerId = 2;
-
     public static KeyModifiers Modifiers(nint flags)
     {
         var modifiers = KeyModifiers.None;
@@ -103,12 +97,12 @@ internal static class EventTranslation
     {
         var physical = KeyCodes.Physical(AppKitMsg.SendUInt16(e, Sel.Get("keyCode")));
         var logical = physical;
-        if (KeyCodes.TypesCharacter(physical))
+        if (LayoutKeys.TypesCharacter(physical))
         {
             // What the active layout types on this key without modifiers. Dead keys type nothing yet.
             var characters = Msg.Send(e, Sel.Get("charactersByApplyingModifiers:"), 0);
             logical = characters != 0 && Msg.Send(characters, Sel.Get("length")) > 0
-                ? KeyCodes.FromCharacter((char)AppKitMsg.SendUInt16(characters, Sel.Get("characterAtIndex:"), 0))
+                ? LayoutKeys.FromCharacter((char)AppKitMsg.SendUInt16(characters, Sel.Get("characterAtIndex:"), 0))
                 : Cis.Platform.Key.Unidentified;
         }
         return new KeyEvent(kind, logical, physical, Modifiers(Msg.Send(e, Sel.Get("modifierFlags"))),

@@ -59,6 +59,7 @@ public sealed class Popup
         LightDismiss = lightDismiss;
         MatchAnchorWidth = matchAnchorWidth;
         HoldsAnchorFocus = holdsAnchorFocus;
+        FocusKeeper = holdsAnchorFocus ? anchor : null;
     }
 
     /// <summary>The window it shows in.</summary>
@@ -105,6 +106,14 @@ public sealed class Popup
     /// elements in the popup have focus as usual, and assistive technology follows them.
     /// </summary>
     public bool HoldsAnchorFocus { get; }
+
+    /// <summary>
+    /// The element that keeps focus to the app while focus is in the popup, as if the popup were part of it: the anchor,
+    /// where the popup holds its focus (<see cref="HoldsAnchorFocus"/>); or what had focus when a window's menu bar
+    /// opened one of its menus, as Windows' menus leave focus where it is. It is told nothing of focus going in, moving
+    /// in the popup and coming back to it, provided it had focus as focus went in; null for none.
+    /// </summary>
+    internal Element? FocusKeeper { get; set; }
 
     /// <summary>
     /// Whether input passes through it to what is under it, as through a tooltip: it isn't hit, a press on it is outside

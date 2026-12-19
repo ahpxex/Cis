@@ -240,16 +240,20 @@ public sealed class UpdateCenterTests
     [Fact]
     public async Task An_app_that_cant_be_replaced_checks_but_doesnt_download()
     {
-        await using var run = new Run();
-        run.Installer.Refusal = "The app is on a disk image.";
-        Assert.False(run.Center.CanInstall);
-        Assert.Equal(UpdateStatus.Available, run.Check());
-        Assert.Equal(UpdateStatus.Failed, run.Download());
-        Assert.Equal("The app is on a disk image.", run.Center.Error);
-        Assert.DoesNotContain(run.Server.Requests, r => r.Path == "/Notes.zip");
+        // Each run is exited before the next is made: the platform is exited on the thread its app was made on, the UI
+        // thread, which the first awaited disposal may not continue on.
+        await using (var run = new Run())
+        {
+            run.Installer.Refusal = "The app is on a disk image.";
+            Assert.False(run.Center.CanInstall);
+            Assert.Equal(UpdateStatus.Available, run.Check());
+            Assert.Equal(UpdateStatus.Failed, run.Download());
+            Assert.Equal("The app is on a disk image.", run.Center.Error);
+            Assert.DoesNotContain(run.Server.Requests, r => r.Path == "/Notes.zip");
+        }
 
         await using var bare = new Run(installer: false);
-        Assert.Equal("This copy of the app can't update itself: it doesn't run from an app bundle.", bare.Center.Refusal);
+        Assert.Equal("This copy of the app can't update itself: it isn't run as the installed app.", bare.Center.Refusal);
         Assert.Equal(UpdateStatus.Available, bare.Check());
         Assert.Equal(UpdateStatus.Failed, bare.Download());
     }

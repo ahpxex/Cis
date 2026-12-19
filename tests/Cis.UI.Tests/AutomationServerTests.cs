@@ -91,6 +91,63 @@ public sealed class AutomationServerTests : IDisposable
     }
 
     [Fact]
+    public void A_node_is_sought_inside_another_when_its_label_alone_names_several()
+    {
+        var closed = new List<string>();
+        var inTip = new Button("Close");
+        inTip.Click += () => closed.Add("tip");
+        var outside = new Button("Close");
+        outside.Click += () => closed.Add("window");
+        var tip = new StackPanel { new Label("A tip"), inTip };
+        tip.AccessibilityRole = AccessibilityRole.Group;
+        tip.AccessibilityLabel = "Tip";
+        var page = new StackPanel { tip, outside };
+        page.AccessibilityRole = AccessibilityRole.Group;
+        page.AccessibilityLabel = "Page";
+        _window.Content = page;
+        _platform.RenderFrames();
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Connect();
+
+        // Read as "Close" alone, there are two, and the refusal says how to tell them apart.
+        var both = Send(client, """{"command": "click", "label": "Close", "role": "Button"}""").GetProperty("error").GetString()!;
+        Assert.StartsWith("2 nodes in the window are read as \"Close\" with role Button:", both, StringComparison.Ordinal);
+        Assert.Contains("inside.label=", both, StringComparison.Ordinal);
+        Assert.Empty(closed);
+
+        // Inside the tip, there is one: the tip's.
+        var click = Send(client, """{"command": "click", "label": "Close", "role": "Button", "inside": {"label": "Tip", "role": "Group"}}""");
+        Assert.StartsWith("Clicked Button \"Close\"", Text(click), StringComparison.Ordinal);
+        Assert.Equal(["tip"], closed);
+        Assert.Equal(1, Send(client, """{"command": "find", "label": "Close", "inside": {"label": "Tip"}}""").GetProperty("count").GetInt32());
+        // What it is inside may itself be inside something.
+        Assert.Equal(2, Send(client, """{"command": "find", "label": "Close", "inside": {"label": "Page"}}""").GetProperty("count").GetInt32());
+        Assert.Equal(1, Send(client, """{"command": "find", "label": "Close", "inside": {"role": "Group", "inside": {"label": "Page"}}}""").GetProperty("count").GetInt32());
+
+        // Nothing there is said as for any search: the scope missing first, else what is in it that is close.
+        var noScope = Send(client, """{"command": "find", "label": "Close", "inside": {"label": "Hint"}}""").GetProperty("error").GetString()!;
+        Assert.StartsWith("What it is inside isn't there. Nothing in the window is read as \"Hint\".", noScope, StringComparison.Ordinal);
+        var nothingIn = Send(client, """{"command": "find", "label": "close", "inside": {"label": "Tip"}}""").GetProperty("error").GetString()!;
+        Assert.StartsWith("Nothing in the window is read as \"close\", inside read as \"Tip\".\nClose to it:\n  Button \"Close\"", nothingIn, StringComparison.Ordinal);
+        Assert.Contains(": the label but for case\n", nothingIn, StringComparison.Ordinal);
+
+        // Waiting for it to go waits for none inside the tip, the window's own staying.
+        tip.IsVisible = false;
+        _platform.RenderFrames();
+        Assert.Equal("Nothing is read as \"Close\" with role Button, inside read as \"Tip\".",
+            Text(Send(client, """{"command": "wait", "label": "Close", "role": "Button", "gone": true, "inside": {"label": "Tip"}}""")));
+        Assert.StartsWith("Button \"Close\"", Text(Send(client, """{"command": "find", "label": "Close"}""")), StringComparison.Ordinal);
+
+        // It narrows a search, so beside an element id or a point it is refused, as is anything else in it.
+        Assert.Equal("\"inside\" narrows a search by \"label\" or \"role\": give one of them, not an element id or a point.",
+            Send(client, """{"command": "click", "x": 10, "y": 10, "inside": {"label": "Tip"}}""").GetProperty("error").GetString());
+        Assert.StartsWith("\"inside\" doesn't take \"x\". It takes ",
+            Send(client, """{"command": "find", "label": "Close", "inside": {"x": 3}}""").GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith("\"inside\" is an object",
+            Send(client, """{"command": "find", "label": "Close", "inside": "Tip"}""").GetProperty("error").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_elements_of_a_window_list_its_open_popups_each_with_its_anchor()
     {
         using var server = AutomationServer.Start(_app, SocketPath);
@@ -298,6 +355,82 @@ public sealed class AutomationServerTests : IDisposable
         Assert.NotNull(_app.Watcher);
         watching.Dispose();
         _platform.RunUntil(() => _app.Watcher is null, TimeSpan.FromSeconds(10));
+    }
+
+    /// <summary>
+    /// A reply goes out after the events queued before its command finished: a client hears what a command caused
+    /// before the command's reply, and no event of a kind it unsubscribed from after the reply saying so. Read off the
+    /// wire itself, lines in the order they came, by a client that stops reading while the app writes megabytes to its
+    /// console: the server's sender is stuck mid-queue when the request to unsubscribe comes, as with a slow client.
+    /// </summary>
+    [Fact]
+    public void A_reply_comes_after_the_events_queued_before_it_so_none_unsubscribed_from_follows_it()
+    {
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var stream = PrivateChannel.TryConnect(SocketPath) ?? throw new InvalidOperationException("Nothing serves.");
+        var lines = new System.Collections.Concurrent.BlockingCollection<(string Line, bool IsEvent)>();
+        using var reading = new ManualResetEventSlim(true);
+        var dispatcher = _platform.Dispatcher;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                using var reader = new StreamReader(stream, new UTF8Encoding(false), leaveOpen: true);
+                while (reading.Wait(Timeout.Infinite, Cancel) && reader.ReadLine() is { } line)
+                {
+                    lines.Add((line, JsonDocument.Parse(line).RootElement.TryGetProperty("event", out _)));
+                    dispatcher.Post(static () => { });
+                }
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
+            {
+                // The test closed the connection, or ended.
+            }
+        }, Cancel);
+        void Send(string json)
+        {
+            stream.Write(Encoding.UTF8.GetBytes(json + "\n"));
+            stream.Flush();
+        }
+        // Pumps the UI thread until a reply comes; the events that came first.
+        List<string> Reply()
+        {
+            var before = new List<string>();
+            var replied = false;
+            _platform.RunUntil(() =>
+            {
+                while (!replied && lines.TryTake(out var next))
+                {
+                    if (next.IsEvent) before.Add(next.Line);
+                    else replied = true;
+                }
+                return replied;
+            }, TimeSpan.FromSeconds(20));
+            return before;
+        }
+
+        Send("""{"command": "subscribe", "events": "console"}""");
+        _ = Reply();
+        reading.Reset();
+        // More than any socket or pipe holds, while the client reads nothing: the sender blocks with events queued.
+        var marker = Guid.NewGuid().ToString("N");
+        var line = new string('x', ConsoleCapture.MaxLine - 40);
+        // Told in batches a tenth of a second apart, so several are queued behind the one being written.
+        for (var batch = 0; batch < 8; batch++)
+        {
+            for (var i = 0; i < 400; i++) Console.WriteLine($"{marker} {batch} {i} {line}");
+            RunFor(TimeSpan.FromMilliseconds(150));
+        }
+        Send("""{"command": "unsubscribe"}""");
+        // The request is read and runs on the UI thread meanwhile; its reply can't go out until the client reads.
+        RunFor(TimeSpan.FromMilliseconds(300));
+        reading.Set();
+        var heard = Reply();
+        Assert.Contains(heard, told => told.Contains(marker, StringComparison.Ordinal));
+        Console.WriteLine($"{marker} after");
+        var came = lines.TryTake(out var late, 300, Cancel);
+        Assert.False(came, $"An event came after the reply unsubscribing: {late.Line?[..Math.Min(200, late.Line.Length)]}");
+        stream.Dispose();
     }
 
     [Fact]
@@ -688,13 +821,33 @@ public sealed class AutomationServerTests : IDisposable
     {
         var connection = new AutomationConnection();
         for (var i = 0; i < 300; i++) connection.Post(AutomationEvents.Line("tree", json => json.WriteNumber("n", i)));
-        var first = Encoding.UTF8.GetString(await connection.NextAsync(Cancel));
-        Assert.Equal("{\"event\":\"dropped\",\"count\":44}\n", first);
-        var next = Encoding.UTF8.GetString(await connection.NextAsync(Cancel));
-        Assert.Equal("{\"event\":\"tree\",\"n\":44}\n", next);
+        // A reply waits for the events queued before it: the lost ones count as gone.
+        var caughtUp = connection.CaughtUpAsync();
+        var (first, firstIsEvent) = await connection.NextAsync(Cancel);
+        Assert.Equal("{\"event\":\"dropped\",\"count\":44}\n", Encoding.UTF8.GetString(first));
+        Assert.False(firstIsEvent);
+        var (next, nextIsEvent) = await connection.NextAsync(Cancel);
+        Assert.Equal("{\"event\":\"tree\",\"n\":44}\n", Encoding.UTF8.GetString(next));
+        Assert.True(nextIsEvent);
+        connection.Written();
+        for (var i = 45; i < 300; i++)
+        {
+            Assert.False(caughtUp.IsCompleted);
+            _ = await connection.NextAsync(Cancel);
+            connection.Written();
+        }
+        Assert.True(caughtUp.IsCompleted);
+        Assert.True(connection.CaughtUpAsync().IsCompleted);
     }
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    /// <summary>Runs the app's UI thread as a real event loop does for <paramref name="time"/> (with the clock moving).</summary>
+    private void RunFor(TimeSpan time)
+    {
+        var running = Stopwatch.StartNew();
+        _platform.RunInRealTime(() => running.Elapsed >= time, time + TimeSpan.FromMilliseconds(100));
+    }
 
     /// <summary>
     /// Waits for <paramref name="task"/>, running the app's UI thread meanwhile (where the server's commands run). The
@@ -759,6 +912,20 @@ public sealed class AutomationServerTests : IDisposable
         Assert.Equal(4, _volume.Value);
         Assert.EndsWith("doesn't take Press.", Send(client, """{"command": "perform", "label": "Volume", "action": "Press"}""").GetProperty("error").GetString(),
             StringComparison.Ordinal);
+
+        // Setting a value: a slider's number (as a number, or a string), a field's text (a number as written).
+        Assert.StartsWith("Did SetValue on Slider \"Volume\"", Text(Send(client, """{"command": "perform", "label": "Volume", "action": "SetValue", "to": 7.4}""")), StringComparison.Ordinal);
+        Assert.Equal(7, _volume.Value);
+        Send(client, """{"command": "perform", "label": "Volume", "action": "SetValue", "to": "4"}""");
+        Assert.Equal(4, _volume.Value);
+        Send(client, """{"command": "perform", "label": "Name", "action": "SetValue", "to": 1815}""");
+        Assert.Equal("1815", _name.Text);
+        Send(client, """{"command": "perform", "label": "Name", "action": "SetValue", "to": "Ada"}""");
+        Assert.Equal("Ada", _name.Text);
+        Assert.StartsWith("Say what to set it to", Send(client, """{"command": "perform", "label": "Name", "action": "SetValue"}""").GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith("\"to\" goes with SetValue only", Send(client, """{"command": "perform", "label": "Volume", "action": "Increment", "to": 2}""").GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.EndsWith("is set to a number: \"to\" is \"loud\".", Send(client, """{"command": "perform", "label": "Volume", "action": "SetValue", "to": "loud"}""").GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.Equal(4, _volume.Value);
 
         // Something that appears later, when work on another thread finishes and posts its result.
         _ = Task.Run(async () =>

@@ -42,9 +42,10 @@ public partial class Window
     private (bool Shown, Element? Leaf, Element? Nearest, Element? Self) Exposure(Element? element)
     {
         if (element is null) return (false, null, null, null);
-        // While a modal is shown, only what is in it is read.
+        // While a modal is shown, only what is in it is read, and what the window draws of itself (its buttons, the
+        // menu bar while one of its own menus is the modal; under another, the menu bar is inert).
         var modal = _modals.Count > 0 ? ActiveModal : null;
-        if (modal is not null && !IsLogicallyWithin(element, modal)) return (false, null, null, null);
+        if (modal is not null && !IsLogicallyWithin(element, modal) && !(_chrome is { } chrome && IsWithin(element, chrome))) return (false, null, null, null);
         Element? leaf = null;
         Element? nearest = null;
         for (var each = element; each is not null; each = each.Parent)
@@ -246,6 +247,8 @@ public partial class Window
             {
                 if (popup.Content != root && IsRead(popup, modal)) popup.Content.CollectAccessible(children);
             }
+            // What the window draws of itself last: its buttons are read with a modal shown too, as the system's are.
+            window._chrome?.CollectAccessible(children);
         }
 
         /// <summary>
@@ -260,7 +263,8 @@ public partial class Window
             window._accessibilityActive = true;
             var modal = window._modals.Count > 0 ? window.ActiveModal : null;
             var root = modal ?? window._content;
-            Element? element = null;
+            // What the window draws of itself is over everything.
+            var element = window._chrome is { } chrome ? AccessibleAt(chrome, point, Rect.Infinite) : null;
             var covered = false;
             // The popups are over the content, the last opened on top.
             for (var i = window._popups.Count - 1; i >= 0 && element is null && !covered; i--)

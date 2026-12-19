@@ -803,6 +803,12 @@ public sealed partial class FlowDocumentReaderTests
         }
         Assert.Equal(text.Length, end);
 
+        // Words are those a double click selects, within a block; nothing at the end.
+        var (wordStart, wordEnd) = layout.GetWordRange(10);
+        Assert.Equal(new TextRange(wordStart, wordEnd), text.GetWord(10));
+        Assert.True(wordStart <= 10 && 10 < wordEnd);
+        Assert.Equal(TextRange.Caret(text.Length), text.GetWord(text.Length));
+
         // Bounds of text on the page shown lie in the window; a hit on them finds the text.
         var first = layout.Pages[0].Start;
         var bounds = text.GetBounds(new TextRange(first, first + 5));

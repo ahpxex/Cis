@@ -305,7 +305,7 @@ public sealed class AddingFilesTests : IDisposable
 
         ui.Driver.Click(ui.Find("Emma", AccessibilityRole.ListItem), button: PointerButtons.Secondary);
         ui.Frames();
-        ui.Click("Show in Finder", AccessibilityRole.MenuItem);
+        ui.Click("Show in File Explorer", AccessibilityRole.MenuItem);
         Assert.Equal([file], ui.Platform.RevealedFiles);
 
         // The share menu points at the book the menu was for, which has the keyboard again.

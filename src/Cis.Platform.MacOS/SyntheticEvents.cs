@@ -51,12 +51,12 @@ internal static unsafe partial class SyntheticEvents
     /// </summary>
     public static ushort CodeInLayout(Key key, nint windowNumber = 0)
     {
-        if (KeyCodes.TypesCharacter(key))
+        if (LayoutKeys.TypesCharacter(key))
         {
             foreach (var code in KeyCodes.CharacterCodes())
             {
                 var characters = Characters(Key(NS.EventTypeKeyDown, (ushort)code, 0, "", "", windowNumber), 0);
-                if (characters.Length > 0 && KeyCodes.FromCharacter(characters[0]) == key) return (ushort)code;
+                if (characters.Length > 0 && LayoutKeys.FromCharacter(characters[0]) == key) return (ushort)code;
             }
         }
         var position = KeyCodes.CodeOf(key);

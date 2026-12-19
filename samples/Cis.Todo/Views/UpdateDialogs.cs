@@ -1,4 +1,5 @@
 using System.Globalization;
+using Cis.Platform;
 using Cis.Reactive;
 using Cis.UI;
 using Cis.Updates;
@@ -22,8 +23,8 @@ public static class UpdateDialogs
     public const string ReadyTitle = "Ready to Install";
     public const string FailedTitle = "Couldn't Update Reminders";
 
-    /// <summary>Builds the dialogs in the window's content block.</summary>
-    public static void Build(UpdateCenter updates, Signal<bool> shown)
+    /// <summary>Builds the dialogs in the window's content block, naming the system as <paramref name="names"/> does.</summary>
+    public static void Build(UpdateCenter updates, Signal<bool> shown, SystemNames names)
     {
         var window = UseWindow();
         var checking = new Signal<bool>(false);
@@ -54,7 +55,7 @@ public static class UpdateDialogs
         Dialog(checking, CheckingTitle, content: () => ProgressBar(indeterminate: true, accessibilityLabel: "Checking"),
             cancel: "Hide", onCancel: Hide);
         Dialog(upToDate, UpToDateTitle, cancel: "OK", onCancel: Hide, message: Bind(() => updates.SystemNeeded is { } system
-            ? $"Reminders {current} is the newest version for this Mac. A newer one needs macOS {system} or later."
+            ? $"Reminders {current} is the newest version for this {names.Device}. A newer one needs {names.System} {system} or later."
             : $"Reminders {current} is the newest version."));
         Dialog(available, AvailableTitle,
             message: Bind(() => updates.Update is not { } update ? ""

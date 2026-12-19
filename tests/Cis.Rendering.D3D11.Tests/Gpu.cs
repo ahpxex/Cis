@@ -22,10 +22,14 @@ internal static class Gpu
         Assert.Skip("No Direct3D 11 device at feature level 11_0 on this machine.");
     }
 
-    public static D3D11Renderer CreateRenderer(MaskAtlas? atlas = null, MaskAtlas? colorAtlas = null)
+    /// <summary>
+    /// A validating renderer (on the debug layer where it is installed), drawing offscreen or presenting through
+    /// <paramref name="presenter"/>, which it then owns.
+    /// </summary>
+    public static D3D11Renderer CreateRenderer(MaskAtlas? atlas = null, MaskAtlas? colorAtlas = null, ID3D11Presenter? presenter = null)
     {
         Require();
-        return D3D11Renderer.TryCreate(atlas ?? new MaskAtlas(), colorAtlas, validate: true)
+        return D3D11Renderer.TryCreate(presenter, atlas ?? new MaskAtlas(), colorAtlas, validate: true)
             ?? throw new InvalidOperationException("The Direct3D 11 device went away.");
     }
 

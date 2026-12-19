@@ -35,12 +35,32 @@ internal static class Pdfs
         Quartz.Render(pdf, 1, scale, SoftwareRenderer.ToPixels(size.Width, scale), SoftwareRenderer.ToPixels(size.Height, scale));
 
     /// <summary>
+    /// The system's own reader's image of the first page of <paramref name="pdf"/>, the size the CPU renderer makes it,
+    /// on a transparent background: CoreGraphics on macOS, the PDF renderer of <c>Windows.Data.Pdf</c> on Windows (with
+    /// Direct3D's software rasterizer, the same on every machine).
+    /// </summary>
+    [SupportedOSPlatform("macos")]
+    [SupportedOSPlatform("windows")]
+    public static RenderedImage RenderReader(byte[] pdf, Size size, float scale)
+    {
+        if (OperatingSystem.IsMacOS()) return RenderQuartz(pdf, size, scale);
+        var (width, height) = (SoftwareRenderer.ToPixels(size.Width, scale), SoftwareRenderer.ToPixels(size.Height, scale));
+        return new RenderedImage(Platform.Windows.WinPrint.RenderPage(pdf, 0, scale, width, height), width, height);
+    }
+
+    /// <summary>
     /// Skips a test that reads with CoreGraphics or PDFKit on systems other than macOS; such tests are in classes marked
     /// as macOS's, which the analyzer checks, and this makes the runtime agree.
     /// </summary>
     public static void RequireQuartz()
     {
         if (!OperatingSystem.IsMacOS()) Assert.Skip("CoreGraphics and PDFKit are macOS's.");
+    }
+
+    /// <summary>Skips a test that draws pages with the system's reader (<see cref="RenderReader"/>) where there is none: Linux.</summary>
+    public static void RequireReader()
+    {
+        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsWindows()) Assert.Skip("The system has no PDF renderer the tests read with (CoreGraphics, Windows.Data.Pdf).");
     }
 
     /// <summary>

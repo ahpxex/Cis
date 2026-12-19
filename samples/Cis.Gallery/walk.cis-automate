@@ -174,7 +174,7 @@ wait label=Syncing role=BusyIndicator gone=true
 click "label=Info bar" role=ListItem reveal=true
 audit
 screenshot path=${OUT}/gallery-info-bar.png
-click label=Close role=Button                        # the only bar that closes
+click label=Close role=Button inside.label=Tip      # the only bar that closes (the window may draw a Close of its own)
 wait label=Tip role=Group gone=true
 wait "label=The tip is closed." role=Text
 click "label=Show it again"
@@ -446,7 +446,7 @@ audit
 screenshot path=${OUT}/gallery-menu.png
 click label=200% role=MenuItem
 wait "label=Copied. Lines wrap; zoomed to 200%." role=Text
-click "label=Right-click or Control-click here" role=Text button=secondary
+click label=Right-click role=Text match=prefix button=secondary   # "or Control-click" follows on a Mac
 click label=Rate role=MenuItem
 click label=★★★★ role=MenuItem
 wait "label=Rated 4 of 5." role=Text
@@ -478,11 +478,12 @@ click "label=Empty Trash" role=Button
 wait "label=The trash is empty." role=Text
 
 click label=Windows role=ListItem reveal=true
-click "label=Unsaved changes" role=Switch            # the close button shows a dot
-wait "label=Unsaved changes" role=Switch checked=true
+click label=Resize role=CheckBox                     # the window's edges no longer resize it (on every platform: a window's file and unsaved changes only where the system shows them)
+wait label=Resize role=CheckBox checked=false
 audit
 screenshot path=${OUT}/gallery-windows.png
-click "label=Unsaved changes" role=Switch
+click label=Resize role=CheckBox                     # back, before the walk resizes the window
+wait label=Resize role=CheckBox checked=true
 
 click label=Drawing role=ListItem reveal=true
 click "label=Pause animation"

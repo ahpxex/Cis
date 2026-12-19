@@ -139,8 +139,9 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
     }
 
     /// <summary>
-    /// The app was started again on the same reminders while it runs: the links of the app's scheme on that run's
-    /// command line are opened here (as Linux and Windows hand an app its scheme's links), else the window comes forward.
+    /// The app was started again on the same reminders while it runs: links of the app's scheme given on that run's
+    /// command line (someone ran the app with one) are opened here, else the window comes forward. Links the system
+    /// opens come to <see cref="OnOpenUrls"/> (on Windows, the run the system starts for one hands it over).
     /// </summary>
     protected override void OnSecondInstance(SecondInstance instance)
     {
@@ -226,7 +227,7 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
             var keys = QuickAddShortcut.Describe(Platform.KeyBindings);
             var why = status switch
             {
-                GlobalShortcutStatus.TakenBySystem => $"{keys} is one of the system's shortcuts. Turn it off in System Settings > Keyboard > Keyboard Shortcuts to use it here.",
+                GlobalShortcutStatus.TakenBySystem => $"{keys} is one of the system's shortcuts.",
                 GlobalShortcutStatus.TakenByAnotherApp => $"Another app uses {keys} already.",
                 _ => $"{keys} can't be used from other apps here.",
             };
@@ -293,14 +294,14 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
         IDisposable? clock = null;
         if (followClock)
         {
-            // Checked each minute rather than timed for midnight, so a Mac waking from sleep catches up within one.
+            // Checked each minute rather than timed for midnight, so a computer waking from sleep catches up within one.
             clock = dispatcher.StartTimer(DayCheckInterval, () =>
             {
                 var today = DateOnly.FromDateTime(dispatcher.Time.GetLocalNow().DateTime);
                 if (store.Today.Peek() != today) store.Today.Value = today;
             });
         }
-        window = TodoWindow.Create(view, onClosed: () =>
+        window = TodoWindow.Create(view, Platform.SystemNames, onClosed: () =>
         {
             clock?.Dispose();
             save?.Dispose();

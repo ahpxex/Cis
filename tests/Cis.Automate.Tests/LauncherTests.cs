@@ -8,8 +8,9 @@ using Cis.UI.Automation;
 namespace Cis.Automate.Tests;
 
 /// <summary>
-/// The launcher, starting real processes: shell scripts stand in for apps, and the automation server an app would
-/// serve is served by this test on the headless platform, at the socket the launcher named in <c>CIS_AUTOMATION</c>.
+/// The launcher, starting real processes: shell scripts (cmd and PowerShell on Windows) stand in for apps, and the
+/// automation server an app would serve is served by this test on the headless platform, at the socket the launcher
+/// named in <c>CIS_AUTOMATION</c>.
 /// </summary>
 public sealed class LauncherTests : IDisposable
 {
@@ -47,23 +48,29 @@ public sealed class LauncherTests : IDisposable
     [Fact]
     public async Task An_app_that_exits_before_it_serves_says_so_with_the_end_of_its_log()
     {
-        SkipUnlessLaunchWorksHere();
-        var code = await _launcher.LaunchAsync("early", TimeSpan.FromSeconds(20), ["/bin/sh", "-c", "echo 'cannot open the library' >&2; exit 3"]);
+        string[] command = OperatingSystem.IsWindows()
+            ? ["cmd", "/c", "echo cannot open the library 1>&2 & exit 3"]
+            : ["/bin/sh", "-c", "echo 'cannot open the library' >&2; exit 3"];
+        var code = await _launcher.LaunchAsync("early", HeadlessPlatform.ScaledWait(TimeSpan.FromSeconds(20)), command);
         Assert.Equal(1, code);
         Assert.Contains("early (pid ", _error.ToString(), StringComparison.Ordinal);
         Assert.Contains("exited before it served automation", _error.ToString(), StringComparison.Ordinal);
         Assert.Contains("    cannot open the library", _error.ToString(), StringComparison.Ordinal);
 
         // Its folder is the user's alone.
-        var mode = new DirectoryInfo(Path.Combine(_root, "early")).UnixFileMode;
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, mode);
+        var folder = Path.Combine(_root, "early");
+        Assert.Null(PrivateFolder.Problem(folder));
+        if (!OperatingSystem.IsWindows())
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, new DirectoryInfo(folder).UnixFileMode);
     }
 
     [Fact]
     public async Task An_app_that_never_serves_is_left_running_and_stop_kills_it_and_launching_again_restarts_it()
     {
-        SkipUnlessLaunchWorksHere();
-        string[] command = ["/bin/sh", "-c", "echo started; exec sleep 60"];
+        // On Windows the shell stays as the app's process and waits for what it runs; stopping kills both.
+        string[] command = OperatingSystem.IsWindows()
+            ? ["cmd", "/c", "echo started & ping -n 61 127.0.0.1 > nul"]
+            : ["/bin/sh", "-c", "echo started; exec sleep 60"];
         Assert.Equal(1, await _launcher.LaunchAsync("quiet", TimeSpan.FromSeconds(1), command));
         Assert.Contains("runs, but after 1 s it serves no window", _error.ToString(), StringComparison.Ordinal);
         Assert.Contains("    started", _error.ToString(), StringComparison.Ordinal);
@@ -90,7 +97,6 @@ public sealed class LauncherTests : IDisposable
     [Fact]
     public async Task An_app_serving_a_window_is_launched_and_stop_closes_its_windows()
     {
-        SkipUnlessLaunchWorksHere();
         var platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions()));
         var window = new Window { Title = "Main", InitialSize = new Size(200, 100), Content = new Label("Hello") };
         var app = new Application(() => window);
@@ -105,10 +111,21 @@ public sealed class LauncherTests : IDisposable
             server = null;
         };
 
-        // The app: waits for the socket CIS_AUTOMATION names to be served, and exits once it no longer is.
-        string[] command = ["/bin/sh", "-c", "while [ ! -S \"$CIS_AUTOMATION\" ]; do sleep 0.05; done; while [ -S \"$CIS_AUTOMATION\" ]; do sleep 0.05; done"];
-        var launch = Task.Run(() => _launcher.LaunchAsync("served", TimeSpan.FromSeconds(20), command), TestContext.Current.CancellationToken);
-        Wait(platform, () => File.Exists(Path.Combine(_root, "served", "pid")) || launch.IsCompleted);
+        // The app: says it started (a file beside the channel), waits for the channel CIS_AUTOMATION names to be served,
+        // and exits once it no longer is (on Windows the path holds the file naming the pipe, there while it is
+        // served), saying each in a file too (PowerShell's output to a file is written as it exits). The app here
+        // serves only once it started, as a real one does: PowerShell can take seconds to start on a busy machine,
+        // and would otherwise miss the whole time it was served, and wait for it forever.
+        var started = Path.Combine(_root, "served", "started");
+        string[] command = OperatingSystem.IsWindows()
+            ? ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                "$here = Split-Path $env:CIS_AUTOMATION; New-Item -ItemType File -Path (Join-Path $here 'started') | Out-Null; " +
+                "while (-not (Test-Path -LiteralPath $env:CIS_AUTOMATION)) { Start-Sleep -Milliseconds 50 }; New-Item -ItemType File -Path (Join-Path $here 'saw-served') | Out-Null; " +
+                "while (Test-Path -LiteralPath $env:CIS_AUTOMATION) { Start-Sleep -Milliseconds 50 }; New-Item -ItemType File -Path (Join-Path $here 'saw-ended') | Out-Null"]
+            : ["/bin/sh", "-c", "here=$(dirname \"$CIS_AUTOMATION\"); touch \"$here/started\"; while [ ! -S \"$CIS_AUTOMATION\" ]; do sleep 0.05; done; touch \"$here/saw-served\"; " +
+                "while [ -S \"$CIS_AUTOMATION\" ]; do sleep 0.05; done; touch \"$here/saw-ended\""];
+        var launch = Task.Run(() => _launcher.LaunchAsync("served", HeadlessPlatform.ScaledWait(TimeSpan.FromSeconds(20)), command), TestContext.Current.CancellationToken);
+        Wait(platform, () => File.Exists(started) || launch.IsCompleted);
         server = AutomationServer.Start(app, socket);
         Wait(platform, () => launch.IsCompleted);
         // Done by now: awaiting it doesn't wait.
@@ -118,12 +135,26 @@ public sealed class LauncherTests : IDisposable
         Assert.Contains("0: \"Main\" 200×100", _output.ToString(), StringComparison.Ordinal);
         Assert.Equal(socket, _launcher.SocketOf("served"));
         var pid = Pid("served")!.Value;
+        // Stopped only once the app saw it served, so it is waiting for the end of it, as an app serving is.
+        var sawServed = Path.Combine(_root, "served", "saw-served");
+        Wait(platform, () => File.Exists(sawServed));
 
         var stop = Task.Run(() => _launcher.StopAsync("served"), TestContext.Current.CancellationToken);
-        Wait(platform, () => stop.IsCompleted);
+        DateTime? unserved = null;
+        Wait(platform, () =>
+        {
+            if (unserved is null && server is null) unserved = DateTime.Now;
+            return stop.IsCompleted;
+        });
         Assert.Equal(0, await stop);
         Assert.False(window.IsOpen);
-        Assert.Contains($"Stopped served (pid {pid}): its windows closed and it exited.", _output.ToString(), StringComparison.Ordinal);
+        // Said in full when it fails: killed, the stand-in either never saw the channel end (still serving) or was slow
+        // to exit; when each happened, the stand-in's files say.
+        var stopped = $"Stopped served (pid {pid}): its windows closed and it exited.";
+        string[] marks = ["started", "saw-served", "saw-ended"];
+        Assert.True(_output.ToString().Contains(stopped, StringComparison.Ordinal),
+            $"Expected \"{stopped}\" (at {DateTime.Now:o}, the channel no longer served at {unserved:o}). Output:\n{_output}\nErrors:\n{_error}\n" +
+            $"The stand-in: {string.Join(", ", marks.Select(f => Path.Combine(_root, "served", f)).Select(f => File.Exists(f) ? $"{Path.GetFileName(f)} at {File.GetCreationTime(f):o}" : $"no {Path.GetFileName(f)}"))}");
         Assert.False(Alive(pid));
     }
 
@@ -157,15 +188,6 @@ public sealed class LauncherTests : IDisposable
 
         Assert.True(PrivateFolder.TryCreate(Path.Combine(_root, "own"), out var problem), problem);
         Assert.Equal(Path.Combine(_root, "own", "s"), _launcher.SocketOf("own"));
-    }
-
-    /// <summary>
-    /// <c>launch</c> starts apps on macOS and Linux (through a shell, detached); on Windows it says it doesn't, and
-    /// starting apps there comes with the Windows backend (roadmap 2.2).
-    /// </summary>
-    private static void SkipUnlessLaunchWorksHere()
-    {
-        if (OperatingSystem.IsWindows()) Assert.Skip("launch starts apps on macOS and Linux only (Windows: roadmap 2.2).");
     }
 
     /// <summary>

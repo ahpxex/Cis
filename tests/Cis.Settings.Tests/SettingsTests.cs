@@ -22,7 +22,7 @@ public sealed class SettingsTests
         public Harness(ColorScheme colorScheme = ColorScheme.Light, Preferences? preferences = null, PreferencesStorage? storage = null,
             bool hasLaunchAtLogin = true, bool loginNeedsApproval = false, bool refusesLogin = false,
             PermissionKind[]? usageDescriptions = null, Biometry biometry = Biometry.TouchId, bool hasDevicePassword = true,
-            PermissionStatus screenRecording = PermissionStatus.NotDetermined)
+            PermissionStatus screenRecording = PermissionStatus.NotDetermined, SystemNames? names = null)
         {
             App = new SettingsApp(preferences ?? new Preferences(), storage);
             Ui = AppSession.Launch(App, new AppSessionOptions
@@ -38,6 +38,8 @@ public sealed class SettingsTests
                     Biometry = biometry,
                     HasDevicePassword = hasDevicePassword,
                     PermissionStatuses = new Dictionary<PermissionKind, PermissionStatus> { [PermissionKind.ScreenRecording] = screenRecording },
+                    // A Mac's, as the rest of this platform is (Touch ID, the permissions it asks for in its prompt).
+                    SystemNames = names ?? SystemNames.MacOS,
                 }),
             });
         }
@@ -313,6 +315,30 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public void On_windows_the_rows_name_the_pc_and_its_settings_app()
+    {
+        using var ui = new Harness(names: SystemNames.Windows, loginNeedsApproval: true, biometry: Biometry.None, hasDevicePassword: false);
+        Assert.True(ui.Driver.Has("Start the app when you log in to your PC.", AccessibilityRole.Text));
+        ui.Click("Open at login", AccessibilityRole.Switch);
+        Assert.True(ui.Driver.Has("Allow it in Settings.", AccessibilityRole.Text));
+        Assert.True(ui.Driver.Has("Open Settings for login items", AccessibilityRole.Button));
+        ui.Show(Section.Privacy);
+        Assert.True(ui.Driver.Has("This PC has no Windows Hello PIN to ask for.", AccessibilityRole.Text));
+        Assert.True(ui.Driver.Has("Open Settings for Screen recording", AccessibilityRole.Button));
+        Assert.True(ui.Driver.Has("Needs screen recording: allow it in Settings first.", AccessibilityRole.Text));
+        Assert.DoesNotContain("System Settings", ui.Driver.DescribeTree(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Mac", ui.Driver.DescribeTree(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void On_windows_confirming_its_you_names_windows_hello()
+    {
+        using var ui = new Harness(names: SystemNames.Windows, biometry: Biometry.WindowsHelloFingerprint);
+        ui.Show(Section.Privacy);
+        Assert.True(ui.Driver.Has("Ask for your fingerprint or your Windows Hello PIN before resetting.", AccessibilityRole.Text));
+    }
+
+    [Fact]
     public void Each_permission_says_whether_the_user_allowed_it_and_leads_to_where_they_can()
     {
         using var ui = new Harness(usageDescriptions: [PermissionKind.Camera]);
@@ -417,7 +443,7 @@ public sealed class SettingsTests
         using var ui = new Harness();
         var login = Assert.IsType<HeadlessLaunchAtLogin>(ui.Platform.LaunchAtLogin);
         Assert.False(ui.IsChecked("Open at login", AccessibilityRole.Switch));
-        Assert.False(ui.Driver.Has("Open Login Items…", AccessibilityRole.Button));
+        Assert.False(ui.Driver.Has("Open System Settings for login items", AccessibilityRole.Button));
 
         ui.Click("Open at login", AccessibilityRole.Switch);
         Assert.Equal(LaunchAtLoginStatus.On, login.Status);
@@ -429,14 +455,14 @@ public sealed class SettingsTests
         ui.Platform.SetActive(false);
         ui.Platform.SetActive(true);
         ui.Ui.Frames();
-        Assert.True(ui.Driver.Has("Allow it in System Settings, in General > Login Items.", AccessibilityRole.Text));
-        ui.Click("Open Login Items…", AccessibilityRole.Button);
+        Assert.True(ui.Driver.Has("Allow it in System Settings.", AccessibilityRole.Text));
+        ui.Click("Open System Settings for login items", AccessibilityRole.Button);
         Assert.Equal(1, login.SettingsOpened);
 
         ui.Click("Open at login", AccessibilityRole.Switch);
         Assert.Equal(LaunchAtLoginStatus.Off, login.Status);
         Assert.False(ui.IsChecked("Open at login", AccessibilityRole.Switch));
-        Assert.False(ui.Driver.Has("Open Login Items…", AccessibilityRole.Button));
+        Assert.False(ui.Driver.Has("Open System Settings for login items", AccessibilityRole.Button));
         // It isn't one of the app's own settings: starting over leaves it alone.
         Assert.True(ui.Preferences.IsDefault);
     }
@@ -448,12 +474,12 @@ public sealed class SettingsTests
         {
             ui.Click("Open at login", AccessibilityRole.Switch);
             Assert.True(ui.IsChecked("Open at login", AccessibilityRole.Switch));
-            Assert.True(ui.Driver.Has("Open Login Items…", AccessibilityRole.Button));
+            Assert.True(ui.Driver.Has("Open System Settings for login items", AccessibilityRole.Button));
             Assert.IsType<HeadlessLaunchAtLogin>(ui.Platform.LaunchAtLogin).Approve();
             ui.Platform.SetActive(false);
             ui.Platform.SetActive(true);
             ui.Ui.Frames();
-            Assert.False(ui.Driver.Has("Open Login Items…", AccessibilityRole.Button));
+            Assert.False(ui.Driver.Has("Open System Settings for login items", AccessibilityRole.Button));
             Assert.True(ui.IsChecked("Open at login", AccessibilityRole.Switch));
         }
 
@@ -467,7 +493,7 @@ public sealed class SettingsTests
 
         using (var ui = new Harness(hasLaunchAtLogin: false))
         {
-            Assert.True(ui.Driver.Has("Only the app installed from its .app can open at login.", AccessibilityRole.Text));
+            Assert.True(ui.Driver.Has("Only the installed app can open at login.", AccessibilityRole.Text));
             Assert.Equal(AccessibilityStates.Disabled, ui.Driver.Find("Open at login", AccessibilityRole.Switch).States & AccessibilityStates.Disabled);
         }
     }

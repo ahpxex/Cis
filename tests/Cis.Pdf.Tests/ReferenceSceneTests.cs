@@ -7,9 +7,9 @@ using static Cis.Testing.TestScenes;
 namespace Cis.Pdf.Tests;
 
 /// <summary>
-/// Every reference scene written as PDF and drawn by CoreGraphics, against the CPU renderer's image of it, within
-/// tolerances measured per scene; and proof that those tolerances still catch the mistakes a PDF writer is likely to
-/// make.
+/// Every reference scene written as PDF and drawn by the system's own reader (CoreGraphics on macOS,
+/// Windows.Data.Pdf on Windows), against the CPU renderer's image of it, within tolerances measured per scene and
+/// reader; and proof that those tolerances still catch the mistakes a PDF writer is likely to make.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -41,8 +41,17 @@ namespace Cis.Pdf.Tests;
 /// <para>
 /// Tolerances are the largest difference measured on Apple silicon (macOS 26) plus a few levels of headroom.
 /// </para>
+/// <para>
+/// Windows.Data.Pdf, drawing with Direct3D's software rasterizer (the same on every machine), is measured on Windows 11
+/// 24H2 the same way. Its edges differ more: most where a shape's edge falls mid-pixel (129 levels in
+/// <c>rectangles</c>), and in text, which it draws about a third of a pixel bolder
+/// (<see cref="Text_on_whole_pixels_matches_exactly"/>). It magnifies images to the nearest pixel, the PDF's
+/// <c>/Interpolate</c> notwithstanding, where the CPU renderer is bilinear: 42 levels in the flat parts of
+/// <c>bitmaps</c>' 8x checker, 187 at its edges. Every wrong PDF and blank page still fails with these.
+/// </para>
 /// </remarks>
 [SupportedOSPlatform("macos")]
+[SupportedOSPlatform("windows")]
 public class ReferenceSceneTests
 {
     private static readonly Dictionary<string, (SnapshotTolerance Tolerance, bool WithinPixel)> s_tolerance = new()
@@ -70,47 +79,147 @@ public class ReferenceSceneTests
         ["everything_1_5x"] = (new(5, 130), true),
     };
 
+    /// <summary>Windows.Data.Pdf's renderer on WARP: measured on Windows 11 24H2, plus a few levels (see the remarks).</summary>
+    private static readonly Dictionary<string, (SnapshotTolerance Tolerance, bool WithinPixel)> s_windowsTolerance = new()
+    {
+        ["rectangles"] = (new(2, 133), false),
+        ["gradients"] = (new(4, 36), false),
+        ["borders"] = (new(4, 32), false),
+        ["lines"] = (new(2, 30), false),
+        ["arcs"] = (new(2, 39), false),
+        ["box_shadows"] = (new(4, 18), false),
+        ["box_shadows_outside"] = (new(4, 24), false),
+        ["paths"] = (new(2, 96), false),
+        ["bitmaps"] = (new(44, 191), false),
+        ["video_frames"] = (new(44, 191), false),
+        ["clips"] = (new(3, 45), false),
+        ["opacity_groups"] = (new(3, 43), false),
+        ["text"] = (new(2, 94), true),
+        ["latin_text"] = (new(2, 126), true),
+        ["cjk_text"] = (new(2, 115), true),
+        ["color_text"] = (new(9, 105), true),
+        ["transparent"] = (new(3, 43), false),
+        ["everything_1x"] = (new(4, 102), true),
+        ["everything_2x"] = (new(32, 101), true),
+        ["everything_1_5x"] = (new(9, 108), true),
+    };
+
+    /// <summary>The tolerances for the system's reader.</summary>
+    private static Dictionary<string, (SnapshotTolerance Tolerance, bool WithinPixel)> Tolerances =>
+        OperatingSystem.IsWindows() ? s_windowsTolerance : s_tolerance;
+
     public static TheoryData<string> Names => [.. ReferenceScenes.Names];
 
     [Theory]
     [MemberData(nameof(Names))]
     public void Reference_scene_matches_the_CPU_renderer_within_tolerance(string name)
     {
-        Pdfs.RequireQuartz();
+        Pdfs.RequireReader();
         var scene = ReferenceScenes.Get(name);
         var (flat, edge) = Match(scene, name, Pdfs.Write(scene));
         TestContext.Current.SendDiagnosticMessage($"{name}: flat {flat}, edge {edge}");
     }
 
     [Fact]
-    public void Every_reference_scene_has_a_tolerance() =>
+    public void Every_reference_scene_has_a_tolerance()
+    {
         Assert.Equal(ReferenceScenes.Names.Order(), s_tolerance.Keys.Order());
+        Assert.Equal(ReferenceScenes.Names.Order(), s_windowsTolerance.Keys.Order());
+    }
 
     /// <summary>
     /// Text set on whole pixels (a synthetic face whose advance at 20 points is 14), where the CPU renderer's snapping
-    /// moves nothing, compared pixel by pixel: the PDF's glyphs must land exactly there, so half a pixel off fails.
-    /// What remains at edges is anti-aliasing (CoreGraphics' coverage of curves).
+    /// moves nothing: the PDF's glyphs must land exactly there, so half a pixel off fails. With CoreGraphics the images
+    /// are compared pixel by pixel, what remains at edges being anti-aliasing (its coverage of curves).
     /// </summary>
+    /// <remarks>
+    /// Windows.Data.Pdf draws text differently enough that half a pixel off hides in it: its glyphs come out about a
+    /// third of a pixel bolder, to the right, than the same outlines filled as paths (or the CPU renderer's), so edges
+    /// differ by up to 122 levels where they land the same. There the reference is its own drawing of the glyphs'
+    /// outlines written as paths, and each line's ink is weighed, where it lands not depending on how its edges are
+    /// shaded: the text's sits 0.15 of a pixel right of the outlines' (measured on Windows 11 24H2, the boldening),
+    /// within a quarter of a pixel; half a pixel off is beyond that either way, and moves the ink by half a pixel.
+    /// </remarks>
     [Fact]
     public void Text_on_whole_pixels_matches_exactly()
     {
-        Pdfs.RequireQuartz();
-        var tolerance = new SnapshotTolerance(0, 24);
+        Pdfs.RequireReader();
         var size = new Size(120, 48);
-        var expected = Pdfs.RenderCpu(Record(PixelText(0), Colors.White), size, 1);
-        RenderedImage Pdf(float shift) => Pdfs.RenderQuartz(Pdfs.Write(Record(PixelText(shift), Colors.White), size), size, 1);
+        var expected = Pdfs.RenderCpu(Record(PixelText(0, 0), Colors.White), size, 1);
+        RenderedImage Pdf(float x, float y) => Pdfs.RenderReader(Pdfs.Write(Record(PixelText(x, y), Colors.White), size), size, 1);
 
-        var exact = ImageComparison.Compare(Pdf(0), expected, tolerance, withinPixel: false);
+        if (OperatingSystem.IsWindows())
+        {
+            var outlines = Pdfs.RenderReader(Pdfs.Write(Record(PixelOutlines, Colors.White), size), size, 1);
+            var (black, blue) = (Ink(outlines, 0, 24), Ink(outlines, 24, 48));
+            var text = Pdf(0, 0);
+            var (offBlack, offBlue) = (Ink(text, 0, 24) - black, Ink(text, 24, 48) - blue);
+            TestContext.Current.SendDiagnosticMessage($"text on whole pixels: off the outlines by {offBlack} and {offBlue}");
+            Assert.True(Within(offBlack, 0.25f) && Within(offBlue, 0.25f), $"the lines land where the reader draws their outlines: off by {offBlack} and {offBlue}");
+            foreach (var shift in new[] { 0.5f, -0.5f })
+            {
+                var image = Pdf(shift, shift);
+                var (movedBlack, movedBlue) = (Ink(image, 0, 24) - black, Ink(image, 24, 48) - blue);
+                Assert.False(Within(movedBlack, 0.25f) || Within(movedBlue, 0.25f), $"half a pixel off is off the outlines: {movedBlack}, {movedBlue}");
+                Assert.True(Math.Abs(movedBlack.X - offBlack.X - shift) < 0.1f && Math.Abs(movedBlue.Y - offBlue.Y - shift) < 0.1f, $"and moves the lines by that: {movedBlack}, {movedBlue}");
+            }
+            return;
+        }
+        var tolerance = new SnapshotTolerance(0, 24);
+        var exact = ImageComparison.Compare(Pdf(0, 0), expected, tolerance, withinPixel: false);
         TestContext.Current.SendDiagnosticMessage($"text on whole pixels: flat {exact.Flat}, edge {exact.Edge}");
         Assert.Equal(0, exact.Mismatched);
-        Assert.NotEqual(0, ImageComparison.Compare(Pdf(0.5f), expected, tolerance, withinPixel: false).Mismatched);
-        Assert.NotEqual(0, ImageComparison.Compare(Pdf(-0.5f), expected, tolerance, withinPixel: false).Mismatched);
+        Assert.NotEqual(0, ImageComparison.Compare(Pdf(0.5f, 0.5f), expected, tolerance, withinPixel: false).Mismatched);
+        Assert.NotEqual(0, ImageComparison.Compare(Pdf(-0.5f, -0.5f), expected, tolerance, withinPixel: false).Mismatched);
 
-        static Action<DrawingContext> PixelText(float shift) => ctx =>
+        // The black line moved across, the blue one down.
+        static Action<DrawingContext> PixelText(float x, float y) => ctx =>
         {
-            ctx.DrawGlyphRun(Face.CreateRun(20, TestTypeface.Ring, TestTypeface.Wedge, TestTypeface.Dot, TestTypeface.Ring), new Point(4 + shift, 20), Colors.Black);
-            ctx.DrawGlyphRun(Face.CreateRun(20, TestTypeface.Wedge, TestTypeface.Ring, TestTypeface.Wedge), new Point(60, 42 + shift), Colors.Blue);
+            ctx.DrawGlyphRun(Face.CreateRun(20, TestTypeface.Ring, TestTypeface.Wedge, TestTypeface.Dot, TestTypeface.Ring), new Point(4 + x, 20), Colors.Black);
+            ctx.DrawGlyphRun(Face.CreateRun(20, TestTypeface.Wedge, TestTypeface.Ring, TestTypeface.Wedge), new Point(60, 42 + y), Colors.Blue);
         };
+
+        // The same glyphs' outlines, filled as paths where the text puts them.
+        static void PixelOutlines(DrawingContext ctx)
+        {
+            Outlines(ctx, Face.CreateRun(20, TestTypeface.Ring, TestTypeface.Wedge, TestTypeface.Dot, TestTypeface.Ring), new Point(4, 20), Colors.Black);
+            Outlines(ctx, Face.CreateRun(20, TestTypeface.Wedge, TestTypeface.Ring, TestTypeface.Wedge), new Point(60, 42), Colors.Blue);
+        }
+
+        static void Outlines(DrawingContext ctx, GlyphRun run, Point origin, Color color)
+        {
+            var scale = run.FontSize / Face.UnitsPerEm;
+            foreach (var glyph in run.Glyphs)
+            {
+                var outline = new PathBuilder();
+                if (!Face.TryGetGlyphOutline(glyph.GlyphId, outline)) continue;
+                using (ctx.PushTransform(new Matrix3x2(scale, 0, 0, -scale, origin.X + glyph.X, origin.Y))) ctx.FillPath(outline.Build(), color);
+            }
+        }
+
+        static bool Within(Vector2 offset, float distance) => Math.Abs(offset.X) < distance && Math.Abs(offset.Y) < distance;
+    }
+
+    /// <summary>
+    /// Where the ink of rows <paramref name="top"/> to <paramref name="bottom"/> of <paramref name="image"/> (on white) is
+    /// centered: each pixel weighed by how far it is from white.
+    /// </summary>
+    private static Vector2 Ink(RenderedImage image, int top, int bottom)
+    {
+        double weight = 0, x = 0, y = 0;
+        for (var row = top; row < bottom; row++)
+        {
+            for (var column = 0; column < image.Width; column++)
+            {
+                var (b, g, r, a) = image.PixelAt(column, row);
+                // Premultiplied over white: what shows is the color plus white where it is clear.
+                double ink = (3 * 255) - (b + g + r + (3 * (255 - a)));
+                weight += ink;
+                x += ink * (column + 0.5);
+                y += ink * (row + 0.5);
+            }
+        }
+        return new Vector2((float)(x / weight), (float)(y / weight));
     }
 
     /// <summary>Deliberately wrong PDFs of reference scenes, each of which the scene's tolerance must reject.</summary>
@@ -292,7 +401,7 @@ public class ReferenceSceneTests
     [MemberData(nameof(Mutations))]
     public void A_wrong_PDF_fails_the_tolerance(string mutation)
     {
-        Pdfs.RequireQuartz();
+        Pdfs.RequireReader();
         var (sceneName, draw) = s_mutations[mutation];
         var scene = ReferenceScenes.Get(sceneName);
         var wrong = Pdfs.Write(Record(draw, Colors.White), scene.Size);
@@ -304,7 +413,7 @@ public class ReferenceSceneTests
     [MemberData(nameof(Names))]
     public void A_blank_page_fails_the_tolerance(string name)
     {
-        Pdfs.RequireQuartz();
+        Pdfs.RequireReader();
         var scene = ReferenceScenes.Get(name);
         AssertFails(scene, name, Pdfs.Write(Record(_ => { }, Colors.White), scene.Size), name + "_blank");
     }
@@ -325,9 +434,9 @@ public class ReferenceSceneTests
 
     private static (int Flat, int Edge) Match(ReferenceScene scene, string name, byte[] pdf, string? outputDirectory = null, string? outputName = null)
     {
-        var (tolerance, withinPixel) = s_tolerance[name];
+        var (tolerance, withinPixel) = Tolerances[name];
         var expected = Pdfs.RenderCpu(scene.Record(), scene.Size, scene.Scale);
-        var actual = Pdfs.RenderQuartz(pdf, scene.Size, scene.Scale);
+        var actual = Pdfs.RenderReader(pdf, scene.Size, scene.Scale);
         try
         {
             return ImageComparison.Match(actual, expected, tolerance, withinPixel, outputDirectory ?? Pdfs.OutputDirectory(), outputName ?? name);

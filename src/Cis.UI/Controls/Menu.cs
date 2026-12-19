@@ -127,6 +127,24 @@ public class Menu : Element, IEnumerable<Element>
         if (anchor.Window is not { IsOpen: true } window) throw new InvalidOperationException("A menu opens beside an element in an open window.");
         var popup = window.ShowPopup(this, anchor, placement, takesFocus: true, lightDismiss: true, matchAnchorWidth: matchAnchorWidth,
             holdsAnchorFocus: holdsAnchorFocus, anchorRect: at is { } point ? new Rect(point.X, point.Y, 0, 0) : null, gap: at is null ? Gap : 0);
+        return Opened(popup, highlightFirst, highlight);
+    }
+
+    /// <summary>
+    /// Shows the menu below <paramref name="anchor"/>, as <see cref="Open"/> does, with <paramref name="keeper"/> keeping
+    /// focus to the app while it is open (<see cref="Popup.FocusKeeper"/>): a menu of a window's menu bar, which leaves
+    /// focus where it was, as Windows' menus do. Pressed up against the anchor, as a menu bar's menus hang from its row.
+    /// </summary>
+    internal Popup OpenKeepingFocus(Element anchor, Element? keeper, bool highlightFirst)
+    {
+        if (anchor.Window is not { IsOpen: true } window) throw new InvalidOperationException("A menu opens beside an element in an open window.");
+        var popup = window.ShowPopup(this, anchor, PopupPlacement.Below, takesFocus: true, lightDismiss: true, gap: 1);
+        popup.FocusKeeper = keeper;
+        return Opened(popup, highlightFirst, highlight: null);
+    }
+
+    private Popup Opened(Popup popup, bool highlightFirst, MenuItem? highlight)
+    {
         popup.Closed += reason => Closed?.Invoke(reason);
         // Focus moving runs the app's handlers, which may close it again (the window, even).
         if (highlight is not null && highlight.Menu == this && Stops(highlight)) Highlight(highlight);
@@ -134,6 +152,13 @@ public class Menu : Element, IEnumerable<Element>
         else _ = Focus();
         return popup;
     }
+
+    /// <summary>
+    /// Where the menu is one of a row (a window's menu bar, which opened it): steps to the menu beside it, given 1 for
+    /// the next or -1 for the one before. Left in the menu (not in a submenu, where Left closes the submenu) steps back,
+    /// and Right on an item that opens no submenu, in it or in a submenu of it, steps on, as Windows' menu bars do.
+    /// </summary>
+    internal Action<int>? CrossStep { get; set; }
 
     /// <summary>Closes the menu, if it is shown, with its submenus.</summary>
     public void Close() => HostPopup?.Close();
@@ -204,6 +229,7 @@ public class Menu : Element, IEnumerable<Element>
                 // Left and Right stay in the menu either way, rather than reaching what is under it (a reader turning a page).
                 case Key.ArrowRight:
                     if (current is { HasSubmenu: true }) ShowSubmenu(current, highlightFirst: true);
+                    else Root.CrossStep?.Invoke(1);
                     break;
                 // Left or Escape in a submenu closes it alone, back to its item.
                 case Key.ArrowLeft or Key.Escape when ParentItem is { } parent:
@@ -211,6 +237,7 @@ public class Menu : Element, IEnumerable<Element>
                     parent.Menu?.CloseSubmenu();
                     break;
                 case Key.ArrowLeft:
+                    CrossStep?.Invoke(-1);
                     break;
                 // Menus aren't Tab stops, item by item: Tab stays where it is.
                 case Key.Tab:
@@ -267,6 +294,8 @@ public class Menu : Element, IEnumerable<Element>
         // its own top inset so that its first item is level with it.
         var inset = submenu.Chrome.Top;
         var popup = window.ShowPopup(submenu, item, PopupPlacement.End, takesFocus: false, lightDismiss: false, offset: -inset);
+        // Part of the menu it hangs from: what keeps focus to the app while that is open keeps it while focus is in here.
+        popup.FocusKeeper = HostPopup?.FocusKeeper;
         _submenuPopup = popup;
         _submenu = submenu;
         _submenuItem = item;

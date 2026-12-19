@@ -705,7 +705,7 @@ internal sealed unsafe partial class MacScreenRecording : ScreenRecording
             WriteFrame(_points, TimeSpan.FromTicks(time - _start), (pixels, FrameWidth, FrameHeight), static (frame, state) =>
             {
                 var source = new ReadOnlySpan<byte>((void*)state.pixels.Base, ((state.pixels.Height - 1) * state.pixels.Stride) + (state.pixels.Width * 4));
-                ScreenPixels.BgraToRgba(source, state.pixels.Width, state.pixels.Height, state.pixels.Stride, frame, state.FrameWidth, state.FrameHeight);
+                BgraPixels.ToRgba(source, state.pixels.Width, state.pixels.Height, state.pixels.Stride, frame, state.FrameWidth, state.FrameHeight);
             });
         }
         finally
