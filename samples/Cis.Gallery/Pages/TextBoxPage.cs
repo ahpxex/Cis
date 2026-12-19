@@ -39,7 +39,7 @@ public static class TextBoxPage
                 });
             });
             Keyboard(
-                ("Arrow keys, Option or Alt", "Move by character, or by word."),
+                (UsesCtrl() ? "Arrow keys, alone or with Ctrl" : "Arrow keys, alone or with Option", "Move by character, or by word."),
                 ("Shift with a move", "Selects as it goes."),
                 (UsesCtrl() ? "Ctrl with A, C, X, V, Z" : "⌘ with A, C, X, V, Z", "Select all, copy, cut, paste, undo (with Shift, redo)."),
                 ("Enter", "Starts a new line in a box of several lines."),
