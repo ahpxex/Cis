@@ -56,6 +56,9 @@ internal static unsafe partial class Kernel32
 
     public const uint GMEM_MOVEABLE = 0x0002;
 
+    /// <summary>The memory starts as zeros (<c>GMEM_ZEROINIT</c>).</summary>
+    public const uint GMEM_ZEROINIT = 0x0040;
+
     [LibraryImport("kernel32.dll", SetLastError = true)]
     public static partial nint GlobalAlloc(uint flags, nuint bytes);
 
