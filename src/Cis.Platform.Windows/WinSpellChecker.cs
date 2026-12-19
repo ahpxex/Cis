@@ -30,7 +30,8 @@ namespace Cis.Platform.Windows;
 /// added, for every language (<c>neutral\default.dic</c>), and each language's excluded words, marked even where its
 /// own dictionary has them (<c>&lt;language&gt;\default.exc</c>). A checker follows other processes' changes to them a
 /// moment later (some 200 ms on the VM), but never its own, so learning goes through checkers made for it, and the
-/// checkers are made again afterwards: the next check marks the word no more, here and in every other document. Learning
+/// checkers are made again afterwards, once the files have the change (the system writes them a moment after it
+/// returns): the next check marks the word no more, here and in every other document. Learning
 /// adds the word with each language's checker, which also takes it off that language's excluded words; unlearning
 /// removes it with each (<c>ISpellChecker2::Remove</c>), which takes it out of the added words and excludes it in that
 /// language, so only a word the user taught is unlearned: removing any other would exclude a word of the language's own
@@ -376,6 +377,7 @@ internal sealed unsafe class SystemSpellCheckers : IDisposable
             Com.Release(ref checker);
             Com.ThrowIfFailed(hr, "ISpellChecker::Add");
         }
+        AwaitFiles(word, learned: true);
         Forget();
     }
 
@@ -397,7 +399,24 @@ internal sealed unsafe class SystemSpellCheckers : IDisposable
             Com.Release(ref second);
             Com.ThrowIfFailed(hr, "ISpellChecker2::Remove");
         }
+        AwaitFiles(word, learned: false);
         Forget();
+    }
+
+    /// <summary>
+    /// Waits, a while at most, for the user's dictionary files to say <paramref name="word"/> is <paramref name="learned"/>
+    /// or not: the system writes them a moment after <c>Add</c> and <c>Remove</c> return (up to some 20 ms on the VM), and
+    /// both the checkers made next and <see cref="WinSpellChecker.HasLearned(string)"/> read them. Should they not change
+    /// (a file that can't be written), the checkers are made again all the same.
+    /// </summary>
+    private void AwaitFiles(string word, bool learned)
+    {
+        var languages = Languages();
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (WinSpellChecker.HasLearned(WinSpellChecker.DictionariesFolder, word, languages) != learned && waited.Elapsed < TimeSpan.FromSeconds(2))
+        {
+            Thread.Sleep(5);
+        }
     }
 
     private string? FirstSupported()

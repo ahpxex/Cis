@@ -67,8 +67,9 @@ internal sealed partial class WindowScript
         var saved = Directory.Exists(folder)
             ? Directory.GetFiles(folder, "*", SearchOption.AllDirectories).ToDictionary(file => file, File.ReadAllBytes)
             : [];
-        // Letters alone: the checker passes over words with digits.
-        var word = "Cisqz" + string.Concat($"{Environment.ProcessId % 1000:000}".Select(digit => (char)('j' + digit - '0'))) + "word";
+        // Letters alone: the checker passes over words with digits. A word of each run's own: the renderers' runs share
+        // the process, and the files are put back behind the system's back after each.
+        var word = "Cisqz" + string.Concat($"{Environment.ProcessId % 1000:000}".Select(digit => (char)('j' + digit - '0'))) + (software ? "s" : "d") + "word";
         var text = $"A {word} here.";
         var range = new TextRange(2, 2 + word.Length);
         try
@@ -84,6 +85,11 @@ internal sealed partial class WindowScript
             checker.Unlearn(word);
             Check(!checker.HasLearned(word), "unlearned, it isn't learned");
             Check((await document.CheckAsync(text, english)).Contains(range), "and is marked again");
+            checker.Learn(word);
+            Check(checker.HasLearned(word), "taught again, it is learned again");
+            Check(!(await document.CheckAsync(text, english)).Contains(range), "and isn't marked");
+            checker.Unlearn(word);
+            Check(!checker.HasLearned(word), "and unlearned once more");
             checker.Unlearn("sentence");
             Check(!(await document.CheckAsync("A sentence.", english)).Any(), "unlearning a word the user never taught leaves the language's own word alone");
         }
