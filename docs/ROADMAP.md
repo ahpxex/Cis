@@ -1240,6 +1240,15 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
     - 第二条：CI 的 `windows-gallery` 任务跑 Gallery 的冒烟、NativeAOT 发布（应用文件夹里不带库）后在 Direct3D 11 和 CPU 渲染器上各冒烟一遍（虚拟机上三种都过）。短 soak（`--soak 3`）在虚拟机上连过三次（托管堆中位数 13.36 到 13.38 MB），在 CI 上托管堆长了 1.02 MB（容差 1.00 MB，运行 50492391249），同一周期显存多了一页遮罩图集，像是 1.9 说的长到上限为止的缓存，三个周期分不出；它等用户放到后面的内存测试，那时再回到这个任务（暂时的妥协，原因是内存测试推后了，写在 `ci.yml` 里）。
     - 第三条要在真机上手动查。
 
+补查 Windows 的原生能力（2026-12-20，用户提出“还有一些 Windows 原生的能力有没有支持”）：对照 Win32、WinUI 和 WPF 应用跟着系统走的那些设置逐项查过，补了下面这些：
+    - 会话结束：注销、重启、关机或安装程序的 Restart Manager 结束应用时，`WM_QUERYENDSESSION` 问每个视图的处理器（有没存的东西可以留下，紧急结束时不问），`WM_ENDSESSION` 在返回前关掉视图、告知应用退出（返回后进程可能马上被结束）；窗口测试的后来几次运行各测一遍（结束、被视图留下后又结束）。
+    - 文字的种类：`TextInputKind` 加了 Email、Url、Number、Telephone、Search（`TextBox.InputKind`、`inputKind:`，数字框和搜索框自带）。Windows 的文本存储经 `GUID_PROP_INPUTSCOPE` 把输入范围交给文字服务，种类变了让它们重读，中文、日文输入法在邮箱和网址里先打字母，触摸键盘显示 @、.com 或数字；表单示例的邮箱这样写。
+    - 对比度：`IPlatformView.Contrast`（`ContrastPreference`：标准、增加对比度、高对比度主题和它的颜色 `HighContrastColors`），变了告知处理器。Windows 读 `SPI_GETHIGHCONTRAST` 和系统颜色；macOS 读“增加对比度”。窗口跟随系统时用 `Theme.For(scheme, contrast)`：高对比度时全用系统的颜色（文字、背景、高亮、链接、灰字、按钮），没有半透明和阴影；增加对比度时线、次要文字和填充加深到 WCAG 的比例（`WithIncreasedContrast`）；应用自己的主题用 `Window(theme: (scheme, contrast) => ...)` 和 `WithContrast`。Gallery 跟着；四张快照看过。虚拟机上打开 Windows 11 默认的对比度主题（Aquatic）跑窗口测试：读到的颜色与注册表的逐项相同，Gallery 截图看过，测完关回去。高对比度时系统自己回答的深浅是主题的、强调色是它的高亮，窗口测试的设置那步照这样查。
+    - 输入的系统设置：`IPlatform.InputSettings`（`InputSettings`：光标闪烁（亮、灭的时长，或不闪）、拖动阈值、工具提示和子菜单的延迟、按住键的重复延迟和间隔、是否总给访问键加下划线），变了告知应用（`SystemEvent.InputSettingsChanged`）。Windows 读 `GetCaretBlinkTime`、96 DPI 下的拖动矩形、悬停时间、菜单延迟、键盘的延迟和速度、“给访问键加下划线”，每次 `WM_SETTINGCHANGE` 和应用变为活跃时重读（闪烁速度没有广播）；macOS 读 `NSTextInsertionPointBlinkPeriodOn/Off`（没设时用 AppKit 自己的 650、350 毫秒）、`AXPrefersNonBlinkingTextInsertionIndicator`（macOS 15 起）、`NSInitialToolTipDelay`（没设时 AppKit 的 1.5 秒，所以 Mac 上工具提示从 0.6 秒改成 1.5 秒，同原生应用）和 `NSEvent` 的按键重复，应用变为活跃时重读。控件照它们做：文本框的光标、元素和阅读器的拖动、工具提示、子菜单、数字框按住的步进；菜单栏在“总给访问键加下划线”时一直带下划线。原来的常量 `TextBox.CaretBlinkInterval`、`Window.DragThreshold`、`Menu.HoverDelay` 删掉了。Windows 的转换和真实读取有单元测试，窗口测试加了一步，虚拟机上都过。
+    - 路上修了：窗口和应用放的菜单栏在应用的菜单增减时整个重建（菜单栏有没有标题由同一个绑定读），开着的菜单被关上、键盘在菜单栏上的位置丢掉，旧的那个还活着；现在同一个模型时保留原来的。
+    - 有意不做：`ChooseColor`、`ChooseFont` 当颜色和字体面板（它们是模态对话框，不符合面板的契约：不挡窗口、选了就告知，`IPlatform.ColorPanel`/`FontPanel` 在 Windows 上仍是 null）；深色的通知区域菜单（只能靠未公开的 uxtheme 序号或整个改画，前者不稳，后者得不偿失，系统自己的菜单在深色模式下也是这样）。
+    - 还没做：文字大小（设置的“文本大小”，`UISettings.TextScaleFactor`）、DWM 的圆角偏好（无边框和弹出窗口）、任务栏缩略图的工具栏、平板模式下的触摸键盘（`InputPane`）。
+
 **已定**（2026-12-18，用户）：Windows 应用的菜单在每个窗口里，由 Cis 在窗口里自己画（同 WinUI 和 VS Code 的做法），不用系统的 Win32 菜单条（老式外观，深色模式下不跟着变）。已照这样做（第 4 项的“应用的菜单栏”）：`Application.MenuBar` 用同一套菜单函数写，在 Windows 上画成系统标题栏下面的一条（叠加标题栏的窗口由应用用 `AppMenuBar()` 自己放，2026-12-20 改），菜单用 Cis 自己的 `Menu`，快捷键照旧在窗口里生效，Alt 和 F10 进入菜单条，访问键带下划线；`IPlatform.MenuBar` 在 Windows 上是 null。
 
 ### 2.3 Linux 后端
