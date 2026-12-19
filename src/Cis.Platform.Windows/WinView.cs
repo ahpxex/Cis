@@ -460,15 +460,22 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         _ => IDC_ARROW,
     }));
 
+    /// <inheritdoc/>
+    /// <remarks>Windows' share sheet for the window (<see cref="WinShareSheet"/>), which Windows places itself: the anchor isn't used.</remarks>
     public Task<string?> ShareAsync(ShareContent content, Rect anchor)
     {
         ArgumentNullException.ThrowIfNull(content);
         content.Validate();
         ObjectDisposedException.ThrowIf(_closed, this);
-        return Task.FromResult<string?>(null);
+        _platform.Dispatcher.VerifyAccess();
+        if (!SupportsSharing) return Task.FromResult<string?>(null);
+        _shareSheet ??= new WinShareSheet(_platform.Dispatcher, Handle, _title);
+        return _shareSheet.Share(content);
     }
 
-    public bool SupportsSharing => false;
+    public bool SupportsSharing => s_supportsSharing.Value;
+
+    private static readonly Lazy<bool> s_supportsSharing = new(() => WinShareSheet.IsAvailable);
 
     /// <inheritdoc/>
     /// <remarks>False: Windows has no dictionary of its own that apps show over a word (as macOS's Look Up).</remarks>
@@ -895,6 +902,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         _textStore = null;
         EndAccessibility();
         AbandonDialog();
+        _shareSheet?.Close();
+        _shareSheet = null;
         _platform.InAppDrag?.Closed(_handler);
         try
         {
