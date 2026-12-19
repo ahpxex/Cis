@@ -36,6 +36,7 @@ internal sealed partial class WindowScript
         await SaveDialog();
         await FolderDialog(view);
         await GivenUpAsItOpens();
+        await Printing(view);
         await MessageBoxes(view);
         await AppMessageBox(view);
     }

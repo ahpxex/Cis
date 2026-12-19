@@ -24,6 +24,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Cis.Platform.Windows/Cis.Platform.Windows.csproj" />
     <ProjectReference Include="../../src/Cis.Text/Cis.Text.csproj" />
+    <ProjectReference Include="../../src/Cis.Pdf/Cis.Pdf.csproj" />
+    <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />
     <!-- Built first so the end-to-end test can launch it; not referenced as an assembly. -->
     <ProjectReference Include="../Cis.Platform.Windows.WindowTests/Cis.Platform.Windows.WindowTests.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>

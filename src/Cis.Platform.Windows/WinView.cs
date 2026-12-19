@@ -487,9 +487,9 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
 
     public bool TryLookUp(LookUpText text) => false;
 
-    public Task<PrintResult> PrintAsync(PrintRequest request) => throw new NotSupportedException("The Windows backend can't print yet (SupportsPrinting).");
-
-    public bool SupportsPrinting => false;
+    /// <inheritdoc/>
+    /// <remarks>Windows.Data.Pdf, which reads and draws the document, is every Windows 10's and later.</remarks>
+    public bool SupportsPrinting => true;
 
     /// <summary>Asks the handler whether the window may close, as the user closing it does; true once closed already.</summary>
     internal bool AskToClose() => _closed || _platform.Failed || _handler.OnCloseRequested();
