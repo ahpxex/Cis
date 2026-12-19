@@ -76,6 +76,9 @@ internal static unsafe partial class Dwm
     public const uint DWMWA_CLOAK = 13;
     public const uint DWMWA_CLOAKED = 14;
 
+    /// <summary>The window's frame on the screen, in physical pixels, without the shadow its rectangle takes in (<c>DWMWA_EXTENDED_FRAME_BOUNDS</c>).</summary>
+    public const uint DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+
     /// <summary>
     /// The material the DWM draws under the window (<c>DWMWA_SYSTEMBACKDROP_TYPE</c>, Windows 11 22H2 and later): one
     /// of the <c>DWMSBT_</c> values, seen where the window's frame reaches into its client area

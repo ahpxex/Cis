@@ -106,6 +106,10 @@ internal unsafe struct IPropertyStore
 {
     public static readonly Guid IID = new(0x886D8EEB, 0x8CF2, 0x4446, 0x8D, 0x02, 0xCD, 0xBA, 0x1D, 0xBD, 0xCF, 0x99);
 
+    /// <summary>The property <paramref name="key"/>'s value (empty where unset), which the caller clears (<see cref="Ole32.PropVariantClear"/>).</summary>
+    public int GetValue(Taskbar.PROPERTYKEY* key, Taskbar.PROPVARIANT* value) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IPropertyStore*, Taskbar.PROPERTYKEY*, Taskbar.PROPVARIANT*, int>)Com.Slot(ref this, 5))(Com.This(ref this), key, value);
+
     /// <summary>Sets the property <paramref name="key"/> to <paramref name="value"/>, which it copies.</summary>
     public int SetValue(Taskbar.PROPERTYKEY* key, Taskbar.PROPVARIANT* value) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<IPropertyStore*, Taskbar.PROPERTYKEY*, Taskbar.PROPVARIANT*, int>)Com.Slot(ref this, 6))(Com.This(ref this), key, value);
@@ -160,6 +164,27 @@ internal static unsafe partial class Taskbar
     /// </summary>
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
     public static partial int SetCurrentProcessExplicitAppUserModelID(string appId);
+
+    /// <summary>The app user model id this process gave itself, in memory the caller frees (<see cref="Ole32.CoTaskMemFree"/>); a failure if it gave none.</summary>
+    [LibraryImport("shell32.dll")]
+    public static partial int GetCurrentProcessExplicitAppUserModelID(char** appId);
+
+    /// <summary>A window's app user model id, where it was given one of its own (<c>PKEY_AppUserModel_ID</c>).</summary>
+    public static readonly PROPERTYKEY PKEY_AppUserModel_ID = new() { fmtid = new(0x9F4C2855, 0x9F79, 0x4B39, 0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3), pid = 5 };
+
+    /// <summary>The properties of window <paramref name="hwnd"/> (an <see cref="IPropertyStore"/>, as <paramref name="iid"/>), which the caller owns.</summary>
+    [LibraryImport("shell32.dll")]
+    public static partial int SHGetPropertyStoreForWindow(nint hwnd, Guid* iid, void** store);
+
+    /// <summary>
+    /// The app user model id of a packaged app's <paramref name="process"/>, in <paramref name="length"/> characters
+    /// with its terminator (set to how many it needs); <see cref="APPMODEL_ERROR_NO_APPLICATION"/> for a process that
+    /// isn't a packaged app's.
+    /// </summary>
+    [LibraryImport("kernel32.dll")]
+    public static partial int GetApplicationUserModelId(nint process, uint* length, char* id);
+
+    public const int APPMODEL_ERROR_NO_APPLICATION = 15703;
 
     /// <summary>A window's taskbar button and caption flashing for the user's attention (<c>FLASHWINFO</c>).</summary>
     [StructLayout(LayoutKind.Sequential)]

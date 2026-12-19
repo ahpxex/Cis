@@ -69,6 +69,10 @@ internal static unsafe partial class Ole32
     [LibraryImport("ole32.dll")]
     public static partial void CoTaskMemFree(void* memory);
 
+    /// <summary>Frees what a property's value holds (its string), and empties it.</summary>
+    [LibraryImport("ole32.dll")]
+    public static partial int PropVariantClear(Taskbar.PROPVARIANT* value);
+
     /// <summary>S_OK, by its other name (the style rules read an S_ prefix as a static field's).</summary>
     public const int NOERROR = 0;
 
