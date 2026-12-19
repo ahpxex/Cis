@@ -28,9 +28,10 @@ public static class DocumentReaderPage
                 var mode = new Signal<ReadingMode>(ReadingMode.Paged);
                 var position = new Signal<int>(0);
                 // The layout needs the window's fonts, which it has once it opens: loaded then (at once: laying out a few
-                // pages takes no time to speak of), and laid out again by the reader at its own size.
-                var layout = Load(static () => 0, (_, _) => Task.FromResult<FlowDocumentLayout?>(new FlowDocumentLayout(s_document.Value, window.Fonts,
-                    s_settings, 300, 300)), initial: null);
+                // pages takes no time to speak of), and laid out again by the reader at its own size. Its text grows with
+                // the user's text size, as the page's labels do: set again at the size the window gives the text.
+                var layout = Load(() => window.ScaleFontSize(s_settings.Size), (size, _) => Task.FromResult<FlowDocumentLayout?>(
+                    new FlowDocumentLayout(s_document.Value, window.Fonts, s_settings with { Size = size }, 300, 300)), initial: null);
                 StackPanel(spacing: 10, content: () =>
                 {
                     SegmentedControl(mode, s_modes, itemText: static mode => mode == ReadingMode.Paged ? "Pages" : "Scrolling",

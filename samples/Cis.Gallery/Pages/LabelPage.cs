@@ -5,7 +5,7 @@ using static Cis.UI.Markup;
 
 namespace Cis.Gallery;
 
-/// <summary>Labels: sizes and weights, the secondary style, scripts that run right to left, emoji, wrapping and lines kept to a count.</summary>
+/// <summary>Labels: sizes and weights (growing with the user's text size), the secondary style, scripts that run right to left, emoji, wrapping and lines kept to a count.</summary>
 public static class LabelPage
 {
     private const string Sample =
@@ -27,6 +27,8 @@ public static class LabelPage
                     Label("Medium weight for emphasis", fontWeight: 550);
                     Label("Secondary text, in the theme's secondary color, for captions and hints.", fontSize: 12, style: LabelStyle.Secondary);
                     Label("Disabled text is dimmed, as the controls' is.", enabled: false);
+                    Note("Every size grows with the user's text size (Windows' Text size setting), small text more than large, " +
+                        "and what holds the text makes room; scalesText: false keeps the sizes given, for text that is part of a drawing.");
                 }));
             Example("Every script", () => Label(Sample));
             Example("Wrapping", () =>

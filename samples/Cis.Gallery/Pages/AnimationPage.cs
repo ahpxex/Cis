@@ -79,7 +79,7 @@ public static class AnimationPage
                     SegmentedControl(view, s_views, horizontalAlignment: Alignment.Start, accessibilityLabel: "View");
                     // In a box the views lie over each other, so the one coming fades in where the one going fades out;
                     // the one going can't be pressed or focused, and isn't read, while it fades.
-                    Box(height: 64, content: () => Switch(() => view.Value, shown =>
+                    Box(minHeight: 64, content: () => Switch(() => view.Value, shown =>
                         Card(padding: 12, content: () =>
                             Label($"{shown}: the view for this choice, faded in as the last one fades out.", wrapping: TextWrapping.Wrap)),
                         Transition.Fade()));

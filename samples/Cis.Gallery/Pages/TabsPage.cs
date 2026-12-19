@@ -23,7 +23,7 @@ public static class TabsPage
                 var pane = new Signal<Pane>(Pane.General);
                 var name = new Signal<string>("");
                 // Each tab's page is built the first time it is chosen and kept while another shows.
-                Card(padding: 0, height: 170, clipToBounds: true, content: () =>
+                Card(padding: 0, minHeight: 170, clipToBounds: true, content: () =>
                     TabView(accessibilityLabel: "Settings", content: () =>
                     {
                         TabItem(pane, Pane.General, "General", icon: Icons.Settings, content: () =>

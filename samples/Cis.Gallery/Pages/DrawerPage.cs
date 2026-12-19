@@ -22,11 +22,13 @@ public static class DrawerPage
                     Card(padding: 0, height: 240, clipToBounds: true, content: () =>
                         Drawer(open, length: length, minLength: 60, minContentLength: 60, accessibilityLabel: "Console",
                             header: () => Label("Console", fontWeight: 600, verticalAlignment: Alignment.Center, margin: new Thickness(10, 0)),
-                            drawer: () => StackPanel(padding: 10, spacing: 4, content: () =>
-                            {
-                                Label("Build started.", fontSize: 12);
-                                Label("Build finished in 2.4 s, no warnings.", fontSize: 12);
-                            }),
+                            // A console's lines scroll in what the drawer is given, however long it is dragged to.
+                            drawer: () => ScrollView(accessibilityLabel: "Console output", content: () =>
+                                StackPanel(padding: 10, spacing: 4, content: () =>
+                                {
+                                    Label("Build started.", fontSize: 12);
+                                    Label("Build finished in 2.4 s, no warnings.", fontSize: 12);
+                                })),
                             content: () => Document("The document: drag the line above the console, or press the button at its end.")));
                     Note(() => open.Value ? $"Open, {length.Value:0} points tall: it keeps that as the window grows." : "Closed: only its header shows.");
                 });

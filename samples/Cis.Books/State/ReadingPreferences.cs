@@ -43,7 +43,12 @@ public sealed class ReadingPreferences
     private static readonly string[] s_sans = ["SF Pro Text", "Helvetica Neue", "Arial"];
     private static readonly string[] s_monospace = ["SF Mono", "Menlo", "Courier New"];
 
-    /// <summary>The size of a book's body text, in points.</summary>
+    /// <summary>
+    /// The size of a book's body text, in points, as the reader chose it: not grown by the system's text size
+    /// (<see cref="Cis.UI.Window.TextScale"/>), which grows the app's own text. The reader picks the size of a book's text
+    /// here, and the font panel shows it as it is (<see cref="Shown"/>); grown again, the size they picked would not be
+    /// the one they read at.
+    /// </summary>
     public Signal<double> TextSize { get; } = new(DefaultTextSize);
 
     public Signal<PageLook> Look { get; } = new(PageLook.Paper);

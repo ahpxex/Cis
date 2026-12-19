@@ -402,6 +402,57 @@ public class GalleryTests
         }
     }
 
+    /// <summary>
+    /// Every page, in both themes, at the largest text size the user can ask for (Windows' 225%), in the window's
+    /// default size and the smallest the runs give it: text grows, and what holds it makes room, nothing spilling out of
+    /// it; and back at the standard size, every page lays out as it did before.
+    /// </summary>
+    [Fact]
+    public void Every_page_lays_out_within_its_window_at_the_largest_text_size()
+    {
+        var platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions { Scale = 2, CheckDamage = true, CheckSceneLifetime = true }));
+        var state = new GalleryState(GalleryPage.Label);
+        var window = GalleryWindow.Create(state);
+        window.Open(platform, new FontLibrary(new SystemFontSource(platform.Fonts)));
+        var view = platform.Views[^1];
+        var standard = new Size(1280, 820);
+        view.Resize(standard);
+        var before = Enum.GetValues<GalleryPage>().ToDictionary(page => page, page => Show(page).DescribeLayout());
+
+        view.SetTextScale(2.25f);
+        var problems = new List<string>();
+        foreach (var size in new Size[] { standard, new(820, 560) })
+        {
+            view.Resize(size);
+            foreach (var dark in new[] { false, true })
+            {
+                state.Dark.Value = dark;
+                foreach (var page in Enum.GetValues<GalleryPage>())
+                {
+                    if (Show(page).AuditLayout() is { Count: > 0 } found)
+                    {
+                        problems.Add($"{page} at {size}{(dark ? ", dark" : "")}:\n  " + string.Join("\n  ", found.Select(p => p.ToString())));
+                    }
+                }
+            }
+        }
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+
+        view.SetTextScale(1);
+        view.Resize(standard);
+        state.Dark.Value = false;
+        foreach (var page in Enum.GetValues<GalleryPage>()) Assert.Equal(before[page], Show(page).DescribeLayout());
+        window.Close();
+
+        Window Show(GalleryPage page)
+        {
+            state.Page.Value = page;
+            platform.AdvanceTime(platform.Options.RefreshInterval);
+            platform.RenderFrames();
+            return window;
+        }
+    }
+
     // Not inlined, so that no local of the test keeps a page alive.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static List<(GalleryPage Page, WeakReference<Element> Root)> VisitEveryPage(HeadlessPlatform platform, Window window, GalleryState state)

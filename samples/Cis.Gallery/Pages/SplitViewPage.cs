@@ -28,7 +28,7 @@ public static class SplitViewPage
             });
             Example("Keeping the second pane's size", () =>
                 // The position is the second pane's length: resizing the window gives the room to the first.
-                SplitView(position: 140, fixedPane: SplitPane.Second, minFirst: 100, minSecond: 100, height: 120,
+                SplitView(position: 140, fixedPane: SplitPane.Second, minFirst: 100, minSecond: 100, minHeight: 120,
                     accessibilityLabel: "Editor and inspector",
                     background: Themed(t => t.Surface), borderBrush: Themed(t => t.Border), borderWidth: 1, cornerRadius: 8, clipToBounds: true,
                     first: () => Pane("Editor: takes what the window gains"),
