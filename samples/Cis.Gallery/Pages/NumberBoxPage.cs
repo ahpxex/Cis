@@ -57,6 +57,8 @@ public static class NumberBoxPage
                 ("Escape", "Puts back the value in place of what was typed; with nothing typed it goes on to what is around the box."),
                 ("The step buttons", "Step it with the pointer; held down, they keep stepping."));
             ScreenReader("A number box reads as a text field of its name with the number as it shows it, written as the region " +
-                "writes numbers; VoiceOver's increment and decrement step it.");
+                "writes numbers; VoiceOver's increment and decrement step it.",
+                windows: "A number box reads as an edit field of its name with the number as it shows it, written " +
+                    "as the region writes numbers; tools that set a range value through UI Automation step it.");
         });
 }

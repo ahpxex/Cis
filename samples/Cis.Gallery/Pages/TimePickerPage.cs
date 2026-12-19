@@ -43,6 +43,9 @@ public static class TimePickerPage
                 ("Digits", "Type the part, two digits each; it moves on once no other digit could follow."),
                 ("A, P", "Set AM or PM, where the region writes the time in twelve hours."));
             ScreenReader("The picker reads as a group of its name; each part reads as an incrementor (“9 hours”) that " +
-                "VoiceOver's increment and decrement step. Parts with no time yet show “--”, and the first change starts from midnight.");
+                "VoiceOver's increment and decrement step. Parts with no time yet show “--”, and the first change starts from midnight.",
+                windows: "The picker reads as a group of its name; each part reads as a spinner (“9 hours”) that " +
+                    "the up and down keys step. Parts with no time yet show “--”, and the first change starts from " +
+                    "midnight.");
         });
 }

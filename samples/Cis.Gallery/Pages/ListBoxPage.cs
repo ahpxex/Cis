@@ -62,8 +62,8 @@ public static class ListBoxPage
             Keyboard(
                 ("Up, Down, Home, End", "Choose another item; Page Up and Page Down move a page at a time."),
                 ("Shift with a move", "Chooses the run of items from the one chosen first (several at once)."),
-                ("⌘ or Ctrl with a move, then Space", "Move without choosing, then add or remove the item (several at once)."),
-                ("⌘A or Ctrl+A", "Chooses every item (several at once)."),
+                (UsesCtrl() ? "Ctrl with a move, then Space" : "⌘ with a move, then Space", "Move without choosing, then add or remove the item (several at once)."),
+                (UsesCtrl() ? "Ctrl+A" : "⌘A", "Chooses every item (several at once)."),
                 ("Enter, or a double-click", "Opens the item."));
             ScreenReader("A list box reads as a list of its name with how many items it has; each row reads as a list item, " +
                 "chosen ones as selected. Only the rows in view are made, as the long list's are.");

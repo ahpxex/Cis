@@ -38,7 +38,10 @@ public static class SplitViewPage
                 ("Arrow keys", "Move the divider by ten points."),
                 ("Home, End", "Move it as far as the panes let it go."));
             ScreenReader("The divider reads as a splitter of its name, its value the first pane's length (or the second's), " +
-                "which VoiceOver's increment and decrement move. The pointer turns to the resizing arrows over it.");
+                "which VoiceOver's increment and decrement move. The pointer turns to the resizing arrows over it.",
+                windows: "The divider reads as a thumb of its name, its value the first pane's length (or the " +
+                    "second's), which the arrow keys move as it has the keyboard. The pointer turns to the " +
+                    "resizing arrows over it.");
         });
 
     private static void Pane(string text) =>

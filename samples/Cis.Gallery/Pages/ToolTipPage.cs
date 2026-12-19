@@ -43,7 +43,10 @@ public static class ToolTipPage
                 }));
             Keyboard(("Tab", "Doesn't show tips, as on macOS and Windows: what a tip says is read as the control's help instead."));
             ScreenReader("A tip is read as the help of the control it belongs to (VoiceOver reads it after a pause), unless it only " +
-                "repeats the control's name. The tip itself isn't read and doesn't take the pointer: what is under it stays where it is.");
+                "repeats the control's name. The tip itself isn't read and doesn't take the pointer: what is under it stays where it is.",
+                windows: "A tip is read as the help text of the control it belongs to (Narrator reads it after the " +
+                    "control), unless it only repeats the control's name. The tip itself isn't read and doesn't " +
+                    "take the pointer: what is under it stays where it is.");
         });
 
     private static void TipButton(string name, VectorIcon icon, string tip, Signal<string> last) =>

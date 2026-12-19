@@ -53,6 +53,8 @@ public static class AskFirstPage
                 ("Tab", "Moves between Cancel and the button that continues."),
                 ("Escape", "Cancels while the keyboard is in the question; the keyboard goes back to the button."));
             ScreenReader("The question reads as a group named by it, holding its two buttons; answering it puts VoiceOver back " +
-                "on the button that asked, before the app hears the answer.");
+                "on the button that asked, before the app hears the answer.",
+                windows: "The question reads as a group named by it, holding its two buttons; answering it puts " +
+                    "Narrator back on the button that asked, before the app hears the answer.");
         });
 }

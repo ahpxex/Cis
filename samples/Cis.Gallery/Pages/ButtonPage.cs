@@ -54,6 +54,9 @@ public static class ButtonPage
                 }));
             Keyboard(("Tab", "Moves to the next button."), ("Space", "Presses the button, as it is let go."), ("Enter", "Presses the button."));
             ScreenReader("A button reads as a button, named by its words, or by its name when it shows only an icon; a " +
-                "disabled one reads as dimmed. VoiceOver's press clicks it, and a tool tip is read as its help.");
+                "disabled one reads as dimmed. VoiceOver's press clicks it, and a tool tip is read as its help.",
+                windows: "A button reads as a button, named by its words, or by its name when it shows only an " +
+                    "icon; a disabled one reads as unavailable. Narrator's primary action (Caps Lock+Enter) clicks " +
+                    "it, and a tool tip is read as its help text.");
         });
 }

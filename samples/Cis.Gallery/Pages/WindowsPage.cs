@@ -52,7 +52,10 @@ public static class WindowsPage
             }
             ScreenReader("Each window reads as a window of its title. The utility panel and the panel over other apps are panels: " +
                 "VoiceOver reaches them with VO-F2 as it does the app's other windows; the panel over other apps reads in " +
-                "front of whatever app is active.");
+                "front of whatever app is active.",
+                windows: "Each window reads as a window of its title. The utility panel and the panel over other " +
+                    "apps are windows of their own, which Alt+Tab reaches as it does the app's other windows; the " +
+                    "panel over other apps stays in front of whatever app is active.");
         });
 
     /// <summary>

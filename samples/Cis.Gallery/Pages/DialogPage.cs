@@ -58,6 +58,9 @@ public static class DialogPage
                 ("Enter", "Presses the default button: Continue, or Cancel when continuing destroys something."),
                 ("Escape", "Cancels; the keyboard goes back to where it was before the dialog opened."));
             ScreenReader("A dialog reads as a dialog named by its title, and VoiceOver reads only it while it is open; its message " +
-                "and buttons follow in order. Answering it closes it before the app hears the answer.");
+                "and buttons follow in order. Answering it closes it before the app hears the answer.",
+                windows: "A dialog reads as a dialog named by its title, and Narrator reads only it while it is " +
+                    "open; its message and buttons follow in order. Answering it closes it before the app hears " +
+                    "the answer.");
         });
 }

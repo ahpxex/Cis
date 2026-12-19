@@ -309,6 +309,35 @@ public class GalleryTests
     }
 
     /// <summary>
+    /// Every page tells of the system it runs on: on Windows Narrator and Ctrl, on a Mac VoiceOver and ⌘, never the
+    /// other's.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Every_page_names_the_screen_reader_and_keys_of_the_system_it_runs_on(bool windows)
+    {
+        using var ui = AppSession.Launch(new GalleryApp(null), new AppSessionOptions
+        {
+            Platform = TestSystemFonts.With(new HeadlessOptions
+            {
+                SystemNames = windows ? SystemNames.Windows : SystemNames.MacOS,
+                KeyBindings = windows ? KeyBindingStyle.Pc : KeyBindingStyle.Apple,
+            }),
+        });
+        string[] others = windows ? ["VoiceOver", "VO-", "⌘", "Command-"] : ["Narrator", "Ctrl with", "Ctrl+A", "Alt+Tab"];
+        var named = false;
+        foreach (var page in Catalog.Pages)
+        {
+            ui.GetByRole(AccessibilityRole.ListItem, page.Title).Click();
+            var layout = ui.Window.DescribeLayout();
+            foreach (var other in others) Assert.False(layout.Contains(other, StringComparison.Ordinal), $"{page.Title} tells of {other}:\n{layout}");
+            named |= layout.Contains(windows ? "Narrator" : "VoiceOver", StringComparison.Ordinal);
+        }
+        Assert.True(named, "some page names the screen reader");
+    }
+
+    /// <summary>
     /// Every page, in both themes, at the sizes the runs give the gallery's main window: nothing spills out of what
     /// holds it, and no text runs past its label.
     /// </summary>
