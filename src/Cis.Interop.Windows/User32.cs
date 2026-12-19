@@ -411,6 +411,8 @@ internal static unsafe partial class User32
     public static partial uint GetWindowThreadProcessId(nint hwnd, uint* processId);
 
     public const uint GW_OWNER = 4;
+    public const uint GW_HWNDNEXT = 2;
+    public const uint GW_CHILD = 5;
 
     /// <summary>The first message number of a window class's own messages.</summary>
     public const uint WM_USER = 0x0400;

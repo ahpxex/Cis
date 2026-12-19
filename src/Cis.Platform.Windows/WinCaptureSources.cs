@@ -23,7 +23,8 @@ namespace Cis.Platform.Windows;
 /// <para>
 /// A window's app is named by its executable's description (its name without the extension where it has none), and
 /// identified by its app user model id where one is known: a packaged app's, a window's own, and this app's for its own
-/// windows; empty otherwise.
+/// windows; empty otherwise. A packaged app's window is in a frame of the system's frame host: the app (and the process)
+/// is the one whose window the frame holds.
 /// </para>
 /// </remarks>
 internal static unsafe class WinCaptureSources
@@ -59,9 +60,8 @@ internal static unsafe class WinCaptureSources
         var desktop = GetShellWindow();
         foreach (var window in handles)
         {
-            if (window == desktop || !IsShown(window)) continue;
-            uint processId;
-            _ = GetWindowThreadProcessId(window, &processId);
+            if (window == desktop || !IsShown(window, out var frameHost)) continue;
+            var processId = frameHost ? HostedProcess(window) : ProcessOf(window);
             if (processId == own && !includeOwnWindows) continue;
             if (FrameOf(window) is not { } frame) continue;
             var scale = WinScreens.ScaleOf(WinScreens.DpiOf(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST)));
@@ -100,17 +100,48 @@ internal static unsafe class WinCaptureSources
         return 1;
     }
 
-    /// <summary>Whether the window is one the user sees as a window of its own, as the remarks say.</summary>
-    private static bool IsShown(nint window)
+    /// <summary>
+    /// Whether the window is one the user sees as a window of its own, as the remarks say; and whether it is the frame
+    /// Windows hosts a packaged app's window in (<c>ApplicationFrameWindow</c>, of <c>ApplicationFrameHost.exe</c>).
+    /// </summary>
+    private static bool IsShown(nint window, out bool frameHost)
     {
+        frameHost = false;
         if (IsWindowVisible(window) == 0 || IsIconic(window) != 0) return false;
         int cloaked;
         if (Dwm.DwmGetWindowAttribute(window, Dwm.DWMWA_CLOAKED, &cloaked, sizeof(int)) >= 0 && cloaked != 0) return false;
         var extended = (uint)(long)GetWindowLongPtrW(window, GWL_EXSTYLE);
         if ((extended & WS_EX_TOOLWINDOW) != 0 && (extended & WS_EX_APPWINDOW) == 0) return false;
         var name = stackalloc char[64];
-        var length = GetClassNameW(window, name, 64);
-        return Array.IndexOf(s_shellClasses, new string(name, 0, Math.Max(0, length))) < 0;
+        var className = new ReadOnlySpan<char>(name, Math.Max(0, GetClassNameW(window, name, 64)));
+        frameHost = className.SequenceEqual("ApplicationFrameWindow");
+        foreach (var shell in s_shellClasses)
+        {
+            if (className.SequenceEqual(shell)) return false;
+        }
+        return true;
+    }
+
+    private static uint ProcessOf(nint window)
+    {
+        uint processId;
+        _ = GetWindowThreadProcessId(window, &processId);
+        return processId;
+    }
+
+    /// <summary>
+    /// The process of the packaged app a frame hosts: its window's (<c>Windows.UI.Core.CoreWindow</c>), the frame's child
+    /// of another process; the frame host's where it has none (the app suspended, or starting).
+    /// </summary>
+    private static uint HostedProcess(nint frame)
+    {
+        var host = ProcessOf(frame);
+        for (var child = GetWindow(frame, GW_CHILD); child != 0; child = GetWindow(child, GW_HWNDNEXT))
+        {
+            var process = ProcessOf(child);
+            if (process != host) return process;
+        }
+        return host;
     }
 
     /// <summary>The window's frame on the screen without its shadow, in physical pixels; null for one of no size.</summary>
