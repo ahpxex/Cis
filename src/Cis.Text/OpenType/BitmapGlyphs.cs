@@ -1,3 +1,4 @@
+using System.Numerics;
 using Cis.Graphics;
 
 namespace Cis.Text;
@@ -72,6 +73,27 @@ internal static class StrikeOrder
         return ppems.Length - 1;
     }
 
-    /// <summary>The <paramref name="n"/>th strike in order of preference after <paramref name="first"/>, of <paramref name="count"/>.</summary>
+    /// <summary>
+    /// The <paramref name="n"/>th strike in order of preference after <paramref name="first"/>, of
+    /// <paramref name="count"/>. <paramref name="first"/> may be <paramref name="count"/>, when no strike is at least
+    /// the size: then the order runs from the largest down.
+    /// </summary>
     public static int Candidate(int first, int n, int count) => first + n < count ? first + n : first - (n - (count - 1 - first));
+
+    /// <summary>
+    /// Where, in <paramref name="located"/> (some strikes' indices in increasing order), the order of preference starts
+    /// for the strike <paramref name="preferred"/>: at the first located strike at least that one, so that
+    /// <see cref="Candidate"/> over the located strikes takes them in the order it takes them among all strikes.
+    /// </summary>
+    public static int Start<T>(ReadOnlySpan<T> located, int preferred) where T : IBinaryInteger<T>
+    {
+        int low = 0, high = located.Length;
+        while (low < high)
+        {
+            var mid = (low + high) >>> 1;
+            if (int.CreateTruncating(located[mid]) < preferred) low = mid + 1;
+            else high = mid;
+        }
+        return low;
+    }
 }

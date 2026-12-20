@@ -27,10 +27,25 @@ namespace Cis.Text;
 /// The tables' structure is checked when the face loads: everything an index subtable points to must lie inside the
 /// tables, offsets must run in order and sparse glyph lists be sorted, and no two index subtable arrays, nor two index
 /// subtables, may overlap, so that the work of reading them is bounded by their size where aliased offsets could
-/// repeat one without limit. Which glyphs have a bitmap is then known from the index subtables alone: one has a
-/// bitmap when some strike gives it a record of a PNG format that is not empty. The records themselves are read, and
-/// their images decoded, only when drawn; one that does not hold a well-formed image of some size gives way to the
-/// next suitable strike, and when none does the glyph falls back to its outline, as for sbix.
+/// repeat one without limit. The records themselves are read, and their images decoded, only when drawn; one that does
+/// not hold a well-formed image of some size gives way to the next suitable strike, and when none does the glyph falls
+/// back to its outline, as for sbix.
+/// </para>
+/// <para>
+/// Which strikes have a record of a PNG format that is not empty for each glyph is found from the index subtables
+/// when the face loads and kept, so that drawing a glyph looks only in strikes that have it and bounding it only in
+/// those. Every such record costs the tables bytes of its own: an entry in its index subtable (formats 1, 3, 4 and 5),
+/// or, for a range of images of one size (format 2), which names every glyph of its range in 20 bytes, its image
+/// data, as these ranges may not share image data with one another. So the records number no more than the tables'
+/// bytes, and finding them costs that and the glyph count, where 20-byte subtables over one shared run of images
+/// could otherwise name the images of every glyph in thousands of strikes.
+/// </para>
+/// <para>
+/// Of strikes of one vertical size, only the first in the table is read: <see cref="StrikeOrder"/> tells strikes apart
+/// by that size alone, so a later one could only stand in for the first's missing or broken images (HarfBuzz, too,
+/// draws from the first of strikes of equal size, and from no other). That keeps the strikes to at most 255, one for
+/// each size a byte can give, so a glyph is in at most 255 and its bounds cost no more than that, however large the
+/// table.
 /// </para>
 /// <para>
 /// Placement follows the glyph's metrics, in the strike's pixels: the image's top-left corner lies its bearings
@@ -52,12 +67,18 @@ internal sealed class CbdtBitmaps : IBitmapGlyphs
     private readonly int _glyphCount;
     private readonly Subtable[] _subtables;
 
-    /// <summary>The strikes with a size, ordered by vertical size (and by their order in the table for equal sizes).</summary>
+    /// <summary>The strikes with a size, the first in the table of each vertical size, ordered by that size: at most 255.</summary>
     private readonly Strike[] _strikes;
     private readonly ushort[] _ppems;
 
-    /// <summary>For each glyph, whether some strike locates a PNG record for it.</summary>
-    private readonly bool[] _hasBitmap;
+    /// <summary>
+    /// For each glyph, where its strikes begin in <see cref="_located"/>: glyph g's are those from <c>_starts[g]</c>
+    /// up to <c>_starts[g + 1]</c>.
+    /// </summary>
+    private readonly int[] _starts;
+
+    /// <summary>For each glyph in turn, the strikes (indices in <see cref="_strikes"/>, increasing) that locate a PNG record for it.</summary>
+    private readonly byte[] _located;
 
     /// <summary>
     /// Reads the tables, or returns null when either's major version is not 3, the one this reads. Throws
@@ -110,23 +131,35 @@ internal sealed class CbdtBitmaps : IBitmapGlyphs
         foreach (var subtable in subtables) CheckEntries(subtable);
         _subtables = subtables;
 
-        // A strike for 0 pixels per em, either way, gives its images no size: it has none to draw.
-        var strikes = new List<(Strike Strike, int Order)>();
+        // A strike for 0 pixels per em, either way, gives its images no size: it has none to draw. Of strikes of one
+        // vertical size the first in the table is kept (see the remarks), before any work on its glyphs.
+        var firstOfSize = new (int PpemX, int Start, int Count)?[256];
         var start = 0;
         for (var i = 0; i < arrays.Length; i++)
         {
             var size = 8 + (BitmapSizeLength * (long)i);
             var count = (int)(arrays[i].Length / SubtableRecordLength);
             int ppemX = cblc.U8(size + 44), ppemY = cblc.U8(size + 45);
-            if (ppemX > 0 && ppemY > 0) strikes.Add((new Strike(ppemX, ppemY, Claim(start, count)), i));
+            if (ppemX > 0 && ppemY > 0) firstOfSize[ppemY] ??= (ppemX, start, count);
             start += count;
         }
-        strikes.Sort((a, b) => a.Strike.PpemY != b.Strike.PpemY ? a.Strike.PpemY.CompareTo(b.Strike.PpemY) : a.Order.CompareTo(b.Order));
-        _strikes = [.. strikes.Select(s => s.Strike)];
+        var strikes = new List<Strike>();
+        for (var ppemY = 1; ppemY < firstOfSize.Length; ppemY++)
+        {
+            if (firstOfSize[ppemY] is { } strike) strikes.Add(new Strike(strike.PpemX, ppemY, Claim(strike.Start, strike.Count)));
+        }
+        _strikes = [.. strikes];
         _ppems = [.. _strikes.Select(s => (ushort)s.PpemY)];
 
-        _hasBitmap = new bool[glyphCount];
-        foreach (var strike in _strikes) Classify(strike);
+        // Each glyph's strikes, counted and then listed, in strike order.
+        CheckFixedSizeImagesDisjoint();
+        var counts = new int[glyphCount + 1];
+        for (var i = 0; i < _strikes.Length; i++) Visit(i, counts, null);
+        for (var g = 0; g < glyphCount; g++) counts[g + 1] += counts[g];
+        _starts = counts;
+        _located = new byte[counts[glyphCount]];
+        var cursor = (int[])_starts.Clone();
+        for (var i = 0; i < _strikes.Length; i++) Visit(i, cursor, _located);
     }
 
     /// <summary>CBDT has no flag for it: the outline is drawn only in place of an image that cannot be.</summary>
@@ -135,7 +168,7 @@ internal sealed class CbdtBitmaps : IBitmapGlyphs
     /// <summary>Images are placed from the glyph's origin by their metrics.</summary>
     public bool PlacesFromOutline => false;
 
-    public bool HasBitmap(ushort glyphId) => glyphId < _glyphCount && _hasBitmap[glyphId];
+    public bool HasBitmap(ushort glyphId) => glyphId < _glyphCount && _starts[glyphId + 1] > _starts[glyphId];
 
     /// <summary>
     /// Draws the glyph's image from the strike that suits <paramref name="pixelsPerEm"/>. Strikes whose record holds
@@ -146,13 +179,13 @@ internal sealed class CbdtBitmaps : IBitmapGlyphs
     public bool Emit(ushort glyphId, float pixelsPerEm, float unitsPerEm, Point origin, IColorGlyphSink sink)
     {
         if (!HasBitmap(glyphId)) return false;
-        var first = StrikeOrder.Preferred(_ppems, pixelsPerEm);
-        var attempts = 0;
-        for (var n = 0; n < _strikes.Length && attempts < StrikeOrder.MaxAttempts; n++)
+        // The strikes in order of preference, skipping those without a record for the glyph.
+        var located = Located(glyphId);
+        var first = StrikeOrder.Start(located, StrikeOrder.Preferred(_ppems, pixelsPerEm));
+        for (var n = 0; n < located.Length && n < StrikeOrder.MaxAttempts; n++)
         {
-            var strike = _strikes[StrikeOrder.Candidate(first, n, _strikes.Length)];
+            var strike = _strikes[located[StrikeOrder.Candidate(first, n, located.Length)]];
             if (!Locate(strike, glyphId, out var record)) continue;
-            attempts++;
             if (!TryReadImage(record, out var metrics, out var png)) continue;
             if (!PngDecoder.TryDecode(png, out var image, ColorGlyphRasterizer.MaxPixels)) continue;
             sink.DrawImage(image, Place(metrics, strike, unitsPerEm, origin));
@@ -162,21 +195,26 @@ internal sealed class CbdtBitmaps : IBitmapGlyphs
     }
 
     /// <summary>
-    /// The union of where the glyph's images lie in every strike, by their metrics, in font units with y up; empty
-    /// when no strike has a record for it that holds an image.
+    /// The union of where the glyph's images lie in every strike read (at most 255, see the remarks), by their metrics,
+    /// in font units with y up: wherever drawing it at any size can place an image. Empty when no strike has a record
+    /// for it that holds an image.
     /// </summary>
     public Rect Bounds(ushort glyphId, float unitsPerEm, Point origin)
     {
         var bounds = Rect.Empty;
         if (!HasBitmap(glyphId)) return bounds;
-        foreach (var strike in _strikes)
+        foreach (var index in Located(glyphId))
         {
+            var strike = _strikes[index];
             if (!Locate(strike, glyphId, out var record) || !TryReadImage(record, out var metrics, out _)) continue;
             var placed = Place(metrics, strike, unitsPerEm, origin);
             bounds = bounds.IsEmpty ? placed : bounds.Union(placed);
         }
         return bounds;
     }
+
+    /// <summary>The strikes, as indices in <see cref="_strikes"/>, that locate a PNG record for the glyph.</summary>
+    private ReadOnlySpan<byte> Located(ushort glyphId) => _located.AsSpan(_starts[glyphId], _starts[glyphId + 1] - _starts[glyphId]);
 
     /// <summary>
     /// Where an image with <paramref name="metrics"/> lies: its top-left corner at its bearings from
@@ -340,12 +378,40 @@ internal sealed class CbdtBitmaps : IBitmapGlyphs
     }
 
     /// <summary>
-    /// Marks the glyphs <paramref name="strike"/> has a PNG record for. Each glyph's index subtable is its own in the
-    /// strike, so the work is the strike's glyphs plus the subtables' entries, which do not overlap.
+    /// Throws when two ranges of images of one size (format 2) of the strikes read share image data: each glyph of
+    /// such a range has a record, which costs the tables nothing but its image data (see the remarks).
     /// </summary>
-    private void Classify(Strike strike)
+    private void CheckFixedSizeImagesDisjoint()
     {
-        foreach (var range in strike.Ranges)
+        // A subtable split among stretches of its strike is in more than one: each counts once.
+        var fixedSize = new HashSet<int>();
+        foreach (var strike in _strikes)
+        {
+            foreach (var range in strike.Ranges)
+            {
+                var subtable = _subtables[range.Subtable];
+                if (subtable.IndexFormat == 2 && subtable.HoldsPng && subtable.ImageSize > 0) fixedSize.Add(range.Subtable);
+            }
+        }
+        var images = fixedSize.Select(i => (_subtables[i].ImageData, _subtables[i].ImageSize * (_subtables[i].Last - _subtables[i].First + 1L))).ToArray();
+        CheckDisjoint(images, "The CBDT images of the CBLC's ranges of images of one size overlap.");
+    }
+
+    /// <summary>
+    /// Visits each glyph strike <paramref name="index"/> locates a PNG record for (as <see cref="Locate"/> finds them),
+    /// counting it at <c>cursor[g + 1]</c> or, given <paramref name="located"/>, listing the strike there at
+    /// <c>cursor[g]</c> and moving that on. The work is the records, which cost the tables bytes of their own (see
+    /// the remarks), plus the stretches of the strike.
+    /// </summary>
+    private void Visit(int index, int[] cursor, byte[]? located)
+    {
+        void Add(int glyph)
+        {
+            if (located is null) cursor[glyph + 1]++;
+            else located[cursor[glyph]++] = (byte)index;
+        }
+
+        foreach (var range in _strikes[index].Ranges)
         {
             var subtable = _subtables[range.Subtable];
             var (first, last) = (range.First, Math.Min(range.Last, _glyphCount - 1));
@@ -357,11 +423,12 @@ internal sealed class CbdtBitmaps : IBitmapGlyphs
                     for (var g = first; g <= last; g++)
                     {
                         var at = OffsetAt(subtable, g - subtable.First);
-                        if (ReadOffset(at + size, size) > ReadOffset(at, size)) _hasBitmap[g] = true;
+                        if (ReadOffset(at + size, size) > ReadOffset(at, size)) Add(g);
                     }
                     break;
                 case 2:
-                    if (subtable.ImageSize > 0) _hasBitmap.AsSpan(first, last - first + 1).Fill(true);
+                    if (subtable.ImageSize == 0) break;
+                    for (var g = first; g <= last; g++) Add(g);
                     break;
                 case 4 or 5:
                     if (subtable.IndexFormat == 5 && subtable.ImageSize == 0) break;
@@ -369,7 +436,7 @@ internal sealed class CbdtBitmaps : IBitmapGlyphs
                     {
                         var g = GlyphIdAt(subtable, i);
                         if (g > last) break;
-                        if (subtable.IndexFormat == 5 || _cblc.U16(subtable.At + 12 + (4L * i) + 6) > _cblc.U16(subtable.At + 12 + (4L * i) + 2)) _hasBitmap[g] = true;
+                        if (subtable.IndexFormat == 5 || _cblc.U16(subtable.At + 12 + (4L * i) + 6) > _cblc.U16(subtable.At + 12 + (4L * i) + 2)) Add(g);
                     }
                     break;
             }

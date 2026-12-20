@@ -159,6 +159,23 @@ public sealed class CbdtTests
     }
 
     [Fact]
+    public void Of_strikes_of_one_vertical_size_only_the_first_is_read()
+    {
+        // Strike 64 made a second strike of 20 pixels vertically: every size draws from the first, the glyph only it
+        // has included, and the second's images are in no bounds.
+        var data = Font();
+        var cblc = ColorGlyphTests.TableOffset(data, "CBLC");
+        Assert.Equal(64, data[cblc + 8 + 48 + 45]);
+        data[cblc + 8 + 48 + 45] = 20;
+        var typeface = new Typeface(FontFile.Load(data).Faces[0]);
+        var recorder = new PaintRecorder();
+        Assert.True(typeface.TryGetColorGlyph(Plain, 64, recorder));
+        Assert.Equal("image 15 20 100 -200 850 800", Assert.Single(recorder.Lines));
+        Assert.True(typeface.IsColorGlyph(OnlySmall));
+        Assert.Equal(Rect.FromLTRB(-50, -100, 700, 900), typeface.GetGlyphBounds(Big));
+    }
+
+    [Fact]
     public void An_index_subtable_of_an_unknown_format_locates_nothing_but_holds_its_range()
     {
         // The sparse subtable (format 4) made format 9 in both strikes: its glyphs have no images, and the glyph its
@@ -183,6 +200,7 @@ public sealed class CbdtTests
         OffsetsPastTheData,
         ImagesPastTheData,
         GlyphIdsOutOfOrder,
+        FixedSizeImagesShared,
     }
 
     [Theory]
@@ -195,6 +213,7 @@ public sealed class CbdtTests
     [InlineData(Damage.OffsetsPastTheData, "The CBDT image data runs past the end of the table.")]
     [InlineData(Damage.ImagesPastTheData, "The CBDT image data runs past the end of the table.")]
     [InlineData(Damage.GlyphIdsOutOfOrder, "The CBLC glyph ids are out of order.")]
+    [InlineData(Damage.FixedSizeImagesShared, "The CBDT images of the CBLC's ranges of images of one size overlap.")]
     public void Malformed_tables_are_rejected(Damage damage, string message)
     {
         var data = Font();
@@ -240,6 +259,11 @@ public sealed class CbdtTests
                 var first = BinaryPrimitives.ReadUInt16BigEndian(span[ids..]);
                 BinaryPrimitives.WriteUInt16BigEndian(span[ids..], BinaryPrimitives.ReadUInt16BigEndian(span[(ids + 2)..]));
                 BinaryPrimitives.WriteUInt16BigEndian(span[(ids + 2)..], first);
+                break;
+            case Damage.FixedSizeImagesShared:
+                // The large strike's format 2 subtable over the small one's images: their glyphs' records, which cost
+                // nothing in CBLC, must at least have image data of their own.
+                BinaryPrimitives.WriteUInt32BigEndian(span[(subtables[2] + 4)..], BinaryPrimitives.ReadUInt32BigEndian(span[(strikes[0].Subtables[2] + 4)..]));
                 break;
         }
         var error = Assert.Throws<InvalidFontException>(() => FontFile.Load(data));

@@ -24,6 +24,14 @@ namespace Cis.Text;
 /// <para>
 /// <c>flip</c> is Apple's: the referenced glyph's image mirrored left to right in place.
 /// </para>
+/// <para>
+/// Every strike holds an offset for every glyph, and strikes may not overlap, so the table spends four bytes on each
+/// glyph in each strike: classifying the glyphs costs the table's size, as does bounding all of them. One glyph,
+/// though, may be in a great many strikes of a font of few glyphs, and drawing it would look in each one that lacks it
+/// on the way to the next that has it, every time it is drawn. So the strikes that have an image for a glyph are found
+/// once, when it is first drawn or bounded, and kept (<see cref="Located"/>): drawing it again tries at most
+/// <see cref="StrikeOrder.MaxAttempts"/> of them, however many strikes the table has.
+/// </para>
 /// </remarks>
 internal sealed class ColorBitmaps : IBitmapGlyphs
 {
@@ -45,6 +53,9 @@ internal sealed class ColorBitmaps : IBitmapGlyphs
 
     /// <summary>For each glyph, whether some strike resolves it to a PNG record.</summary>
     private readonly bool[] _hasBitmap;
+
+    /// <summary>For each glyph found so far, the strikes (indices in size order) that resolve it to a PNG record.</summary>
+    private readonly int[]?[] _located;
 
     /// <summary>
     /// Reads the table, or returns null when its version is not one this reads. Throws
@@ -97,6 +108,7 @@ internal sealed class ColorBitmaps : IBitmapGlyphs
         _ppems = Array.ConvertAll(_strikes, strike => sbix.U16(strike));
         Array.Sort(_ppems, _strikes);
 
+        _located = new int[]?[glyphCount];
         _hasBitmap = new bool[glyphCount];
         for (var g = 0; g < glyphCount; g++)
         {
@@ -126,13 +138,14 @@ internal sealed class ColorBitmaps : IBitmapGlyphs
     public bool Emit(ushort glyphId, float pixelsPerEm, float unitsPerEm, Point origin, IColorGlyphSink sink)
     {
         if (!HasBitmap(glyphId)) return false;
-        var first = StrikeOrder.Preferred(_ppems, pixelsPerEm);
-        var attempts = 0;
-        for (var n = 0; n < _strikes.Length && attempts < StrikeOrder.MaxAttempts; n++)
+        // The strikes in order of preference, skipping those without an image for the glyph: the located ones from
+        // the first preferred onwards, then those before it.
+        var located = Located(glyphId);
+        var first = StrikeOrder.Start(located, StrikeOrder.Preferred(_ppems, pixelsPerEm));
+        for (var n = 0; n < located.Length && n < StrikeOrder.MaxAttempts; n++)
         {
-            var i = StrikeOrder.Candidate(first, n, _strikes.Length);
+            var i = located[StrikeOrder.Candidate(first, n, located.Length)];
             if (!Resolve(_strikes[i], glyphId, out var record, out var mirrored)) continue;
-            attempts++;
             if (!PngDecoder.TryDecode(Image(record), out var image, ColorGlyphRasterizer.MaxPixels)) continue;
             var destination = Place(record, image.Width, image.Height, unitsPerEm / _ppems[i], origin);
             if (mirrored)
@@ -160,7 +173,7 @@ internal sealed class ColorBitmaps : IBitmapGlyphs
     {
         var bounds = Rect.Empty;
         if (!HasBitmap(glyphId)) return bounds;
-        for (var i = 0; i < _strikes.Length; i++)
+        foreach (var i in Located(glyphId))
         {
             if (!Resolve(_strikes[i], glyphId, out var record, out _) || !PngDecoder.TryReadSize(Image(record), out var width, out var height)) continue;
             var placed = Place(record, width, height, unitsPerEm / _ppems[i], origin);
@@ -178,6 +191,23 @@ internal sealed class ColorBitmaps : IBitmapGlyphs
         var left = origin.X + (_sbix.I16(record.Offset) * unitsPerPixel);
         var bottom = origin.Y + (_sbix.I16(record.Offset + 2) * unitsPerPixel);
         return new Rect(left, bottom, width * unitsPerPixel, height * unitsPerPixel);
+    }
+
+    /// <summary>
+    /// The strikes, by their indices in size order, that resolve the glyph to a PNG record: found on first use and kept.
+    /// Threads racing on one glyph find the same strikes, so whichever list is kept is right.
+    /// </summary>
+    private int[] Located(ushort glyphId)
+    {
+        if (Volatile.Read(ref _located[glyphId]) is { } known) return known;
+        var located = new List<int>();
+        for (var i = 0; i < _strikes.Length; i++)
+        {
+            if (Resolve(_strikes[i], glyphId, out _, out _)) located.Add(i);
+        }
+        var list = located.ToArray();
+        Volatile.Write(ref _located[glyphId], list);
+        return list;
     }
 
     /// <summary>The image data of a PNG record: what follows its 8-byte header.</summary>
