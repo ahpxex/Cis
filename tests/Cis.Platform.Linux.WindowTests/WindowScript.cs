@@ -14,8 +14,8 @@ namespace Cis.Platform.Linux.WindowTests;
 /// text (as the compositor's input method, <c>zwp_input_method_v2</c>), automation's input, the clipboard and the
 /// primary selection with another client (<c>wl-copy</c>, <c>wl-paste</c>), drags into the window, out of it and
 /// within it (with another client's window, <see cref="DragPeer"/>), resizing, full screen, the output's scale
-/// changing, a window that draws its own frame moved by its title bar and resized by its edge, and closing as the
-/// compositor asks.
+/// changing, a window that draws its own frame moved by its title bar and resized by its edge, media played on the
+/// event loop, and closing as the compositor asks.
 /// </summary>
 /// <remarks>
 /// It expects a wlroots compositor (sway) that floats the window, so it keeps the size it asks for, with one output;
@@ -127,6 +127,7 @@ internal sealed partial class WindowScript(InputDevices devices) : IApplication,
         await Resizing(view);
         await OutputScale(view);
         await OwnFrame();
+        await Media();
         await Closing(view);
     }
 

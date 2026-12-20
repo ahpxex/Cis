@@ -15,4 +15,9 @@
     <ProjectReference Include="../../src/Cis.Platform.Linux/Cis.Platform.Linux.csproj" />
   </ItemGroup>
 
+  <!-- The gallery's clip, which the media tests play. -->
+  <ItemGroup>
+    <None Include="../../samples/Cis.Gallery/Assets/sample.mp4" Link="sample.mp4" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

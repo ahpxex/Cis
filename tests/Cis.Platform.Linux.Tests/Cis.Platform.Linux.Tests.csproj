@@ -37,4 +37,9 @@
     <ProjectReference Include="../Cis.Platform.Linux.WindowTests/Cis.Platform.Linux.WindowTests.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
+  <!-- The gallery's clip, which the media tests play. -->
+  <ItemGroup>
+    <None Include="../../samples/Cis.Gallery/Assets/sample.mp4" Link="sample.mp4" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
