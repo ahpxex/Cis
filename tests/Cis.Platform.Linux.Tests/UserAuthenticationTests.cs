@@ -43,7 +43,60 @@ public sealed class UserAuthenticationTests : IDisposable
 
     private PamStack WithFingerprints() => WritePam(("polkit-1", "auth sufficient pam_fprintd.so\nauth required pam_unix.so\n"));
 
-    private static LinuxUserAuthentication Start(UiThread ui, PrivateBus system, PamStack pam) => new(ui.Dispatcher, AppId, () => system.ConnectAsync(), pam);
+    /// <summary>Starts it on <paramref name="ui"/> with a system bus connection of the test's delivering there, as the platform's does.</summary>
+    private static async Task<Started> StartAsync(UiThread ui, PrivateBus system, PamStack pam, TimeSpan? fingersInterval = null)
+    {
+        var bus = await system.ConnectAsync(ui.Context).Within();
+        var authentication = await ui.Run(() =>
+        {
+            var started = LinuxUserAuthentication.Start(ui.Dispatcher, AppId, () => Task.FromResult<DBusConnection?>(bus), pam);
+            if (fingersInterval is { } interval) started.FingersInterval = interval;
+            return started;
+        });
+        return new Started(ui, bus, authentication);
+    }
+
+    private sealed class Started(UiThread ui, DBusConnection bus, LinuxUserAuthentication authentication) : IAsyncDisposable
+    {
+        public LinuxUserAuthentication Authentication => authentication;
+
+        public DBusConnection Bus => bus;
+
+        /// <summary>Waits for the first read.</summary>
+        public Task ReadAsync() => authentication.Started.Within();
+
+        public Task<bool> CanAuthenticate() => ui.Run(() => authentication.CanAuthenticate);
+
+        public Task<Biometry> Biometry() => ui.Run(() => authentication.Biometry);
+
+        public Task<AuthenticationResult> AuthenticateAsync(string reason, bool biometricsOnly = false) => ui.Run(() => authentication.AuthenticateAsync(reason, biometricsOnly));
+
+        /// <summary>Starts asking, returning the task without waiting for it.</summary>
+        public async Task<Task<AuthenticationResult>> StartAuthenticating(string reason)
+        {
+            Task<AuthenticationResult>? asking = null;
+            await ui.Run(() => { asking = authentication.AuthenticateAsync(reason); });
+            return asking!;
+        }
+
+        /// <summary>Waits until <paramref name="condition"/>, read on the UI thread, holds.</summary>
+        public async Task UntilAsync(Func<LinuxUserAuthentication, bool> condition, string what)
+        {
+            var deadline = DateTime.UtcNow + Waits.Timeout;
+            while (!await ui.Run(() => condition(authentication)))
+            {
+                if (DateTime.UtcNow > deadline) Assert.Fail($"Waited {Waits.Timeout.TotalSeconds:0} seconds for {what}.");
+                await Task.Delay(10, TestContext.Current.CancellationToken);
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await ui.Run(authentication.Dispose);
+            bus.Dispose();
+            ui.ThrowIfFailed();
+        }
+    }
 
     // The authority's answer to a check: authorized, a challenge, and its details.
     private static void Answer(DBusMethodCall call, bool authorized, bool challenge, params (string Key, string Value)[] details)
@@ -93,7 +146,10 @@ public sealed class UserAuthenticationTests : IDisposable
         });
 
     /// <summary>An fprintd whose default reader has <paramref name="fingers"/> enrolled (none: its error).</summary>
-    private static async Task<FakeService> FprintAsync(PrivateBus system, params string[] fingers)
+    private static Task<FakeService> FprintAsync(PrivateBus system, params string[] fingers) => FprintAsync(system, () => fingers);
+
+    /// <summary>An fprintd whose default reader has the fingers <paramref name="fingers"/> says enrolled as it is asked.</summary>
+    private static async Task<FakeService> FprintAsync(PrivateBus system, Func<string[]> fingers)
     {
         const string Device = "/net/reactivated/Fprint/Device/0";
         var service = await FakeService.StartAsync(system, Fprint.ServiceName, Fprint.ManagerPath, s_fprintManager, call =>
@@ -104,13 +160,14 @@ public sealed class UserAuthenticationTests : IDisposable
         });
         _ = service.Connection.RegisterObject(Device, DBusObject.Of(new TestInterface(s_fprintDevice, call =>
         {
-            if (fingers.Length == 0)
+            var enrolled = fingers();
+            if (enrolled.Length == 0)
             {
                 call.ReplyError(Fprint.NoEnrolledPrintsError, "No fingerprints enrolled");
                 return true;
             }
             var reply = call.CreateReply("as");
-            reply.WriteValue(DBusValue.StringArray(fingers));
+            reply.WriteValue(DBusValue.StringArray(enrolled));
             call.Reply(reply);
             return true;
         })));
@@ -118,15 +175,16 @@ public sealed class UserAuthenticationTests : IDisposable
     }
 
     [Fact]
-    public async Task It_can_authenticate_where_polkit_would_ask_and_checks_the_apps_general_action_without_asking()
+    public async Task It_reads_as_it_starts_whether_polkit_would_ask_checking_the_apps_general_action_without_asking()
     {
         using var system = new PrivateBus();
         system.Require();
         using var authority = await AuthorityAsync(system, (call, _) => Answer(call, authorized: false, challenge: true));
         using var ui = new UiThread();
-        using var authentication = Start(ui, system, WritePam());
+        await using var started = await StartAsync(ui, system, WritePam());
 
-        Assert.True(await ui.Run(() => authentication.CanAuthenticate));
+        await started.ReadAsync();
+        Assert.True(await started.CanAuthenticate());
         var (member, arguments) = authority.NextCall();
         Assert.Equal("CheckAuthorization", member);
         // The subject is the app's connection, whose process and user polkit looks up itself.
@@ -134,13 +192,102 @@ public sealed class UserAuthenticationTests : IDisposable
         var subject = arguments[0][1];
         Assert.Equal(1, subject.Count);
         Assert.Equal("name", subject[0][0].AsString());
-        Assert.StartsWith(":", subject[0][1].AsVariant().AsString(), StringComparison.Ordinal);
+        Assert.Equal(started.Bus.UniqueName, subject[0][1].AsVariant().AsString());
         Assert.Equal(General, arguments[1].AsString());
         // No details (an app that isn't root may pass none) and no asking.
         Assert.Equal(0, arguments[2].Count);
         Assert.Equal(0u, arguments[3].AsUInt32());
         Assert.Equal("", arguments[4].AsString());
-        ui.ThrowIfFailed();
+        // Read once: the properties answer with it.
+        Assert.True(await started.CanAuthenticate());
+        Assert.Empty(authority.Calls);
+    }
+
+    [Fact]
+    public async Task Until_polkit_answers_it_cant_authenticate_and_a_polkit_that_never_answers_leaves_the_ui_thread_free()
+    {
+        using var system = new PrivateBus();
+        system.Require();
+        using var checks = new System.Collections.Concurrent.BlockingCollection<DBusMethodCall>();
+        using var authority = await AuthorityAsync(system, (call, _) => checks.Add(call));
+        using var fprint = await FprintAsync(system, "right-index-finger");
+        using var ui = new UiThread();
+        await using var started = await StartAsync(ui, system, WithFingerprints());
+
+        Assert.True(checks.TryTake(out var first, Waits.Timeout));
+        var clock = Stopwatch.StartNew();
+        Assert.False(await started.CanAuthenticate());
+        Assert.Equal(Biometry.None, await started.Biometry());
+        // Asking waits for polkit as the UI thread goes on.
+        var asking = await started.StartAuthenticating("unlock your journal");
+        Assert.False(await started.CanAuthenticate());
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"The properties took {clock.Elapsed.TotalMilliseconds:0} ms.");
+        Assert.False(started.Authentication.Started.IsCompleted);
+        Assert.False(asking.IsCompleted);
+
+        // Once polkit answers, what it said is known.
+        Answer(first, authorized: false, challenge: true);
+        await started.ReadAsync();
+        Assert.True(await started.CanAuthenticate());
+        Assert.Equal(Biometry.Fingerprint, await started.Biometry());
+        Assert.False(asking.IsCompleted);
+        await started.DisposeAsync();
+        Assert.Equal(AuthenticationResult.Cancelled, await asking.Within());
+    }
+
+    [Fact]
+    public async Task What_polkit_says_changed_is_read_again()
+    {
+        using var system = new PrivateBus();
+        system.Require();
+        var installed = false;
+        using var authority = await AuthorityAsync(system, (call, check) =>
+        {
+            if (Volatile.Read(ref installed)) Answer(call, authorized: false, challenge: true);
+            else call.ReplyError(Polkit.FailedError, $"Action {check.Action} is not registered");
+        });
+        using var ui = new UiThread();
+        await using var started = await StartAsync(ui, system, WritePam());
+        await started.ReadAsync();
+        Assert.False(await started.CanAuthenticate());
+
+        // The app's package installed: polkit says its actions changed.
+        Volatile.Write(ref installed, true);
+        authority.Signal(Polkit.AuthorityPath, Polkit.AuthorityInterface, "Changed", "", _ => { });
+        await started.UntilAsync(a => a.CanAuthenticate, "the action to be read again");
+
+        Volatile.Write(ref installed, false);
+        authority.Signal(Polkit.AuthorityPath, Polkit.AuthorityInterface, "Changed", "", _ => { });
+        await started.UntilAsync(a => !a.CanAuthenticate, "the action removed to be read again");
+    }
+
+    [Fact]
+    public async Task Polkit_and_fprintd_starting_are_read_again_and_the_fingers_as_the_biometry_is_read()
+    {
+        using var system = new PrivateBus();
+        system.Require();
+        using var ui = new UiThread();
+        await using var started = await StartAsync(ui, system, WithFingerprints(), fingersInterval: TimeSpan.MaxValue);
+        await started.ReadAsync();
+        Assert.False(await started.CanAuthenticate());
+
+        // polkit starts.
+        using var authority = await AuthorityAsync(system, (call, _) => Answer(call, authorized: false, challenge: true));
+        await started.UntilAsync(a => a.CanAuthenticate, "polkit to be read as it started");
+        Assert.Equal(Biometry.None, await started.Biometry());
+
+        // fprintd starts.
+        var fingers = new[] { "right-index-finger" };
+        using (var fprint = await FprintAsync(system, () => Volatile.Read(ref fingers)))
+        {
+            await started.UntilAsync(a => a.Biometry == Biometry.Fingerprint, "fprintd to be read as it started");
+
+            // Fingers deleted: fprintd says nothing, the biometry's read reads them again.
+            Volatile.Write(ref fingers, []);
+            Assert.Equal(Biometry.Fingerprint, await started.Biometry());
+            started.Authentication.FingersInterval = TimeSpan.Zero;
+            await started.UntilAsync(a => a.Biometry == Biometry.None, "the fingers to be read again");
+        }
     }
 
     [Fact]
@@ -150,10 +297,11 @@ public sealed class UserAuthenticationTests : IDisposable
         system.Require();
         using var authority = await AuthorityAsync(system, (call, _) => Answer(call, authorized: true, challenge: false));
         using var ui = new UiThread();
-        using var authentication = Start(ui, system, WritePam());
+        await using var started = await StartAsync(ui, system, WritePam());
 
-        Assert.True(await ui.Run(() => authentication.CanAuthenticate));
-        Assert.Equal(AuthenticationResult.Succeeded, await ui.Run(() => authentication.AuthenticateAsync("unlock your journal")));
+        await started.ReadAsync();
+        Assert.True(await started.CanAuthenticate());
+        Assert.Equal(AuthenticationResult.Succeeded, await started.AuthenticateAsync("unlock your journal"));
     }
 
     [Fact]
@@ -164,31 +312,39 @@ public sealed class UserAuthenticationTests : IDisposable
         using var ui = new UiThread();
 
         // No authority on the bus at all.
-        using (var authentication = Start(ui, system, WithFingerprints()))
+        await using (var started = await StartAsync(ui, system, WithFingerprints()))
         {
-            Assert.False(await ui.Run(() => authentication.CanAuthenticate));
-            Assert.Equal(Biometry.None, await ui.Run(() => authentication.Biometry));
-            Assert.Equal(AuthenticationResult.Unavailable, await ui.Run(() => authentication.AuthenticateAsync("unlock your journal")));
+            await started.ReadAsync();
+            Assert.False(await started.CanAuthenticate());
+            Assert.Equal(Biometry.None, await started.Biometry());
+            Assert.Equal(AuthenticationResult.Unavailable, await started.AuthenticateAsync("unlock your journal"));
         }
+
+        // No system bus.
+        var alone = await ui.Run(() => LinuxUserAuthentication.Start(ui.Dispatcher, AppId, () => Task.FromResult<DBusConnection?>(null), WithFingerprints()));
+        await alone.Started.Within();
+        Assert.False(await ui.Run(() => alone.CanAuthenticate));
+        Assert.Equal(AuthenticationResult.Unavailable, await ui.Run(() => alone.AuthenticateAsync("unlock your journal")));
+        await ui.Run(alone.Dispose);
 
         var registered = true;
         using var authority = await AuthorityAsync(system, (call, check) =>
         {
-            if (registered) Answer(call, authorized: false, challenge: false);
+            if (Volatile.Read(ref registered)) Answer(call, authorized: false, challenge: false);
             else call.ReplyError(Polkit.FailedError, $"Action {check.Action} is not registered");
         });
         using var fprint = await FprintAsync(system, "right-index-finger");
         foreach (var answer in new[] { "refused", "not registered" })
         {
-            registered = answer == "refused";
-            using var authentication = Start(ui, system, WithFingerprints());
-            Assert.False(await ui.Run(() => authentication.CanAuthenticate));
-            Assert.Equal(Biometry.None, await ui.Run(() => authentication.Biometry));
-            Assert.Equal(AuthenticationResult.Unavailable, await ui.Run(() => authentication.AuthenticateAsync("unlock your journal")));
+            Volatile.Write(ref registered, answer == "refused");
+            await using var started = await StartAsync(ui, system, WithFingerprints());
+            await started.ReadAsync();
+            Assert.False(await started.CanAuthenticate());
+            Assert.Equal(Biometry.None, await started.Biometry());
+            Assert.Equal(AuthenticationResult.Unavailable, await started.AuthenticateAsync("unlock your journal"));
         }
         // Never asking the user.
         Assert.DoesNotContain(authority.Calls, call => call.Member == "CheckAuthorization" && call.Arguments[3].AsUInt32() != 0);
-        ui.ThrowIfFailed();
     }
 
     [Theory]
@@ -201,11 +357,12 @@ public sealed class UserAuthenticationTests : IDisposable
         system.Require();
         using var authority = await AuthorityAsync(system, (call, check) => Answer(call, authorized: check.Flags != 0, challenge: check.Flags == 0));
         using var ui = new UiThread();
-        using var authentication = Start(ui, system, WritePam());
+        await using var started = await StartAsync(ui, system, WritePam());
+        await started.ReadAsync();
 
         var (result, onUi) = await ui.Run(async () =>
         {
-            var result = await authentication.AuthenticateAsync(reason);
+            var result = await started.Authentication.AuthenticateAsync(reason);
             return (result, ui.Dispatcher.CheckAccess());
         });
         Assert.Equal(AuthenticationResult.Succeeded, result);
@@ -217,7 +374,6 @@ public sealed class UserAuthenticationTests : IDisposable
         // Named, so that it can be cancelled.
         Assert.NotEqual("", check.Arguments[4].AsString());
         Assert.Contains(authority.Calls, call => call.Member == "EnumerateActions");
-        ui.ThrowIfFailed();
     }
 
     [Theory]
@@ -236,24 +392,25 @@ public sealed class UserAuthenticationTests : IDisposable
             else Answer(call, authorized, challenge);
         });
         using var ui = new UiThread();
-        using var authentication = Start(ui, system, WritePam());
+        await using var started = await StartAsync(ui, system, WritePam());
 
-        Assert.Equal(expected, await ui.Run(() => authentication.AuthenticateAsync("unlock your journal")));
-        ui.ThrowIfFailed();
+        Assert.Equal(expected, await started.AuthenticateAsync("unlock your journal"));
     }
 
     [Fact]
-    public async Task Biometry_only_is_unavailable_without_asking_polkit()
+    public async Task Biometry_only_is_unavailable_without_asking()
     {
         using var system = new PrivateBus();
         system.Require();
         using var authority = await AuthorityAsync(system, (call, _) => Answer(call, authorized: false, challenge: true));
         using var fprint = await FprintAsync(system, "right-index-finger");
         using var ui = new UiThread();
-        using var authentication = Start(ui, system, WithFingerprints());
+        await using var started = await StartAsync(ui, system, WithFingerprints());
+        await started.ReadAsync();
+        Assert.Equal(Biometry.Fingerprint, await started.Biometry());
 
-        Assert.Equal(AuthenticationResult.Unavailable, await ui.Run(() => authentication.AuthenticateAsync("unlock your journal", biometricsOnly: true)));
-        Assert.Empty(authority.Calls);
+        Assert.Equal(AuthenticationResult.Unavailable, await started.AuthenticateAsync("unlock your journal", biometricsOnly: true));
+        Assert.DoesNotContain(authority.Calls, call => call.Member == "EnumerateActions" || call.Arguments[3].AsUInt32() != 0);
     }
 
     [Fact]
@@ -261,29 +418,29 @@ public sealed class UserAuthenticationTests : IDisposable
     {
         using var system = new PrivateBus();
         system.Require();
-        var asking = new TaskCompletionSource<(DBusMethodCall Call, string Cancellation)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var asking = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var authority = await AuthorityAsync(system, (call, check) =>
         {
             if (check.Flags == 0) Answer(call, authorized: false, challenge: true);
             // The agent's dialog is up: the answer waits for the user.
-            else asking.SetResult((call, check.Cancellation));
+            else asking.SetResult(check.Cancellation);
         });
         using var ui = new UiThread();
-        var authentication = Start(ui, system, WritePam());
+        var started = await StartAsync(ui, system, WritePam());
 
-        Task<AuthenticationResult>? result = null;
-        await ui.Run(() => { result = authentication.AuthenticateAsync("unlock your journal"); });
-        var (_, cancellation) = await asking.Task.Within();
-        Assert.False(result!.IsCompleted);
+        var result = await started.StartAuthenticating("unlock your journal");
+        var cancellation = await asking.Task.Within();
+        Assert.False(result.IsCompleted);
 
-        await ui.Run(authentication.Dispose);
+        await ui.Run(started.Authentication.Dispose);
         Assert.Equal(AuthenticationResult.Cancelled, await result.Within());
         var (member, arguments) = authority.NextCall();
         while (member != "CancelCheckAuthorization") (member, arguments) = authority.NextCall();
         Assert.Equal(cancellation, arguments[0].AsString());
-        // Disposed, it asks no more.
-        Assert.Equal(AuthenticationResult.Unavailable, await ui.Run(() => authentication.AuthenticateAsync("unlock your journal")));
-        ui.ThrowIfFailed();
+        // Disposed, it says it can't and asks no more.
+        Assert.False(await started.CanAuthenticate());
+        Assert.Equal(AuthenticationResult.Unavailable, await started.AuthenticateAsync("unlock your journal"));
+        await started.DisposeAsync();
     }
 
     [Fact]
@@ -294,29 +451,26 @@ public sealed class UserAuthenticationTests : IDisposable
         using var authority = await AuthorityAsync(system, (call, _) => Answer(call, authorized: false, challenge: true));
         using var ui = new UiThread();
 
+        async Task<Biometry> BiometryAsync(PamStack pam)
+        {
+            await using var started = await StartAsync(ui, system, pam);
+            await started.ReadAsync();
+            return await started.Biometry();
+        }
+
         // No fprintd.
-        using (var authentication = Start(ui, system, WithFingerprints()))
-            Assert.Equal(Biometry.None, await ui.Run(() => authentication.Biometry));
-
+        Assert.Equal(Biometry.None, await BiometryAsync(WithFingerprints()));
         using (var fprint = await FprintAsync(system))
-        using (var authentication = Start(ui, system, WithFingerprints()))
-            Assert.Equal(Biometry.None, await ui.Run(() => authentication.Biometry));
-
+            Assert.Equal(Biometry.None, await BiometryAsync(WithFingerprints()));
         using (var fprint = await FprintAsync(system, "right-index-finger"))
         {
-            using (var authentication = Start(ui, system, WithFingerprints()))
-            {
-                Assert.Equal(Biometry.Fingerprint, await ui.Run(() => authentication.Biometry));
-                var (member, arguments) = fprint.NextCall();
-                Assert.Equal("GetDefaultDevice", member);
-                Assert.Empty(arguments);
-            }
-
+            Assert.Equal(Biometry.Fingerprint, await BiometryAsync(WithFingerprints()));
+            var (member, arguments) = fprint.NextCall();
+            Assert.Equal("GetDefaultDevice", member);
+            Assert.Empty(arguments);
             // Enrolled, but polkit's stack only takes the password.
-            using var passwordOnly = Start(ui, system, WritePam(("polkit-1", "auth required pam_unix.so\n")));
-            Assert.Equal(Biometry.None, await ui.Run(() => passwordOnly.Biometry));
+            Assert.Equal(Biometry.None, await BiometryAsync(WritePam(("polkit-1", "auth required pam_unix.so\n"))));
         }
-        ui.ThrowIfFailed();
     }
 
     [Fact]
@@ -328,10 +482,11 @@ public sealed class UserAuthenticationTests : IDisposable
         system.Require();
         using var authority = await AuthorityAsync(system, (call, _) => Answer(call, authorized: false, challenge: true));
         await using var session = await ShellSession.StartAsync(bus, system);
+        // Read on the platform's system bus as the run started, before the launch.
+        var (_, arguments) = authority.NextCall();
         await session.LaunchAsync();
 
         Assert.True(await session.Ui.Run(() => session.Platform.UserAuthentication!.CanAuthenticate));
-        var (_, arguments) = authority.NextCall();
         Assert.Equal(LinuxApp.Id + ".authenticate", arguments[1].AsString());
 
         await session.StopAsync();
@@ -407,9 +562,11 @@ public sealed class UserAuthenticationTests : IDisposable
                 : (declared.Annotations[LinuxUserAuthentication.ReasonAnnotation], declared.Id, declared.Message);
         }
         using var ui = new UiThread();
-        var authentication = new LinuxUserAuthentication(ui.Dispatcher, appId, () => DBusConnection.ConnectSystemBusAsync(), PamStack.System);
+        using var bus = await DBusConnection.ConnectSystemBusAsync(new DBusConnectionOptions { Context = ui.Context }, TestContext.Current.CancellationToken).Within();
+        var authentication = await ui.Run(() => LinuxUserAuthentication.Start(ui.Dispatcher, appId!, () => Task.FromResult<DBusConnection?>(bus), PamStack.System));
         try
         {
+            await authentication.Started.Within();
             Assert.True(await ui.Run(() => authentication.CanAuthenticate));
             Assert.Equal(AuthenticationResult.Unavailable, await ui.Run(() => authentication.AuthenticateAsync(reason)));
 
