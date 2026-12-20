@@ -24,7 +24,7 @@ internal sealed class UiThread : IDisposable
             var dispatcher = new Dispatcher(() => _wake.Release());
             dispatcher.UnhandledException += (_, e) =>
             {
-                lock (Failures) Failures.Add(e.Exception);
+                Failures.Add(e.Exception);
                 e.Handled = true;
             };
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
@@ -42,8 +42,8 @@ internal sealed class UiThread : IDisposable
 
     public Dispatcher Dispatcher { get; }
 
-    /// <summary>What the posted work threw.</summary>
-    public List<Exception> Failures { get; } = [];
+    /// <summary>What the posted work threw, as the application's bugs do.</summary>
+    public Recorder<Exception> Failures { get; } = new();
 
     /// <summary>Runs <paramref name="action"/> on the thread, waiting for it within the tests' timeout.</summary>
     public Task Run(Action action) => Dispatcher.InvokeAsync(action).Within();
@@ -58,10 +58,7 @@ internal sealed class UiThread : IDisposable
     /// <summary>Fails the test with what the posted work threw.</summary>
     public void ThrowIfFailed()
     {
-        lock (Failures)
-        {
-            if (Failures.Count > 0) throw new AggregateException("The UI thread's work threw.", Failures);
-        }
+        if (Failures.Items is { Count: > 0 } thrown) throw new AggregateException("The UI thread's work threw.", thrown);
     }
 
     public void Dispose()

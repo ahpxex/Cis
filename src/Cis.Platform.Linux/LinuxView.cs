@@ -707,6 +707,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         if (visible == _reportedVisible || _platform.Failed) return;
         _reportedVisible = visible;
         _handler.OnVisibilityChanged(visible);
+        _platform.Accessibility?.OnWindowChanged(this);
     }
 
     /// <summary>The seat's keyboard entered or left the window.</summary>
@@ -726,6 +727,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         if (focused == _focused || _platform.Failed) return;
         _focused = focused;
         _handler.OnFocusChanged(focused);
+        _platform.Accessibility?.OnWindowChanged(this);
     }
 
     /// <summary>The handler, for the seat's input.</summary>
