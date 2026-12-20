@@ -87,6 +87,11 @@ public sealed class FontFace
         // Apple bitmap-only fonts carry their header as bhed, so that readers without bitmap support skip them.
         if (!_tables.ContainsKey(Tags.Make("head")) && _tables.ContainsKey(Tags.Make("bhed")))
             InvalidFontException.Throw("The font has only embedded bitmaps (bhed), which are not supported.");
+        // Fonts with no outlines that draw from embedded bitmap strikes, Google's color ones (CBDT, as Noto Color Emoji
+        // on Linux) or monochrome ones (EBDT), are the same: the reader draws no embedded bitmaps but sbix's, so loaded,
+        // one would map characters to glyphs that draw nothing, where layout could fall back on a face that draws them.
+        if (!HasAnyTable("glyf", "CFF ", "CFF2", "sbix") && FirstTable("CBDT", "EBDT") is { } bitmaps)
+            InvalidFontException.Throw($"The font has only embedded bitmaps ({bitmaps}), which are not supported.");
         var head = Required("head");
         if (head.Length < 54) InvalidFontException.Throw("The head table is too short.");
         UnitsPerEm = head.U16(18);
@@ -269,6 +274,19 @@ public sealed class FontFace
 
     /// <summary>The table with <paramref name="tag"/>, or empty bytes when the face has none.</summary>
     internal FontBytes Table(string tag) => _tables.TryGetValue(Tags.Make(tag), out var table) ? table : default;
+
+    /// <summary>Whether the face has a table with any of <paramref name="tags"/>.</summary>
+    private bool HasAnyTable(params ReadOnlySpan<string> tags) => FirstTable(tags) is not null;
+
+    /// <summary>The first of <paramref name="tags"/> the face has a table with; null for none.</summary>
+    private string? FirstTable(params ReadOnlySpan<string> tags)
+    {
+        foreach (var tag in tags)
+        {
+            if (_tables.ContainsKey(Tags.Make(tag))) return tag;
+        }
+        return null;
+    }
 
     /// <summary>The tables of the face whose directory is at <paramref name="offset"/>, read from the file.</summary>
     internal static Dictionary<uint, FontBytes> ReadTables(FontData file, long offset)
