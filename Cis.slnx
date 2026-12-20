@@ -56,6 +56,7 @@
     <Project Path="tests/Cis.Pdf.Tests/Cis.Pdf.Tests.csproj" />
     <Project Path="tests/Cis.Platform.Headless.Tests/Cis.Platform.Headless.Tests.csproj" />
     <Project Path="tests/Cis.Platform.Tests/Cis.Platform.Tests.csproj" />
+    <Project Path="tests/Cis.Platform.Linux.Tests/Cis.Platform.Linux.Tests.csproj" />
     <Project Path="tests/Cis.Platform.MacOS.Tests/Cis.Platform.MacOS.Tests.csproj" />
     <Project Path="tests/Cis.Platform.MacOS.WindowTests/Cis.Platform.MacOS.WindowTests.csproj" />
     <Project Path="tests/Cis.Platform.Windows.Tests/Cis.Platform.Windows.Tests.csproj" />
