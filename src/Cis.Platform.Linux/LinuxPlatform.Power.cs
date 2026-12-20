@@ -29,7 +29,8 @@ namespace Cis.Platform.Linux;
 /// </para>
 /// <para>
 /// The system bus is connected as the run starts, along with the session bus, and what it says is read before the
-/// launch where that is quick enough, so the app starts with it; nothing is told before the launch. Without a system bus,
+/// launch where that is quick enough, so the app starts with it (as is what polkit and fprintd say of authenticating
+/// the user, <see cref="LinuxUserAuthentication"/>); nothing is told before the launch. Without a system bus,
 /// logind or UPower the session counts as unlocked and the power as unknown.
 /// </para>
 /// </remarks>
@@ -113,12 +114,15 @@ public sealed partial class LinuxPlatform
         }
         _systemBus = bus;
         _systemBusStarted.TrySetResult(bus);
-        await Task.WhenAll(WatchLoginAsync(bus), WatchPowerAsync(bus)).ConfigureAwait(true);
+        await Task.WhenAll(WatchLoginAsync(bus), WatchPowerAsync(bus), StartUserAuthentication().Started).ConfigureAwait(true);
     }
 
     private void StopSystem()
     {
         _systemBusStarted.TrySetResult(null);
+        // A check under way is cancelled, its dialog closed.
+        _userAuthentication?.Dispose();
+        _userAuthentication = null;
         foreach (var match in _systemMatches) match.Dispose();
         _systemMatches.Clear();
         _sleepDelay?.Dispose();

@@ -276,7 +276,7 @@ public static class SettingsWindow
             Biometry.FaceId => "Face ID",
             Biometry.OpticId => "Optic ID",
             Biometry.WindowsHelloFace => "your face",
-            Biometry.WindowsHelloFingerprint => "your fingerprint",
+            Biometry.WindowsHelloFingerprint or Biometry.Fingerprint => "your fingerprint",
             _ => null,
         };
         return biometry is null
