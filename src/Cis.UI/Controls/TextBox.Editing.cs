@@ -102,6 +102,7 @@ public partial class TextBox
                 return editable && Transpose(layout);
             case TextCommandKind.SelectAll:
                 SelectAll();
+                PublishSelection();
                 return true;
             case TextCommandKind.Copy:
                 return Copy();
@@ -111,7 +112,7 @@ public partial class TextBox
                 return true;
             case TextCommandKind.Paste:
                 if (!editable) return false;
-                Paste();
+                Paste(Window?.Clipboard);
                 return true;
             case TextCommandKind.Undo:
             case TextCommandKind.Redo:
@@ -208,6 +209,7 @@ public partial class TextBox
         _buffer.Select(command.Extend ? _buffer.Anchor : moved.Offset, moved);
         if (!keepGoal) _goalX = null;
         SelectionMoved(told | TextInputChanges.Selection);
+        if (command.Extend) PublishSelection();
         return true;
     }
 
@@ -314,16 +316,17 @@ public partial class TextBox
         return true;
     }
 
-    private void Paste()
+    /// <summary>Pastes the text of <paramref name="clipboard"/> (the clipboard, or the primary selection) over the selection.</summary>
+    private void Paste(IClipboard? clipboard)
     {
-        if (Window?.Clipboard is not { } clipboard) return;
+        if (clipboard is null) return;
         var read = clipboard.GetTextAsync();
         if (read.IsCompletedSuccessfully) InsertPasted(read.Result);
         else PasteWhenRead(read);
     }
 
     /// <summary>
-    /// Pastes text the clipboard reads from another process (as on Wayland and X11), if the box can still take it then.
+    /// Pastes text a clipboard reads from another process (as on Wayland and X11), if the box can still take it then.
     /// </summary>
     private async void PasteWhenRead(Task<string?> read)
     {
@@ -348,6 +351,41 @@ public partial class TextBox
         Edit(_buffer.Composition ?? _buffer.Selection, text, EditKind.Other);
     }
 
+    // ---- The primary selection -------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The user selected (by dragging or clicking with the pointer, extending with the keyboard, or Select All): the
+    /// selection's text becomes the primary selection, where the platform has one (<see cref="Window.PrimarySelection"/>),
+    /// as GTK's and Qt's text boxes do. A password's never does; an empty selection, or one being composed, leaves it as
+    /// it is (another app's, or what was selected last).
+    /// </summary>
+    private void PublishSelection()
+    {
+        var selection = _buffer.Selection;
+        if (_isPassword || selection.IsEmpty || _buffer.Composition is not null || Window?.PrimarySelection is not { } primary) return;
+        primary.SetText(_buffer.GetText(selection));
+    }
+
+    /// <summary>
+    /// A press of the middle button pastes the primary selection where it is pressed, as on Linux desktops (GTK's
+    /// way): the box takes the keyboard, the caret goes to the press (a press inside the selection keeps it, which the
+    /// paste replaces), and the text goes in once read. Not in a read-only box or a password's, nor where the platform
+    /// has no primary selection: there the press is left to others, as before.
+    /// </summary>
+    private bool PastePrimaryAt(PointerEventArgs e)
+    {
+        if (_isReadOnly || _isPassword || !IsEffectivelyEnabled || Window?.PrimarySelection is not { } primary || ViewLayout() is not { } layout) return false;
+        if (!IsFocused) _ = Focus();
+        var told = EndComposition();
+        var hit = Hit(layout, e);
+        var selection = _buffer.Selection;
+        if (selection.IsEmpty || hit.Offset < selection.Start || hit.Offset > selection.End) _buffer.Select(hit.Offset, hit);
+        _goalX = null;
+        SelectionMoved(told | TextInputChanges.Selection);
+        Paste(primary);
+        return true;
+    }
+
     // ---- The pointer -----------------------------------------------------------------------------------------------
 
     protected internal override void OnPointerDown(PointerEventArgs e)
@@ -355,6 +393,11 @@ public partial class TextBox
         base.OnPointerDown(e);
         // A secondary press shows a menu (the box's own, or one around it), which it leaves unhandled for.
         if (!e.Handled && e.ChangedButton == PointerButtons.Secondary && !_selecting) PreparePressedMenu(e);
+        if (!e.Handled && e.ChangedButton == PointerButtons.Middle && !_selecting && PastePrimaryAt(e))
+        {
+            e.Handled = true;
+            return;
+        }
         if (e.Handled || e.ChangedButton != PointerButtons.Primary || _selecting || ViewLayout() is not { } layout) return;
         e.Capture(this);
         _selecting = true;
@@ -404,6 +447,8 @@ public partial class TextBox
         base.OnPointerUp(e);
         if (!_selecting || e.PointerId != _pointerId || e.ChangedButton != PointerButtons.Primary) return;
         _selecting = false;
+        // What the press and its drag selected, once it is done (not at every move).
+        PublishSelection();
         e.Handled = true;
     }
 
