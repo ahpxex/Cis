@@ -178,13 +178,13 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
         view.OnFramePointerMoved(_position);
         if (view.IsClosed) return;
         ApplyCursor(view);
-        view.Pointer.Moved(_position, PointerType.Mouse, Modifiers, 0, LinuxClock.FromEventTime(time));
+        if (TakesInput(view)) view.Pointer.Moved(_position, PointerType.Mouse, Modifiers, 0, LinuxClock.FromEventTime(time));
     }
 
     void WlPointer.IEvents.Button(nint proxy, uint serial, uint time, uint button, WlPointer.ButtonState state)
     {
         LatestSerial = serial;
-        if (_pointerView is not { } view || !Usable(view)) return;
+        if (_pointerView is not { } view || !TakesInput(view)) return;
         var which = button switch
         {
             BTN_LEFT => PointerButtons.Primary,
@@ -261,7 +261,7 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
         _axisValue = _axis120 = Vector2.Zero;
         _axisStopped = false;
         if (value == Vector2.Zero && notches == Vector2.Zero && !stopped) return;
-        if (_pointerView is not { } view || !Usable(view)) return;
+        if (_pointerView is not { } view || !TakesInput(view)) return;
         var time = LinuxClock.FromEventTime(_axisTime);
         // A wheel (or a scroll the compositor says nothing of the source of, but counts in notches) scrolls by lines.
         if (source is WlPointer.AxisSource.Wheel or WlPointer.AxisSource.WheelTilt || (source is null && notches != Vector2.Zero))
@@ -384,6 +384,8 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
         var timestamp = LinuxClock.FromEventTime(time);
         if (state == WlKeyboard.KeyState.Pressed)
         {
+            // A key pressed while a dialog of the window is up isn't the window's, nor is its release.
+            if (view.IsDialogUp) return;
             _keysDown.Add(key);
             StopRepeat();
             if (xkb.Repeats(key) && _repeatRate > 0)
@@ -428,7 +430,7 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
     /// <summary>The held key goes down again, and again after the rate's interval, while it stays held.</summary>
     private void Repeat()
     {
-        if (_keyboardView is not { } view || !Usable(view) || _xkb is not { } xkb || !_keysDown.Contains(_repeatCode)) return;
+        if (_keyboardView is not { } view || !TakesInput(view) || _xkb is not { } xkb || !_keysDown.Contains(_repeatCode)) return;
         RepeatTimer.Start(TimeSpan.FromSeconds(1.0 / _repeatRate));
         view.OnKeyDown(KeyEventOf(KeyEventKind.Down, _repeatCode, repeat: true, LinuxClock.Now), xkb, _repeatCode);
     }
@@ -532,6 +534,9 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
     }
 
     private bool Usable(LinuxView view) => !view.IsClosed && !_wayland.Platform.Failed;
+
+    /// <summary>Whether input goes to the view: it is usable, and no dialog of it is up (which takes the window's input).</summary>
+    private bool TakesInput(LinuxView view) => Usable(view) && !view.IsDialogUp;
 
     /// <summary>A view is closing: input stops going to it.</summary>
     public void OnViewClosing(LinuxView view)

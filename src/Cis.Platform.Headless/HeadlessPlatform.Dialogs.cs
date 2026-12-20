@@ -13,11 +13,15 @@ public sealed partial class HeadlessPlatform
     public AlertOptions? AlertRequest { get; private set; }
 
     /// <inheritdoc/>
+    public bool HasAlerts => Options.HasAlerts;
+
+    /// <inheritdoc/>
     public Task<AlertResult> ShowAlertAsync(AlertOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
         Dispatcher.VerifyAccess();
+        if (!Options.HasAlerts) throw new NotSupportedException("The platform has no message box (HeadlessOptions.HasAlerts is false).");
         if (_alert is not null) throw new InvalidOperationException("The app's alert is up already.");
         _alert = new TaskCompletionSource<AlertResult>();
         AlertRequest = options;

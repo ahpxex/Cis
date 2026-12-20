@@ -7,21 +7,23 @@ namespace Cis.Platform.Linux.Tests;
 
 /// <summary>
 /// A UI thread of the tests' own: a thread running a <see cref="Dispatcher"/>'s posted work, with its synchronization
-/// context, as the platform's event loop does. Exceptions the work throws are kept (<see cref="Failures"/>) rather than
-/// ending the thread.
+/// context, as the platform's event loop does, so that awaits on it come back to it. Exceptions the work throws are
+/// kept (<see cref="Failures"/>, <see cref="ThrowIfFailed"/>) rather than ending the thread.
 /// </summary>
 internal sealed class UiThread : IDisposable
 {
     private readonly Thread _thread;
-    private readonly SemaphoreSlim _wake = new(0);
+    private readonly AutoResetEvent _wake = new(false);
+    private readonly Lock _gate = new();
     private volatile bool _stopping;
+    private bool _disposed;
 
     public UiThread()
     {
         var ready = new TaskCompletionSource<Dispatcher>(TaskCreationOptions.RunContinuationsAsynchronously);
         _thread = new Thread(() =>
         {
-            var dispatcher = new Dispatcher(() => _wake.Release());
+            var dispatcher = new Dispatcher(Wake);
             dispatcher.UnhandledException += (_, e) =>
             {
                 Failures.Add(e.Exception);
@@ -32,15 +34,20 @@ internal sealed class UiThread : IDisposable
             while (!_stopping)
             {
                 dispatcher.RunPending();
-                _wake.Wait(50);
+                _wake.WaitOne(20);
             }
+            dispatcher.RunPending();
         })
         { IsBackground = true, Name = "Test UI thread" };
         _thread.Start();
         Dispatcher = ready.Task.GetAwaiter().GetResult();
+        Context = new DispatcherSynchronizationContext(Dispatcher);
     }
 
     public Dispatcher Dispatcher { get; }
+
+    /// <summary>The thread's synchronization context, for a connection to deliver on it.</summary>
+    public SynchronizationContext Context { get; }
 
     /// <summary>What the posted work threw, as the application's bugs do.</summary>
     public Recorder<Exception> Failures { get; } = new();
@@ -61,12 +68,28 @@ internal sealed class UiThread : IDisposable
         if (Failures.Items is { Count: > 0 } thrown) throw new AggregateException("The UI thread's work threw.", thrown);
     }
 
+    /// <summary>
+    /// Stops the thread. Work posted later (a continuation of something the test left under way) never runs, as on
+    /// an event loop that ended.
+    /// </summary>
     public void Dispose()
     {
         _stopping = true;
-        _wake.Release();
+        Wake();
         _thread.Join();
-        _wake.Dispose();
+        lock (_gate)
+        {
+            _disposed = true;
+            _wake.Dispose();
+        }
+    }
+
+    private void Wake()
+    {
+        lock (_gate)
+        {
+            if (!_disposed) _wake.Set();
+        }
     }
 }
 

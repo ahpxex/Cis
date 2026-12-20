@@ -816,6 +816,8 @@ public sealed partial class WinPlatform : IPlatform
     /// <summary>The app's message box while it is up, for the window tests.</summary>
     internal WinDialog? AlertDialog => _alert;
 
+    public bool HasAlerts => true;
+
     /// <inheritdoc/>
     /// <remarks>
     /// A task dialog of no window's (<see cref="WinAlert"/>), captioned with the app's name, on a thread of its own as a

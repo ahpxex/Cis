@@ -18,10 +18,11 @@ namespace Cis.UI;
 /// its body that takes it, else on its default button. Turning to another window leaves it open.
 /// </para>
 /// <para>
-/// Escape cancels it. Enter, where what has focus doesn't use it (a button presses itself, a text box of many lines
-/// starts a new line), presses the default button: the one that goes ahead, filled with the accent color; but for an
-/// action that destroys something (<see cref="IsDestructive"/>), whose button is filled with the error color, Cancel is
-/// the default, so that Enter never destroys anything unasked.
+/// Escape cancels it, unless its Cancel button is hidden (a dialog whose only ways out are its other answers, as an
+/// alert without a cancel button is). Enter, where what has focus doesn't use it (a button presses itself, a text box
+/// of many lines starts a new line), presses the default button: the one that goes ahead, filled with the accent color;
+/// but for an action that destroys something (<see cref="IsDestructive"/>), whose button is filled with the error
+/// color, Cancel is the default, so that Enter never destroys anything unasked (nor does anything, Cancel hidden).
 /// </para>
 /// <para>
 /// Going ahead or cancelling closes it first, with focus back where it was, and then raises <see cref="Confirmed"/> or
@@ -239,7 +240,7 @@ public class Dialog : Element
     }
 
     /// <summary>Closes it for an answer, with focus back where it was before what the answer does runs; whether it was open.</summary>
-    private bool CloseForAnswer()
+    internal bool CloseForAnswer()
     {
         if (_popup is not { IsOpen: true } popup) return false;
         var window = popup.Window;
@@ -359,6 +360,7 @@ public class Dialog : Element
             switch (e.Key)
             {
                 case Key.Escape:
+                    if (!_dialog._cancel.IsVisible) break;
                     e.Handled = true;
                     _dialog.Cancel();
                     break;
@@ -366,7 +368,7 @@ public class Dialog : Element
                     e.Handled = true;
                     var button = _dialog.DefaultButton;
                     if (ReferenceEquals(button, _dialog._confirm)) _dialog.Confirm();
-                    else _dialog.Cancel();
+                    else if (button.IsVisible && button.IsEffectivelyEnabled) _dialog.Cancel();
                     break;
             }
         }

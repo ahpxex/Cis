@@ -301,6 +301,7 @@ public sealed partial class LinuxPlatform : IPlatform
     {
         _views.Add(view);
         _accessibility?.OnWindowsChanged();
+        view.UpdateIdleInhibitor();
     }
 
     internal void OnViewClosed(LinuxView view)
@@ -394,19 +395,10 @@ public sealed partial class LinuxPlatform : IPlatform
     {
     }
 
-    public bool OpenUrl(Uri url)
-    {
-        ArgumentNullException.ThrowIfNull(url);
-        return false;
-    }
-
     public INativeMenuBar? MenuBar => null;
 
     public bool MenuBarInWindows => true;
 
-    public INotifications? Notifications => null;
-
-    public ISecretStore? Secrets => null;
 
     public bool SupportsPopupWindows => false;
 
@@ -430,7 +422,6 @@ public sealed partial class LinuxPlatform : IPlatform
         }
     }
 
-    public IDisposable? PreventSleep(SleepPrevention what, string reason) => null;
 
     public void Beep()
     {
@@ -465,13 +456,6 @@ public sealed partial class LinuxPlatform : IPlatform
         return true;
     }
 
-    public bool RevealFile(string path) => false;
-
-    public bool OpenFile(string path) => false;
-
-    public Task<string?> MoveToTrashAsync(string path) => Task.FromException<string?>(new IOException("Moving to the trash isn't there yet on Linux (roadmap 2.3 item 10)."));
-
-    public ILaunchAtLogin? LaunchAtLogin => null;
 
     public IFileBookmarks? FileBookmarks => null;
 
@@ -485,10 +469,15 @@ public sealed partial class LinuxPlatform : IPlatform
 
     public IUpdateInstaller? Updates => null;
 
-    public IScreenCapture? ScreenCapture => null;
+    /// <summary>False: Linux's desktops offer apps no message box (see <see cref="IPlatform.HasAlerts"/>), so the UI draws its alerts.</summary>
+    public bool HasAlerts => false;
 
-    public Task<AlertResult> ShowAlertAsync(AlertOptions options) =>
-        throw new NotSupportedException("The system's message box isn't there yet on Linux (roadmap 2.3 item 10).");
+    public Task<AlertResult> ShowAlertAsync(AlertOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
+        throw new NotSupportedException("Linux's desktops have no message box for apps (IPlatform.HasAlerts is false): the UI draws its alerts.");
+    }
 
     public IColorPanel? ColorPanel => null;
 

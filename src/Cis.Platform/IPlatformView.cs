@@ -467,6 +467,7 @@ public interface IPlatformView : IDisposable
     /// <exception cref="ArgumentException">The options aren't an alert (<see cref="AlertOptions.Validate"/>).</exception>
     /// <exception cref="InvalidOperationException">A dialog of this view (a file dialog or an alert) is up already.</exception>
     /// <exception cref="ObjectDisposedException">The view is closed.</exception>
+    /// <exception cref="NotSupportedException">The system has no message box (<see cref="IPlatform.HasAlerts"/> is false).</exception>
     Task<AlertResult> ShowAlertAsync(AlertOptions options);
 
     /// <summary>

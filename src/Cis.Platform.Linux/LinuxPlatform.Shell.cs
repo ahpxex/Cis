@@ -158,10 +158,16 @@ public sealed partial class LinuxPlatform
     internal async Task StartShellOnlyAsync()
     {
         KeepLaunchToken();
-        var system = _systemBusAddress is null ? Task.CompletedTask : StartSystemAsync();
+        var system = _systemBusAddress is null ? NoSystemBus() : StartSystemAsync();
         var bus = await ConnectSessionBusAsync().ConfigureAwait(true);
         _sessionBus = bus;
         await Task.WhenAll(StartShellAsync(bus), system).ConfigureAwait(true);
+    }
+
+    private Task NoSystemBus()
+    {
+        _systemBusStarted.TrySetResult(null);
+        return Task.CompletedTask;
     }
 
     /// <summary>Launches the application, as the run does once the session started.</summary>

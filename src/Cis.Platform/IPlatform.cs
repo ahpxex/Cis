@@ -462,11 +462,20 @@ public interface IPlatform
     IScreenCapture? ScreenCapture { get; }
 
     /// <summary>
+    /// Whether the system has a message box for apps (<see cref="ShowAlertAsync"/> and
+    /// <see cref="IPlatformView.ShowAlertAsync"/>). Where it hasn't, the UI draws its alert itself, in the window: Linux's
+    /// desktops offer an app none (no portal and no D-Bus service shows one, and GTK's and Qt's are drawn by each app
+    /// in its own windows, as the app's is then).
+    /// </summary>
+    bool HasAlerts { get; }
+
+    /// <summary>
     /// Asks the user with the system's message box, of the app rather than a window: in front of every window, the app
     /// taking no other input until it is answered. For a question about one window's content, use the view's
     /// (<see cref="IPlatformView.ShowAlertAsync"/>). The task completes in work posted to the UI dispatcher.
     /// </summary>
     /// <exception cref="ArgumentException">The options aren't an alert (<see cref="AlertOptions.Validate"/>).</exception>
+    /// <exception cref="NotSupportedException">The system has no message box (<see cref="HasAlerts"/> is false).</exception>
     Task<AlertResult> ShowAlertAsync(AlertOptions options);
 
     /// <summary>The system's color panel; null where there is none (a phone, which has the app pick its own).</summary>

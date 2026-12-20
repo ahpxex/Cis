@@ -160,6 +160,12 @@ public sealed record HeadlessOptions
     /// <summary>Whether the platform has the system's color and font panels (<see cref="IPlatform.ColorPanel"/>, <see cref="IPlatform.FontPanel"/>).</summary>
     public bool HasSystemPanels { get; init; } = true;
 
+    /// <summary>
+    /// Whether the platform has the system's message box (<see cref="IPlatform.HasAlerts"/>); without it, as on Linux,
+    /// its alerts throw <see cref="NotSupportedException"/> and the UI draws its own.
+    /// </summary>
+    public bool HasAlerts { get; init; } = true;
+
     /// <summary>Whether views can start drags that leave them (<see cref="IPlatformView.SupportsDragOut"/>).</summary>
     public bool SupportsDragOut { get; init; } = true;
 

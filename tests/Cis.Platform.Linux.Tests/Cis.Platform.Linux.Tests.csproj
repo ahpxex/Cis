@@ -19,10 +19,12 @@
     <PackageReference Include="xunit.v3.mtp-v2" />
   </ItemGroup>
 
+  <!-- The private bus, the waits of the D-Bus tests and the doubles of the desktop's services they run against (accessibility serves its objects on such a bus too). -->
   <ItemGroup>
-    <!-- The private message bus and the waits of the D-Bus tests, for the backend's own over D-Bus (accessibility serves its objects on such a bus). -->
-    <Compile Include="../Cis.Interop.Linux.Tests/PrivateBus.cs" Link="Shared/PrivateBus.cs" />
-    <Compile Include="../Cis.Interop.Linux.Tests/TestSupport.cs" Link="Shared/TestSupport.cs" />
+    <Compile Include="../Cis.Interop.Linux.Tests/PrivateBus.cs" Link="Doubles/PrivateBus.cs" />
+    <Compile Include="../Cis.Interop.Linux.Tests/TestSupport.cs" Link="Doubles/TestSupport.cs" />
+    <Compile Include="../Cis.Interop.Linux.Tests/FakeDesktopPortal.cs" Link="Doubles/FakeDesktopPortal.cs" />
+    <Compile Include="../Cis.Interop.Linux.Tests/FakeSecretService.cs" Link="Doubles/FakeSecretService.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -64,7 +64,7 @@ public sealed partial class LinuxPlatform
     private async Task StartSessionAsync()
     {
         var connecting = _dispatcher!.Observe(ConnectSessionAndShellAsync());
-        await Task.WhenAny(connecting, Task.Delay(s_settingsWait)).ConfigureAwait(true);
+        await Task.WhenAny(Task.WhenAll(connecting, ServicesAsync), Task.Delay(s_settingsWait)).ConfigureAwait(true);
         if (Failed || _stopping) return;
         OnLaunched();
     }
@@ -82,6 +82,7 @@ public sealed partial class LinuxPlatform
             }
             _sessionBus = bus;
             StartAccessibility(bus);
+            ProbeServices(bus);
             var settings = await PortalSettings.OpenAsync(bus, LinuxSettings.Namespaces).ConfigureAwait(true);
             if (_stopping)
             {
@@ -97,11 +98,17 @@ public sealed partial class LinuxPlatform
         {
             Log("The desktop's settings can't be read, so the defaults stand", e);
         }
+        finally
+        {
+            // Without a bus there is nothing to read of what it offers.
+            if (_sessionBus is null) _services.TrySetResult(DesktopServices.None);
+        }
     }
 
     private void StopSession()
     {
         StopAccessibility();
+        StopDesktopServices();
         StopShell();
         _portalSettings?.Dispose();
         _portalSettings = null;

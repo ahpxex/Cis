@@ -51,6 +51,7 @@ public sealed partial class LinuxPlatform
     private readonly Dictionary<string, DBusValue> _upower = [];
     private readonly Dictionary<string, DBusValue> _displayDevice = [];
     private DBusConnection? _systemBus;
+    private readonly TaskCompletionSource<DBusConnection?> _systemBusStarted = new();
     private string? _loginSession;
     private bool _sessionLockedHint;
     private bool _sessionActive = true;
@@ -88,6 +89,12 @@ public sealed partial class LinuxPlatform
     /// <summary>Whether a sleep delay lock is held now, for the tests.</summary>
     internal bool HoldsSleepDelay => _sleepDelay is not null;
 
+    /// <summary>
+    /// The system bus the run connected as it started (for what else is asked of logind, such as keeping awake), once
+    /// it is connected; null without one, and once the run ends.
+    /// </summary>
+    private Task<DBusConnection?> SystemBusAsync() => _systemBusStarted.Task;
+
     /// <summary>Connects the system bus and follows the session and power on it.</summary>
     private async Task StartSystemAsync()
     {
@@ -99,19 +106,23 @@ public sealed partial class LinuxPlatform
         catch (DBusException e)
         {
             if (!_stopping) Log("There is no system bus, so the session counts as unlocked and the power as unknown", e);
+            _systemBusStarted.TrySetResult(null);
             return;
         }
         if (_stopping)
         {
             bus.Dispose();
+            _systemBusStarted.TrySetResult(null);
             return;
         }
         _systemBus = bus;
+        _systemBusStarted.TrySetResult(bus);
         await Task.WhenAll(WatchLoginAsync(bus), WatchPowerAsync(bus)).ConfigureAwait(true);
     }
 
     private void StopSystem()
     {
+        _systemBusStarted.TrySetResult(null);
         foreach (var match in _systemMatches) match.Dispose();
         _systemMatches.Clear();
         _sleepDelay?.Dispose();
