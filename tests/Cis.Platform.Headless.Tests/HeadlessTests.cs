@@ -832,6 +832,29 @@ public partial class HeadlessTests
     }
 
     [Fact]
+    public async Task A_primary_selection_is_there_only_when_asked_for_and_apart_from_the_clipboard()
+    {
+        // As on macOS and Windows, there is none unless the options give one (a Linux desktop's).
+        Assert.Null(((IPlatform)new HeadlessPlatform()).PrimarySelection);
+
+        var platform = new HeadlessPlatform(new HeadlessOptions { HasPrimarySelection = true });
+        var primary = ((IPlatform)platform).PrimarySelection;
+        Assert.NotNull(primary);
+        Assert.Same(platform.PrimarySelection, primary);
+        Assert.NotSame(((IPlatform)platform).Clipboard, primary);
+        Assert.Null(await primary.GetTextAsync());
+
+        // What is selected is not what is copied: each holds its own.
+        primary.SetText("selected");
+        ((IPlatform)platform).Clipboard.SetText("copied");
+        Assert.Equal("selected", await primary.GetTextAsync());
+        Assert.Equal("copied", platform.Clipboard.Text);
+        // Another app selecting something puts it there.
+        platform.PrimarySelection!.Text = "theirs";
+        Assert.Equal("theirs", await primary.GetTextAsync());
+    }
+
+    [Fact]
     public async Task The_clipboard_holds_html_rtf_a_link_and_the_apps_own_kinds_beside_text()
     {
         var platform = new HeadlessPlatform();

@@ -102,6 +102,12 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
 
     private WaylandClipboard? _clipboard;
 
+    /// <summary>The primary selection, the seats' (<c>zwp_primary_selection_device_v1</c>); null where the compositor has none.</summary>
+    public WaylandPrimarySelection? PrimarySelection =>
+        PrimarySelectionManager == 0 ? null : _primarySelection ??= new WaylandPrimarySelection(this);
+
+    private WaylandPrimarySelection? _primarySelection;
+
     /// <summary>How held keys repeat on the first seat with a keyboard (<see cref="WaylandSeat.KeyRepeat"/>); null without one.</summary>
     public (TimeSpan Delay, TimeSpan? Interval)? KeyRepeat
     {
@@ -302,6 +308,7 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
                 break;
             case "zwp_primary_selection_device_manager_v1":
                 PrimarySelectionManager = Bind(name, ZwpPrimarySelectionDeviceManagerV1.Interface, 1);
+                foreach (var seat in _seats) seat.BindManaged();
                 break;
             case "xdg_activation_v1":
                 Activation = Bind(name, XdgActivationV1.Interface, 1);
@@ -411,6 +418,7 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
     public void Dispose()
     {
         _clipboard?.Dispose();
+        _primarySelection?.Dispose();
         _defaultKeyboard?.Dispose();
         if (_xkbContext != 0) Xkb.xkb_context_unref(_xkbContext);
         _xkbContext = 0;

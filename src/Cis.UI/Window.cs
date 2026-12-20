@@ -782,6 +782,7 @@ public partial class Window : IViewHandler
         _platform = platform;
         Application = application;
         Clipboard = platform.Clipboard;
+        PrimarySelection = platform.PrimarySelection;
         KeyBindings = platform.KeyBindings;
         _systemNames = platform.SystemNames;
         _dispatcher = platform.Dispatcher;
@@ -883,6 +884,13 @@ public partial class Window : IViewHandler
 
     /// <summary>The platform's clipboard, while the window is open.</summary>
     public IClipboard? Clipboard { get; private set; }
+
+    /// <summary>
+    /// The platform's primary selection, while the window is open, where the platform has one
+    /// (<see cref="IPlatform.PrimarySelection"/>: a Linux desktop); null elsewhere. Text boxes set it to what the user
+    /// selects in them and paste it where the middle button is pressed.
+    /// </summary>
+    public IClipboard? PrimarySelection { get; private set; }
 
     /// <summary>The platform's spell checker, while the window is open; null where it has none.</summary>
     internal ISpellChecker? SpellChecker => _view is null ? null : _platform?.SpellChecker;

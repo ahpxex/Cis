@@ -103,7 +103,8 @@ public class WindowTests
 
     /// <summary>
     /// A headless sway in a runtime directory of its own, with one 1280×800 output and the tests' window floating (so
-    /// it keeps the sizes it gives itself); stopped by its own process handle, its directory removed, when disposed.
+    /// it keeps the sizes it gives itself), and the drag tests' other window floating apart from it without taking the
+    /// keyboard as it opens; stopped by its own process handle, its directory removed, when disposed.
     /// </summary>
     private sealed class HeadlessSway : IDisposable
     {
@@ -143,6 +144,8 @@ public class WindowTests
             File.WriteAllText(config, """
                 output HEADLESS-1 resolution 1280x800
                 for_window [title="Cis window tests"] floating enable
+                for_window [title="Cis drag helper"] floating enable, border none, move position 900 60
+                no_focus [title="Cis drag helper"]
                 """);
             var start = new ProcessStartInfo(sway)
             {

@@ -2,7 +2,7 @@ using Cis.Interop.Linux;
 
 namespace Cis.Platform.Linux;
 
-/// <summary>The window's dialogs (files, printing) through the desktop portal, sharing, dragging out, and its idle inhibitor.</summary>
+/// <summary>The window's dialogs (files, printing) through the desktop portal, sharing, and its idle inhibitor.</summary>
 /// <remarks>
 /// <para>
 /// The file dialogs (<see cref="PortalFileChooser"/>) and the print dialog (<see cref="PortalPrint"/>) are the
@@ -79,9 +79,6 @@ internal sealed partial class LinuxView
         // No sharing (SupportsSharing): as the contract says, nothing was chosen.
         return Task.FromResult<string?>(null);
     }
-
-    public IDragSession StartDrag(DragStart drag) =>
-        throw new InvalidOperationException("This platform can't drag out yet (SupportsDragOut).");
 
     /// <summary>
     /// The window as the portal names a dialog's parent (<c>wayland:HANDLE</c>), exported as first needed; empty while

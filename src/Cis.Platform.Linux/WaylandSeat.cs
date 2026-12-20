@@ -26,7 +26,7 @@ namespace Cis.Platform.Linux;
 /// and then at the rate <c>repeat_info</c> gives.
 /// </para>
 /// </remarks>
-internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointer.IEvents, WlKeyboard.IEvents, WlDataDevice.IEvents
+internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointer.IEvents, WlKeyboard.IEvents, WlDataDevice.IEvents
 {
     // The buttons' event codes (linux/input-event-codes.h).
     private const uint BTN_LEFT = 0x110, BTN_RIGHT = 0x111, BTN_MIDDLE = 0x112, BTN_SIDE = 0x113, BTN_EXTRA = 0x114;
@@ -55,6 +55,8 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
     private int _shownScale;
     // The surface the theme's pointer images show on, where the compositor has no cursor-shape-v1.
     private nint _cursorSurface;
+    // The serial of the primary button's latest press.
+    private uint _primarySerial;
     // A scroll's axes, gathered until the frame ends.
     private WlPointer.AxisSource? _axisSource;
     private Vector2 _axisValue;
@@ -77,7 +79,6 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
     // The offers the data device introduced, until it says what each is for (the selection, a drag).
     private readonly List<WaylandDataOffer> _newOffers = [];
     private WaylandDataOffer? _selection;
-    private WaylandDataOffer? _dragOffer;
 
     private WaylandTextInput? _textInput;
 
@@ -103,6 +104,7 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
             WlDataDevice.Listen(_dataDevice, this);
         }
         if (_textInput is null && _wayland.TextInputManager != 0) _textInput = new WaylandTextInput(this, _wayland.TextInputManager);
+        BindPrimaryDevice();
     }
 
     /// <summary>The seat's text input, where the compositor has text input (<c>zwp_text_input_manager_v3</c>).</summary>
@@ -178,7 +180,7 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
         view.OnFramePointerMoved(_position);
         if (view.IsClosed) return;
         ApplyCursor(view);
-        if (TakesInput(view)) view.Pointer.Moved(_position, PointerType.Mouse, Modifiers, 0, LinuxClock.FromEventTime(time));
+        if (TakesInput(view)) view.MovedFromSeat(this, _primarySerial, _position, Modifiers, LinuxClock.FromEventTime(time));
     }
 
     void WlPointer.IEvents.Button(nint proxy, uint serial, uint time, uint button, WlPointer.ButtonState state)
@@ -206,7 +208,9 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
                 return;
             }
             if (view.IsClosed) return;
-            view.Pointer.Pressed(which, _position, PointerType.Mouse, Modifiers, 0, timestamp, count);
+            // A drag starts from the primary button's press (the compositor's implicit grab) or a move while it is held.
+            if (which == PointerButtons.Primary) _primarySerial = serial;
+            view.PressedFromSeat(this, serial, which, _position, Modifiers, timestamp, count);
         }
         else if ((_framePresses & which) != 0)
         {
@@ -495,19 +499,6 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
         _selection = TakeOffer(id);
     }
 
-    void WlDataDevice.IEvents.Enter(nint proxy, uint serial, nint surface, double x, double y, nint id)
-    {
-        // Drops come with roadmap 2.3 item 7's drags: until then the offer is taken and declined (nothing accepted).
-        _dragOffer?.Destroy();
-        _dragOffer = TakeOffer(id);
-    }
-
-    void WlDataDevice.IEvents.Leave(nint proxy)
-    {
-        _dragOffer?.Destroy();
-        _dragOffer = null;
-    }
-
     /// <summary>The offer the data device introduced as <paramref name="id"/>; null for none.</summary>
     private WaylandDataOffer? TakeOffer(nint id)
     {
@@ -542,6 +533,7 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
     public void OnViewClosing(LinuxView view)
     {
         _textInput?.OnViewClosing(view);
+        _dropTarget?.OnViewClosing(view);
         if (_pointerView == view) _pointerView = null;
         if (_keyboardView != view) return;
         _keyboardView = null;
@@ -594,10 +586,11 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
         if (_xkbContext != 0) xkb_context_unref(_xkbContext);
         _composeTable = _xkbContext = 0;
         _selection?.Destroy();
-        _dragOffer?.Destroy();
+        _dropTarget?.Dispose();
         foreach (var offer in _newOffers) offer.Destroy();
         _newOffers.Clear();
-        _selection = _dragOffer = null;
+        _selection = null;
+        ReleasePrimaryDevice();
         if (_dataDevice != 0)
         {
             if (WaylandProxies.VersionOf(_dataDevice) >= WlDataDevice.ReleaseSince) WlDataDevice.Release(_dataDevice);

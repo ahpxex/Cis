@@ -1313,6 +1313,26 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
      - 窗口端到端测试扮演输入法（`zwp_input_method_v2`）：组合、提交、删字、在提交上再组合、单行、应用结束组合、应用自己改、打字、密码和只读关掉、邮箱、多行、没有可编辑的关掉，都在 sway 里通过。sway 只在有输入法时才给 `text_input` 的 enter。
      - 真实的 IBus、Fcitx5（拼音、日文）在 GNOME、KDE 上要在真机上手动查。
 7. **剪贴板和拖放**：`wl_data_device`，主选区（中键粘贴）。
+   - 已做（2026-12-21）：剪贴板之前已经有了；这一项做了拖进、拖出和主选区。读别的客户端给的东西（剪贴板、主选区、拖放共用 `WaylandOffer`）：每种内容按 MIME 类型读，经管道在 UI 线程外读，有大小和停顿的上限；应用自己的数据类型以 `application/x-` 加类型名传。
+   - 拖进窗口（`WaylandDropTarget`，每个 seat 一个）：`wl_data_device` 的 enter、motion、leave、drop 转成 `IViewHandler.OnDrag`。
+     - 进来时按提供的 MIME 类型算出内容的种类，应用自己的类型只给注册过的（`RegisterDataTypes`）；什么都拿不了的拖动不告诉视图、不接受。
+     - 允许的动作来自源的 `source_actions`，按按住的键收窄，照 GTK：Control 复制，Shift 移动，两个一起是链接（Wayland 没有链接，只有应用自己的拖动能是）。键只在应用的窗口有键盘时知道（Wayland 只把修饰键告诉有键盘的客户端）；从别的应用拖来时通常没有，就不收窄。
+     - `ask`：平台从不向合成器要 `ask`，处理器的回答就是选择；只提供 `ask` 的源什么都不允许。
+     - 视图的回答经 `accept`（源的第一个类型，或不接受）和 `set_actions` 告诉合成器，变了才发。放下后在 UI 线程外读出全部内容，读完在投递的工作里交给视图，接受了就 `finish`（带最后的动作），拒绝的不 finish、直接销毁，源听到取消；读出来什么都没有的当作离开。
+     - offer 只在拖动离开后（或放下处理完后）才销毁：wlroots 在拖动还在目标上时目标销毁 offer 就取消整个拖动（测试里查出来的）。放下后合成器还会发 leave，offer 留给放下用。
+     - 应用自己的拖动（按标记类型 `application/x-cis-drag;process=…;drag=…` 认出）带着 `LocalData` 和全部内容，直接从内存给出，允许 `AllowedWithin`；源没向别的应用提供的动作（如链接）告诉合成器一个替身，结果是视图的回答。
+   - 拖出（`WaylandDragSession`）：`StartDrag` 只能在主键的按下或按住时的移动里调用（`start_drag` 要这次按下的 serial，即合成器的隐式抓取）；处理器处理完这个事件后把按下放掉（处理器收到 `Cancel`），再开始拖动。
+     - 源提供 `ClipboardTypes.Offers` 的那些类型（同剪贴板）和标记类型，`set_actions` 是 `Allowed`（不许拖出应用的只提供 `AllowedWithin`，让应用自己的窗口照样能放）。拖动的图是一个 surface（有 `wp_viewport` 时按缩放后的像素画、目标大小设成逻辑大小，没有时用整数的 buffer scale），热点是按下处在 `ImageBounds` 里的位置，`SetImage` 换图。
+     - 结束来自 `dnd_drop_performed`、`dnd_finished`、`cancelled`，结果投递到 UI 线程：放在应用自己的窗口上的是视图的回答，别处是合成器选的动作。需要 `wl_data_device_manager` 版本 3（`SupportsDragOut`）。
+     - 自动操作的鼠标开始的拖动不是合成器的（合成器只跟用户的指针和按键），是 `InAppDrag`：在应用的窗口上跟着自动操作的鼠标，Esc 放弃，同 Windows 和 Headless。
+   - 主选区：平台接口加了 `IPlatform.PrimarySelection`（`IClipboard?`：Linux 上有，macOS、Windows 是 null），Headless 由选项给出（`HeadlessOptions.HasPrimarySelection`）。Linux 用 `zwp_primary_selection_device_manager_v1`（GNOME、KDE、sway 都有），同剪贴板一样要最近一次输入的 serial、只告诉有键盘的客户端。
+     - `TextBox`：用户选中文字（指针拖动或双击、三击放开时，按键扩展选区，全选）时把选中的文字设成主选区，只有文字，同 GTK、Qt；密码框从不。中键在按下处粘贴主选区（按在选区里的替换选区），先取得焦点；只读、密码框、禁用的不粘贴，平台没有主选区时中键照旧不管。应用自己设选区不发布。
+   - 测试：
+     - `Cis.Platform.Linux.Tests`：动作的换算、按键收窄、选一个动作、替身，应用自己的数据类型和链接的读法（`DataTransferTests`）。
+     - 窗口端到端测试加了另一个客户端（`DragPeer`：自己的连接和一个小窗口，sway 的规则把它浮在右边、打开时不取键盘），按 `swaymsg -t get_tree` 找两个窗口在屏幕上的位置。查了：主选区经 `wl-paste --primary`、`wl-copy --primary` 双向；应用内的拖动（按住 Control 和 Shift 是链接，带 `LocalData`，结果是链接）；别的客户端拖进来（种类、只给注册过的数据类型、移动、离开再回来、放下后读出文字、文件和数据，源听到移动和完成）；拒绝的放下（源听到取消、视图没有放下）；拖出到别的客户端（它读到文字、源的动作、复制），拖动的图用 `grim` 从屏幕读回，按热点在指针处；放到没有窗口的地方（结果是 None）；自动操作的拖动和 Esc。两种渲染器都跑，CI 另装 `grim`。
+     - `Cis.UI.Tests`（Headless）：选中发布、密码不发布、中键粘贴到位置和撤销、只读、密码、禁用和没有主选区时不动；`Cis.Platform.Headless.Tests`：主选区按选项有无、与剪贴板分开。
+   - 只能手动查的：真实的文件管理器（Nautilus、Dolphin）拖进拖出文件，浏览器拖进链接和图片，GNOME（mutter）和 KDE（KWin）上的拖放和主选区。wlroots 在拖动期间不把按键交给任何窗口（它的拖动键盘抓取什么都不做），所以拖动开始后才按的修饰键不起作用，这里只查了开始前按住的；mutter、KWin 自己按修饰键选动作，在它们上面换键时选的动作要手动看。
+   - 没做的：`FlowDocumentReader` 的选区不发布主选区，中键也不在阅读器里做什么（它只读）；拖动途中换图（`SetImage`）没有自动测试。
 8. **系统设置**：门户 `Settings` 的深浅色、强调色、对比度，减少动态效果、滚动条、文字大小、光标闪烁等输入设置，变了告知。
 9. **无障碍**：AT-SPI2。已做（2026-12-21）：`AtspiBridge` 经会话总线上的 `org.a11y.Bus` 找到无障碍总线（或 `AT_SPI_BUS_ADDRESS`），照 `org.a11y.Status` 的 `IsEnabled`、`ScreenReaderEnabled` 决定服务与否（同 Qt；`CIS_ACCESSIBILITY=on`/`off` 可改），变了跟着接入或退出，注册表重启后重新 `Embed`；读树之前不建节点、不发事件，事件只发给注册表说有人听的（注册表不回答时全发）。应用、窗口（frame，激活状态随键盘）和每个节点各是一个对象，按节点有的能力给出 Accessible、Component、Action、Text、EditableText、Value、Selection、Table、TableCell、Hyperlink、Hypertext 和 Application，角色、状态、关系（单选组的 member-of、标签）、属性（posinset/setsize、排序方向）同 macOS 和 UIA 的桥；文字的偏移按码位，边界同 ATK；坐标同 GTK4 在 Wayland 上的做法，按窗口算（屏幕坐标就是窗口坐标）；调用都带到 UI 线程，删掉的节点答 UnknownObject，序号和偏移经检查，枚举和参数类型不对答 InvalidArgs，处理器的异常不外泄。事件：焦点（含旧的 `focus:`）、状态、名称、描述、值（`accessible-value`）、子元素增删、文字增删、光标、选区、边界、窗口激活、读屏通知（`announcement`）。测试 `tests/Cis.Platform.Linux.Tests/Atspi`：自己起的 `dbus-daemon` 同时当会话总线和无障碍总线，扮演启动器和注册表，C# 写的读屏客户端；另经 Headless 驱动真实的 Cis.UI 窗口。虚拟机里对着真实的 at-spi2-core 2.52（`at-spi-bus-launcher`、`at-spi2-registryd`，libatspi 的 Python 客户端）查过计数器：树、角色、名字、状态、坐标、命中、动作、事件都对；Orca 46 在无头 sway 里读出窗口和焦点（“Increase push button”“Step combo box. 1. opens popup”），先开应用后开 Orca 时应用跟着接入。还要在真机上手动查：GNOME、KDE 上 Orca 用真键盘操作时读的内容。
 10. **对话框和平台能力**（1.16、1.17）：门户的文件对话框、打开 URL、通知、阻止休眠、打印、截屏和录屏、全局快捷键、开机启动；Secret Service；状态项和程序坞的角标（StatusNotifierItem、Unity LauncherEntry）；`.desktop` 文件、图标和 URL scheme；单实例；崩溃报告；音视频。

@@ -11,16 +11,18 @@ namespace Cis.Platform.Linux.WindowTests;
 /// Opens a window and checks the backend in it: frames paced by the compositor and drawn into the window (read back),
 /// the keyboard and pointer as the compositor delivers them from its virtual devices (keys, text through the keymap,
 /// repeating, presses counted in a row, a wheel's notches, a touchpad's scroll), an input method composing and committing
-/// text (as the compositor's input method, <c>zwp_input_method_v2</c>), automation's input, the clipboard
-/// with another client (<c>wl-copy</c>, <c>wl-paste</c>), resizing, full screen, the output's scale changing, a window
-/// that draws its own frame moved by its title bar and resized by its edge, and closing as the compositor asks.
+/// text (as the compositor's input method, <c>zwp_input_method_v2</c>), automation's input, the clipboard and the
+/// primary selection with another client (<c>wl-copy</c>, <c>wl-paste</c>), drags into the window, out of it and
+/// within it (with another client's window, <see cref="DragPeer"/>), resizing, full screen, the output's scale
+/// changing, a window that draws its own frame moved by its title bar and resized by its edge, and closing as the
+/// compositor asks.
 /// </summary>
 /// <remarks>
 /// It expects a wlroots compositor (sway) that floats the window, so it keeps the size it asks for, with one output;
 /// the steps that ask sway for something (its scale, closing the window) need <c>SWAYSOCK</c>. A watchdog
 /// (<see cref="CheckProgress"/>) ends the process when the script stops making progress for <see cref="StallLimit"/>.
 /// </remarks>
-internal sealed class WindowScript(InputDevices devices) : IApplication, IViewHandler
+internal sealed partial class WindowScript(InputDevices devices) : IApplication, IViewHandler
 {
     /// <summary>
     /// The longest wait for the next frame or step, longer by <c>CIS_WAIT_SCALE</c> on a busy machine: Mesa's llvmpipe
@@ -120,6 +122,8 @@ internal sealed class WindowScript(InputDevices devices) : IApplication, IViewHa
         await Pointer(view);
         await Automation(view);
         await Clipboard();
+        await PrimarySelection();
+        await DragAndDrop(view);
         await Resizing(view);
         await OutputScale(view);
         await OwnFrame();
@@ -717,7 +721,11 @@ internal sealed class WindowScript(InputDevices devices) : IApplication, IViewHa
         return null;
     }
 
-    public void OnPointer(in PointerEvent e) => _pointers.Add(e);
+    public void OnPointer(in PointerEvent e)
+    {
+        _pointers.Add(e);
+        _onPointer?.Invoke(e);
+    }
 
     public void OnScroll(in ScrollEvent e) => _scrolls.Add(e);
 
@@ -775,7 +783,11 @@ internal sealed class WindowScript(InputDevices devices) : IApplication, IViewHa
     {
     }
 
-    public DropEffects OnDrag(in DragEvent e) => DropEffects.None;
+    public DropEffects OnDrag(in DragEvent e)
+    {
+        _drags.Add(e);
+        return _dropAnswer;
+    }
 
     public bool OnEditCommand(EditCommand command, bool perform) => false;
 

@@ -181,6 +181,9 @@ public sealed partial class MacPlatform : IPlatform
 
     public IClipboard Clipboard => _clipboard ??= MacClipboard.General();
 
+    /// <summary>A Mac has no primary selection.</summary>
+    public IClipboard? PrimarySelection => null;
+
     public ISystemFonts Fonts => InstalledFonts;
 
     public Dispatcher Dispatcher => _dispatcher ?? throw new InvalidOperationException("The platform is not running.");

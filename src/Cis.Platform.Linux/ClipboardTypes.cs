@@ -27,7 +27,13 @@ internal static class ClipboardTypes
     public const string MozUrl = "text/x-moz-url";
 
     /// <summary>The MIME type an app's own kind of data (<see cref="ClipboardContent.IsDataType"/>) travels as.</summary>
-    public static string OfData(string type) => "application/x-" + type;
+    public static string OfData(string type) => DataPrefix + type;
+
+    private const string DataPrefix = "application/x-";
+
+    /// <summary>The app's own kind of data a MIME type is (<see cref="OfData"/>), or null when it is none.</summary>
+    public static string? DataTypeOf(string mimeType) =>
+        mimeType.StartsWith(DataPrefix, StringComparison.Ordinal) && mimeType[DataPrefix.Length..] is var type && ClipboardContent.IsDataType(type) ? type : null;
 
     /// <summary>The text types, the most faithful first.</summary>
     public static readonly string[] TextTypes = [Utf8Text, Utf8String, PlainText, X11Text, X11String];
@@ -92,7 +98,8 @@ internal static class ClipboardTypes
 
     /// <summary>
     /// Text as another client wrote it: UTF-16 where it starts with a byte order mark (as Firefox writes HTML), else
-    /// UTF-8 (a byte order mark skipped); X11's <c>STRING</c> is Latin-1.
+    /// UTF-8 (a byte order mark skipped); X11's <c>STRING</c> is Latin-1, and Firefox's URL type UTF-16 (little-endian
+    /// without a mark, as it and the app write it).
     /// </summary>
     public static string Decode(byte[] bytes, string type)
     {
@@ -100,8 +107,24 @@ internal static class ClipboardTypes
         if (bytes is [0xFF, 0xFE, ..]) return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
         if (bytes is [0xFE, 0xFF, ..]) return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
         if (bytes is [0xEF, 0xBB, 0xBF, ..]) return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+        if (type == MozUrl) return Encoding.Unicode.GetString(bytes);
         return Encoding.UTF8.GetString(bytes);
     }
+
+    /// <summary>The link of Firefox's URL type (<c>url\ntitle</c>): its first line, when it is an absolute URL that isn't a file's.</summary>
+    public static Uri? LinkOf(string mozUrl) => Link(mozUrl.Split('\n')[0].Trim());
+
+    /// <summary>The first URI of a URI list that isn't a file's; null for none.</summary>
+    public static Uri? LinkIn(string list)
+    {
+        foreach (var uri in UrisOf(list))
+        {
+            if (!uri.IsFile) return uri;
+        }
+        return null;
+    }
+
+    private static Uri? Link(string text) => Uri.TryCreate(text, UriKind.Absolute, out var uri) && !uri.IsFile ? uri : null;
 
     /// <summary>The URIs of a URI list (RFC 2483): a line each, comments left out.</summary>
     public static IEnumerable<Uri> UrisOf(string list)
