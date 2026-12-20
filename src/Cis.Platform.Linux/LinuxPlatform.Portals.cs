@@ -223,7 +223,7 @@ public sealed partial class LinuxPlatform
         return Dispatcher.Complete(Task.Run<string?>(() => FreedesktopTrash.Trash(path, home, DateTime.Now)));
     }
 
-    private static async Task<string?> TrashWithPortalAsync(DBusConnection bus, string path)
+    internal static async Task<string?> TrashWithPortalAsync(DBusConnection bus, string path)
     {
         if (!Path.Exists(path)) throw new FileNotFoundException($"There is nothing at \"{path}\".", path);
         using var handle = Libc.Open(path, Libc.O_PATH);
