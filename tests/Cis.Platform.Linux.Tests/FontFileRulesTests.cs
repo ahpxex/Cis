@@ -15,28 +15,54 @@ public sealed class FontFileRulesTests : IDisposable
 
     private static string DejaVuSans => Assert.Single(new LinuxSystemFonts().GetFamily("DejaVu Sans"), f => f.PostScriptName == "DejaVuSans").Path;
 
+    /// <summary>
+    /// A file every system has as its package left it (coreutils', root's and writable by no one else). Not a font: a
+    /// machine's image may have changed its fonts' modes (GitHub's Ubuntu runner makes /usr/share/fonts writable by
+    /// everyone), which <see cref="Fonts_under_usr_that_others_may_write_are_not_immutable"/> is about.
+    /// </summary>
+    private const string Packaged = "/usr/bin/env";
+
     [Fact]
     public void The_distributions_files_are_immutable_and_others_are_not()
     {
-        var system = DejaVuSans;
-        if (!system.StartsWith("/usr/share/", StringComparison.Ordinal)) Assert.Skip($"DejaVu Sans is installed at {system}, not by the distribution.");
-        Assert.True(FontFileRules.IsImmutable(system));
+        Assert.True(FontFileRules.IsImmutable(Packaged));
         // Spelled another way, or through a link of the user's, it is the same file.
-        Assert.True(FontFileRules.IsImmutable(system.Replace("/usr/share/", "/usr/share/../share/", StringComparison.Ordinal)));
-        var link = Path.Combine(_folder, "link.ttf");
-        File.CreateSymbolicLink(link, system);
+        Assert.True(FontFileRules.IsImmutable("/usr/share/../bin/env"));
+        var link = Path.Combine(_folder, "link");
+        File.CreateSymbolicLink(link, Packaged);
         Assert.True(FontFileRules.IsImmutable(link));
 
         // A copy the user can write, a file that isn't there, and a folder are not.
-        var copy = Path.Combine(_folder, "copy.ttf");
-        File.Copy(system, copy);
+        var copy = Path.Combine(_folder, "copy");
+        File.Copy(Packaged, copy);
         Assert.False(FontFileRules.IsImmutable(copy));
         Assert.False(FontFileRules.IsImmutable(Path.Combine(_folder, "missing.ttf")));
         Assert.False(FontFileRules.IsImmutable("/usr/share/fonts"));
         // A link out of the distribution's tree to the user's copy is the copy.
-        var outward = Path.Combine(_folder, "outward.ttf");
+        var outward = Path.Combine(_folder, "outward");
         File.CreateSymbolicLink(outward, copy);
         Assert.False(FontFileRules.IsImmutable(outward));
+    }
+
+    [Fact]
+    public void Fonts_under_usr_that_others_may_write_are_not_immutable()
+    {
+        // Where the distribution's fonts are as packaged there are none (and DejaVu is mapped); on a machine whose
+        // image made them writable (GitHub's runner) each is read a table at a time, as anyone could write into it.
+        const UnixFileMode OthersMayWrite = UnixFileMode.GroupWrite | UnixFileMode.OtherWrite;
+        var fonts = new LinuxSystemFonts().GetFonts().Where(f => f.Path.StartsWith("/usr/share/", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(fonts);
+        foreach (var font in fonts)
+        {
+            if ((File.GetUnixFileMode(font.Path) & OthersMayWrite) != 0)
+            {
+                Assert.False(font.IsImmutable, font.Path);
+                Assert.False(FontFileRules.IsImmutable(font.Path), font.Path);
+            }
+        }
+        var dejaVu = DejaVuSans;
+        if (dejaVu.StartsWith("/usr/share/", StringComparison.Ordinal) && (File.GetUnixFileMode(dejaVu) & OthersMayWrite) == 0)
+            Assert.True(FontFileRules.IsImmutable(dejaVu), dejaVu);
     }
 
     [Fact]

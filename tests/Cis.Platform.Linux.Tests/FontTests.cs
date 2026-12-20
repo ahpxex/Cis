@@ -51,12 +51,12 @@ public class FontTests
     [Fact]
     public void A_family_named_for_one_style_finds_that_face_and_gives_the_typographic_family()
     {
-        // Cantarell's heavier faces name a legacy family of their own as well as Cantarell, as Windows' GDI families do.
-        var extraBold = _fonts.GetFamily("Cantarell Extra Bold");
-        if (extraBold.Count == 0) Assert.Skip("Cantarell isn't installed (fonts-cantarell).");
-        Assert.Equal("Cantarell-ExtraBold", Assert.Single(extraBold).PostScriptName);
-        Assert.Equal("Cantarell", extraBold[0].FamilyName);
-        Assert.Contains(_fonts.GetFamily("Cantarell"), f => f.PostScriptName == "Cantarell-ExtraBold");
+        // DejaVu's extra light face names a legacy family of its own as well as DejaVu Sans, as Windows' GDI families do.
+        var light = _fonts.GetFamily("DejaVu Sans Light");
+        if (light.Count == 0) Assert.Skip("DejaVu Sans ExtraLight isn't installed (fonts-dejavu-extra).");
+        Assert.Equal("DejaVuSans-ExtraLight", Assert.Single(light).PostScriptName);
+        Assert.Equal("DejaVu Sans", light[0].FamilyName);
+        Assert.Contains(_fonts.GetFamily("DejaVu Sans"), f => f.PostScriptName == "DejaVuSans-ExtraLight");
     }
 
     [Fact]
@@ -90,13 +90,19 @@ public class FontTests
     {
         var family = _fonts.GetFamily("Inter Variable");
         if (family.Count == 0) Assert.Skip("Inter Variable isn't installed (fonts-inter-variable).");
-        // The default instance (Regular) by the font's own name, without values; the others as FreeType names them,
-        // at their weights.
-        Assert.Empty(Assert.Single(family, f => f.PostScriptName == "InterVariable").Variations);
-        var bold = Assert.Single(family, f => f.PostScriptName == "InterVariable_700wght");
+        // Each file (upright, and italic where the package has it) gives its nine named instances: the default one by
+        // the font's own name and without values, the others at their weights. Their names are FreeType's: the
+        // instance's own (fvar's PostScript name, which Inter has from 4.1) or, without one, made from the axis values.
+        foreach (var file in family.GroupBy(f => f.Path))
+        {
+            Assert.Equal(9, file.Count());
+            Assert.Empty(Assert.Single(file, f => f.PostScriptName is "InterVariable" or "InterVariableItalic").Variations);
+            Assert.All(file.Where(f => f.PostScriptName is not ("InterVariable" or "InterVariableItalic")),
+                f => Assert.Contains(f.Variations, v => v.Tag == "wght" && v.Value != 400));
+        }
+        var bold = Assert.Single(family, f => f.Path.EndsWith("/InterVariable.ttf", StringComparison.Ordinal) && f.Variations.Contains(new FontVariation("wght", 700)));
+        Assert.Contains(bold.PostScriptName, (string[])["InterVariable-Bold", "InterVariable_700wght"]);
         Assert.Equal([new FontVariation("opsz", 14), new FontVariation("wght", 700)], bold.Variations);
-        Assert.Equal(9, family.Count);
-        Assert.All(family.Where(f => f.PostScriptName != "InterVariable"), f => Assert.Contains(f.Variations, v => v.Tag == "wght" && v.Value != 400));
         Assert.All(_fonts.GetFamily("DejaVu Sans"), f => Assert.Empty(f.Variations));
     }
 
@@ -112,8 +118,8 @@ public class FontTests
         Assert.DoesNotContain("Italic", font.PostScriptName, StringComparison.Ordinal);
         Assert.DoesNotContain("Oblique", font.PostScriptName, StringComparison.Ordinal);
         Assert.DoesNotContain("Bold", font.PostScriptName, StringComparison.Ordinal);
-        // The distribution's fonts are root's, in /usr.
-        if (font.Path.StartsWith("/usr/share/", StringComparison.Ordinal)) Assert.True(font.IsImmutable, font.Path);
+        // It is mapped as the rules say its file may be (FontFileRulesTests tests them).
+        Assert.Equal(FontFileRules.IsImmutable(font.Path), font.IsImmutable);
         // It is what fontconfig matches for sans-serif, where its command is installed.
         if (Run("fc-match", "-f", "%{file}", "sans-serif:weight=regular:slant=roman") is { } matched && IsOpenType(matched))
             Assert.Equal(matched, font.Path);

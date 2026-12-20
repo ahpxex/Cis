@@ -64,8 +64,12 @@ public class GalleryTests
         return (view, sizes);
     }
 
+    /// <remarks>
+    /// The script reads values as en-US writes them (a progress bar's "100%", where the invariant culture a process
+    /// started with LANG=C has writes "100 %"), so it runs in en-US whatever the machine's culture is.
+    /// </remarks>
     [Fact]
-    public void The_walk_script_goes_through_every_page_through_the_automation_server()
+    public void The_walk_script_goes_through_every_page_through_the_automation_server() => TestCultures.In("en-US", () =>
     {
         using var ui = AppSession.Launch(new GalleryApp(null), new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions { Scale = 2 }) });
         var output = Directory.CreateTempSubdirectory("cis-gallery-walk-").FullName;
@@ -85,7 +89,7 @@ public class GalleryTests
         {
             Directory.Delete(output, recursive: true);
         }
-    }
+    });
 
     [Fact]
     public void The_soak_run_cycles_through_everything_and_finds_memory_bounded()
