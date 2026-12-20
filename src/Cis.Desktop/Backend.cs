@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using Cis.Platform;
+using Cis.Platform.Linux;
 using Cis.Platform.MacOS;
 using Cis.Platform.Windows;
 
@@ -15,6 +16,7 @@ internal abstract class Backend
     public static Backend? Current { get; } =
         OperatingSystem.IsMacOS() ? new MacBackend()
         : OperatingSystem.IsWindows() ? new WindowsBackend()
+        : OperatingSystem.IsLinux() ? new LinuxBackend()
         : null;
 
     /// <summary><see cref="Current"/>, or the exception that says there is none.</summary>
@@ -93,5 +95,18 @@ internal abstract class Backend
         public override bool HandleSystemRun() => WinPlatform.HandOverToRunningApp() || WinPlatform.UninstallIfAsked();
         public override bool OpenedBySystem(IReadOnlyList<string> arguments, out IReadOnlyList<PickedFile> files, out IReadOnlyList<Uri> links) =>
             WinPlatform.OpenedBySystem(arguments, out files, out links);
+    }
+
+    [SupportedOSPlatform("linux")]
+    private sealed class LinuxBackend : Backend
+    {
+        public override void Run(IApplication application) =>
+            throw new PlatformNotSupportedException("Cis can't run apps on Linux yet: the Wayland platform isn't wired up (roadmap 2.3, item 4).");
+
+        public override ISystemFonts InstalledFonts => LinuxPlatform.InstalledFonts;
+        public override bool ActivateProcess(int processId) => LinuxPlatform.ActivateProcess(processId);
+        public override AppIdentity Identity => LinuxPlatform.Identity;
+        public override string LogsFolder(string appName) => LinuxPlatform.LogsFolder(appName);
+        public override string? FindCrashLog(string executable, DateTimeOffset started) => LinuxPlatform.FindCrashLog(executable, started);
     }
 }

@@ -325,6 +325,40 @@ public class LoadingTests
         Assert.Equal("The font has only embedded bitmaps (bhed), which are not supported.", error.Message);
     }
 
+    [Theory]
+    [InlineData("CBDT", "CBLC")]
+    [InlineData("EBDT", "EBLC")]
+    public void A_font_drawn_only_from_bitmap_strikes_is_rejected_as_one(string bitmaps, string locations)
+    {
+        // Google's color bitmap fonts (Noto Color Emoji, as Linux has it) and monochrome bitmap fonts have no outlines;
+        // the reader draws no embedded bitmaps but sbix's.
+        var font = SfntBuilder.Build(SfntBuilder.MinimalTables(1, (bitmaps, new byte[8]), (locations, new byte[8])));
+        var error = Assert.Throws<InvalidFontException>(() => FontFile.Load(font));
+        Assert.Equal($"The font has only embedded bitmaps ({bitmaps}), which are not supported.", error.Message);
+
+        // With outlines beside the strikes (or sbix's bitmaps), it is drawn from those; a font with neither strikes nor
+        // outlines is read as before.
+        var outlined = File.ReadAllBytes(System.IO.Path.Combine(SyntheticTests.Directory, "composites.ttf"));
+        var withStrikes = SfntBuilder.Build([.. Tables(outlined), (bitmaps, new byte[8]), (locations, new byte[8])]);
+        Assert.True(FontFile.Load(withStrikes).Faces[0].HasOutlines);
+        Assert.False(FontFile.Load(SfntBuilder.Build(SfntBuilder.MinimalTables(1))).Faces[0].HasOutlines);
+    }
+
+    /// <summary>The tables of a font file that isn't a collection.</summary>
+    private static List<(string Tag, byte[] Data)> Tables(byte[] font)
+    {
+        var tables = new List<(string, byte[])>();
+        var count = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4));
+        for (var i = 0; i < count; i++)
+        {
+            var record = font.AsSpan(12 + (16 * i));
+            var offset = (int)BinaryPrimitives.ReadUInt32BigEndian(record[8..]);
+            var length = (int)BinaryPrimitives.ReadUInt32BigEndian(record[12..]);
+            tables.Add((System.Text.Encoding.ASCII.GetString(record[..4]), font.AsSpan(offset, length).ToArray()));
+        }
+        return tables;
+    }
+
     private static int FaceOffset(byte[] collection, int face) => (int)BinaryPrimitives.ReadUInt32BigEndian(collection.AsSpan(12 + (4 * face)));
 
     /// <summary>Where the table directory record of <paramref name="tag"/> is, for the face at <paramref name="face"/>.</summary>
