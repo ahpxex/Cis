@@ -19,6 +19,14 @@
     <PackageReference Include="xunit.v3.mtp-v2" />
   </ItemGroup>
 
+  <!-- The private bus and the doubles of the desktop's services the D-Bus tests run against. -->
+  <ItemGroup>
+    <Compile Include="../Cis.Interop.Linux.Tests/PrivateBus.cs" Link="Doubles/PrivateBus.cs" />
+    <Compile Include="../Cis.Interop.Linux.Tests/TestSupport.cs" Link="Doubles/TestSupport.cs" />
+    <Compile Include="../Cis.Interop.Linux.Tests/FakeDesktopPortal.cs" Link="Doubles/FakeDesktopPortal.cs" />
+    <Compile Include="../Cis.Interop.Linux.Tests/FakeSecretService.cs" Link="Doubles/FakeSecretService.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="../../src/Cis.Platform.Linux/Cis.Platform.Linux.csproj" />
     <ProjectReference Include="../../src/Cis.Text/Cis.Text.csproj" />
