@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Cis.Graphics;
@@ -21,11 +22,18 @@ namespace Cis.Platform.Linux.WindowTests;
 /// </remarks>
 internal sealed class WindowScript(InputDevices devices) : IApplication, IViewHandler
 {
-    /// <summary>The longest wait for the next frame or step.</summary>
-    public static readonly TimeSpan StallLimit = TimeSpan.FromSeconds(15);
+    /// <summary>
+    /// The longest wait for the next frame or step, longer by <c>CIS_WAIT_SCALE</c> on a busy machine: Mesa's llvmpipe
+    /// compiling the OpenGL renderer's shaders beside other tests on CI's few cores takes most of the unscaled limit.
+    /// </summary>
+    public static readonly TimeSpan StallLimit = TimeSpan.FromSeconds(15 * WaitScale);
 
-    /// <summary>The longest a step waits for what the compositor or another client delivers later.</summary>
-    private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(5);
+    /// <summary>The longest a step waits for what the compositor or another client delivers later, longer by <c>CIS_WAIT_SCALE</c>.</summary>
+    private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(5 * WaitScale);
+
+    /// <summary>How much longer than the limits waits may take: <c>CIS_WAIT_SCALE</c>, at least 1.</summary>
+    private static double WaitScale =>
+        double.TryParse(Environment.GetEnvironmentVariable("CIS_WAIT_SCALE"), NumberStyles.Float, CultureInfo.InvariantCulture, out var scale) && scale >= 1 ? scale : 1;
 
     /// <summary>How long a step that stands for a user's hand waits for the app to have had what came before.</summary>
     private static readonly TimeSpan s_handTime = TimeSpan.FromMilliseconds(150);
