@@ -26,7 +26,7 @@ namespace Cis.Platform.Linux;
 /// and then at the rate <c>repeat_info</c> gives.
 /// </para>
 /// </remarks>
-internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointer.IEvents, WlKeyboard.IEvents, WlDataDevice.IEvents
+internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointer.IEvents, WlKeyboard.IEvents, WlDataDevice.IEvents
 {
     // The buttons' event codes (linux/input-event-codes.h).
     private const uint BTN_LEFT = 0x110, BTN_RIGHT = 0x111, BTN_MIDDLE = 0x112, BTN_SIDE = 0x113, BTN_EXTRA = 0x114;
@@ -96,6 +96,7 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
             WlDataDevice.Listen(_dataDevice, this);
         }
         if (_textInput is null && _wayland.TextInputManager != 0) _textInput = new WaylandTextInput(this, _wayland.TextInputManager);
+        BindPrimaryDevice();
     }
 
     /// <summary>The seat's text input, where the compositor has text input (<c>zwp_text_input_manager_v3</c>).</summary>
@@ -536,6 +537,7 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
         foreach (var offer in _newOffers) offer.Destroy();
         _newOffers.Clear();
         _selection = _dragOffer = null;
+        ReleasePrimaryDevice();
         if (_dataDevice != 0)
         {
             if (WaylandProxies.VersionOf(_dataDevice) >= WlDataDevice.ReleaseSince) WlDataDevice.Release(_dataDevice);

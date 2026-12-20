@@ -154,6 +154,19 @@ public interface IPlatform
 
     IClipboard Clipboard { get; }
 
+    /// <summary>
+    /// The primary selection, where the system has one (Linux desktops, after X11): what the user last selected, in
+    /// any app, which a press of the middle button pastes where it is pressed; null on systems without one (macOS,
+    /// Windows), where selecting and the middle button do neither. A clipboard of its own, apart from
+    /// <see cref="Clipboard"/>: selecting puts nothing on the clipboard, and copying selects nothing. Text boxes set it
+    /// to their selection's text as the user selects (never a password's), as GTK's and Qt's do.
+    /// </summary>
+    /// <remarks>
+    /// As with the clipboard, systems take a new primary selection only as the user works in the app (with a recent
+    /// input event's serial on Wayland), and tell it only to the app with the keyboard.
+    /// </remarks>
+    IClipboard? PrimarySelection { get; }
+
     /// <summary>The fonts installed on the system; usable from any thread.</summary>
     ISystemFonts Fonts { get; }
 

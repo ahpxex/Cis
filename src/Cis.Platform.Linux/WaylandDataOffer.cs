@@ -1,57 +1,40 @@
 using Cis.Interop.Linux;
+using static Cis.Interop.Linux.WlDataDeviceManager;
 
 namespace Cis.Platform.Linux;
 
 /// <summary>
-/// What another client (or the app itself) offers through the seat's data device: the clipboard's content, or a drag's.
-/// It lists the MIME types it has; the content of one is read on request (<see cref="ReadAsync"/>).
+/// What another client (or the app itself) offers through the seat's data device: the clipboard's content, or a
+/// drag's, which also says what its source lets a drop do (<see cref="SourceActions"/>) and what the compositor chose
+/// of that and of what the app answered (<see cref="Action"/>).
 /// </summary>
-internal sealed class WaylandDataOffer : WlDataOffer.IEvents
+internal sealed class WaylandDataOffer : WaylandOffer, WlDataOffer.IEvents
 {
-    private readonly WaylandConnection _wayland;
-    private readonly List<string> _types = [];
-    private nint _proxy;
-
     public WaylandDataOffer(WaylandConnection wayland, nint proxy)
+        : base(wayland, proxy)
     {
-        _wayland = wayland;
-        _proxy = proxy;
         WlDataOffer.Listen(proxy, this);
     }
 
-    /// <summary>The <c>wl_data_offer</c>; 0 once destroyed.</summary>
-    public nint Proxy => _proxy;
-
-    /// <summary>The MIME types offered, in the offerer's order (its preferred first).</summary>
-    public IReadOnlyList<string> Types => _types;
-
-    void WlDataOffer.IEvents.Offer(nint proxy, string? mimeType)
-    {
-        if (mimeType is { Length: > 0 } && !_types.Contains(mimeType)) _types.Add(mimeType);
-    }
-
-    /// <summary>Whether <paramref name="type"/> is offered.</summary>
-    public bool Has(string type) => _types.Contains(type);
-
     /// <summary>
-    /// Reads the content of <paramref name="type"/>: null when it isn't offered, the offer is gone, or the offerer
-    /// sends more than <see cref="ClipboardContent.MaxReadBytes"/> or stalls.
+    /// What the drag's source lets a drop do (<c>source_actions</c>, version 3); before version 3, which has no
+    /// actions, a copy, as compositors take it.
     /// </summary>
-    public Task<byte[]?> ReadAsync(string type)
-    {
-        if (_proxy == 0 || !Has(type) || !WaylandTransfer.Pipe(out var readEnd, out var writeEnd)) return Task.FromResult<byte[]?>(null);
-        WlDataOffer.Receive(_proxy, type, writeEnd);
-        // The request carries the write end, which the compositor passes on: this side's copy closes now, so the read
-        // ends when the offerer closes its own.
-        _ = Libc.close(writeEnd);
-        _ = WaylandClient.wl_display_flush(_wayland.Display);
-        return WaylandTransfer.ReadAsync(readEnd, ClipboardContent.MaxReadBytes);
-    }
+    public DndAction SourceActions { get; private set; } = DndAction.Copy;
 
-    public void Destroy()
-    {
-        if (_proxy == 0) return;
-        WlDataOffer.Destroy(_proxy);
-        _proxy = 0;
-    }
+    /// <summary>The action the compositor chose (<c>action</c>, version 3): one of the source's and the app's, or none.</summary>
+    public DndAction Action { get; private set; }
+
+    /// <summary>Whether the offer has a drag's actions (version 3): <c>set_actions</c> and <c>finish</c> are sent to it.</summary>
+    public bool HasActions => Proxy != 0 && WaylandProxies.VersionOf(Proxy) >= WlDataOffer.SetActionsSince;
+
+    void WlDataOffer.IEvents.Offer(nint proxy, string? mimeType) => Offered(mimeType);
+
+    void WlDataOffer.IEvents.SourceActions(nint proxy, DndAction sourceActions) => SourceActions = sourceActions;
+
+    void WlDataOffer.IEvents.Action(nint proxy, DndAction dndAction) => Action = dndAction;
+
+    protected override void Receive(nint proxy, string type, int fd) => WlDataOffer.Receive(proxy, type, fd);
+
+    protected override void DestroyProxy(nint proxy) => WlDataOffer.Destroy(proxy);
 }
