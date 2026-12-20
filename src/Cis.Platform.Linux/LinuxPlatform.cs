@@ -462,8 +462,6 @@ public sealed partial class LinuxPlatform : IPlatform
 
     public ISpellChecker? SpellChecker => null;
 
-    public IPermissions? Permissions => null;
-
     public IUserAuthentication? UserAuthentication => null;
 
     /// <summary>
@@ -478,7 +476,7 @@ public sealed partial class LinuxPlatform : IPlatform
         {
             if (!_mediaLoaded)
             {
-                _media = LinuxMedia.TryCreate(() => Dispatcher, () => LinuxSandbox.IsSandboxed && KnownServices.IsCameraPresent, out var why);
+                _media = LinuxMedia.TryCreate(() => Dispatcher, permission => PermissionModel.Read(permission), () => PermissionModel.CameraBehindPortal, out var why);
                 _mediaLoaded = true;
                 if (_media is null) Console.Error.WriteLine($"cis: The platform plays no media: {why}");
             }

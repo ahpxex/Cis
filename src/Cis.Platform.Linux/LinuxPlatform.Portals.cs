@@ -59,7 +59,7 @@ public sealed partial class LinuxPlatform
         {
             try
             {
-                _services.TrySetResult(await DesktopServices.ProbeAsync(bus, Log).ConfigureAwait(true));
+                _services.TrySetResult(await DesktopServices.ProbeAsync(bus, Log, LinuxSandbox.AppId).ConfigureAwait(true));
             }
             catch (Exception)
             {
@@ -78,6 +78,8 @@ public sealed partial class LinuxPlatform
         _notifications = null;
         _secrets?.Dispose();
         _secrets = null;
+        _permissions?.Dispose();
+        _permissions = null;
     }
 
     /// <summary>What was read, or nothing while it is being read.</summary>
