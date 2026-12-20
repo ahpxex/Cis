@@ -192,6 +192,11 @@ dotnet_diagnostic.CA1716.severity = none
 [src/Cis.Interop.ObjC/ObjCRuntime.cs]
 dotnet_naming_rule.types_and_members_pascal.severity = none
 
+# Raw C library bindings keep the C function names (socket, recvmsg, poll) for the same reason; their structures are
+# named in PascalCase, since C# reserves all-lowercase type names, with the C name in their summaries.
+[src/Cis.Interop.Linux/Libc*.cs]
+dotnet_naming_rule.types_and_members_pascal.severity = none
+
 # Test methods are named as sentences (Rect_contains_is_half_open), which reads better in test output.
 [tests/**.cs]
 dotnet_naming_rule.types_and_members_pascal.severity = none
