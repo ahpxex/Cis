@@ -18,7 +18,10 @@ namespace Cis.Platform.Linux;
 /// </para>
 /// <para>
 /// Only OpenType faces are listed (TrueType or CFF outlines, collections of them), the format the text engine reads:
-/// fontconfig also lists Type 1 fonts, bitmap fonts (PCF, BDF) and web fonts, which it doesn't. A variable font is
+/// fontconfig also lists Type 1 fonts, bitmap fonts (PCF, BDF) and web fonts, which it doesn't. Fallback and the
+/// interface font come from the faces layout can draw: those with outlines, and those with color glyphs and none
+/// (Noto Color Emoji as distributions install it, whose glyphs are only CBDT's PNG images), not those with only
+/// monochrome or grayscale bitmaps (EBDT), which the text engine rejects. A variable font is
 /// listed as its default instance and its named instances, as fontconfig lists them, not as the entry fontconfig adds
 /// for its whole design space. A named instance whose font gives it no PostScript name has the one FreeType makes up
 /// (<c>InterVariable_700wght</c>), which nothing in the file matches; as on Windows, that loses nothing (see
@@ -194,7 +197,7 @@ internal sealed unsafe class LinuxSystemFonts : ISystemFonts
     /// <summary>
     /// The faces of the configuration fontconfig sorts best for <paramref name="pattern"/> (with what the configuration
     /// and the defaults add to it), each described; only the first with <paramref name="first"/>. Of the faces layout
-    /// can draw (OpenType faces with outlines), so that trimming (<paramref name="trim"/>) leaves out no face behind one
+    /// can draw (OpenType faces with outlines or color glyphs), so that trimming (<paramref name="trim"/>) leaves out no face behind one
     /// layout couldn't use.
     /// </summary>
     private static List<SystemFont> Sort(nint configuration, nint pattern, bool trim, bool first)
@@ -226,8 +229,9 @@ internal sealed unsafe class LinuxSystemFonts : ISystemFonts
     }
 
     /// <summary>
-    /// The configuration's faces layout can draw from: OpenType faces with outlines, not the entries for a variable
-    /// font's whole design space; a set of the configuration's patterns, counted again, the caller's to destroy.
+    /// The configuration's faces layout can draw from: OpenType faces with outlines or with color glyphs (a face whose
+    /// glyphs are only color bitmaps, as Noto Color Emoji's CBDT ones), not those with only other bitmaps, nor the
+    /// entries for a variable font's whole design space; a set of the configuration's patterns, counted again, the caller's to destroy.
     /// </summary>
     private static Fontconfig.FcFontSet* Drawable(nint configuration, Files files)
     {
@@ -238,7 +242,7 @@ internal sealed unsafe class LinuxSystemFonts : ISystemFonts
         for (var i = 0; i < system->Count; i++)
         {
             var font = system->Fonts[i];
-            if (!Bool(font, Fontconfig.Outline) || Bool(font, Fontconfig.Variable) || !IsOpenTypeFormat(font) || GetString(font, Fontconfig.File) is not { } path || !files.IsOpenType(path)) continue;
+            if (!(Bool(font, Fontconfig.Outline) || Bool(font, Fontconfig.Color)) || Bool(font, Fontconfig.Variable) || !IsOpenTypeFormat(font) || GetString(font, Fontconfig.File) is not { } path || !files.IsOpenType(path)) continue;
             Fontconfig.FcPatternReference(font);
             if (Fontconfig.FcFontSetAdd(drawable, font) == 0)
             {
