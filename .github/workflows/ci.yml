@@ -307,6 +307,10 @@ jobs:
     timeout-minutes: 60
     env:
       CIS_WAIT_SCALE: "3"
+      # The runner is a machine of its own, but a run of an app's executable writes nothing to its shell all the same
+      # (no desktop entry, URL schemes or document types in ~/.local/share), as tests never register anything with the
+      # system.
+      CIS_NO_SHELL_REGISTRATION: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -360,6 +364,11 @@ jobs:
   linux-timed:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      # The runner is a machine of its own, but a run of an app's executable writes nothing to its shell all the same
+      # (no desktop entry, URL schemes or document types in ~/.local/share), as tests never register anything with the
+      # system.
+      CIS_NO_SHELL_REGISTRATION: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
