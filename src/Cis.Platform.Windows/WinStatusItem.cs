@@ -252,46 +252,8 @@ internal sealed unsafe class WinStatusItem : IStatusItem
         }
     }
 
-    /// <summary><paramref name="template"/>'s alpha fitted into a <paramref name="size"/>-pixel square, centered.</summary>
-    internal static byte[] Coverage(Bitmap template, int size)
-    {
-        var fit = Math.Min((double)size / template.Width, (double)size / template.Height);
-        var width = Math.Clamp((int)Math.Round(template.Width * fit), 1, size);
-        var height = Math.Clamp((int)Math.Round(template.Height * fit), 1, size);
-        var source = template;
-        var shrinks = width <= template.Width && height <= template.Height;
-        if (shrinks) source = BitmapScaler.Downscale(template, width, height);
-        var pixels = source.Pixels;
-        var result = new byte[size * size];
-        var left = (size - width) / 2;
-        var top = (size - height) / 2;
-        for (var y = 0; y < height; y++)
-        {
-            for (var x = 0; x < width; x++)
-            {
-                result[((top + y) * size) + left + x] = shrinks ? pixels[(((y * width) + x) * 4) + 3] : Sample(template, (x + 0.5) / fit - 0.5, (y + 0.5) / fit - 0.5);
-            }
-        }
-        return result;
-    }
-
-    /// <summary><paramref name="bitmap"/>'s alpha at (<paramref name="x"/>, <paramref name="y"/>) in its pixels, bilinearly, edges clamped.</summary>
-    private static byte Sample(Bitmap bitmap, double x, double y)
-    {
-        var pixels = bitmap.Pixels;
-        x = Math.Clamp(x, 0, bitmap.Width - 1);
-        y = Math.Clamp(y, 0, bitmap.Height - 1);
-        var x0 = (int)x;
-        var y0 = (int)y;
-        var x1 = Math.Min(x0 + 1, bitmap.Width - 1);
-        var y1 = Math.Min(y0 + 1, bitmap.Height - 1);
-        var width = bitmap.Width;
-        var fx = x - x0;
-        var fy = y - y0;
-        var top = (pixels[(((y0 * width) + x0) * 4) + 3] * (1 - fx)) + (pixels[(((y0 * width) + x1) * 4) + 3] * fx);
-        var bottom = (pixels[(((y1 * width) + x0) * 4) + 3] * (1 - fx)) + (pixels[(((y1 * width) + x1) * 4) + 3] * fx);
-        return (byte)Math.Round((top * (1 - fy)) + (bottom * fy));
-    }
+    /// <summary><paramref name="template"/>'s alpha fitted into a <paramref name="size"/>-pixel square, centered (<see cref="BitmapScaler.FitAlpha"/>).</summary>
+    internal static byte[] Coverage(Bitmap template, int size) => BitmapScaler.FitAlpha(template, size);
 
     /// <summary>
     /// The icon's message: a click, the keyboard choosing it, or its menu asked for, at (<paramref name="x"/>,
