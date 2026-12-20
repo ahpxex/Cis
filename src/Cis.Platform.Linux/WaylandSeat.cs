@@ -63,6 +63,8 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
     private Vector2 _axis120;
     private bool _axisStopped;
     private bool _scrollGesture;
+    // The fingers' recent motion in a touchpad scroll, for the momentum after they lift.
+    private readonly ScrollVelocity _fingerVelocity = new();
     private uint _axisTime;
 
     private nint _keyboard;
@@ -200,6 +202,9 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         var timestamp = LinuxClock.FromEventTime(time);
         if (state == WlPointer.ButtonState.Pressed)
         {
+            // A press stops a scroll's momentum where it is, as a finger on a moving list does.
+            view.StopMomentum();
+            if (view.IsClosed) return;
             var count = _presses.Press(which, _position, timestamp, s_doubleClickTime, DoubleClickDistance);
             // The window's own frame (its title bar, its edges) may take the press, and then its release.
             if (view.TakePress(this, serial, which, _position, count))
@@ -267,6 +272,12 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         if (value == Vector2.Zero && notches == Vector2.Zero && !stopped) return;
         if (_pointerView is not { } view || !TakesInput(view)) return;
         var time = LinuxClock.FromEventTime(_axisTime);
+        // A new scroll stops the momentum of the last where it is.
+        if (value != Vector2.Zero || notches != Vector2.Zero)
+        {
+            view.StopMomentum();
+            if (view.IsClosed) return;
+        }
         // A wheel (or a scroll the compositor says nothing of the source of, but counts in notches) scrolls by lines.
         if (source is WlPointer.AxisSource.Wheel or WlPointer.AxisSource.WheelTilt || (source is null && notches != Vector2.Zero))
         {
@@ -280,6 +291,7 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         {
             if (stopped && value == Vector2.Zero) return;
             _scrollGesture = true;
+            _fingerVelocity.Reset();
             phase = GesturePhase.Began;
         }
         else
@@ -287,10 +299,16 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
             phase = GesturePhase.Changed;
         }
         if (value != Vector2.Zero)
+        {
+            _fingerVelocity.Add(time, value);
             view.Handler.OnScroll(new ScrollEvent(_position, value, ScrollUnit.Logical, phase, false, Modifiers, time));
+        }
         if (!stopped || view.IsClosed) return;
         _scrollGesture = false;
         view.Handler.OnScroll(new ScrollEvent(_position, Vector2.Zero, ScrollUnit.Logical, GesturePhase.Ended, false, Modifiers, time));
+        // Lifted while moving fast enough, the fingers throw the content on (the compositor leaves the inertia to the client).
+        var velocity = _fingerVelocity.Release(time);
+        if (!view.IsClosed) view.StartMomentum(velocity, _position, Modifiers);
     }
 
     /// <summary>Shows the pointer shape on the window under the pointer, if it is <paramref name="view"/>.</summary>

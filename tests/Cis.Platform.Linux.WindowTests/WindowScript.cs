@@ -399,11 +399,53 @@ internal sealed partial class WindowScript(InputDevices devices) : IApplication,
 
         Step("a touchpad");
         _scrolls.Clear();
-        devices.FingerScroll([10, 5]);
+        // Still for a moment before lifting: nothing is thrown on after.
+        devices.FingerScroll([10, 5], interval: 10, lift: 200);
         await Until(() => _scrolls.Any(s => s.Phase == GesturePhase.Ended));
         Check(_scrolls is [{ Phase: GesturePhase.Began, Unit: ScrollUnit.Logical }, { Phase: GesturePhase.Changed }, { Phase: GesturePhase.Ended }]
-            && _scrolls[0].Delta.Y == 10 && _scrolls[1].Delta.Y == 5,
+            && _scrolls[0].Delta.Y == 10 && _scrolls[1].Delta.Y == 5 && _scrolls.All(s => !s.IsMomentum) && !view.HasMomentum,
             $"fingers scroll by what they moved, as a gesture that ends as they lift: {DescribeScrolls()}");
+
+        Step("a touchpad's momentum");
+        _scrolls.Clear();
+        // 20 every 10 ms, lifted while moving: thrown on at 2000 a second, coasting about 2000 × τ (0.25 s).
+        double[] flick = [.. Enumerable.Repeat(20.0, 12)];
+        devices.FingerScroll(flick, interval: 10, lift: 5);
+        await Until(() => _scrolls.Any(s => s is { IsMomentum: true, Phase: GesturePhase.Ended }));
+        var gesture = _scrolls.TakeWhile(s => !s.IsMomentum).ToList();
+        var momentum = _scrolls.Skip(gesture.Count).ToList();
+        Check(gesture is [{ Phase: GesturePhase.Began }, .., { Phase: GesturePhase.Ended }] && gesture.Sum(s => s.Delta.Y) == 240,
+            $"the fingers' own gesture comes first, ending as they lift: {DescribeScrolls()}");
+        Check(momentum is [{ Phase: GesturePhase.Began }, .., { Phase: GesturePhase.Ended }] && momentum.All(s => s.IsMomentum && s.Unit == ScrollUnit.Logical)
+            && momentum.Skip(1).SkipLast(1).All(s => s.Phase == GesturePhase.Changed) && momentum.All(s => s.Position == gesture[^1].Position),
+            $"the momentum follows as a gesture of its own where the fingers lifted: {DescribeScrolls()}");
+        var thrown = momentum.Sum(s => s.Delta.Y);
+        Check(thrown is > 450 and <= 500 && momentum.All(s => s.Delta.Y >= 0 && s.Delta.X == 0) && !view.HasMomentum,
+            $"it coasts on about {2000 * KineticScroll.TimeConstant} the way the fingers went, then stops: {thrown}");
+
+        Step("a press stops the momentum");
+        _scrolls.Clear();
+        _pointers.Clear();
+        devices.FingerScroll(flick, interval: 10, lift: 5);
+        await Until(() => _scrolls.Any(s => s is { IsMomentum: true, Phase: GesturePhase.Changed }));
+        devices.Button(BTN_LEFT, down: true);
+        devices.Button(BTN_LEFT, down: false);
+        await Until(() => _pointers.Any(p => p.Kind == PointerEventKind.Up));
+        Check(!view.HasMomentum, "the press stopped the momentum");
+        momentum = [.. _scrolls.Where(s => s.IsMomentum)];
+        Check(momentum is [.., { Phase: GesturePhase.Ended }] && momentum.Count(s => s.Phase == GesturePhase.Ended) == 1 && momentum.Sum(s => s.Delta.Y) < 450,
+            $"it ended where it was, short of where it would have coasted: {DescribeScrolls()}");
+
+        Step("a new scroll stops the momentum");
+        _scrolls.Clear();
+        devices.FingerScroll(flick, interval: 10, lift: 5);
+        await Until(() => _scrolls.Any(s => s is { IsMomentum: true, Phase: GesturePhase.Changed }));
+        devices.FingerScroll([10], interval: 10, lift: 200);
+        await Until(() => _scrolls.Count(s => s is { IsMomentum: false, Phase: GesturePhase.Ended }) == 2);
+        var stopped = _scrolls.FindIndex(s => s is { IsMomentum: true, Phase: GesturePhase.Ended });
+        var next = _scrolls.FindLastIndex(s => s is { IsMomentum: false, Phase: GesturePhase.Began });
+        Check(stopped >= 0 && stopped < next && !_scrolls.Skip(next).Any(s => s.IsMomentum) && !view.HasMomentum,
+            $"the momentum ends before the new scroll begins, and none follows the still one: {DescribeScrolls()}");
 
         Step("the pointer shape");
         view.SetCursor(PointerCursor.Text);
@@ -435,7 +477,7 @@ internal sealed partial class WindowScript(InputDevices devices) : IApplication,
     private static string Describe(List<PointerEvent> pointers) =>
         string.Join(", ", pointers.Select(p => $"{p.Kind} {p.ChangedButton} ({p.Position.X}, {p.Position.Y}) ×{p.ClickCount}"));
 
-    private string DescribeScrolls() => string.Join(", ", _scrolls.Select(s => $"{s.Phase} {s.Unit} ({s.Delta.X}, {s.Delta.Y}) at ({s.Position.X}, {s.Position.Y})"));
+    private string DescribeScrolls() => string.Join(", ", _scrolls.Select(s => $"{(s.IsMomentum ? "momentum " : "")}{s.Phase} {s.Unit} ({s.Delta.X}, {s.Delta.Y}) at ({s.Position.X}, {s.Position.Y})"));
 
     // ---- automation ------------------------------------------------------------------------------------------
 

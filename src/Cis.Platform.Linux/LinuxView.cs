@@ -409,6 +409,9 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         // Both scenes busy: the render thread is behind; the request stays and the next callback tries again.
         if (!_loop.TryGetFreeScene(out var scene)) return;
         _frameRequested = false;
+        // A touchpad's momentum moves on to this frame first, as the input before it (asking for the next while it moves).
+        StepMomentum();
+        if (_closed) return;
         Interlocked.Increment(ref _produced);
         var metrics = _metrics;
         Rect? damage;
@@ -702,6 +705,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         var visible = Visible;
         if (visible == _reportedVisible || _platform.Failed) return;
         _reportedVisible = visible;
+        // Momentum isn't moved on while no frames are made: a window put away stops it rather than jumping on later.
+        if (!visible) StopMomentum();
         _handler.OnVisibilityChanged(visible);
         _platform.Accessibility?.OnWindowChanged(this);
     }
@@ -741,6 +746,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         if (_closed) return;
         _closed = true;
         _frameTimer?.Dispose();
+        _momentum.Stop();
         // The render thread stops before the surface it draws into goes.
         _loop.Dispose();
         _callbacks.Forget();

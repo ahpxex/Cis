@@ -154,17 +154,24 @@ internal sealed unsafe partial class InputDevices : IDisposable, WlRegistry.IEve
         Flush();
     }
 
-    /// <summary>Scrolls with fingers on a touchpad by <paramref name="deltas"/>, one frame each, then lifts them.</summary>
-    public void FingerScroll(ReadOnlySpan<double> deltas)
+    /// <summary>
+    /// Scrolls with fingers on a touchpad by <paramref name="deltas"/>, one frame each <paramref name="interval"/> ms
+    /// apart, then lifts them <paramref name="lift"/> ms after the last: stamped so that they lift now, which decides
+    /// whether the scroll is thrown on (fingers still for a while before lifting throw nothing).
+    /// </summary>
+    public void FingerScroll(ReadOnlySpan<double> deltas, uint interval, uint lift)
     {
+        var lifted = Now;
+        var time = unchecked(lifted - lift - (uint)Math.Max(0, deltas.Length - 1) * interval);
         foreach (var delta in deltas)
         {
             ZwlrVirtualPointerV1.AxisSource(_pointer, WlPointer.AxisSource.Finger);
-            ZwlrVirtualPointerV1.Axis(_pointer, Now, WlPointer.Axis.VerticalScroll, delta);
+            ZwlrVirtualPointerV1.Axis(_pointer, time, WlPointer.Axis.VerticalScroll, delta);
             ZwlrVirtualPointerV1.Frame(_pointer);
+            time = unchecked(time + interval);
         }
         ZwlrVirtualPointerV1.AxisSource(_pointer, WlPointer.AxisSource.Finger);
-        ZwlrVirtualPointerV1.AxisStop(_pointer, Now, WlPointer.Axis.VerticalScroll);
+        ZwlrVirtualPointerV1.AxisStop(_pointer, lifted, WlPointer.Axis.VerticalScroll);
         ZwlrVirtualPointerV1.Frame(_pointer);
         Flush();
     }
