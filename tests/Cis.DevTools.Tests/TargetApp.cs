@@ -30,8 +30,12 @@ internal sealed class TargetApp : IDisposable
     private AutomationServer? _server;
     private readonly AutomationClient _user;
 
-    public TargetApp()
+    private readonly Func<Application, Window> _window;
+
+    /// <param name="window">The app's window, or null for the one described above.</param>
+    public TargetApp(Func<Application, Window>? window = null)
     {
+        _window = window ?? MainWindow;
         _folder = Directory.CreateTempSubdirectory("cis-dt-").FullName;
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(_folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         SocketPath = Path.Combine(_folder, "target");
@@ -109,7 +113,7 @@ internal sealed class TargetApp : IDisposable
         try
         {
             var platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions { CheckDamage = true, CheckSceneLifetime = true }));
-            var app = new Application(app => MainWindow(app));
+            var app = new Application(_window);
             platform.Launch(app);
             platform.Views[^1].SetFocus(true);
             _server = AutomationServer.Start(app, SocketPath);
