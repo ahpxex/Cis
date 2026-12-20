@@ -4,8 +4,8 @@ using Cis.Interop.Linux.Tests;
 namespace Cis.Platform.Linux.Tests;
 
 /// <summary>
-/// Opening URLs and files and showing files (<see cref="DesktopOpener"/>) through a portal and a file manager of the
-/// tests' own, and which apps open what (<see cref="DesktopEntries"/>) from desktop entries of their own.
+/// Opening URLs and files and showing files (<see cref="DesktopOpener"/>) through an xdg-open, a portal and a file
+/// manager of the tests' own, and which apps open what (<see cref="DesktopEntries"/>) from desktop entries of their own.
 /// </summary>
 public sealed class OpenerTests : IDisposable
 {
@@ -31,8 +31,46 @@ public sealed class OpenerTests : IDisposable
         return path;
     }
 
+    /// <summary>A stand-in for xdg-open that writes down what it was handed and the token in its environment, one line each.</summary>
+    private string FakeXdgOpen(out string log)
+    {
+        log = Path.Join(_root, "xdg-open.log");
+        var script = Path.Join(_root, "xdg-open");
+        File.WriteAllText(script, $"#!/bin/sh\nprintf '%s %s\\n' \"$1\" \"$XDG_ACTIVATION_TOKEN\" >> '{log}'\n");
+        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return script;
+    }
+
+    /// <summary>The lines the stand-in wrote, once there are <paramref name="count"/>, in order.</summary>
+    private static async Task<string[]> LinesAsync(string log, int count)
+    {
+        var deadline = DateTime.UtcNow + Waits.Timeout;
+        while ((!File.Exists(log) || File.ReadAllLines(log).Length < count) && DateTime.UtcNow < deadline)
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        return File.Exists(log) ? [.. File.ReadAllLines(log).Order(StringComparer.Ordinal)] : [];
+    }
+
     [Fact]
-    public async Task A_url_goes_to_the_portal_with_the_window_and_the_token_and_one_no_app_opens_is_refused()
+    public async Task Outside_a_sandbox_a_url_goes_to_xdg_open_with_the_token_and_one_no_app_opens_is_refused()
+    {
+        using var desktop = await DesktopFixture.StartAsync();
+        using var portal = await FakeDesktopPortal.StartAsync(desktop.Bus, OpenUri(4));
+        desktop.Token = "token-1";
+        var xdgOpen = FakeXdgOpen(out var log);
+        var opener = new DesktopOpener(await desktop.HostAsync(), Entries()) { XdgOpen = () => xdgOpen };
+        Assert.True(await desktop.Ui.Run(() => opener.OpenUrl(new Uri("HTTPS://example.com/a b"))));
+        Assert.Equal(["https://example.com/a%20b token-1"], await LinesAsync(log, 1));
+
+        // No app opens gopher: false, and it goes nowhere.
+        Assert.False(await desktop.Ui.Run(() => opener.OpenUrl(new Uri("gopher://example.com/"))));
+        Assert.Throws<ArgumentException>(() => opener.OpenUrl(new Uri("relative", UriKind.Relative)));
+        await Waits.RoundTripAsync(desktop.App, portal.Connection);
+        Assert.Empty(portal.Calls);
+        Assert.Single(File.ReadAllLines(log));
+    }
+
+    [Fact]
+    public async Task Without_xdg_open_a_url_goes_to_the_portal_with_the_window_and_the_token()
     {
         using var desktop = await DesktopFixture.StartAsync();
         using var portal = await FakeDesktopPortal.StartAsync(desktop.Bus, OpenUri(4));
@@ -47,33 +85,32 @@ public sealed class OpenerTests : IDisposable
         Assert.False(call.Options["ask"].AsBoolean());
         Assert.Equal("token-1", call.Options["activation_token"].AsString());
         portal.Respond(call, 0);
-
-        // No app opens gopher: false, and nothing reaches the portal.
         Assert.False(await desktop.Ui.Run(() => opener.OpenUrl(new Uri("gopher://example.com/"))));
-        Assert.Throws<ArgumentException>(() => opener.OpenUrl(new Uri("relative", UriKind.Relative)));
         await Waits.RoundTripAsync(desktop.App, portal.Connection);
         Assert.Single(portal.Calls);
     }
 
     [Fact]
-    public async Task In_a_sandbox_the_url_goes_on_unchecked_and_an_older_portal_gets_no_token()
+    public async Task In_a_sandbox_the_url_goes_to_the_portal_unchecked_and_an_older_portal_gets_no_token()
     {
         using var desktop = await DesktopFixture.StartAsync();
         using var portal = await FakeDesktopPortal.StartAsync(desktop.Bus, OpenUri(3));
         desktop.Token = "token-1";
-        var opener = new DesktopOpener(await desktop.HostAsync(sandboxed: true), Entries()) { XdgOpen = () => null };
+        var xdgOpen = FakeXdgOpen(out var log);
+        var opener = new DesktopOpener(await desktop.HostAsync(sandboxed: true), Entries()) { XdgOpen = () => xdgOpen };
         Assert.True(await desktop.Ui.Run(() => opener.OpenUrl(new Uri("gopher://example.com/"))));
         var call = await portal.NextCallAsync();
         Assert.Equal("gopher://example.com/", call.Arguments[1].AsString());
         Assert.False(call.Options.ContainsKey("activation_token"));
+        Assert.False(File.Exists(log));
     }
 
     [Fact]
-    public async Task A_file_goes_to_the_portal_as_a_descriptor_of_it_and_one_not_there_is_refused()
+    public async Task In_a_sandbox_a_file_goes_to_the_portal_as_a_descriptor_of_it_and_one_not_there_is_refused()
     {
         using var desktop = await DesktopFixture.StartAsync();
         using var portal = await FakeDesktopPortal.StartAsync(desktop.Bus, OpenUri(4));
-        var opener = new DesktopOpener(await desktop.HostAsync(), Entries()) { XdgOpen = () => null };
+        var opener = new DesktopOpener(await desktop.HostAsync(sandboxed: true), Entries()) { XdgOpen = () => null };
         var file = Item("a file.txt");
         Assert.True(await desktop.Ui.Run(() => opener.OpenUrl(new Uri(file))));
         var call = await portal.NextCallAsync();
@@ -116,7 +153,7 @@ public sealed class OpenerTests : IDisposable
     }
 
     [Fact]
-    public async Task Without_the_portal_xdg_open_opens_it_and_without_either_nothing_does()
+    public async Task Outside_a_sandbox_xdg_open_opens_files_and_folders_and_without_it_or_the_portal_nothing_does()
     {
         using var desktop = await DesktopFixture.StartAsync();
         var host = await desktop.HostAsync();
@@ -126,19 +163,13 @@ public sealed class OpenerTests : IDisposable
         Assert.False(await desktop.Ui.Run(() => none.OpenUrl(new Uri("https://example.com/"))));
         Assert.False(await desktop.Ui.Run(() => none.RevealFile(file)));
 
-        // A stand-in for xdg-open that writes down what it was handed, and the token in its environment.
-        var log = Path.Join(_root, "xdg-open.log");
-        var script = Path.Join(_root, "xdg-open");
-        File.WriteAllText(script, $"#!/bin/sh\nprintf '%s %s\\n' \"$1\" \"$XDG_ACTIVATION_TOKEN\" >> '{log}'\n");
-        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         desktop.Token = "token-3";
-        var opener = new DesktopOpener(host, Entries()) { XdgOpen = () => script };
+        var xdgOpen = FakeXdgOpen(out var log);
+        var opener = new DesktopOpener(host, Entries()) { XdgOpen = () => xdgOpen };
         Assert.True(await desktop.Ui.Run(() => opener.OpenFile(file)));
+        // Without a file manager the folder that holds it opens.
         Assert.True(await desktop.Ui.Run(() => opener.RevealFile(file)));
-        var deadline = DateTime.UtcNow + Waits.Timeout;
-        while ((!File.Exists(log) || File.ReadAllLines(log).Length < 2) && DateTime.UtcNow < deadline) await Task.Delay(20, TestContext.Current.CancellationToken);
-        var lines = File.ReadAllLines(log).Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal([$"{_root} token-3", $"{file} token-3"], lines);
+        Assert.Equal([$"{_root} token-3", $"{file} token-3"], await LinesAsync(log, 2));
     }
 
     [Fact]

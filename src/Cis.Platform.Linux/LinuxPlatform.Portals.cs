@@ -116,7 +116,7 @@ public sealed partial class LinuxPlatform
     // ---- IPlatform -----------------------------------------------------------------------------------------
 
     /// <inheritdoc/>
-    /// <remarks>Through the desktop portal or <c>xdg-open</c> (<see cref="DesktopOpener"/>).</remarks>
+    /// <remarks><c>xdg-open</c>, or the desktop portal in a sandbox (<see cref="DesktopOpener"/>).</remarks>
     public bool OpenUrl(Uri url)
     {
         ArgumentNullException.ThrowIfNull(url);
@@ -191,7 +191,7 @@ public sealed partial class LinuxPlatform
     }
 
     /// <inheritdoc/>
-    /// <remarks>The file manager's <c>ShowItems</c>, or the portal's <c>OpenDirectory</c> (<see cref="DesktopOpener"/>).</remarks>
+    /// <remarks>The file manager's <c>ShowItems</c> or <c>xdg-open</c> on its folder, or the portal's <c>OpenDirectory</c> in a sandbox (<see cref="DesktopOpener"/>).</remarks>
     public bool RevealFile(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -200,7 +200,7 @@ public sealed partial class LinuxPlatform
     }
 
     /// <inheritdoc/>
-    /// <remarks>The portal's <c>OpenFile</c>, or <c>xdg-open</c> (<see cref="DesktopOpener"/>).</remarks>
+    /// <remarks><c>xdg-open</c>, or the portal's <c>OpenFile</c> in a sandbox (<see cref="DesktopOpener"/>).</remarks>
     public bool OpenFile(string path)
     {
         ArgumentNullException.ThrowIfNull(path);

@@ -4,26 +4,35 @@ using Cis.Interop.Linux;
 namespace Cis.Platform.Linux;
 
 /// <summary>
-/// Opens URLs and files in the apps the desktop has for them, and shows files in the file manager: through the
-/// desktop portal's OpenURI where it is, the freedesktop way without it (see the remarks).
+/// Opens URLs and files in the apps the desktop has for them, and shows files in the file manager: the freedesktop way
+/// outside a sandbox, through the desktop portal's OpenURI in one (see the remarks).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>URLs</b> (<see cref="OpenUrl"/>): outside a sandbox the app first checks that an installed app opens the URL's
-/// scheme (<see cref="DesktopEntries"/>), and answers false when none does, as the contract asks; in a sandbox it can't
-/// see the desktop's apps, and hands the URL on. It goes to the portal's <c>OpenURI</c>, which opens it in the user's
-/// app for it (asking the user which, where the desktop does so); without the portal, to <c>xdg-open</c> (xdg-utils,
-/// which every desktop has). A <c>file:</c> URL opens the file (<see cref="OpenFile"/>).
+/// Outside a sandbox the app is the user's own and opens things as any other app does, with <c>xdg-open</c>
+/// (xdg-utils, which every desktop has): it hands the URL or file to the desktop's own opener (<c>gio open</c>,
+/// <c>kde-open</c>, ...), which starts the user's default app for it. The portal's <c>OpenURI</c> is the way out of a
+/// sandbox, and for a caller it can't identify as an app (an unsandboxed one has no app id) xdg-desktop-portal asks the
+/// user which app to use (GTK's "Open With" chooser, seen with 1.18) even when told not to, so it isn't the default
+/// outside one. GLib's <c>g_app_info_launch_default_for_uri</c> chooses the same way. Without <c>xdg-open</c> the
+/// portal is used anyway, where it is: the user then picks the app.
 /// </para>
 /// <para>
-/// <b>Files</b> (<see cref="OpenFile"/>): to the portal's <c>OpenFile</c>, as a descriptor (opened <c>O_PATH</c>,
-/// which needs no permission to read it); without the portal, to <c>xdg-open</c>.
+/// <b>URLs</b> (<see cref="OpenUrl"/>): outside a sandbox the app first checks that an installed app opens the URL's
+/// scheme (<see cref="DesktopEntries"/>), and answers false when none does, as the contract asks; in a sandbox it can't
+/// see the desktop's apps, and hands the URL to the portal unchecked. A <c>file:</c> URL opens the file
+/// (<see cref="OpenFile"/>).
+/// </para>
+/// <para>
+/// <b>Files</b> (<see cref="OpenFile"/>): to the portal's <c>OpenFile</c> as a descriptor (opened <c>O_PATH</c>,
+/// which needs no permission to read it), since a sandboxed app's paths aren't the host's.
 /// </para>
 /// <para>
 /// <b>Showing a file</b> (<see cref="RevealFile"/>): outside a sandbox, the file manager's own
 /// <c>org.freedesktop.FileManager1.ShowItems</c> (Nautilus, Dolphin, Nemo, Thunar and others), which opens the folder
-/// with the file selected; else the portal's <c>OpenDirectory</c> (version 3), which does the same where the desktop's
-/// file manager can; else <c>xdg-open</c> on the folder that holds it, which opens the folder without selecting it.
+/// with the file selected; else <c>xdg-open</c> on the folder that holds it, which opens the folder without selecting
+/// it. In a sandbox, the portal's <c>OpenDirectory</c> (version 3), which does the same where the desktop's file manager
+/// can.
 /// </para>
 /// <para>
 /// Each answers true once the URL or file is on its way: the desktop answers later, and a failure then is said in the
@@ -44,51 +53,47 @@ internal sealed class DesktopOpener(DesktopHost host, DesktopEntries entries)
         ArgumentNullException.ThrowIfNull(url);
         if (!url.IsAbsoluteUri) throw new ArgumentException($"\"{url}\" isn't an absolute URL.", nameof(url));
         if (url.IsFile) return OpenFile(url.LocalPath);
-        var services = Services;
         if (!host.IsSandboxed && !entries.HasSchemeHandler(url.Scheme)) return false;
         var text = url.AbsoluteUri;
-        if (services.OpenUri is not null && host.Bus is { } bus)
+        if (!host.IsSandboxed && Launch(text)) return true;
+        if (Services.OpenUri is { } version && host.Bus is { } bus)
         {
-            host.Dispatcher.Observe(OpenWithPortalAsync(bus, services.OpenUri.Value, "OpenURI", "ssa{sv}", writer => writer.WriteString(text), text));
+            host.Dispatcher.Observe(OpenWithPortalAsync(bus, version, "OpenURI", "ssa{sv}", writer => writer.WriteString(text), text));
             return true;
         }
-        return Launch(text);
+        return false;
     }
 
     public bool OpenFile(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
         if (!Path.IsPathFullyQualified(path) || !Path.Exists(path)) return false;
-        var services = Services;
-        if (services.OpenUri is not null && host.Bus is { } bus)
-        {
-            var handle = OpenPath(path);
-            if (handle is null) return false;
-            host.Dispatcher.Observe(OpenWithPortalAsync(bus, services.OpenUri.Value, "OpenFile", "sha{sv}", writer => writer.WriteUnixFd(handle), path, handle));
-            return true;
-        }
-        return Launch(path);
+        if (!host.IsSandboxed && Launch(path)) return true;
+        return OpenWithPortal("OpenFile", path, leastVersion: 1);
     }
 
     public bool RevealFile(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
         if (!Path.IsPathFullyQualified(path) || !Path.Exists(path)) return false;
-        var services = Services;
-        var bus = host.Bus;
-        if (!host.IsSandboxed && services.HasFileManager && bus is not null)
+        if (host.IsSandboxed) return OpenWithPortal("OpenDirectory", path, leastVersion: 3);
+        if (Services.HasFileManager && host.Bus is { } bus)
         {
             host.Dispatcher.Observe(ShowItemsAsync(bus, path));
             return true;
         }
-        if (services.OpenUri is >= 3 && bus is not null)
-        {
-            var handle = OpenPath(path);
-            if (handle is null) return false;
-            host.Dispatcher.Observe(OpenWithPortalAsync(bus, services.OpenUri.Value, "OpenDirectory", "sha{sv}", writer => writer.WriteUnixFd(handle), path, handle));
-            return true;
-        }
-        return !host.IsSandboxed && Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path)) is { } folder && Launch(folder);
+        return Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path)) is { } folder && Launch(folder)
+            || OpenWithPortal("OpenDirectory", path, leastVersion: 3);
+    }
+
+    /// <summary>Hands <paramref name="path"/> to the portal's <paramref name="method"/> as a descriptor; false without the portal at that version.</summary>
+    private bool OpenWithPortal(string method, string path, uint leastVersion)
+    {
+        if (Services.OpenUri is not { } version || version < leastVersion || host.Bus is not { } bus) return false;
+        var handle = OpenPath(path);
+        if (handle is null) return false;
+        host.Dispatcher.Observe(OpenWithPortalAsync(bus, version, method, "sha{sv}", writer => writer.WriteUnixFd(handle), path, handle));
+        return true;
     }
 
     private DesktopServices Services => host.ServicesAsync() is { IsCompletedSuccessfully: true } known ? known.Result : DesktopServices.None;
