@@ -3,14 +3,14 @@ using Cis.Platform;
 namespace Cis.Desktop;
 
 /// <summary>
-/// The app as the one run for its id (<see cref="SingleInstance"/>): told of each later run on the UI thread once it
+/// The app as the one run for its id (<see cref="IInstanceHold"/>): told of each later run on the UI thread once it
 /// has launched, and letting go of the id as it exits. A run the system started to open a document or a link (on
 /// Windows, one for each) is the system's, not another of the app's: what it opens comes to
 /// <see cref="IApplication.OnOpenFiles"/> or <see cref="IApplication.OnOpenUrls"/>, and what the app doesn't open to
 /// nothing.
 /// </summary>
 /// <param name="openedBySystem">What the arguments of a run ask the app to open as the system's; false for a run of the app's own (<see cref="Backend.OpenedBySystem"/>).</param>
-internal sealed class SingleInstanceApplication(IApplication app, SingleInstance held, SingleInstanceApplication.SystemOpens openedBySystem) : IApplication, IDisposable
+internal sealed class SingleInstanceApplication(IApplication app, IInstanceHold held, SingleInstanceApplication.SystemOpens openedBySystem) : IApplication, IDisposable
 {
     /// <summary>What <paramref name="arguments"/> of a run ask the app to open as the system's (<see cref="Backend.OpenedBySystem"/>).</summary>
     public delegate bool SystemOpens(IReadOnlyList<string> arguments, out IReadOnlyList<PickedFile> files, out IReadOnlyList<Uri> links);

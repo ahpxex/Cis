@@ -84,11 +84,24 @@ public static class DesktopApp
     /// Makes this run the one for <paramref name="id"/> (<paramref name="held"/>), or hands it over to the run that is
     /// and brings that one forward (false: don't run). Where there is no private folder for it, or no room in its path
     /// for a socket (a sandboxed app's temporary folder is deep in its container, and the app's id long), says so and
-    /// runs: macOS itself keeps one run of a bundle the user opens from the Finder or the Dock.
+    /// runs: macOS itself keeps one run of a bundle the user opens from the Finder or the Dock. Where the backend has a
+    /// way of its own (the session bus on Linux), that decides instead.
     /// </summary>
-    private static bool ClaimInstance(Backend backend, string id, out SingleInstance? held)
+    private static bool ClaimInstance(Backend backend, string id, out IInstanceHold? held)
     {
         held = null;
+        // A run the system started to open something hands over what it opens as the system gave it, not the arguments it split it into.
+        var arguments = backend.SystemRunArguments is { } system ? system.ToArray() : Environment.GetCommandLineArgs()[1..];
+        try
+        {
+            // The system's own way first (the session bus on Linux): a run that hands over there is done.
+            if (backend.TryClaimInstance(id, arguments, Environment.CurrentDirectory, InstanceWait, out held)) return held is not null;
+        }
+        catch (InvalidOperationException e)
+        {
+            Console.Error.WriteLine($"cis: not running: {e.Message}");
+            return false;
+        }
         var folder = DevelopmentServer.Folder(Path.GetTempPath(), Environment.UserName);
         if (!PrivateFolder.TryCreate(folder, out var problem))
         {
@@ -102,8 +115,6 @@ public static class DesktopApp
         }
         try
         {
-            // A run the system started to open something hands over what it opens as the system gave it, not the arguments it split it into.
-            var arguments = backend.SystemRunArguments is { } system ? system.ToArray() : Environment.GetCommandLineArgs()[1..];
             held = SingleInstance.Claim(id, folder, arguments, Environment.CurrentDirectory, InstanceWait, out var other);
             if (held is not null) return true;
             // This run, if it is the active app (the user opened it), hands activation on to the one it handed over to,
@@ -281,6 +292,11 @@ public sealed class DesktopOptions
     /// or script, <c>open -n</c>, <c>dotnet run</c>. A run that hands over brings the other forward only if it is the
     /// active app itself (from macOS 14 an app hands activation on only then); started from a terminal, the other one
     /// stays where it is unless it asks itself.
+    /// </para>
+    /// <para>
+    /// On Linux the runs meet on the session bus, as the desktop's own apps do: the first owns a bus name made from the
+    /// id (<c>LinuxInstance</c>), and a later one hands over to it with the token its launcher gave it, so the first one's
+    /// window comes forward. Without a session bus, the lock file and socket every system has decide.
     /// </para>
     /// </remarks>
     public string? SingleInstance { get; init; }

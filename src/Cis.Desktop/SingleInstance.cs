@@ -8,6 +8,19 @@ using Cis.UI.Automation;
 namespace Cis.Desktop;
 
 /// <summary>
+/// A run's hold on its id (<see cref="DesktopOptions.SingleInstance"/>): it tells of each later run, and lets go of the id
+/// when disposed.
+/// </summary>
+internal interface IInstanceHold : IDisposable
+{
+    /// <summary>
+    /// From now, hands each later run to <paramref name="deliver"/> (on a thread of the hold's: it posts to the UI
+    /// thread), those that came before first, in order.
+    /// </summary>
+    void Deliver(Action<SecondInstance> deliver);
+}
+
+/// <summary>
 /// One run of an app per id at a time (<see cref="DesktopOptions.SingleInstance"/>): the first run holds a lock file
 /// and serves a private channel beside it (<see cref="PrivateChannel"/>: a socket, a named pipe on Windows), in the
 /// user's private folder (<see cref="PrivateFolder"/>); a later run, finding the lock held, hands its arguments and
@@ -27,7 +40,7 @@ namespace Cis.Desktop;
 /// and a time, as UTF-8 that must be valid, and one that isn't is dropped without stopping the server.
 /// </para>
 /// </remarks>
-internal sealed class SingleInstance : IDisposable
+internal sealed class SingleInstance : IInstanceHold
 {
     /// <summary>How long a client may take to send its message, or wait for the answer.</summary>
     internal static readonly TimeSpan MessageTime = TimeSpan.FromSeconds(5);
