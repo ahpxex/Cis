@@ -192,6 +192,11 @@ dotnet_diagnostic.CA1716.severity = none
 [src/Cis.Interop.ObjC/ObjCRuntime.cs]
 dotnet_naming_rule.types_and_members_pascal.severity = none
 
+# Raw EGL, libwayland-egl and OpenGL bindings keep the C names (eglMakeCurrent, glTextureSubImage2D) so they can be
+# looked up against the Khronos registry and the headers.
+[src/Cis.Interop.Linux/{Egl,GL}/**.cs]
+dotnet_naming_rule.types_and_members_pascal.severity = none
+
 # Test methods are named as sentences (Rect_contains_is_half_open), which reads better in test output.
 [tests/**.cs]
 dotnet_naming_rule.types_and_members_pascal.severity = none
