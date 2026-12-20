@@ -20,7 +20,10 @@ namespace Cis.Platform;
 /// <c>GraphicsCaptureItem</c> for a monitor or window, frames from a <c>Direct3D11CaptureFramePool</c>, the
 /// capture's consent the system's own. On Linux it is the desktop portal's ScreenCast with PipeWire: there the system
 /// lets only the user choose what is captured, so listing (<see cref="GetSourcesAsync"/>) shows the portal's chooser
-/// and lists what the user chose in it, and the sources it gives are PipeWire streams.
+/// and lists what the user chose in it (nothing where the user cancels), and the sources it gives are PipeWire streams.
+/// That choice is the user's consent, so screen recording reads granted there; the portal tells nothing of a window
+/// but its size (no title, app or process, and not whether it is the app's own), and the pointer shows as the
+/// session the listing started has it, whatever <see cref="CaptureOptions.ShowsCursor"/> says.
 /// </para>
 /// <para>Called on the UI thread; the tasks complete there.</para>
 /// </remarks>

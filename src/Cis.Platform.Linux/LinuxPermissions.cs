@@ -7,7 +7,7 @@ namespace Cis.Platform.Linux;
 /// The permissions (<see cref="IPermissions"/>) as Linux's desktops keep them: none for an app outside a sandbox; for a
 /// sandboxed one (Flatpak, Snap) the desktop portal's, of which only the camera's is the user's to answer. The media
 /// read the camera's and microphone's here before touching a device (<see cref="LinuxMedia"/>), and the screen capture
-/// reads screen recording's (<see cref="IScreenCapture"/>).
+/// reads screen recording's (<see cref="LinuxScreenCapture"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -27,7 +27,7 @@ namespace Cis.Platform.Linux;
 /// <para>
 /// Screen recording reads <see cref="PermissionStatus.Granted"/> everywhere: the desktop keeps no permission for it.
 /// What the app may record is decided each time, in the portal's ScreenCast chooser, where the user picks the screens
-/// and windows to share or cancels (<see cref="IScreenCapture"/>); that choice is the user's consent, made anew for
+/// and windows to share or cancels (<see cref="LinuxScreenCapture"/>); that choice is the user's consent, made anew for
 /// each session, and nothing is shown before the app asks to list what can be captured.
 /// </para>
 /// <para>

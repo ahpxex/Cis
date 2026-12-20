@@ -16,9 +16,9 @@ namespace Cis.Platform.Linux;
 /// file selected in the file manager); in a sandbox the portal is the way (<see cref="LinuxSandbox"/>).
 /// </para>
 /// <para>
-/// There is no screen capture (<see cref="ScreenCapture"/> is null): the portal's Screenshot takes one picture of what
-/// the user chooses in its own dialog, not of a display or window the app names as the contract has it, and recording
-/// needs the ScreenCast portal's PipeWire streams, a native library the framework doesn't depend on.
+/// The screens are captured through the portal's ScreenCast, its PipeWire streams read with GStreamer
+/// (<see cref="LinuxScreenCapture"/>): the portal's Screenshot takes one picture of what the user chooses in its own
+/// dialog, which no recording comes of.
 /// </para>
 /// </remarks>
 public sealed partial class LinuxPlatform
@@ -26,6 +26,7 @@ public sealed partial class LinuxPlatform
     private readonly TaskCompletionSource<DesktopServices> _services = new();
     private DesktopHost? _desktop;
     private DesktopOpener? _opener;
+    private LinuxScreenCapture? _screenCapture;
     private LinuxNotifications? _notifications;
     private LinuxSecretStore? _secrets;
     private LinuxLaunchAtLogin? _launchAtLogin;
@@ -69,10 +70,11 @@ public sealed partial class LinuxPlatform
         }
     }
 
-    /// <summary>Ends what the services hold as the run ends: inhibitions, notifications' listening, the secrets' connection.</summary>
+    /// <summary>Ends what the services hold as the run ends: screen captures, inhibitions, notifications' listening, the secrets' connection, the permissions' following.</summary>
     private void StopDesktopServices()
     {
         _services.TrySetResult(DesktopServices.None);
+        _screenCapture?.EndWithRun();
         foreach (var inhibition in _inhibitions.ToArray()) inhibition.Dispose();
         _notifications?.Dispose();
         _notifications = null;
@@ -247,8 +249,39 @@ public sealed partial class LinuxPlatform
     }
 
     /// <inheritdoc/>
-    /// <remarks>None on Linux (see the type's remarks).</remarks>
-    public IScreenCapture? ScreenCapture => null;
+    /// <remarks>
+    /// The desktop portal's ScreenCast, its PipeWire streams read with GStreamer (<see cref="LinuxScreenCapture"/>);
+    /// null where the portal has no ScreenCast (once the desktop's services are read), or where GStreamer, PipeWire's
+    /// GStreamer source (<c>pipewiresrc</c>), <c>videoconvert</c> or <c>appsink</c> isn't installed; and before the run.
+    /// </remarks>
+    public IScreenCapture? ScreenCapture
+    {
+        get
+        {
+            if (_dispatcher is null) return null;
+            _dispatcher.VerifyAccess();
+            if (ServicesKnown && KnownServices.ScreenCast is null) return null;
+            if (!s_screenCastReadable.Value) return null;
+            return _screenCapture ??= new LinuxScreenCapture(this);
+        }
+    }
+
+    /// <summary>Whether GStreamer can read a screen cast's streams: it loads, and has the elements a capture is made of.</summary>
+    private static readonly Lazy<bool> s_screenCastReadable = new(() =>
+    {
+        if (!GStreamer.TryInitialize(out var why))
+        {
+            Console.Error.WriteLine($"cis: The platform captures no screens: {why}");
+            return false;
+        }
+        foreach (var element in (ReadOnlySpan<string>)["pipewiresrc", "videoconvert", "appsink"])
+        {
+            if (Gst.HasElement(element)) continue;
+            Console.Error.WriteLine($"cis: The platform captures no screens: GStreamer's {element} isn't installed.");
+            return false;
+        }
+        return true;
+    });
 
     /// <summary>A response to one of the app's notifications: the app is told, and comes forward by the token that came with it.</summary>
     private void OnNotificationResponded(NotificationResponse response, string? activationToken)

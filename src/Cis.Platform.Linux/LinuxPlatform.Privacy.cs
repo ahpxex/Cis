@@ -11,13 +11,14 @@ public sealed partial class LinuxPlatform
     /// <inheritdoc/>
     /// <remarks>
     /// As Linux's desktops keep them (<see cref="LinuxPermissions"/>): nothing is asked of an app outside a sandbox, and
-    /// in one only the camera, through the desktop portal.
+    /// in one only the camera, through the desktop portal. Null before the run.
     /// </remarks>
     public IPermissions? Permissions
     {
         get
         {
-            Dispatcher.VerifyAccess();
+            if (_dispatcher is null) return null;
+            _dispatcher.VerifyAccess();
             return PermissionModel;
         }
     }
