@@ -1,13 +1,15 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Cis.Graphics;
+using Cis.Interop.Linux;
 
 namespace Cis.Platform.Linux.WindowTests;
 
 /// <summary>
 /// Opens a window and checks the backend in it: frames paced by the compositor and drawn into the window (read back),
 /// the keyboard and pointer as the compositor delivers them from its virtual devices (keys, text through the keymap,
-/// repeating, presses counted in a row, a wheel's notches, a touchpad's scroll), automation's input, the clipboard
+/// repeating, presses counted in a row, a wheel's notches, a touchpad's scroll), an input method composing and committing
+/// text (as the compositor's input method, <c>zwp_input_method_v2</c>), automation's input, the clipboard
 /// with another client (<c>wl-copy</c>, <c>wl-paste</c>), resizing, full screen, the output's scale changing, and
 /// closing as the compositor asks.
 /// </summary>
@@ -93,6 +95,7 @@ internal sealed class WindowScript(InputDevices devices) : IApplication, IViewHa
 
         await Capture(view, 400, 300, 1);
         await Keyboard(view);
+        await InputMethod(view);
         await Pointer(view);
         await Automation(view);
         await Clipboard();
@@ -194,6 +197,122 @@ internal sealed class WindowScript(InputDevices devices) : IApplication, IViewHa
         Check(downsAfter == 0, "no repeat after the key went up");
         view.SetTextInput(null);
     }
+
+    // ---- an input method ------------------------------------------------------------------------------------
+
+    private async Task InputMethod(LinuxView view)
+    {
+        Step("an input method comes");
+        using var ime = FakeInputMethod.Create(out var missing);
+        if (ime is null)
+        {
+            NotChecked($"text input with an input method: {missing}");
+            return;
+        }
+        var field = new TextField("hello ");
+        var text = new TextInputOptions(TextInputKind.Text, IsMultiline: false, IsReadOnly: false);
+        view.SetTextInput(field, text);
+        await UntilRead(ime, () => ime.IsActive && ime.Surrounding is not null);
+        Check(ime.IsActive, "the text input came on for the editable, and the compositor activated the input method");
+        Check(ime is { Surrounding: "hello ", Caret: (6, 6) }, $"the input method read the text and the caret: {Describe(ime)}");
+        Check(ime.ContentType == (ZwpTextInputV3.ContentHint.Completion | ZwpTextInputV3.ContentHint.Spellcheck, ZwpTextInputV3.ContentPurpose.Normal),
+            $"plain text is normal, with completion and spell checking: {ime.ContentType}");
+        Check(ime.Cause == ZwpTextInputV3.ChangeCause.Other, $"the app's text is told as changed by other than the input method: {ime.Cause}");
+
+        Step("composing");
+        ime.Send(preedit: "ni", cursorBegin: 2, cursorEnd: 2);
+        await UntilRead(ime, () => field.Composition is not null && ime.Cause == ZwpTextInputV3.ChangeCause.InputMethod);
+        Check(field is { Text: "hello ni", Composition: { Start: 6, End: 8 } } && field.Selection == TextRange.Caret(8),
+            $"the composition is in the text, the caret at its end: {Describe(field)}");
+        Check(ime is { Surrounding: "hello ", Caret: (6, 6), Cause: ZwpTextInputV3.ChangeCause.InputMethod },
+            $"the input method reads the text without the composition, the caret where it starts: {Describe(ime)}");
+
+        Step("committing");
+        ime.Send(commit: "你好");
+        await UntilRead(ime, () => field.Composition is null && ime.Surrounding == "hello 你好");
+        Check(field is { Text: "hello 你好", Composition: null } && field.Selection == TextRange.Caret(8), $"the commit replaced the composition: {Describe(field)}");
+        Check(ime is { Surrounding: "hello 你好", Caret: (12, 12) }, $"the input method reads the committed text, offsets in UTF-8: {Describe(ime)}");
+
+        Step("deleting around the caret");
+        ime.Send(commit: "们", deleteBefore: 3);
+        await UntilRead(ime, () => ime.Surrounding == "hello 你们");
+        Check(field is { Text: "hello 你们" } && field.Selection == TextRange.Caret(8), $"the character before the caret went, the commit took its place: {Describe(field)}");
+
+        Step("composing over a commit");
+        ime.Send(preedit: "ma", cursorBegin: 0, cursorEnd: 2);
+        await UntilRead(ime, () => field.Composition is not null);
+        Check(field is { Text: "hello 你们ma", Composition: { Start: 8, End: 10 } } && field.Selection == new TextRange(8, 10),
+            $"the composition's clause is selected: {Describe(field)}");
+        ime.Send(commit: "吗", preedit: "");
+        await UntilRead(ime, () => field.Composition is null && ime.Surrounding == "hello 你们吗");
+        Check(field is { Text: "hello 你们吗", Composition: null } && field.Selection == TextRange.Caret(9), $"the commit replaced the composition: {Describe(field)}");
+
+        Step("a single line gets no line breaks");
+        ime.Send(commit: "a\r\nb");
+        await UntilRead(ime, () => ime.Surrounding == "hello 你们吗a b");
+        Check(field.Text == "hello 你们吗a b", $"the line break became a space: {Describe(field)}");
+
+        Step("the app ends a composition");
+        ime.Send(preedit: "x", cursorBegin: 1, cursorEnd: 1);
+        await UntilRead(ime, () => field.Composition is not null);
+        field.FinishComposition();
+        view.NotifyTextInputChanged(TextInputChanges.CompositionEnded | TextInputChanges.Selection);
+        await UntilRead(ime, () => ime.Surrounding == "hello 你们吗a bx");
+        Check(ime is { Surrounding: "hello 你们吗a bx", Cause: ZwpTextInputV3.ChangeCause.Other },
+            $"the input method reads the kept composition as text the app changed: {Describe(ime)}");
+
+        Step("the app's own edit and selection");
+        field.Reset("abc", new TextRange(0, 3));
+        view.NotifyTextInputChanged(TextInputChanges.Text | TextInputChanges.Selection);
+        await UntilRead(ime, () => ime.Surrounding == "abc");
+        Check(ime is { Surrounding: "abc", Caret: (3, 0), Cause: ZwpTextInputV3.ChangeCause.Other }, $"the input method reads the new text and its selection: {Describe(ime)}");
+
+        Step("a typed key");
+        devices.Key(KEY_A, down: true);
+        devices.Key(KEY_A, down: false);
+        await UntilRead(ime, () => ime.Surrounding == "a");
+        Check(field.Text == "a" && ime is { Surrounding: "a", Caret: (1, 1) }, $"the key typed over the selection, which the input method hears: {Describe(field)}; {Describe(ime)}");
+
+        Step("a password turns it off");
+        view.SetTextInput(field, text with { Kind = TextInputKind.Password });
+        await UntilRead(ime, () => !ime.IsActive);
+        Check(!ime.IsActive, "no input method for a password");
+
+        Step("an email address");
+        view.SetTextInput(field, text with { Kind = TextInputKind.Email });
+        await UntilRead(ime, () => ime.IsActive && ime.Surrounding is not null);
+        Check(ime.IsActive && ime.ContentType == (ZwpTextInputV3.ContentHint.Latin, ZwpTextInputV3.ContentPurpose.Email),
+            $"an email address is told as one, in Latin letters: {ime.IsActive}, {ime.ContentType}");
+
+        Step("read-only text turns it off");
+        view.SetTextInput(field, text with { IsReadOnly = true });
+        await UntilRead(ime, () => !ime.IsActive);
+        Check(!ime.IsActive, "no input method for read-only text");
+
+        Step("several lines");
+        view.SetTextInput(field, text with { IsMultiline = true });
+        await UntilRead(ime, () => ime.IsActive && ime.Surrounding is not null);
+        Check((ime.ContentType.Hint & ZwpTextInputV3.ContentHint.Multiline) != 0, $"several lines are told: {ime.ContentType}");
+        ime.Send(commit: "\nz");
+        await UntilRead(ime, () => ime.Surrounding == "a\nz");
+        Check(field.Text == "a\nz", $"several lines keep a line break: {Describe(field)}");
+
+        Step("no editable turns it off");
+        view.SetTextInput(null);
+        await UntilRead(ime, () => !ime.IsActive);
+        Check(!ime.IsActive, "the input method went off with the editable");
+    }
+
+    /// <summary>Waits as <see cref="Until"/> does, the input method reading what the compositor sends meanwhile.</summary>
+    private Task UntilRead(FakeInputMethod ime, Func<bool> condition) => Until(() =>
+    {
+        ime.Dispatch();
+        return condition();
+    });
+
+    private static string Describe(TextField field) => $"\"{field.Text}\" selection {field.Selection.Start}..{field.Selection.End} composition {field.Composition?.Start}..{field.Composition?.End}";
+
+    private static string Describe(FakeInputMethod ime) => $"{(ime.IsActive ? "active" : "inactive")} \"{ime.Surrounding}\" cursor {ime.Caret.Cursor} anchor {ime.Caret.Anchor} cause {ime.Cause}";
 
     private static string Describe(List<KeyEvent> keys) => string.Join(", ", keys.Select(k => $"{k.Kind} {k.Key}/{k.PhysicalKey} {k.Modifiers}{(k.IsRepeat ? " repeat" : "")}"));
 
