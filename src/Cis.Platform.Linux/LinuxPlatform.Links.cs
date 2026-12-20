@@ -1,6 +1,9 @@
 namespace Cis.Platform.Linux;
 
-/// <summary>The links and documents the desktop sends the app (<see cref="LinuxSystemRun"/>, <see cref="LinuxLinks"/>).</summary>
+/// <summary>
+/// The links and documents the desktop sends the app (<see cref="LinuxSystemRun"/>, <see cref="LinuxLinks"/>), and the
+/// documents it opened lately (<see cref="LinuxRecentDocuments"/>).
+/// </summary>
 public sealed partial class LinuxPlatform
 {
     private static IReadOnlyList<string>? s_declaredUrlSchemes;
@@ -9,6 +12,8 @@ public sealed partial class LinuxPlatform
     /// <summary>The files and links the desktop started this run to open, told once the app has launched.</summary>
     private IReadOnlyList<PickedFile> _launchFiles = [];
     private IReadOnlyList<Uri> _launchLinks = [];
+    private LinuxRecentDocuments? _recentDocuments;
+    private bool _recentDocumentsMade;
 
     /// <summary>The schemes the app declares (<see cref="LinuxSystemRun.DeclaredSchemes"/>).</summary>
     private static IReadOnlyList<string> DeclaredUrlSchemes => s_declaredUrlSchemes ??= LinuxSystemRun.DeclaredSchemes(AppContext.GetData);
@@ -24,6 +29,39 @@ public sealed partial class LinuxPlatform
     /// </remarks>
     public IReadOnlyList<string> UrlSchemes =>
         LinuxLinks.Served(DeclaredUrlSchemes, LinuxSystemRun.ThisExecutable(), LinuxApp.Id, XdgDirectories.Current);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The user's recently used files (<see cref="LinuxRecentDocuments"/>), for an app run as its own executable that
+    /// may write to the user's desktop (see <see cref="LinuxSystemRun.RegisteringExecutable"/>); null otherwise, as the
+    /// bookmarks' command would start the <c>dotnet</c> host, and tests leave the user's file alone.
+    /// </remarks>
+    public IRecentDocuments? RecentDocuments
+    {
+        get
+        {
+            if (!_recentDocumentsMade)
+            {
+                _recentDocumentsMade = true;
+                if (LinuxSystemRun.RegisteringExecutable() is { } executable)
+                {
+                    var dirs = XdgDirectories.Current;
+                    _recentDocuments = new LinuxRecentDocuments(Path.Combine(dirs.DataHome, "recently-used.xbel"), LinuxApp.Id, executable,
+                        name => DeclaredDocumentTypes.MimeTypeOf(name) ?? LinuxMimeApps.MimeTypeOf(name, dirs), RecentFilesSetting, TimeProvider.System);
+                }
+            }
+            return _recentDocuments;
+        }
+    }
+
+    /// <summary>The user's setting for recent files, from GNOME's privacy settings through the portal; kept, without a limit, where it says nothing.</summary>
+    private RecentFilesSetting RecentFilesSetting()
+    {
+        var remembers = _portalSettings?.GetBoolean(LinuxRecentDocuments.PrivacyNamespace, LinuxRecentDocuments.RememberKey) != false;
+        var maxAge = _portalSettings is { } settings && settings.TryGetValue(LinuxRecentDocuments.PrivacyNamespace, LinuxRecentDocuments.MaxAgeKey, out var value)
+            && value.Type == Interop.Linux.DBusType.Int32 ? value.AsInt32() : -1;
+        return new RecentFilesSetting(remembers && maxAge != 0, maxAge);
+    }
 
     /// <summary>
     /// Writes the app's desktop entry and MIME package for the user, off the UI thread (<see cref="LinuxLinks.Register"/>),

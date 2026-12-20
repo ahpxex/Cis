@@ -464,8 +464,6 @@ public sealed partial class LinuxPlatform : IPlatform
 
     public Task<string?> MoveToTrashAsync(string path) => Task.FromException<string?>(new IOException("Moving to the trash isn't there yet on Linux (roadmap 2.3 item 10)."));
 
-    public IRecentDocuments? RecentDocuments => null;
-
     public ILaunchAtLogin? LaunchAtLogin => null;
 
     public IFileBookmarks? FileBookmarks => null;
