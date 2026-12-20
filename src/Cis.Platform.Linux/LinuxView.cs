@@ -54,6 +54,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     private ViewMetrics _metrics;
     // The size the window keeps when the compositor leaves it to the window (a configure of 0), in logical units.
     private Size _size;
+    private readonly List<Size> _ownSizes = [];
     private int _scale120;
     private int _bufferScale = 1;
 
@@ -214,7 +215,11 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _fullScreen = _pendingFullScreen;
         var activated = _pendingActivated;
         _suspended = _pendingSuspended;
-        if (_pendingWidth > 0 && _pendingHeight > 0) _size = KeepToLimits(new Size(_pendingWidth, _pendingHeight));
+        if (_pendingWidth > 0 && _pendingHeight > 0)
+        {
+            var offered = new Size(_pendingWidth, _pendingHeight);
+            if (!AnswersOwnSize(offered)) _size = KeepToLimits(offered);
+        }
         var changed = UpdateMetrics();
         if (activated != _activated) _activated = activated;
         ReportVisibility();
@@ -225,6 +230,25 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         // The configure is answered with a frame of its size, now, so the buffer that comes with the acknowledgment
         // has it; the first one too, which maps the window.
         if ((changed || first) && Visible) ProduceFrame(synchronous: true);
+    }
+
+    /// <summary>
+    /// Whether a configure's size answers one the window gave itself (<see cref="TryResize"/>), which it keeps. A
+    /// compositor may answer each size a window commits with a configure of that size (sway does for a floating
+    /// window); when the window resizes itself twice before the first answer comes, that answer is stale, and following
+    /// it would set the window back, its commit answered in turn, the two sizes alternating for good. Any other size is
+    /// the compositor's own and ends the run of answers waited for.
+    /// </summary>
+    private bool AnswersOwnSize(Size offered)
+    {
+        var at = _maximized || _fullScreen ? -1 : _ownSizes.IndexOf(offered);
+        if (at < 0)
+        {
+            _ownSizes.Clear();
+            return false;
+        }
+        _ownSizes.RemoveRange(0, at + 1);
+        return true;
     }
 
     void XdgToplevel.IEvents.Close(nint proxy)
@@ -482,6 +506,9 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         if (_fullScreen || _maximized) return false;
         var kept = KeepToLimits(size);
         _size = new Size(MathF.Round(kept.Width), MathF.Round(kept.Height));
+        // Remembered while answers may come (a few: a compositor that doesn't answer leaves only the latest ones).
+        _ownSizes.Add(_size);
+        if (_ownSizes.Count > 4) _ownSizes.RemoveAt(0);
         if (!UpdateMetrics()) return true;
         TellPlacement();
         _frameRequested = true;
