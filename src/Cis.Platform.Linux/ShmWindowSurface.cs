@@ -67,7 +67,7 @@ internal sealed unsafe class ShmWindowSurface : IRenderSurface
         if (!_presenting())
         {
             // Drawn for a capture while the window can't be shown: the buffers catch up when it can.
-            foreach (var other in _buffers) other.Stale = other.Stale.IsEmpty ? drawn : Union(other.Stale, drawn);
+            foreach (var other in _buffers) other.Missed(drawn, width, height);
             return result;
         }
         if (TakeBuffer(width, height) is not { } buffer) return RenderResult.Skipped;
@@ -77,7 +77,7 @@ internal sealed unsafe class ShmWindowSurface : IRenderSurface
         Copy(buffer, copy, width);
         foreach (var other in _buffers)
         {
-            if (other != buffer) other.Stale = other.Stale.IsEmpty ? drawn : Union(other.Stale, drawn);
+            if (other != buffer) other.Missed(drawn, width, height);
         }
         buffer.Stale = default;
         buffer.Busy = true;
@@ -216,8 +216,17 @@ internal sealed unsafe class ShmWindowSurface : IRenderSurface
         /// <summary>Whether the compositor may be reading it.</summary>
         public bool Busy { get; set; }
 
-        /// <summary>What frames drew since it was last used, which it lacks.</summary>
+        /// <summary>What frames drew since it was last used, which it lacks: all of it when it is new.</summary>
         public PixelRect Stale { get; set; }
+
+        /// <summary>
+        /// Notes a frame drawn into another buffer, <paramref name="drawn"/> of a <paramref name="width"/> by
+        /// <paramref name="height"/> frame: a frame of another size leaves none of this buffer's pixels current.
+        /// </summary>
+        public void Missed(PixelRect drawn, int width, int height) =>
+            Stale = width != Width || height != Height ? new PixelRect(0, 0, Width, Height)
+                : Stale.IsEmpty ? drawn
+                : Union(Stale, drawn);
 
         public static ShmBuffer Create(nint shm, int width, int height)
         {
