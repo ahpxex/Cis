@@ -56,35 +56,37 @@ internal static class ClipboardTypes
     }
 
     /// <summary>
-    /// The types <paramref name="content"/> is offered as, each with how its bytes are made (on request, off the UI
-    /// thread).
+    /// The types <paramref name="content"/> is offered as, each with its bytes, made on the first request (off the UI
+    /// thread) and kept for the next.
     /// </summary>
-    public static List<(string Type, Func<byte[]?> Bytes)> Offers(ClipboardContent content)
+    public static List<(string Type, Lazy<byte[]?> Bytes)> Offers(ClipboardContent content)
     {
-        var offers = new List<(string, Func<byte[]?>)>();
+        var offers = new List<(string, Lazy<byte[]?>)>();
         if (content.Files.Count > 0)
         {
             var uris = content.Files.Select(path => new Uri(path).AbsoluteUri).ToArray();
-            offers.Add((UriList, () => Encoding.UTF8.GetBytes(string.Join("\r\n", uris) + "\r\n")));
-            offers.Add((GnomeCopiedFiles, () => Encoding.UTF8.GetBytes("copy\n" + string.Join("\n", uris))));
+            offers.Add((UriList, new Lazy<byte[]?>(() => Encoding.UTF8.GetBytes(string.Join("\r\n", uris) + "\r\n"))));
+            offers.Add((GnomeCopiedFiles, new Lazy<byte[]?>(() => Encoding.UTF8.GetBytes("copy\n" + string.Join("\n", uris)))));
         }
         else if (content.Url is { } url)
         {
-            offers.Add((UriList, () => Encoding.UTF8.GetBytes(url.AbsoluteUri + "\r\n")));
+            offers.Add((UriList, new Lazy<byte[]?>(() => Encoding.UTF8.GetBytes(url.AbsoluteUri + "\r\n"))));
         }
-        if (content.Url is { } link) offers.Add((MozUrl, () => Encoding.Unicode.GetBytes(link.AbsoluteUri + "\n" + (content.Text ?? link.AbsoluteUri))));
-        if (content.Image is { } image) offers.Add((Png, () => PngEncoder.Encode(image)));
-        if (content.Html is { } html) offers.Add((Html, () => Encoding.UTF8.GetBytes(html)));
+        if (content.Url is { } link) offers.Add((MozUrl, new Lazy<byte[]?>(() => Encoding.Unicode.GetBytes(link.AbsoluteUri + "\n" + (content.Text ?? link.AbsoluteUri)))));
+        if (content.Image is { } image) offers.Add((Png, new Lazy<byte[]?>(() => PngEncoder.Encode(image))));
+        if (content.Html is { } html) offers.Add((Html, new Lazy<byte[]?>(() => Encoding.UTF8.GetBytes(html))));
         if (content.Rtf is { } rtf)
         {
-            offers.Add((Rtf, () => Encoding.ASCII.GetBytes(rtf)));
-            offers.Add((ApplicationRtf, () => Encoding.ASCII.GetBytes(rtf)));
+            var ascii = new Lazy<byte[]?>(() => Encoding.ASCII.GetBytes(rtf));
+            offers.Add((Rtf, ascii));
+            offers.Add((ApplicationRtf, ascii));
         }
         if (content.Text is { } text)
         {
-            foreach (var type in TextTypes) offers.Add((type, () => Encoding.UTF8.GetBytes(text)));
+            var utf8 = new Lazy<byte[]?>(() => Encoding.UTF8.GetBytes(text));
+            foreach (var type in TextTypes) offers.Add((type, utf8));
         }
-        foreach (var (type, data) in content.Data) offers.Add((OfData(type), () => data));
+        foreach (var (type, data) in content.Data) offers.Add((OfData(type), new Lazy<byte[]?>(data)));
         return offers;
     }
 

@@ -25,7 +25,7 @@ internal sealed class WaylandClipboard(WaylandConnection wayland) : IClipboard, 
 {
     private nint _source;
     private ClipboardContent? _owned;
-    private List<(string Type, Func<byte[]?> Bytes)> _offers = [];
+    private List<(string Type, Lazy<byte[]?> Bytes)> _offers = [];
 
     private WaylandDataOffer? Selection => wayland.ClipboardSeat?.Selection;
 
