@@ -134,6 +134,9 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     /// <summary>The <c>xdg_toplevel</c>, while mapped.</summary>
     internal nint Toplevel => _toplevel;
 
+    /// <summary>Whether the surface has its window role (it is shown, or asked to be).</summary>
+    internal bool IsMapped => _mapped;
+
     /// <summary>
     /// Gives the surface its role and asks the compositor to show it: its first configure comes, which the first frame
     /// answers.
@@ -159,6 +162,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _configured = false;
         WlSurface.Commit(_surface);
         _mapped = true;
+        _platform.OnViewMapped(this);
     }
 
     /// <summary>Takes the surface's role away: the window disappears until mapped again.</summary>
@@ -229,7 +233,11 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
             if (!AnswersOwnSize(offered)) _size = KeepToLimits(offered);
         }
         var changed = UpdateMetrics();
-        if (activated != _activated) _activated = activated;
+        if (activated != _activated)
+        {
+            _activated = activated;
+            _platform.OnViewActivationChanged(this);
+        }
         ReportVisibility();
         if (_closed) return;
         TellPlacement();

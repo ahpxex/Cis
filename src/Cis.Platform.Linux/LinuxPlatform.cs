@@ -268,6 +268,7 @@ public sealed partial class LinuxPlatform : IPlatform
         if (Failed) return;
         _launched = true;
         _application.OnLaunched(this);
+        TellSystemRun();
         if (!Failed && _views.Count == 0 && _quitsWithLastView) Stop();
     }
 
@@ -396,8 +397,6 @@ public sealed partial class LinuxPlatform : IPlatform
 
     public bool MenuBarInWindows => true;
 
-    public IAppTile? AppTile => null;
-
     public INotifications? Notifications => null;
 
     public ISecretStore? Secrets => null;
@@ -407,10 +406,6 @@ public sealed partial class LinuxPlatform : IPlatform
     public bool ShowsWindowDocuments => false;
 
     public bool SupportsWindowTabs => false;
-
-    public bool SupportsStatusItems => false;
-
-    public IStatusItem CreateStatusItem(Action? pressed) => throw new NotSupportedException("There is no status area on this platform yet.");
 
     public IReadOnlyList<Screen> Screens => _wayland?.Screens ?? [];
 
@@ -427,10 +422,6 @@ public sealed partial class LinuxPlatform : IPlatform
             return false;
         }
     }
-
-    public bool IsSessionLocked => false;
-
-    public PowerState Power => default;
 
     public IDisposable? PreventSleep(SleepPrevention what, string reason) => null;
 
@@ -472,12 +463,6 @@ public sealed partial class LinuxPlatform : IPlatform
     public bool OpenFile(string path) => false;
 
     public Task<string?> MoveToTrashAsync(string path) => Task.FromException<string?>(new IOException("Moving to the trash isn't there yet on Linux (roadmap 2.3 item 10)."));
-
-    public IRecentDocuments? RecentDocuments => null;
-
-    public IReadOnlyList<string> UrlSchemes => [];
-
-    public IGlobalShortcuts? GlobalShortcuts => null;
 
     public ILaunchAtLogin? LaunchAtLogin => null;
 

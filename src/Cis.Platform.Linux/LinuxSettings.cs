@@ -39,7 +39,7 @@ internal sealed record LinuxSettings
 
     /// <summary>The namespaces read from the portal.</summary>
     public static IReadOnlyList<string> Namespaces { get; } =
-        [PortalSettings.AppearanceNamespace, PortalSettings.GnomeInterfaceNamespace, GnomeAccessibilityNamespace, KdeNamespace];
+        [PortalSettings.AppearanceNamespace, PortalSettings.GnomeInterfaceNamespace, GnomeAccessibilityNamespace, KdeNamespace, LinuxRecentDocuments.PrivacyNamespace];
 
     /// <summary>What the user is taken to want where the desktop says nothing: no portal, or one that has none of these keys.</summary>
     public static LinuxSettings Default { get; } = new();

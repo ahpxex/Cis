@@ -20,6 +20,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The private message bus and the waits of the D-Bus tests, for the backend's own over D-Bus. -->
+    <Compile Include="../Cis.Interop.Linux.Tests/PrivateBus.cs" Link="Shared/PrivateBus.cs" />
+    <Compile Include="../Cis.Interop.Linux.Tests/TestSupport.cs" Link="Shared/TestSupport.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/Cis.Platform.Linux/Cis.Platform.Linux.csproj" />
     <ProjectReference Include="../../src/Cis.Text/Cis.Text.csproj" />
     <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />

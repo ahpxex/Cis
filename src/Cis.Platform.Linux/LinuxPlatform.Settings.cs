@@ -63,7 +63,7 @@ public sealed partial class LinuxPlatform
     /// <summary>Connects the session bus and reads the settings, then launches the application (see the remarks).</summary>
     private async Task StartSessionAsync()
     {
-        var connecting = _dispatcher!.Observe(ConnectSessionAsync());
+        var connecting = _dispatcher!.Observe(ConnectSessionAndShellAsync());
         await Task.WhenAny(connecting, Task.Delay(s_settingsWait)).ConfigureAwait(true);
         if (Failed || _stopping) return;
         OnLaunched();
@@ -100,6 +100,7 @@ public sealed partial class LinuxPlatform
 
     private void StopSession()
     {
+        StopShell();
         _portalSettings?.Dispose();
         _portalSettings = null;
         _sessionBus?.Dispose();

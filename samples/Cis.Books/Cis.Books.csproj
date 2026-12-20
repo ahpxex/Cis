@@ -28,6 +28,8 @@
     <CisAppIcon>Assets/AppIcon.icns</CisAppIcon>
     <!-- Built for Windows, the executable's icon (Cis.targets). -->
     <CisWindowsIcon>Assets/AppIcon.ico</CisWindowsIcon>
+    <!-- Published for Linux, the icon in the app folder's share folder (Cis.targets). -->
+    <CisLinuxIcon>Assets/AppIcon.png</CisLinuxIcon>
   </PropertyGroup>
   <!-- EPUB books open in it from the Finder, its Dock icon and Open With (AppState.AddFiles). Offered alongside Apple
        Books, not in its place; the type is Apple Books' own, declared here too for a Mac without it. -->
