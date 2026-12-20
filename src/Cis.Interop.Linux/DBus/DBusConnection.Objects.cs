@@ -119,10 +119,12 @@ internal sealed partial class DBusConnection
             // The handler read arguments the caller didn't send.
             call.ReplyError(DBusErrors.InvalidArgs, exception.Message);
         }
-        catch (Exception exception)
+        catch (Exception)
         {
-            // The application's handler failed: the caller hears so, and the failure goes on to the application.
-            call.ReplyError(DBusErrors.Failed, exception.Message);
+            // The application's handler failed, a bug in it: the caller hears only that it failed (the exception's
+            // message may tell another process what isn't its business), and the failure goes on to the application,
+            // on the delivery context, as any of its bugs does.
+            call.ReplyError(DBusErrors.Failed, "The method failed.");
             throw;
         }
         finally
