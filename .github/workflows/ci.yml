@@ -336,6 +336,13 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends sway wl-clipboard grim libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 \
             libegl1 libegl-mesa0 libgl1-mesa-dri libgl1
 
+      # GStreamer for the media tests (CIS_REQUIRE_GSTREAMER), as a desktop has it: its pipelines, appsink, the test
+      # sources and level (base), MP4's demuxer and muxer (good), and FFmpeg's H.264 decoder and AAC encoder (libav).
+      - name: Install GStreamer
+        run: |
+          sudo apt-get install -y -q --no-install-recommends libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-good gstreamer1.0-libav
+
       - name: Build
         run: dotnet build Cis.slnx -c Release
 
@@ -346,6 +353,7 @@ jobs:
         env:
           CIS_REQUIRE_SWAY: "1"
           CIS_REQUIRE_OPENGL: "1"
+          CIS_REQUIRE_GSTREAMER: "1"
         run: dotnet test Cis.slnx -c Release --no-build -- --filter-not-trait "Category=Timed"
 
       - name: Keep the test results
@@ -376,13 +384,15 @@ jobs:
         with:
           global-json-file: global.json
 
-      # A compositor and Mesa's llvmpipe for the window and its OpenGL renderer, fonts for its text, and what NativeAOT
-      # links with (clang, zlib).
-      - name: Install a compositor, OpenGL, fonts and the native toolchain
+      # A compositor and Mesa's llvmpipe for the window and its OpenGL renderer, fonts for its text, GStreamer for its
+      # Video page (which plays its clip in the smoke and soak runs, and in the native build, which loads it as it runs),
+      # and what NativeAOT links with (clang, zlib).
+      - name: Install a compositor, OpenGL, fonts, GStreamer and the native toolchain
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends sway libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 \
-            libegl1 libegl-mesa0 libgl1-mesa-dri libgl1 fontconfig fonts-dejavu-core fonts-noto-color-emoji clang zlib1g-dev
+            libegl1 libegl-mesa0 libgl1-mesa-dri libgl1 fontconfig fonts-dejavu-core fonts-noto-color-emoji clang zlib1g-dev \
+            libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
 
       # A headless sway of the job's own, in a runtime folder of its own, for the later steps (the smoke run's watchdog
       # needs its window shown). Its windows float, as on a stacking desktop, so they keep the sizes the runs give them

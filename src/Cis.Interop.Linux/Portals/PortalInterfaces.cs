@@ -13,6 +13,7 @@ internal static class PortalInterfaces
     public const string Background = "org.freedesktop.portal.Background";
     public const string Print = "org.freedesktop.portal.Print";
     public const string GlobalShortcuts = "org.freedesktop.portal.GlobalShortcuts";
+    public const string Camera = "org.freedesktop.portal.Camera";
 }
 
 /// <summary>Well-known names of the freedesktop services on the session bus that the Linux backend may use besides the portal.</summary>
