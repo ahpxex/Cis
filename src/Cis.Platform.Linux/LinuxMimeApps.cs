@@ -5,8 +5,28 @@ namespace Cis.Platform.Linux;
 /// Association between MIME types and applications specification orders them, and the MIME type the shared MIME-info
 /// database gives a file by its name.
 /// </summary>
+/// <remarks>
+/// <para>
+/// Apps are their desktop entries (<see cref="LinuxDesktopEntry"/>), in <c>applications</c> under the user's data
+/// folder and the system's, the first of an id hiding the others; one counts only while it is installed
+/// (<see cref="LinuxDesktopEntry.IsInstalled"/>: not deleted, its <c>TryExec</c> program there). The
+/// <c>mimeapps.list</c> files (<see cref="ListFiles"/>) make apps the default for a type, add them to it and remove
+/// them from it. MIME types are matched without regard to case, as they are named.
+/// </para>
+/// <para>
+/// The platform asks it whether something opens a URL before handing the URL on (<see cref="IPlatform.OpenUrl"/>) and
+/// which of the app's schemes the desktop sends it (<see cref="LinuxLinks.Served"/>).
+/// </para>
+/// </remarks>
 internal static class LinuxMimeApps
 {
+    /// <summary>The MIME type of URLs of <paramref name="scheme"/>: <c>x-scheme-handler/</c> and the scheme in lowercase.</summary>
+    public static string SchemeType(string scheme)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(scheme);
+        return "x-scheme-handler/" + scheme.ToLowerInvariant();
+    }
+
     /// <summary>
     /// The desktop file id of the app that opens <paramref name="mimeType"/>: the first installed default of the
     /// <c>mimeapps.list</c> files (and the older <c>defaults.list</c>) in the specification's order, else the first
@@ -15,6 +35,8 @@ internal static class LinuxMimeApps
     /// </summary>
     public static string? DefaultFor(string mimeType, XdgDirectories dirs)
     {
+        ArgumentException.ThrowIfNullOrEmpty(mimeType);
+        mimeType = mimeType.ToLowerInvariant();
         var removed = new HashSet<string>(StringComparer.Ordinal);
         var added = new List<string>();
         foreach (var file in ListFiles(dirs))
@@ -25,19 +47,25 @@ internal static class LinuxMimeApps
             removed.UnionWith(groups.GetValueOrDefault(("Removed Associations", mimeType), []));
             foreach (var id in groups.GetValueOrDefault(("Default Applications", mimeType), []))
             {
-                if (!removed.Contains(id) && LinuxDesktopEntry.Find(id, dirs.DataSearchPath) is not null) return id;
+                if (!removed.Contains(id) && LinuxDesktopEntry.FindInstalled(id, dirs.DataSearchPath) is not null) return id;
             }
             added.AddRange(groups.GetValueOrDefault(("Added Associations", mimeType), []).Where(id => !removed.Contains(id)));
         }
         foreach (var id in added)
         {
-            if (LinuxDesktopEntry.Find(id, dirs.DataSearchPath) is not null) return id;
+            if (LinuxDesktopEntry.FindInstalled(id, dirs.DataSearchPath) is not null) return id;
         }
         foreach (var dir in dirs.DataSearchPath)
         {
-            foreach (var id in AppsListing(Path.Combine(dir, "applications"), mimeType))
+            var applications = Path.Combine(dir, "applications");
+            foreach (var id in AppsListing(applications, mimeType))
             {
-                if (!removed.Contains(id)) return id;
+                // The entry the id stands for is this folder's, not one of a more important folder that takes its place.
+                if (!removed.Contains(id) && LinuxDesktopEntry.FindInstalled(id, dirs.DataSearchPath) is { } path
+                    && path.StartsWith(applications + "/", StringComparison.Ordinal))
+                {
+                    return id;
+                }
             }
         }
         return null;
@@ -66,7 +94,7 @@ internal static class LinuxMimeApps
         }
     }
 
-    /// <summary>The desktop file ids <paramref name="file"/> lists, by group and MIME type.</summary>
+    /// <summary>The desktop file ids <paramref name="file"/> lists, by group and MIME type (in lowercase).</summary>
     internal static Dictionary<(string Group, string MimeType), string[]> ReadLists(string file)
     {
         var lists = new Dictionary<(string, string), string[]>();
@@ -82,15 +110,15 @@ internal static class LinuxMimeApps
             }
             var equals = line.IndexOf('=');
             if (group is null || equals <= 0) continue;
-            lists.TryAdd((group, line[..equals].Trim()), line[(equals + 1)..].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            lists.TryAdd((group, line[..equals].Trim().ToLowerInvariant()), line[(equals + 1)..].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         }
         return lists;
     }
 
     /// <summary>
-    /// The entries in <paramref name="applications"/> that list <paramref name="mimeType"/>: as its
-    /// <c>mimeinfo.cache</c> has them where <c>update-desktop-database</c> wrote one, else read from the entries
-    /// themselves, in their ids' order; an entry hidden (<c>Hidden=true</c>) doesn't count.
+    /// The ids of the entries in <paramref name="applications"/> that list <paramref name="mimeType"/> (in lowercase):
+    /// as its <c>mimeinfo.cache</c> has them where <c>update-desktop-database</c> wrote one, else read from the entries
+    /// themselves, in their ids' order. Whether each is installed is the caller's to ask.
     /// </summary>
     internal static IEnumerable<string> AppsListing(string applications, string mimeType)
     {
@@ -112,9 +140,8 @@ internal static class LinuxMimeApps
         }
         foreach (var (id, path) in files.Select(path => (Id: Path.GetRelativePath(applications, path).Replace('/', '-'), Path: path)).OrderBy(file => file.Id, StringComparer.Ordinal))
         {
-            var entry = LinuxDesktopEntry.Read(ReadText(path));
-            if (entry.GetValueOrDefault("Hidden") == "true") continue;
-            if (entry.TryGetValue("MimeType", out var types) && types.Split(';').Contains(mimeType)) yield return id;
+            var entry = LinuxDesktopEntry.ReadFile(path);
+            if (entry.TryGetValue("MimeType", out var types) && types.Split(';').Contains(mimeType, StringComparer.OrdinalIgnoreCase)) yield return id;
         }
     }
 
@@ -163,17 +190,5 @@ internal static class LinuxMimeApps
             return [];
         }
         return text.Split('\n').Select(line => line.TrimEnd('\r'));
-    }
-
-    private static string ReadText(string path)
-    {
-        try
-        {
-            return File.ReadAllText(path);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return "";
-        }
     }
 }

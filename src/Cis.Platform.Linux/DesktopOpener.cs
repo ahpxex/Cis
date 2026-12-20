@@ -19,7 +19,7 @@ namespace Cis.Platform.Linux;
 /// </para>
 /// <para>
 /// <b>URLs</b> (<see cref="OpenUrl"/>): outside a sandbox the app first checks that an installed app opens the URL's
-/// scheme (<see cref="DesktopEntries"/>), and answers false when none does, as the contract asks; in a sandbox it can't
+/// scheme (<see cref="LinuxMimeApps.DefaultFor"/>), and answers false when none does, as the contract asks; in a sandbox it can't
 /// see the desktop's apps, and hands the URL to the portal unchecked. A <c>file:</c> URL opens the file
 /// (<see cref="OpenFile"/>).
 /// </para>
@@ -40,10 +40,12 @@ namespace Cis.Platform.Linux;
 /// window comes to the front.
 /// </para>
 /// </remarks>
-internal sealed class DesktopOpener(DesktopHost host, DesktopEntries entries)
+/// <param name="host">The platform's.</param>
+/// <param name="dirs">Where the desktop entries and <c>mimeapps.list</c> files that say which apps open what are.</param>
+internal sealed class DesktopOpener(DesktopHost host, XdgDirectories dirs)
 {
     /// <summary>Where <c>xdg-open</c> is; null if it isn't installed.</summary>
-    private static readonly Lazy<string?> s_xdgOpen = new(() => DesktopEntries.IsInstalled("xdg-open") ? "xdg-open" : null);
+    private static readonly Lazy<string?> s_xdgOpen = new(() => LinuxPrograms.Find("xdg-open"));
 
     /// <summary>Where xdg-open is, for tests to replace; null if there is none.</summary>
     internal Func<string?> XdgOpen { get; init; } = () => s_xdgOpen.Value;
@@ -53,7 +55,7 @@ internal sealed class DesktopOpener(DesktopHost host, DesktopEntries entries)
         ArgumentNullException.ThrowIfNull(url);
         if (!url.IsAbsoluteUri) throw new ArgumentException($"\"{url}\" isn't an absolute URL.", nameof(url));
         if (url.IsFile) return OpenFile(url.LocalPath);
-        if (!host.IsSandboxed && !entries.HasSchemeHandler(url.Scheme)) return false;
+        if (!host.IsSandboxed && LinuxMimeApps.DefaultFor(LinuxMimeApps.SchemeType(url.Scheme), dirs) is null) return false;
         var text = url.AbsoluteUri;
         if (!host.IsSandboxed && Launch(text)) return true;
         if (Services.OpenUri is { } version && host.Bus is { } bus)

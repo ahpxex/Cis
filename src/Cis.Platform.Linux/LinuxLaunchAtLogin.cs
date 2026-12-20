@@ -339,7 +339,7 @@ internal sealed class LinuxLaunchAtLogin : ILaunchAtLogin
 
     private bool Run(string program, string? argument)
     {
-        if (!DesktopEntries.IsInstalled(program)) return false;
+        if (!LinuxPrograms.IsInstalled(program)) return false;
         var start = new System.Diagnostics.ProcessStartInfo(program) { UseShellExecute = false };
         if (argument is not null) start.ArgumentList.Add(argument);
         try

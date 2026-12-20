@@ -48,7 +48,7 @@ public sealed partial class LinuxPlatform
         ActiveParentWindow = ActiveParentWindowAsync,
     };
 
-    private DesktopOpener Opener => _opener ??= new DesktopOpener(Desktop, DesktopEntries.ForUser(XdgDirectories.Current));
+    private DesktopOpener Opener => _opener ??= new DesktopOpener(Desktop, XdgDirectories.Current);
 
     /// <summary>Reads what <paramref name="bus"/> offers (see the remarks); once, as the bus connects.</summary>
     private void ProbeServices(DBusConnection bus)

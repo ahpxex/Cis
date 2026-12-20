@@ -32,6 +32,14 @@ internal sealed class TempXdg : IDisposable
         return path;
     }
 
+    /// <summary>An executable program at <paramref name="path"/>, making its folder.</summary>
+    public static string Program(string path)
+    {
+        Write(path, "#!/bin/sh\n");
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return path;
+    }
+
     /// <summary>An installed app's entry, <paramref name="id"/>, opening <paramref name="mimeTypes"/>.</summary>
     public static string App(string folder, string id, string exec, params string[] mimeTypes) =>
         Write(Path.Combine(folder, id), $"[Desktop Entry]\nType=Application\nName={id}\nExec={exec}\nMimeType={string.Join(';', mimeTypes)};\n");
@@ -241,12 +249,13 @@ public sealed class LinksTests
     public void A_scheme_is_served_when_the_desktop_opens_it_with_the_apps_entry_running_this_executable()
     {
         using var xdg = new TempXdg("ubuntu:GNOME");
-        const string Executable = "/opt/notes/notes";
+        // The entry's TryExec: the desktop opens nothing with it unless the program is there.
+        var executable = TempXdg.Program(Path.Combine(xdg.Root, "opt", "notes", "notes"));
         string[] schemes = ["notes", "todo"];
-        Assert.Empty(LinuxLinks.Served(schemes, Executable, "org.example.notes", xdg.Dirs));
+        Assert.Empty(LinuxLinks.Served(schemes, executable, "org.example.notes", xdg.Dirs));
 
-        LinuxLinks.Register("Notes", "org.example.notes", Executable, LinuxDocumentTypes.None, ["notes"], xdg.Dirs);
-        Assert.Equal(["notes"], LinuxLinks.Served(schemes, Executable, "org.example.notes", xdg.Dirs));
+        LinuxLinks.Register("Notes", "org.example.notes", executable, LinuxDocumentTypes.None, ["notes"], xdg.Dirs);
+        Assert.Equal(["notes"], LinuxLinks.Served(schemes, executable, "org.example.notes", xdg.Dirs));
         // The dotnet host, or another copy of the app, serves none.
         Assert.Empty(LinuxLinks.Served(schemes, null, "org.example.notes", xdg.Dirs));
         Assert.Empty(LinuxLinks.Served(schemes, "/elsewhere/notes", "org.example.notes", xdg.Dirs));
@@ -254,10 +263,13 @@ public sealed class LinksTests
         // Another app the user chose is the default; then the app again, in GNOME's own list, which comes first.
         TempXdg.App(xdg.SystemApplications, "other.desktop", "other %u", "x-scheme-handler/notes");
         var list = TempXdg.Write(Path.Combine(xdg.Dirs.ConfigHome, "mimeapps.list"), "[Default Applications]\nx-scheme-handler/notes=other.desktop;\n");
-        Assert.Empty(LinuxLinks.Served(schemes, Executable, "org.example.notes", xdg.Dirs));
+        Assert.Empty(LinuxLinks.Served(schemes, executable, "org.example.notes", xdg.Dirs));
         TempXdg.Write(Path.Combine(xdg.Dirs.ConfigHome, "gnome-mimeapps.list"), "[Default Applications]\nx-scheme-handler/notes=org.example.notes.desktop\n");
-        Assert.Equal(["notes"], LinuxLinks.Served(schemes, Executable, "org.example.notes", xdg.Dirs));
+        Assert.Equal(["notes"], LinuxLinks.Served(schemes, executable, "org.example.notes", xdg.Dirs));
         File.Delete(list);
+        // The executable gone (the app's folder moved or deleted), its entry isn't the default any more.
+        File.Delete(executable);
+        Assert.Empty(LinuxLinks.Served(schemes, executable, "org.example.notes", xdg.Dirs));
     }
 
     [Fact]

@@ -33,7 +33,7 @@ internal static class LinuxLinks
     /// The MIME types the app's entry lists: its documents' and <c>x-scheme-handler/</c> for each of its schemes.
     /// </summary>
     public static IReadOnlyList<string> MimeTypesOf(LinuxDocumentTypes types, IReadOnlyList<string> schemes) =>
-        [.. types.MimeTypes, .. schemes.Select(scheme => "x-scheme-handler/" + scheme)];
+        [.. types.MimeTypes, .. schemes.Select(LinuxMimeApps.SchemeType)];
 
     /// <summary>
     /// Writes (or takes away) the app's entry and MIME package for the user (see the remarks): the app named
@@ -77,19 +77,11 @@ internal static class LinuxLinks
         if (executable is null || declared.Count == 0) return [];
         var desktopFileId = appId + ".desktop";
         if (LinuxDesktopEntry.Find(desktopFileId, dirs.DataSearchPath) is not { } path) return [];
-        string text;
-        try
-        {
-            text = File.ReadAllText(path);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return [];
-        }
-        var entry = LinuxDesktopEntry.Read(text);
+        var entry = LinuxDesktopEntry.ReadFile(path);
         if (!entry.TryGetValue("Exec", out var exec) || !RunsExecutable(LinuxDesktopEntry.ProgramOf(exec), executable)) return [];
         var listed = entry.GetValueOrDefault("MimeType", "").Split(';', StringSplitOptions.RemoveEmptyEntries);
-        return [.. declared.Where(scheme => listed.Contains("x-scheme-handler/" + scheme) && LinuxMimeApps.DefaultFor("x-scheme-handler/" + scheme, dirs) == desktopFileId)];
+        return [.. declared.Where(scheme => listed.Contains(LinuxMimeApps.SchemeType(scheme), StringComparer.OrdinalIgnoreCase)
+            && LinuxMimeApps.DefaultFor(LinuxMimeApps.SchemeType(scheme), dirs) == desktopFileId)];
     }
 
     /// <summary>Whether a command's program runs <paramref name="executable"/>: its full path, or its name found on the <c>PATH</c> (a package's entry).</summary>

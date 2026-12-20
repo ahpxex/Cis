@@ -112,6 +112,19 @@ internal static class LinuxDesktopEntry
         return text.ToString();
     }
 
+    /// <summary>The keys and values of the entry at <paramref name="path"/> (<see cref="Read"/>); none when it can't be read.</summary>
+    public static Dictionary<string, string> ReadFile(string path)
+    {
+        try
+        {
+            return Read(File.ReadAllText(path));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+    }
+
     /// <summary>The keys and values of <paramref name="text"/>'s <c>[Desktop Entry]</c> group, the values unescaped; localized keys (<c>Name[de]</c>) as they are named.</summary>
     public static Dictionary<string, string> Read(string text)
     {
@@ -179,4 +192,20 @@ internal static class LinuxDesktopEntry
         }
         return null;
     }
+
+    /// <summary>
+    /// Where the installed entry with id <paramref name="desktopFileId"/> is: the one the desktop has for the id
+    /// (<see cref="Find"/>, the first folder's hiding the others'), when it is installed (<see cref="IsInstalled"/>);
+    /// null otherwise. A user's entry deleting the id (<c>Hidden=true</c>) so leaves the system's out too.
+    /// </summary>
+    public static string? FindInstalled(string desktopFileId, IEnumerable<string> dataDirs) =>
+        Find(desktopFileId, dataDirs) is { } path && IsInstalled(ReadFile(path)) ? path : null;
+
+    /// <summary>
+    /// Whether an entry (its keys and values, <see cref="Read"/>) is an installed app's, as the specification has it:
+    /// it has a <c>[Desktop Entry]</c> group, it isn't deleted (<c>Hidden=true</c>), and the program its
+    /// <c>TryExec</c> names, if any, is installed (<see cref="LinuxPrograms.Find"/>).
+    /// </summary>
+    public static bool IsInstalled(IReadOnlyDictionary<string, string> entry) =>
+        entry.Count > 0 && entry.GetValueOrDefault("Hidden") != "true" && (!entry.TryGetValue("TryExec", out var tryExec) || LinuxPrograms.IsInstalled(tryExec));
 }
