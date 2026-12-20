@@ -28,4 +28,13 @@ public sealed record SystemNames(string System, string Device, string Settings, 
 
     /// <summary>Windows' names.</summary>
     public static SystemNames Windows { get; } = new("Windows", "PC", "Settings", "Show in File Explorer", "taskbar", "notification area", "Windows Hello PIN");
+
+    /// <summary>The names on a Linux desktop running GNOME.</summary>
+    public static SystemNames Gnome { get; } = new("Linux", "computer", "Settings", "Show in Files", "dash", "top bar", "password");
+
+    /// <summary>The names on a Linux desktop running KDE Plasma.</summary>
+    public static SystemNames Kde { get; } = new("Linux", "computer", "System Settings", "Show in Dolphin", "task manager", "system tray", "password");
+
+    /// <summary>The names on another Linux desktop, which say what the thing is rather than what that desktop calls it.</summary>
+    public static SystemNames Linux { get; } = new("Linux", "computer", "system settings", "Show in File Manager", "taskbar", "system tray", "password");
 }
