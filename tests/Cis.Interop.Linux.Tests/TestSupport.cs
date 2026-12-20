@@ -20,6 +20,17 @@ internal static class Waits
     /// </summary>
     public static Task RoundTripAsync(DBusConnection from, DBusConnection to) =>
         from.CallAsync(DBusMessageWriter.MethodCall(to.UniqueName, "/", DBusConnection.PeerInterface, "Ping")).Within();
+
+    /// <summary>Waits until <paramref name="condition"/> holds, checking every few milliseconds, failing after <see cref="Timeout"/>.</summary>
+    public static async Task UntilAsync(Func<bool> condition, string what)
+    {
+        var deadline = DateTime.UtcNow + Timeout;
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline) Assert.Fail($"Waited {Timeout.TotalSeconds:0} seconds for {what}.");
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+    }
 }
 
 /// <summary>A delivery context of the test's own: one thread running what is posted, in order.</summary>

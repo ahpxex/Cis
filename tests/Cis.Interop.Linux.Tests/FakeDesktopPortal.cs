@@ -62,9 +62,10 @@ internal sealed class FakeDesktopPortal : IDisposable
             portal._interfaces[definition.Name] = definition;
             var info = new DBusInterfaceInfo(definition.Name,
                 [.. definition.Methods.Select(m => new DBusMethodInfo(m.Name, SplitArgs(m.InSignature), SplitArgs(m.OutSignature)))],
-                [], [new DBusPropertyInfo("version", "u")]);
+                [], [new DBusPropertyInfo("version", "u"), .. definition.Properties.Select(p => new DBusPropertyInfo(p.Key, p.Value.Signature))]);
             var implementation = new TestInterface(info, call => portal.Handle(definition, call));
             implementation.Properties["version"] = DBusValue.UInt32(definition.Version);
+            foreach (var (name, value) in definition.Properties) implementation.Properties[name] = value;
             exported.Add(implementation);
         }
         portal._registrations.Add(portal.Connection.RegisterObject(PortalPath, DBusObject.Of([.. exported])));
@@ -179,7 +180,11 @@ internal sealed class FakeDesktopPortal : IDisposable
 }
 
 /// <summary>An interface of the fake portal: its name, version and methods.</summary>
-internal sealed record FakePortalInterface(string Name, uint Version, params FakePortalMethod[] Methods);
+internal sealed record FakePortalInterface(string Name, uint Version, params FakePortalMethod[] Methods)
+{
+    /// <summary>Its properties besides <c>version</c>, by name.</summary>
+    public IReadOnlyDictionary<string, DBusValue> Properties { get; init; } = new Dictionary<string, DBusValue>();
+}
 
 /// <summary>
 /// A method of the fake portal: one that makes a request (its options last, answered with the request's path), or
