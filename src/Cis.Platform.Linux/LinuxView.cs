@@ -429,7 +429,12 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     });
 
     /// <summary>Creates the renderer, on the render thread: OpenGL where a context can be made, else the CPU renderer.</summary>
-    private ShmWindowSurface CreateSurface() => new(_wayland, _surface, () => Volatile.Read(ref _presenting));
+    private IRenderSurface CreateSurface()
+    {
+        Func<bool> presenting = () => Volatile.Read(ref _presenting);
+        if (_platform.UsesGpu && GLWindowSurface.TryCreate(_wayland, _surface, presenting) is { } gpu) return gpu;
+        return new ShmWindowSurface(_wayland, _surface, presenting);
+    }
 
     /// <summary>
     /// The frame callbacks the view asked for: only the latest one counts; an earlier one that comes later (it was
