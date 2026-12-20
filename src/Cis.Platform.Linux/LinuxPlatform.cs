@@ -50,6 +50,8 @@ public sealed partial class LinuxPlatform : IPlatform
     private bool _quitsWithLastView = true;
     private LinuxMedia? _media;
     private bool _mediaLoaded;
+    private LinuxSpellChecker? _spellChecker;
+    private bool _spellCheckerLoaded;
 
     private LinuxPlatform(IApplication application)
     {
@@ -460,7 +462,24 @@ public sealed partial class LinuxPlatform : IPlatform
 
     public IFileBookmarks? FileBookmarks => null;
 
-    public ISpellChecker? SpellChecker => null;
+    /// <summary>
+    /// The system's spell checker: Enchant 2 (<see cref="LinuxSpellChecker"/>), loaded the first time it is asked for;
+    /// null where Enchant (<c>libenchant-2.so.2</c>) isn't installed or has no dictionary, which is written to the
+    /// standard error once.
+    /// </summary>
+    public ISpellChecker? SpellChecker
+    {
+        get
+        {
+            if (!_spellCheckerLoaded)
+            {
+                _spellChecker = LinuxSpellChecker.TryCreate(() => Dispatcher, out var why);
+                _spellCheckerLoaded = true;
+                if (_spellChecker is null) Console.Error.WriteLine($"cis: The platform checks no spelling: {why}.");
+            }
+            return _spellChecker;
+        }
+    }
 
     public IPermissions? Permissions => null;
 
