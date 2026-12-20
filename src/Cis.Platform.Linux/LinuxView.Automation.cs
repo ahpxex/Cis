@@ -17,6 +17,10 @@ namespace Cis.Platform.Linux;
 /// has a keyboard, the default one.
 /// </para>
 /// <para>
+/// A drag the app starts from automation's press or move of the primary button follows automation's mouse within the
+/// app (<see cref="InAppDrag"/>), not the compositor's pointer; Escape gives it up.
+/// </para>
+/// <para>
 /// What the handler throws while it takes this input takes the platform's failure path, as from the seat's own input:
 /// it never comes out of these calls. Once the app failed, input reaches nothing.
 /// </para>
@@ -58,18 +62,37 @@ internal sealed partial class LinuxView : IViewInput
         var time = LinuxClock.Now;
         AsCallback(() =>
         {
-            switch (kind)
+            // A drag the app started from automation's mouse has it, over whichever of the app's windows it is sent to.
+            if (_platform.InAppDrag is { } drag)
             {
-                case PointerEventKind.Move:
+                FollowInAppDrag(drag, kind, position, button, modifiers);
+                return;
+            }
+            if (kind == PointerEventKind.Up)
+            {
+                _pointer.Released(button, position, PointerType.Mouse, modifiers, time, Math.Max(clickCount, _automationClicks));
+                return;
+            }
+            // A press or move of the primary button may start a drag (StartDrag), one within the app.
+            var dragFrom = kind == PointerEventKind.Down ? button == PointerButtons.Primary : (_pointer.Buttons & PointerButtons.Primary) != 0;
+            if (dragFrom) BeginInAppDragFrom();
+            var handled = false;
+            try
+            {
+                if (kind == PointerEventKind.Move)
+                {
                     _pointer.Moved(position, PointerType.Mouse, modifiers, 0, time);
-                    break;
-                case PointerEventKind.Down:
+                }
+                else
+                {
                     _automationClicks = Math.Max(clickCount, 1);
                     _pointer.Pressed(button, position, PointerType.Mouse, modifiers, 0, time, _automationClicks);
-                    break;
-                default:
-                    _pointer.Released(button, position, PointerType.Mouse, modifiers, time, Math.Max(clickCount, _automationClicks));
-                    break;
+                }
+                handled = true;
+            }
+            finally
+            {
+                if (dragFrom) EndInAppDragFrom(time, handled);
             }
         });
     }
@@ -103,6 +126,14 @@ internal sealed partial class LinuxView : IViewInput
         var used = false;
         AsCallback(() =>
         {
+            // Escape gives up a drag the app started from automation's mouse, as it gives up the compositor's.
+            if (kind == KeyEventKind.Down && key == Key.Escape && _platform.InAppDrag is { } drag)
+            {
+                drag.Cancel();
+                _platform.InAppDrag = null;
+                used = true;
+                return;
+            }
             if (kind == KeyEventKind.Up)
             {
                 used = _handler.OnKey(e);

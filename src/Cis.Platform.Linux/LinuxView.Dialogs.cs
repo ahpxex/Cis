@@ -1,6 +1,6 @@
 namespace Cis.Platform.Linux;
 
-/// <summary>The window's dialogs, sharing, dragging out and printing.</summary>
+/// <summary>The window's dialogs, sharing and printing.</summary>
 /// <remarks>
 /// The file dialogs and alerts come through the desktop portal (roadmap 2.3 item 10), which isn't spoken yet: until
 /// then they fail with <see cref="NotSupportedException"/> rather than answer as if the user cancelled.
@@ -22,9 +22,6 @@ internal sealed partial class LinuxView
         // No sharing (SupportsSharing): as the contract says, nothing was chosen.
         return Task.FromResult<string?>(null);
     }
-
-    public IDragSession StartDrag(DragStart drag) =>
-        throw new InvalidOperationException("This platform can't drag out yet (SupportsDragOut).");
 
     public Task<PrintResult> PrintAsync(PrintRequest request) =>
         throw new InvalidOperationException("This platform can't print (SupportsPrinting).");

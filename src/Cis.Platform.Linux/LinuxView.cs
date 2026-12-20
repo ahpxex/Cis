@@ -672,8 +672,6 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
 
     public bool TryLookUp(LookUpText text) => false;
 
-    public bool SupportsDragOut => false;
-
     public bool SupportsPrinting => false;
 
     public bool IsDialogUp => false;
@@ -731,6 +729,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         if (_fractionalScale != 0) WpFractionalScaleV1.Destroy(_fractionalScale);
         if (_viewport != 0) WpViewport.Destroy(_viewport);
         CloseInputMethod();
+        _platform.InAppDrag?.Closed(_handler);
         _wayland.OnViewClosing(this);
         WlSurface.Destroy(_surface);
         _decoration = _toplevel = _xdgSurface = _fractionalScale = _viewport = _surface = 0;

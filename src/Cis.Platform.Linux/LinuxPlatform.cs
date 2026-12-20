@@ -112,6 +112,7 @@ public sealed partial class LinuxPlatform : IPlatform
                 // Views still open here only if the application failed, and it is told before they close.
                 TellFailure();
                 foreach (var view in _views.ToArray()) view.Dispose();
+                EndDrags();
                 StopSession();
                 Dispatcher.ResetUIThread();
             }
@@ -437,8 +438,6 @@ public sealed partial class LinuxPlatform : IPlatform
     public void Beep()
     {
     }
-
-    public void RegisterDataTypes(IReadOnlyList<string> types) => ArgumentNullException.ThrowIfNull(types);
 
     public ActivationPolicy ActivationPolicy => ActivationPolicy.Regular;
 

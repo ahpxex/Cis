@@ -48,6 +48,8 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
     private uint _enterSerial;
     private Point _position;
     private PressCounter _presses;
+    // The serial of the primary button's latest press.
+    private uint _primarySerial;
     // A scroll's axes, gathered until the frame ends.
     private WlPointer.AxisSource? _axisSource;
     private Vector2 _axisValue;
@@ -70,7 +72,6 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
     // The offers the data device introduced, until it says what each is for (the selection, a drag).
     private readonly List<WaylandDataOffer> _newOffers = [];
     private WaylandDataOffer? _selection;
-    private WaylandDataOffer? _dragOffer;
 
     private WaylandTextInput? _textInput;
 
@@ -166,8 +167,7 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
     void WlPointer.IEvents.Motion(nint proxy, uint time, double surfaceX, double surfaceY)
     {
         _position = new Point((float)surfaceX, (float)surfaceY);
-        if (_pointerView is { } view && Usable(view))
-            view.Pointer.Moved(_position, PointerType.Mouse, Modifiers, 0, LinuxClock.FromEventTime(time));
+        if (_pointerView is { } view && Usable(view)) view.MovedFromSeat(this, _primarySerial, _position, Modifiers, LinuxClock.FromEventTime(time));
     }
 
     void WlPointer.IEvents.Button(nint proxy, uint serial, uint time, uint button, WlPointer.ButtonState state)
@@ -188,7 +188,9 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         if (state == WlPointer.ButtonState.Pressed)
         {
             var count = _presses.Press(which, _position, timestamp, s_doubleClickTime, DoubleClickDistance);
-            view.Pointer.Pressed(which, _position, PointerType.Mouse, Modifiers, 0, timestamp, count);
+            // A drag starts from the primary button's press (the compositor's implicit grab) or a move while it is held.
+            if (which == PointerButtons.Primary) _primarySerial = serial;
+            view.PressedFromSeat(this, serial, which, _position, Modifiers, timestamp, count);
         }
         else
         {
@@ -439,19 +441,6 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         _selection = TakeOffer(id);
     }
 
-    void WlDataDevice.IEvents.Enter(nint proxy, uint serial, nint surface, double x, double y, nint id)
-    {
-        // Drops come with roadmap 2.3 item 7's drags: until then the offer is taken and declined (nothing accepted).
-        _dragOffer?.Destroy();
-        _dragOffer = TakeOffer(id);
-    }
-
-    void WlDataDevice.IEvents.Leave(nint proxy)
-    {
-        _dragOffer?.Destroy();
-        _dragOffer = null;
-    }
-
     /// <summary>The offer the data device introduced as <paramref name="id"/>; null for none.</summary>
     private WaylandDataOffer? TakeOffer(nint id)
     {
@@ -483,6 +472,7 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
     public void OnViewClosing(LinuxView view)
     {
         _textInput?.OnViewClosing(view);
+        _dropTarget?.OnViewClosing(view);
         if (_pointerView == view) _pointerView = null;
         if (_keyboardView != view) return;
         _keyboardView = null;
@@ -533,10 +523,10 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         if (_xkbContext != 0) xkb_context_unref(_xkbContext);
         _composeTable = _xkbContext = 0;
         _selection?.Destroy();
-        _dragOffer?.Destroy();
+        _dropTarget?.Dispose();
         foreach (var offer in _newOffers) offer.Destroy();
         _newOffers.Clear();
-        _selection = _dragOffer = null;
+        _selection = null;
         ReleasePrimaryDevice();
         if (_dataDevice != 0)
         {
