@@ -60,7 +60,7 @@ internal sealed class GlobalShortcutsPortal : IDisposable
             {
                 await connection.CallAsync(register, cancellationToken).ConfigureAwait(false);
             }
-            catch (DBusException exception) when (PortalRequest.IsAbsence(exception) || exception.ErrorName is DBusErrors.AccessDenied or DBusErrors.InvalidArgs or DBusErrors.Failed)
+            catch (DBusException exception) when (exception.IsAbsence || exception.ErrorName is DBusErrors.AccessDenied or DBusErrors.InvalidArgs or DBusErrors.Failed)
             {
                 // A portal before the registry, or one that knows the app already: it tells the app by other means.
             }

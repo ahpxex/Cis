@@ -124,16 +124,7 @@ internal sealed class SleepInhibition : IDisposable
         try
         {
             if (await _systemBus().ConfigureAwait(true) is not { } system) return;
-            var call = DBusMessageWriter.MethodCall(FreedesktopNames.Login, FreedesktopNames.LoginPath, FreedesktopNames.LoginManagerInterface, "Inhibit", "ssss");
-            call.WriteString("idle");
-            call.WriteString(LinuxApp.Name);
-            call.WriteString(Reason);
-            call.WriteString("block");
-            var handle = await system.CallAsync(call, static reply =>
-            {
-                reply.ExpectSignature("h");
-                return reply.GetReader().ReadUnixFd();
-            }).ConfigureAwait(true);
+            var handle = await FreedesktopNames.InhibitLoginAsync(system, "idle", LinuxApp.Name, Reason, "block").ConfigureAwait(true);
             if (_disposed) handle.Dispose();
             else _login = handle;
         }

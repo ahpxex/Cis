@@ -112,7 +112,7 @@ internal sealed class PortalRequest : IDisposable
     /// portal took the call, with the request to wait for the response of.
     /// </summary>
     /// <param name="signature">The method's arguments' signature, ending with <c>a{sv}</c>.</param>
-    /// <exception cref="DBusException">The portal refused the call, or isn't there (<see cref="IsAbsence"/>).</exception>
+    /// <exception cref="DBusException">The portal refused the call, or isn't there (<see cref="DBusException.IsAbsence"/>).</exception>
     /// <exception cref="InvalidOperationException">The connection isn't to a bus (it has no unique name to make the path of).</exception>
     public static async Task<PortalRequest> StartAsync(DBusConnection connection, string @interface, string method, string signature,
         Action<DBusMessageWriter>? writeArguments, IEnumerable<KeyValuePair<string, DBusValue>>? options, CancellationToken cancellationToken = default)
@@ -238,17 +238,6 @@ internal sealed class PortalRequest : IDisposable
     }
 
     /// <summary>
-    /// Whether <paramref name="exception"/> says the portal, or the interface or method asked of it, isn't there,
-    /// rather than that the call failed.
-    /// </summary>
-    public static bool IsAbsence(DBusException exception)
-    {
-        ArgumentNullException.ThrowIfNull(exception);
-        return exception.ErrorName is DBusErrors.ServiceUnknown or DBusErrors.NameHasNoOwner or DBusErrors.UnknownObject
-            or DBusErrors.UnknownInterface or DBusErrors.UnknownMethod;
-    }
-
-    /// <summary>
     /// The version of the portal's <paramref name="interface"/> (its <c>version</c> property); null when the portal, or
     /// that interface of it, isn't there. Fails with other <see cref="DBusException"/>s.
     /// </summary>
@@ -267,7 +256,7 @@ internal sealed class PortalRequest : IDisposable
                 return value.Type == DBusType.UInt32 ? value.AsUInt32() : (uint?)0;
             }, cancellationToken).ConfigureAwait(false);
         }
-        catch (DBusException exception) when (IsAbsence(exception) || exception.ErrorName is DBusErrors.InvalidArgs or DBusErrors.UnknownProperty)
+        catch (DBusException exception) when (exception.IsAbsence || exception.ErrorName is DBusErrors.InvalidArgs or DBusErrors.UnknownProperty)
         {
             // xdg-desktop-portal answers InvalidArgs for an interface it doesn't have.
             return null;

@@ -1,3 +1,5 @@
+using Microsoft.Win32.SafeHandles;
+
 namespace Cis.Interop.Linux;
 
 /// <summary>The names of the desktop portal's interfaces the Linux backend uses, at <see cref="PortalRequest.PortalPath"/>.</summary>
@@ -32,6 +34,28 @@ internal static class FreedesktopNames
     public const string LoginPath = "/org/freedesktop/login1";
 
     public const string LoginManagerInterface = "org.freedesktop.login1.Manager";
+
+    /// <summary>
+    /// Takes an inhibitor lock of systemd-logind (<c>Inhibit</c>) on <paramref name="systemBus"/>: of
+    /// <paramref name="what"/> (<c>sleep</c>, <c>idle</c>...), for <paramref name="who"/> because of
+    /// <paramref name="why"/>, in <paramref name="mode"/> (<c>block</c> or <c>delay</c>). The lock holds while the
+    /// descriptor it returns is open.
+    /// </summary>
+    /// <exception cref="DBusException">logind refused it (polkit said no), or isn't there.</exception>
+    public static Task<SafeFileHandle> InhibitLoginAsync(DBusConnection systemBus, string what, string who, string why, string mode, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(systemBus);
+        var call = DBusMessageWriter.MethodCall(Login, LoginPath, LoginManagerInterface, "Inhibit", "ssss");
+        call.WriteString(what);
+        call.WriteString(who);
+        call.WriteString(why);
+        call.WriteString(mode);
+        return systemBus.CallAsync(call, static reply =>
+        {
+            reply.ExpectSignature("h");
+            return reply.GetReader().ReadUnixFd();
+        }, cancellationToken);
+    }
 
     /// <summary>The names on the bus that can be started when called (<c>ListActivatableNames</c>).</summary>
     public static Task<string[]> ListActivatableNamesAsync(DBusConnection connection, CancellationToken cancellationToken = default)

@@ -139,7 +139,7 @@ public sealed class PortalRequestTests(PrivateBus bus) : IClassFixture<PrivateBu
         bus.Require();
         using var connection = await bus.ConnectAsync().Within();
         var failure = await Assert.ThrowsAsync<DBusException>(() => AskAsync(connection, "Anyone?").Within());
-        Assert.True(PortalRequest.IsAbsence(failure));
+        Assert.True(failure.IsAbsence);
         Assert.Null(await PortalRequest.ReadVersionAsync(connection, Interface, TestContext.Current.CancellationToken).Within());
 
         using var portal = await FakeDesktopPortal.StartAsync(bus, s_ask);
@@ -156,6 +156,6 @@ public sealed class PortalRequestTests(PrivateBus bus) : IClassFixture<PrivateBu
         using var connection = await bus.ConnectAsync().Within();
         var failure = await Assert.ThrowsAsync<DBusException>(() => AskAsync(connection, "May I?").Within());
         Assert.Equal("org.freedesktop.portal.Error.NotAllowed", failure.ErrorName);
-        Assert.False(PortalRequest.IsAbsence(failure));
+        Assert.False(failure.IsAbsence);
     }
 }
