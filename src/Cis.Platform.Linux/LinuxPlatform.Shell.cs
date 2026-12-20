@@ -19,6 +19,7 @@ namespace Cis.Platform.Linux;
 public sealed partial class LinuxPlatform
 {
     private LinuxAppTile? _appTile;
+    private LinuxGlobalShortcuts? _globalShortcuts;
     // The buses to connect to, for the tests; null for the user's (see ForShell).
     private string? _sessionBusAddress;
 
@@ -48,6 +49,20 @@ public sealed partial class LinuxPlatform
         return _sessionBusAddress is { } address ? DBusConnection.ConnectAsync(address, options) : DBusConnection.ConnectSessionBusAsync(options);
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Through the desktop portal's GlobalShortcuts (<see cref="LinuxGlobalShortcuts"/>), where the portal has it; null
+    /// elsewhere (sway, GNOME before 48), and before the launch.
+    /// </remarks>
+    public IGlobalShortcuts? GlobalShortcuts
+    {
+        get
+        {
+            _dispatcher?.VerifyAccess();
+            return _globalShortcuts;
+        }
+    }
+
     /// <summary>Connects the session bus and reads the settings, then starts what the app shows and hears on it.</summary>
     private async Task ConnectSessionAndShellAsync()
     {
@@ -61,7 +76,30 @@ public sealed partial class LinuxPlatform
     {
         if (_portalSettings is { } settings) settings.Changed += OnShellSettingChanged;
         _appTile?.Start(bus);
-        await WatchStatusWatcherAsync(bus).ConfigureAwait(true);
+        await Task.WhenAll(WatchStatusWatcherAsync(bus), OpenGlobalShortcutsAsync()).ConfigureAwait(true);
+    }
+
+    /// <summary>Opens the portal's GlobalShortcuts on a connection of their own (see <see cref="GlobalShortcutsPortal"/>), if the portal has them.</summary>
+    private async Task OpenGlobalShortcutsAsync()
+    {
+        DBusConnection? connection = null;
+        try
+        {
+            connection = await ConnectSessionBusAsync().ConfigureAwait(true);
+            var portal = await GlobalShortcutsPortal.OpenAsync(connection, LinuxApp.Id).ConfigureAwait(true);
+            if (portal is null || _stopping)
+            {
+                portal?.Dispose();
+                connection.Dispose();
+                return;
+            }
+            _globalShortcuts = new LinuxGlobalShortcuts(this, connection, portal);
+        }
+        catch (DBusException e)
+        {
+            connection?.Dispose();
+            if (!_stopping) Log("The desktop portal's global shortcuts can't be used", e);
+        }
     }
 
     private void OnShellSettingChanged(string @namespace, string key, DBusValue value)
@@ -76,6 +114,8 @@ public sealed partial class LinuxPlatform
         if (_portalSettings is { } settings) settings.Changed -= OnShellSettingChanged;
         StopStatusItems();
         _appTile?.Dispose();
+        _globalShortcuts?.Dispose();
+        _globalShortcuts = null;
         StopActivation();
     }
 

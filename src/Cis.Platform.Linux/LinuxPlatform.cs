@@ -471,8 +471,6 @@ public sealed partial class LinuxPlatform : IPlatform
 
     public IReadOnlyList<string> UrlSchemes => [];
 
-    public IGlobalShortcuts? GlobalShortcuts => null;
-
     public ILaunchAtLogin? LaunchAtLogin => null;
 
     public IFileBookmarks? FileBookmarks => null;
