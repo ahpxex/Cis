@@ -298,6 +298,9 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     {
         if (_viewport != 0 && _scale120 > 0)
         {
+            // The viewport does the scaling; an integer scale set before the fractional one came must go, or the
+            // compositor holds the buffer's size to it.
+            WlSurface.SetBufferScale(_surface, 1);
             WpViewport.SetDestination(_viewport, Math.Max(1, (int)MathF.Round(_metrics.Size.Width)), Math.Max(1, (int)MathF.Round(_metrics.Size.Height)));
         }
         else if (_viewport != 0)
