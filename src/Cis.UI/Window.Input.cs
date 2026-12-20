@@ -102,7 +102,7 @@ public partial class Window
     // ---- Pointers --------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// The overlaid title bar is the top of the safe area, where it shows content that doesn't use presses
+    /// The overlaid title bar, and the one the window draws itself, is the top of the safe area, where it shows what doesn't use presses
     /// (<see cref="Element.UsesPresses"/>): a background, a label, nothing at all. Elsewhere, and in a window without a
     /// title bar, the window moves from what is marked to (<see cref="Element.MovesWindow"/>), where nothing between it
     /// and the pointer uses the press.
@@ -110,7 +110,7 @@ public partial class Window
     WindowRegion IViewHandler.HitTestWindow(Point position)
     {
         if (_chrome?.Buttons?.RegionAt(position) is { } button) return button;
-        var titleBarStrip = TitleBar == TitleBarStyle.Overlay && !Borderless && position.Y < _metrics.SafeArea.Top;
+        var titleBarStrip = (TitleBar == TitleBarStyle.Overlay || DrawsTitleBar) && !Borderless && position.Y < _metrics.SafeArea.Top;
         for (var element = HitTest(position); element is not null; element = element.Parent)
         {
             if (element.UsesPresses && element.IsEffectivelyEnabled) return WindowRegion.Content;
@@ -706,6 +706,7 @@ public partial class Window
             ForEachMenuBar(0, static (bar, _) => bar.OnWindowDeactivated());
         }
         _viewFocused = focused;
+        _chrome?.TitleBar?.UpdateActive();
         UpdateToastTimers();
         // The anchor holding focus has it, to the app, as much as the element in its popup does.
         if (_focusHolder is { } holder)

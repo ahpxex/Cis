@@ -149,7 +149,7 @@ public partial class Window : IViewHandler
                 throw new ArgumentOutOfRangeException(nameof(value), value, "A minimum size has finite sides, none negative.");
             if (_minSize == value) return;
             _minSize = value;
-            _ = _view?.TrySetMinSize(WithMenuBar(value));
+            _ = _view?.TrySetMinSize(WithChrome(value));
         }
     }
 
@@ -171,7 +171,7 @@ public partial class Window : IViewHandler
                 throw new ArgumentOutOfRangeException(nameof(value), value, "A maximum size has sides that are numbers, none negative.");
             if (_maxSize == value) return;
             _maxSize = value;
-            _ = _view?.TrySetMaxSize(WithMenuBar(value));
+            _ = _view?.TrySetMaxSize(WithChrome(value));
         }
     }
 
@@ -201,6 +201,12 @@ public partial class Window : IViewHandler
 
     /// <summary>What the window draws of itself rather than the system, while it is open: a root of its own, over the content and the popups.</summary>
     internal WindowChrome? Chrome => _chrome;
+
+    /// <summary>
+    /// Whether the window draws its whole title bar (the title and its buttons across the top of the safe area, the
+    /// content below), as the system draws none for its standard title bar (<see cref="IPlatformView.HandlerDrawsTitleBar"/>).
+    /// </summary>
+    internal bool DrawsTitleBar => _view is { HandlerDrawsTitleBar: true } && TitleBar == TitleBarStyle.Standard && !Borderless;
 
     /// <summary>The window's minimize, maximize and close buttons, where the window draws them rather than the system (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>).</summary>
     internal WindowButtons? WindowButtons => _chrome?.Buttons;
@@ -789,12 +795,12 @@ public partial class Window : IViewHandler
         _view = platform.CreateView(new ViewOptions
         {
             Title = Title,
-            Size = WithMenuBar(InitialSize),
-            MinSize = WithMenuBar(_minSize),
+            Size = WithChrome(InitialSize),
+            MinSize = WithChrome(_minSize),
             Placement = _opensFullScreen && InitialPlacement is { } kept ? kept with { IsFullScreen = true } : InitialPlacement,
             TitleBar = TitleBar,
             Appearance = SystemPartsAppearance,
-            MaxSize = WithMenuBar(_maxSize),
+            MaxSize = WithChrome(_maxSize),
             Abilities = _abilities,
             Hidden = _hidden,
             TabGroup = TabGroup,
@@ -814,9 +820,11 @@ public partial class Window : IViewHandler
         _menuBarApplication.Value = MayShowMenuBar ? application : null;
         if (_view.HandlerDrawsWindowButtons || MayShowMenuBar)
         {
-            _chrome = new WindowChrome(this, _view.HandlerDrawsWindowButtons, MayShowMenuBar);
+            _chrome = new WindowChrome(this, _view.HandlerDrawsWindowButtons, DrawsTitleBar, MayShowMenuBar);
             _chrome.Attach(this);
         }
+        // Before full screen, which has no title bar to make room for, but keeps the size to come back to.
+        MakeRoomForTitleBar();
         if (_opensFullScreen && InitialPlacement is null) _ = _view.TrySetFullScreen(true);
         _safeArea.Value = _metrics.SafeArea;
         _scale.Value = LayoutScale;
@@ -1349,7 +1357,8 @@ public partial class Window : IViewHandler
             var safe = _extendsIntoSafeArea ? Thickness.Zero : _metrics.SafeArea;
             var keyboard = _metrics.Keyboard;
             // Under the menu bar's row, which is under the title bar's strip, extending into the safe area or not.
-            var top = _menuBarBand > 0 ? _metrics.SafeArea.Top + _menuBarBand : 0;
+            // The title bar the window draws itself is never extended into.
+            var top = _menuBarBand > 0 || DrawsTitleBar ? _metrics.SafeArea.Top + _menuBarBand : 0;
             var insets = new Thickness(
                 MathF.Max(safe.Left, keyboard.Left), MathF.Max(MathF.Max(safe.Top, keyboard.Top), top),
                 MathF.Max(safe.Right, keyboard.Right), MathF.Max(safe.Bottom, keyboard.Bottom));

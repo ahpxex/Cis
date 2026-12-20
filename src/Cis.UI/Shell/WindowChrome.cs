@@ -5,7 +5,8 @@ namespace Cis.UI;
 /// <summary>
 /// What a window draws of itself rather than the system, over its content and its popups: its minimize, maximize and
 /// close buttons, where the system draws none over an overlaid title bar (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>),
-/// and the app's menu bar, where it belongs in the windows (<see cref="IPlatform.MenuBarInWindows"/>) and the window
+/// its whole title bar under them where the system draws none at all (<see cref="WindowTitleBar"/>,
+/// <see cref="IPlatformView.HandlerDrawsTitleBar"/>), and the app's menu bar, where it belongs in the windows (<see cref="IPlatform.MenuBarInWindows"/>) and the window
 /// draws it itself (<see cref="Window.MenuBarVisibility"/>). A root of the
 /// window's of its own, laid out across the title bar's strip (the top of the safe area), the buttons at its right end
 /// and the menu bar before them; where the title bar isn't overlaid, the menu bar is a row of its own under the strip
@@ -23,13 +24,19 @@ internal sealed class WindowChrome : Element
     private Rect _band;
 
     /// <param name="drawsButtons">Whether it draws the window's buttons.</param>
+    /// <param name="drawsTitleBar">Whether it draws the window's whole title bar (<see cref="Window.DrawsTitleBar"/>).</param>
     /// <param name="showsMenuBar">
     /// Whether it may show the app's menu bar (<see cref="Window.DrawableMenuBar"/>): it does while the window draws its
     /// own (<see cref="Window.DrawsOwnMenuBar"/>), following both.
     /// </param>
-    public WindowChrome(Window window, bool drawsButtons, bool showsMenuBar)
+    public WindowChrome(Window window, bool drawsButtons, bool drawsTitleBar, bool showsMenuBar)
     {
         _window = window;
+        if (drawsTitleBar)
+        {
+            TitleBar = new WindowTitleBar(window);
+            AddChild(TitleBar);
+        }
         if (drawsButtons)
         {
             Buttons = new WindowButtons(window);
@@ -37,6 +44,9 @@ internal sealed class WindowChrome : Element
         }
         if (showsMenuBar) Bind(() => window.DrawsOwnMenuBar ? window.DrawableMenuBar : null, ShowMenuBar);
     }
+
+    /// <summary>The window's title bar, where it draws the whole of it.</summary>
+    public WindowTitleBar? TitleBar { get; }
 
     /// <summary>The window's buttons, where it draws them.</summary>
     public WindowButtons? Buttons { get; }
@@ -73,14 +83,20 @@ internal sealed class WindowChrome : Element
         if (strip == _strip && band == _band) return;
         _strip = strip;
         _band = band;
-        // Without a strip (in full screen), there are no buttons: neither drawn nor read.
+        // Without a strip (in full screen), there are no buttons: neither drawn nor read; nor a title bar.
         Buttons?.HasStrip = strip.Height > 0;
+        TitleBar?.IsVisible = strip.Height > 0;
         InvalidateMeasure();
     }
 
     protected override Size MeasureOverride(Size available)
     {
         Buttons?.Measure(new Size(float.PositiveInfinity, _strip.Height));
+        if (TitleBar is { } titleBar)
+        {
+            titleBar.ButtonsWidth = Buttons?.DesiredSize.Width ?? 0;
+            titleBar.Measure(_strip.Size);
+        }
         if (MenuBar is { } bar)
         {
             bar.HasOwnRow = _band.Height > 0;
@@ -92,6 +108,7 @@ internal sealed class WindowChrome : Element
 
     protected override void ArrangeOverride(Rect content)
     {
+        TitleBar?.Arrange(_strip);
         var buttonsWidth = 0f;
         if (Buttons is { } buttons)
         {
