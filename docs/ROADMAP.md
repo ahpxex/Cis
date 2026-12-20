@@ -1353,6 +1353,27 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 已做（2026-12-21）：启动时连会话总线，读完门户的设置再启动应用（最多等一秒，之后来的当作变化告知）：深浅色读 `color-scheme`，强调色作系统色（文字选区是它在底色上的三分之一），对比度读 `contrast` 或 GNOME 的 `high-contrast`，减少动态效果读 GNOME 的 `enable-animations` 或 KDE 的动画系数，文字大小读 GNOME 的 `text-scaling-factor`，叠加滚动条照 GNOME 的设置，光标闪烁读 GNOME 的 `cursor-blink`、`cursor-blink-time`，按键重复取合成器的 `repeat_info`；变了把不同的部分告知视图和应用。没有总线或门户时用默认值。
 9. **无障碍**：AT-SPI2。已做（2026-12-21）：`AtspiBridge` 经会话总线上的 `org.a11y.Bus` 找到无障碍总线（或 `AT_SPI_BUS_ADDRESS`），照 `org.a11y.Status` 的 `IsEnabled`、`ScreenReaderEnabled` 决定服务与否（同 Qt；`CIS_ACCESSIBILITY=on`/`off` 可改），变了跟着接入或退出，注册表重启后重新 `Embed`；读树之前不建节点、不发事件，事件只发给注册表说有人听的（注册表不回答时全发）。应用、窗口（frame，激活状态随键盘）和每个节点各是一个对象，按节点有的能力给出 Accessible、Component、Action、Text、EditableText、Value、Selection、Table、TableCell、Hyperlink、Hypertext 和 Application，角色、状态、关系（单选组的 member-of、标签）、属性（posinset/setsize、排序方向）同 macOS 和 UIA 的桥；文字的偏移按码位，边界同 ATK；坐标同 GTK4 在 Wayland 上的做法，按窗口算（屏幕坐标就是窗口坐标）；调用都带到 UI 线程，删掉的节点答 UnknownObject，序号和偏移经检查，枚举和参数类型不对答 InvalidArgs，处理器的异常不外泄。事件：焦点（含旧的 `focus:`）、状态、名称、描述、值（`accessible-value`）、子元素增删、文字增删、光标、选区、边界、窗口激活、读屏通知（`announcement`）。测试 `tests/Cis.Platform.Linux.Tests/Atspi`：自己起的 `dbus-daemon` 同时当会话总线和无障碍总线，扮演启动器和注册表，C# 写的读屏客户端；另经 Headless 驱动真实的 Cis.UI 窗口。虚拟机里对着真实的 at-spi2-core 2.52（`at-spi-bus-launcher`、`at-spi2-registryd`，libatspi 的 Python 客户端）查过计数器：树、角色、名字、状态、坐标、命中、动作、事件都对；Orca 46 在无头 sway 里读出窗口和焦点（“Increase push button”“Step combo box. 1. opens popup”），先开应用后开 Orca 时应用跟着接入。还要在真机上手动查：GNOME、KDE 上 Orca 用真键盘操作时读的内容。
 10. **对话框和平台能力**（1.16、1.17）：门户的文件对话框、打开 URL、通知、阻止休眠、打印、截屏和录屏、全局快捷键、开机启动；Secret Service；状态项和程序坞的角标（StatusNotifierItem、Unity LauncherEntry）；`.desktop` 文件、图标和 URL scheme；单实例；崩溃报告；音视频。
+   - 已做（2026-12-21）：启动时先读会话总线上有什么（门户的接口和版本，有没有通知服务器、Secret Service、文件管理器、屏保），和设置一起最多等一秒。沙盒（Flatpak、Snap，`LinuxSandbox`）里走门户，沙盒外直接用桌面的服务，同 GLib。
+   - 对话框：打开、存文件、选文件夹（第 3 版起）经门户的 `FileChooser`，以 `wayland:HANDLE` 附在窗口上，模态：开着时窗口不收键盘和输入，窗口关上时关掉它。文件类型是不分大小写的 glob 过滤器，第一种是当前的。存的名字没有所选种类的扩展名时补上，补上后已有同名文件就再问。打印经门户的 `Print`：`PreparePrint` 显示桌面的打印对话框，`Print` 把 PDF 以只读的内存文件描述符交出。
+   - 系统没有给应用用的消息框（门户和 D-Bus 都没有，GTK、Qt 的都是各自在窗口里画的），所以 `IPlatform.HasAlerts` 是 false，Cis.UI 画警告框：盖在窗口上的 `Dialog`，按钮顺序和键同系统的警告框，答完之前应用的其他窗口惰性。
+   - 打开：沙盒外 URL 和文件用 `xdg-open`（真实的 xdg-desktop-portal 1.18 的 GTK 后端对没有应用 id 的调用方即使说了不要也会弹“打开方式”）；没有处理这个 scheme 的应用（按桌面项和 `mimeapps.list`）就拒绝。显示文件经文件管理器的 `FileManager1.ShowItems`，否则 `xdg-open` 它的文件夹。沙盒里用门户的 `OpenURI`、`OpenFile`（按描述符）、`OpenDirectory`。
+   - 废纸篓：沙盒外照 freedesktop 的 Trash 规范 1.0 自己做：先独占地写 `.trashinfo` 再改名进去，从不复制；在别的挂载点上用它的 `.Trash/UID` 或 `.Trash-UID`。沙盒里用门户的 `TrashFile`。
+   - 通知：沙盒外经通知服务器（按钮是 action，按下带回激活令牌，按 id 替换和关闭），沙盒里或没有服务器时经门户。要以后显示的在应用里等到时候。
+   - 秘密：Secret Service（gnome-keyring、KWallet、KeePassXC），加密的会话，在 UI 线程外一次一件；钥匙串锁着时由服务问用户，用户取消、服务不在或只有明文会话时抛 `SecretStoreException` 说明原因。
+   - 阻止休眠：沙盒里和 GNOME、KDE 上经门户的 `Inhibit`，别处是 logind 的 idle 锁（block 模式，持有描述符）加屏保的 inhibit。会话和电源：logind 的锁屏、是否活动、睡眠前后（持有 delay 锁，应用先听到要睡了），UPower 的电源和电量。
+   - 开机启动：用户的 autostart 项（按桌面项规范引号和转义，整个写入），沙盒里经门户的 `Background`；`dotnet` 主机跑的应用没有。全局快捷键经门户的 `GlobalShortcuts`（每个注册一个会话，桌面选的或拒绝的说出来，按下带回激活令牌），没有这个接口时是 null。
+   - 状态项：每项一个 StatusNotifierItem，注册到 StatusNotifierWatcher（托盘回来时再注册），模板图标按托盘的大小画、深浅随面板，菜单经 `com.canonical.dbusmenu`；没有 watcher 时 `SupportsStatusItems` 为假，跟着它出现和消失。程序坞的角标、进度、请求注意和菜单经 Unity 的 `LauncherEntry`（GNOME 的 Dash to Dock、KDE 的任务管理器、Plank 读它），请求注意同时经 xdg-activation 标记窗口。
+   - 激活：托盘、启动或合成器交来的激活令牌（`XDG_ACTIVATION_TOKEN`）留一会儿，用 xdg-activation 把窗口调到前面。单实例经会话总线上由应用 id 起的名字，后来的运行把参数、工作目录和激活令牌交给第一个就退出；没有会话总线时仍用锁文件和 socket。
+   - 桌面项和文档：`CisAppBundle` 发布 linux-* 时写出 `<CisAppName>/` 文件夹，里面是程序和照 `/usr/share` 排的 `share/`：桌面项（名字、图标、`--cis-open %U`、`StartupWMClass` 是应用 id、文档的 MIME 类型和 URL scheme）、应用自己类型的 MIME 包、图标（`CisLinuxIcon`）。应用自己的可执行文件运行时为用户写桌面项和 MIME 包（只改自己写的，安装了的不写，从不把自己设成默认），再跑 `update-desktop-database`、`update-mime-database`；`CIS_NO_SHELL_REGISTRATION=1` 和 `dotnet` 主机不写。桌面以 `--cis-open` 启动时，文件和链接在应用启动后交给它。最近的文档写在 `recently-used.xbel`（GTK、GNOME 的文件、KDE 都读），GNOME 关了最近文件时不记。
+   - 音视频经 GStreamer 1.x，第一次要时才加载，没装时 `Media` 是 null（标准错误说一次原因）：
+     - 播放：每个播放器一个 `playbin`，视频按标签转正、转成方像素的 BGRA 进 appsink，帧要时拷进 `VideoSurface`（暂停时是 preroll 的那张）；声音经 `autoaudiosink`，`scaletempo` 保持音高；带速率的冲刷式精确 seek，循环，缓冲时暂停；总线在自己的线程上读、投递到 UI 线程。能开什么取决于装的插件：base、good，H.264 和 AAC 要 libav。
+     - 摄像头：设备监视器列出的视频源，内置的在前（按 libcamera 的位置或内核的可移除端口）；会话在流的线程上加锁写帧，出错或流结束时停下并说出原因。
+     - 录音：`autoaudiosrc` 到 44.1 kHz 16 位单声道，`level` 量音量，装着的最好的 AAC 编码器进 `mp4mux`，暂停不留空隙；先打开麦克风再碰文件，`Stop` 返回前写完，失败时删掉文件。权限只读、从不询问，读到不允许就拒绝。
+     - 测试（虚拟机里 26 项，CI 装 base、good、libav 并设 `CIS_REQUIRE_GSTREAMER=1`）：Gallery 的样片打开、播放、暂停、seek、播完、循环，不是媒体的文件和不存在的文件，静音的声音播完，用样片代替设备的摄像头会话，录一段测试音读回是同样长、同样响的 MPEG-4 AAC；窗口测试在平台自己的事件循环上播样片；NativeAOT 发布零警告，可执行文件不链接 GStreamer。
+     - 只能在真机上查的：真摄像头和麦克风（虚拟机和 CI 都没有），真声卡上听到声音。
+   - 测试：每项都有对着自己起的 `dbus-daemon`、扮演门户和服务的测试；`CIS_REAL_DESKTOP=1` 在自己的会话里（私有总线、无头 sway、临时的 home、带运行密码的钥匙串）对着真实的 xdg-desktop-portal（GTK 后端）、gnome-keyring 跑：门户的打开、存、文件夹和打印对话框在 sway 里出现、随应用关上，URL 按桌面项打开，门户的废纸篓和自己的排得一样，通知和 inhibit 说出桌面做了什么，秘密往返。
+   - 只能在真机上查的：GNOME、KDE 上的门户对话框和打印，真的托盘（KDE 的、GNOME 的 AppIndicator 扩展）和程序坞的角标，通知服务器显示的样子，全局快捷键的确认对话框，Flatpak 里走门户的各条路。
+   - 崩溃报告：没有可读的系统来源（见第 1 项），是 null。
 11. **退出**：七个应用的 walk 在真实窗口（无头 sway）上跑通、截图看过；CI 跑冒烟和 NativeAOT 发布后的冒烟。
 
 ### 2.4 三平台一致性
