@@ -16,12 +16,21 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The private bus and the waits of the D-Bus tests: the accessibility tests serve their objects on such a bus. -->
+    <Compile Include="../Cis.Interop.Linux.Tests/PrivateBus.cs" Link="Shared/PrivateBus.cs" />
+    <Compile Include="../Cis.Interop.Linux.Tests/TestSupport.cs" Link="Shared/TestSupport.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="xunit.v3.mtp-v2" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../src/Cis.Platform.Linux/Cis.Platform.Linux.csproj" />
     <ProjectReference Include="../../src/Cis.Text/Cis.Text.csproj" />
+    <ProjectReference Include="../../src/Cis.UI/Cis.UI.csproj" />
+    <ProjectReference Include="../../src/Cis.Platform.Headless/Cis.Platform.Headless.csproj" />
+    <ProjectReference Include="../../src/Cis.UI.Testing/Cis.UI.Testing.csproj" />
     <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />
     <ProjectReference Include="../Cis.Platform.Linux.WindowTests/Cis.Platform.Linux.WindowTests.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
