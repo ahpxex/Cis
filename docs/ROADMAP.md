@@ -1296,7 +1296,8 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
      - 已安装字体来自 fontconfig；应用名取进程名；日志写在 `$XDG_STATE_HOME/<名字>/logs`。
      - 崩溃日志没有可读的系统来源（systemd-coredump 存的是 core 和日志条目，apport 只报打包的程序），所以返回 null。
      - 激活别的进程在 Wayland 上没有可等的：窗口只能凭启动时交出的 xdg-activation 令牌，或经单实例的通道调到前面。
-   - 没做的：CBDT 彩色表情，等 Cis.Text 读 CBDT 后 Noto Color Emoji 才用得上；`.desktop` 给的应用 id 和名字放到第 10 项。
+   - 彩色表情（2026-12-21 补上）：Cis.Text 读 Google 的彩色位图字形（CBLC、CBDT：索引子表格式 1 到 5，PNG 图像格式 17、18、19），同 sbix 一样经两个渲染器共用的彩色字形路径画出，按度量的 bearing 放在它那一档的像素里，档的选择同 sbix（`StrikeOrder`）。只有 CBDT 位图的 Noto Color Emoji（发行版就这样装）因此能加载，fontconfig 的回退也算上只有彩色字形的面（`FC_COLOR`），表情回退到它、画成彩色；只有 EBDT 单色或灰度位图的面仍拒绝（要另一个解码器和遮罩路径，目标平台都用不着）。不可信的表按花的字节计工作量：格式 2 的范围（20 字节就能点名一整段字形）不许共用图像数据，同一纵向大小只读第一档（同 HarfBuzz），每个字形的档在加载时找一次；一个 1.6 MB、13000 档的恶意 CBLC 原来要 38 秒才能求完所有字形的边界，现在当场拒绝。sbix 的字形第一次用时找出有它的档并留着。测试：合成字体 `cbdt.ttf`（fontTools 逐字节读回）和 Ubuntu 的 Noto Color Emoji 子集，与 fontTools、Pillow 的参照比较，快照逐张看过，模糊语料，放大攻击三项；Linux 的字体测试要求表情字体在每种语言的回退列表里并画成图像。
+   - 没做的：`.desktop` 给的应用 id 和名字放到第 10 项。
 2. **OpenGL 渲染器** `Cis.Rendering.OpenGL`：EGL 的离屏设备（surfaceless，NVIDIA 用 device 平台）、`GLBackend`、GLSL，与 Metal、D3D11 共用 `Cis.Rendering.Gpu.Testing` 的测试；呈现到 `wl_egl_window`。
    - 已做（2026-12-21）：`GLBackend` 接在共用的 GPU 核心上，每个渲染器一个 OpenGL 4.5 core 的上下文（EGL，先 surfaceless、再按设备；有重置通知就要，测试里用调试上下文、出错就让帧失败）；统一着色器的 GLSL 与 MSL、HLSL 逐段对应；实例在顶点阶段按实例属性读、在片元阶段从 storage block 读，每帧的实例、裁剪节点和上传放在持久映射、按槽加 fence 的缓冲里，帧用 GPU 时间戳计时。上下文在调用的线程上取得、用完放回原来的。
    - 呈现：窗口是 `wl_egl_window`，EGL surface 只在一帧取得到交换之间绑定（交换间隔 0，由平台按帧回调定节奏），所以窗口跟着帧的大小，跳过的帧不占缓冲；什么都没变的帧不带缓冲提交，帧回调照样到。建不出 4.5 的上下文或 `CIS_RENDERER=software` 时用 CPU 渲染器，经 `wl_shm`。
@@ -1374,6 +1375,12 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 测试：每项都有对着自己起的 `dbus-daemon`、扮演门户和服务的测试；`CIS_REAL_DESKTOP=1` 在自己的会话里（私有总线、无头 sway、临时的 home、带运行密码的钥匙串）对着真实的 xdg-desktop-portal（GTK 后端）、gnome-keyring 跑：门户的打开、存、文件夹和打印对话框在 sway 里出现、随应用关上，URL 按桌面项打开，门户的废纸篓和自己的排得一样，通知和 inhibit 说出桌面做了什么，秘密往返。
    - 只能在真机上查的：GNOME、KDE 上的门户对话框和打印，真的托盘（KDE 的、GNOME 的 AppIndicator 扩展）和程序坞的角标，通知服务器显示的样子，全局快捷键的确认对话框，Flatpak 里走门户的各条路。
    - 崩溃报告：没有可读的系统来源（见第 1 项），是 null。
+   - 自动更新（`IPlatform.Updates`）：发布的应用文件夹带 `cis-app.json`（标识、名字、版本、可执行文件；版本不是 1 到 3 段数字时构建失败）。更新是 `tar -czf` 打的应用文件夹，Linux 没有代码签名，所以必须给 feed 的 SHA-256、应用允许 `AllowAdHocSigned`。
+     - 在应用旁只有本用户能进的隐藏文件夹里解包并检查：只有一个顶层文件夹，路径和链接（连同链接再指的链接）不出它，没有硬链接和特殊文件，去掉 setuid、setgid 和组、其他人的写位；同一个应用标识、同一处理器的程序。
+     - 落盘后用 `renameat2` 的 `RENAME_EXCHANGE` 一步换上；文件系统不支持时两次改名，第二次失败就撤回第一次。应用退出后由 `/bin/sh` 跑的固定脚本（程序和参数只作位置参数，`exec "$@"`）从原路径再运行，下次运行清理旧文件夹。
+     - `/usr` 下（`/usr/local` 除外）、只读文件系统、用户改不了的文件夹拒绝并说明原因；AppImage、Flatpak、Snap 说明由谁更新。
+     - 测试 20 项（坏签名、下载中断、改不了的文件夹、换不上时旧的完好、拒绝的各种、包的规则）；虚拟机里 NativeAOT 发布的 Todo 1.0.0 经签名的 feed 更新到 2.0.0 并从原路径重开，桌面项仍指向它。
+     - 只能在真机上查的：重开的窗口拿不拿得到焦点（退出时不再向合成器要 activation token：那要在退出途中做阻塞的 Wayland 请求），真的 AppImage、Flatpak、Snap，不支持交换的文件系统（NFS、FUSE），刚换完就断电。
 11. **退出**：七个应用的 walk 在真实窗口（无头 sway）上跑通、截图看过；CI 跑冒烟和 NativeAOT 发布后的冒烟。
 
 ### 2.4 三平台一致性
