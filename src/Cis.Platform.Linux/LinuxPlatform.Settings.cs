@@ -81,6 +81,7 @@ public sealed partial class LinuxPlatform
                 return;
             }
             _sessionBus = bus;
+            StartAccessibility(bus);
             var settings = await PortalSettings.OpenAsync(bus, LinuxSettings.Namespaces).ConfigureAwait(true);
             if (_stopping)
             {
@@ -100,6 +101,7 @@ public sealed partial class LinuxPlatform
 
     private void StopSession()
     {
+        StopAccessibility();
         _portalSettings?.Dispose();
         _portalSettings = null;
         _sessionBus?.Dispose();

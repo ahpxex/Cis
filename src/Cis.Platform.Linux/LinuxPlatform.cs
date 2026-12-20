@@ -294,11 +294,16 @@ public sealed partial class LinuxPlatform : IPlatform
     /// <summary>Stops the event loop, from the UI thread.</summary>
     internal void Stop() => _stopping = true;
 
-    internal void OnViewOpened(LinuxView view) => _views.Add(view);
+    internal void OnViewOpened(LinuxView view)
+    {
+        _views.Add(view);
+        _accessibility?.OnWindowsChanged();
+    }
 
     internal void OnViewClosed(LinuxView view)
     {
         _views.Remove(view);
+        _accessibility?.OnWindowsChanged();
         // Panels and popup windows don't keep the app running: they close with it.
         if (_quitsWithLastView && _launched && !HasStandardView) Stop();
     }
