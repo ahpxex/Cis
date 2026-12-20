@@ -51,6 +51,7 @@
     <Project Path="tests/Cis.Desktop.Tests/Cis.Desktop.Tests.csproj" />
     <Project Path="tests/Cis.Gallery.Tests/Cis.Gallery.Tests.csproj" />
     <Project Path="tests/Cis.Graphics.Tests/Cis.Graphics.Tests.csproj" />
+    <Project Path="tests/Cis.Interop.Linux.Tests/Cis.Interop.Linux.Tests.csproj" />
     <Project Path="tests/Cis.Interop.ObjC.Tests/Cis.Interop.ObjC.Tests.csproj" />
     <Project Path="tests/Cis.Interop.Windows.Tests/Cis.Interop.Windows.Tests.csproj" />
     <Project Path="tests/Cis.Pdf.Tests/Cis.Pdf.Tests.csproj" />
