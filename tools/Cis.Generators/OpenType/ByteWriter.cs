@@ -14,6 +14,8 @@ internal sealed class ByteWriter
 
     public ByteWriter U8(int value) => Put(value, 0, byte.MaxValue, 1);
 
+    public ByteWriter I8(int value) => Put(value, sbyte.MinValue, sbyte.MaxValue, 1);
+
     public ByteWriter U16(int value) => Put(value, 0, ushort.MaxValue, 2);
 
     public ByteWriter I16(int value) => Put(value, short.MinValue, short.MaxValue, 2);

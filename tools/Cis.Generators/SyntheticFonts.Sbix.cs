@@ -59,7 +59,7 @@ internal static partial class SyntheticFonts
         var offset = 8 + 4 * s_sbixStrikes.Length;
         foreach (var (ppem, colors) in s_sbixStrikes.OrderBy(s => s.Ppem))
         {
-            var image = SbixImage(ppem, colors);
+            var image = StrikeImage(ppem, colors);
             var records = order.Select(name =>
             {
                 var index = Array.FindIndex(s_sbixRecords, r => r.Name == name);
@@ -93,9 +93,10 @@ internal static partial class SyntheticFonts
     /// <summary>
     /// An image 3/4 of the strike's em wide and the em tall, asymmetric so mirroring and orientation show: the top left
     /// quarter in the first color, the top right in the second, the bottom half in the third, and a notch of the first
-    /// color in the bottom right corner; transparent nowhere, as the rectangles cover it.
+    /// color in the bottom right corner (bottom left when <paramref name="mirrored"/>); transparent nowhere, as the
+    /// rectangles cover it. sbix.ttf's and cbdt.ttf's bitmap glyphs draw it.
     /// </summary>
-    private static byte[] SbixImage(int ppem, (byte R, byte G, byte B)[] colors)
+    private static byte[] StrikeImage(int ppem, (byte R, byte G, byte B)[] colors, bool mirrored = false)
     {
         var (width, height) = (ppem * 3 / 4, ppem);
         var rgba = new byte[width * height * 4];
@@ -105,7 +106,7 @@ internal static partial class SyntheticFonts
             {
                 for (var x = x0; x <= x1; x++)
                 {
-                    var at = (y * width + x) * 4;
+                    var at = (y * width + (mirrored ? width - 1 - x : x)) * 4;
                     (rgba[at], rgba[at + 1], rgba[at + 2], rgba[at + 3]) = (color.R, color.G, color.B, 255);
                 }
             }
