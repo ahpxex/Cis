@@ -730,6 +730,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         if (_xdgSurface != 0) XdgSurface.Destroy(_xdgSurface);
         if (_fractionalScale != 0) WpFractionalScaleV1.Destroy(_fractionalScale);
         if (_viewport != 0) WpViewport.Destroy(_viewport);
+        CloseInputMethod();
         _wayland.OnViewClosing(this);
         WlSurface.Destroy(_surface);
         _decoration = _toplevel = _xdgSurface = _fractionalScale = _viewport = _surface = 0;

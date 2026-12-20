@@ -10,26 +10,23 @@ namespace Cis.Platform.Linux;
 /// </remarks>
 internal sealed partial class LinuxView
 {
-    private ITextInputClient? _textInput;
-    private TextInputOptions _textInputOptions;
-
-    public void SetTextInput(ITextInputClient? client, TextInputOptions options = default)
-    {
-        _textInput = client;
-        _textInputOptions = options;
-    }
-
-    public void NotifyTextInputChanged(TextInputChanges changes)
-    {
-    }
-
     /// <summary>A key went down (or repeated) on the window, the keyboard's <paramref name="code"/>.</summary>
     internal void OnKeyDown(in KeyEvent e, XkbKeyboard keyboard, uint code)
     {
         if (_closed || _platform.Failed) return;
-        if (_handler.OnKey(e) || _closed || PerformBinding(e) || _closed) return;
-        if ((e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0) return;
-        if (keyboard.Type(code) is { } text && _textInput is { } client && !_textInputOptions.IsReadOnly) client.CommitText(text);
+        if (_handler.OnKey(e) || _closed) return;
+        if (PerformBinding(e))
+        {
+            // The client edited or moved as the platform asked, which it doesn't report: the input method hears of it here.
+            NotifyTextInputChanged(TextInputChanges.Text | TextInputChanges.Selection);
+            return;
+        }
+        if (_closed || (e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0) return;
+        if (keyboard.Type(code) is { } text && _textInput is { } client && !_textInputOptions.IsReadOnly)
+        {
+            client.CommitText(text);
+            NotifyTextInputChanged(TextInputChanges.Text | TextInputChanges.Selection);
+        }
     }
 
     /// <summary>A key went up on the window.</summary>

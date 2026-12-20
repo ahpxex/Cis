@@ -281,10 +281,12 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
                 break;
             case "zwp_text_input_manager_v3":
                 TextInputManager = Bind(name, ZwpTextInputManagerV3.Interface, 1);
+                foreach (var seat in _seats) seat.BindManaged();
                 break;
             case "wl_data_device_manager":
                 DataDeviceManagerVersion = Math.Min(version, WlDataDeviceManager.Version);
                 DataDeviceManager = Bind(name, WlDataDeviceManager.Interface, DataDeviceManagerVersion);
+                foreach (var seat in _seats) seat.BindManaged();
                 break;
             case "zwp_primary_selection_device_manager_v1":
                 PrimarySelectionManager = Bind(name, ZwpPrimarySelectionDeviceManagerV1.Interface, 1);

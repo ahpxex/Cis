@@ -72,6 +72,8 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
     private WaylandDataOffer? _selection;
     private WaylandDataOffer? _dragOffer;
 
+    private WaylandTextInput? _textInput;
+
     public WaylandSeat(WaylandConnection wayland, nint seat, uint global, uint version)
     {
         _wayland = wayland;
@@ -79,12 +81,25 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
         Global = global;
         _version = version;
         WlSeat.Listen(seat, this);
-        if (wayland.DataDeviceManager != 0)
+        BindManaged();
+    }
+
+    /// <summary>
+    /// Makes the seat's objects that come from managers bound so far (its data device, its text input), each once: the
+    /// registry announces globals in the compositor's order, so a manager can come after the seat.
+    /// </summary>
+    public void BindManaged()
+    {
+        if (_dataDevice == 0 && _wayland.DataDeviceManager != 0)
         {
-            _dataDevice = WlDataDeviceManager.GetDataDevice(wayland.DataDeviceManager, seat);
+            _dataDevice = WlDataDeviceManager.GetDataDevice(_wayland.DataDeviceManager, _seat);
             WlDataDevice.Listen(_dataDevice, this);
         }
+        if (_textInput is null && _wayland.TextInputManager != 0) _textInput = new WaylandTextInput(this, _wayland.TextInputManager);
     }
+
+    /// <summary>The seat's text input, where the compositor has text input (<c>zwp_text_input_manager_v3</c>).</summary>
+    public WaylandTextInput? TextInput => _textInput;
 
     /// <summary>The seat's <c>wl_data_device</c>, the clipboard's and drags'; 0 where the compositor has no data devices.</summary>
     public nint DataDevice => _dataDevice;
@@ -451,7 +466,8 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
 
     // ---- views -------------------------------------------------------------------------------------------------
 
-    private LinuxView? ViewOf(nint surface)
+    /// <summary>The app's view whose surface is <paramref name="surface"/>, if any.</summary>
+    public LinuxView? ViewOf(nint surface)
     {
         foreach (var view in _wayland.Platform.Views)
         {
@@ -465,6 +481,7 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
     /// <summary>A view is closing: input stops going to it.</summary>
     public void OnViewClosing(LinuxView view)
     {
+        _textInput?.OnViewClosing(view);
         if (_pointerView == view) _pointerView = null;
         if (_keyboardView != view) return;
         _keyboardView = null;
@@ -507,6 +524,8 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
         _repeatTimer = null;
         if (_pointer != 0) ReleasePointer();
         if (_keyboard != 0) ReleaseKeyboard();
+        _textInput?.Dispose();
+        _textInput = null;
         _xkb?.Dispose();
         _xkb = null;
         if (_composeTable != 0) xkb_compose_table_unref(_composeTable);
