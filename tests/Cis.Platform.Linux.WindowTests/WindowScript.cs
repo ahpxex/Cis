@@ -463,7 +463,9 @@ internal sealed class WindowScript(InputDevices devices) : IApplication, IViewHa
             NotChecked($"pasting another client's copy: {copyError}");
             return;
         }
-        await Until(() => clipboard.Formats.HasFlag(ClipboardFormats.Text) && _platform is LinuxPlatform);
+        // The app's own copy is text too: wait for the compositor to have replaced it, as wl-copy may set its copy
+        // after it returned.
+        await Until(() => clipboard is WaylandClipboard { HoldsOwnCopy: false } && clipboard.Formats.HasFlag(ClipboardFormats.Text));
         var text = await clipboard.GetTextAsync();
         Check(text == "from another client ✓", $"the app read wl-copy's copy: \"{text}\"");
         // wl-copy stays until its copy is replaced; the app can't replace it now (no input since, the compositor would

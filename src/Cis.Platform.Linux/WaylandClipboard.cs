@@ -29,6 +29,9 @@ internal sealed class WaylandClipboard(WaylandConnection wayland) : IClipboard, 
 
     private WaylandDataOffer? Selection => wayland.ClipboardSeat?.Selection;
 
+    /// <summary>Whether the clipboard holds the app's own copy: until another client's copy replaces it (the compositor cancels the app's source).</summary>
+    internal bool HoldsOwnCopy => _owned is not null;
+
     public ClipboardFormats Formats =>
         _owned?.Formats ?? (Selection is { } offer ? ClipboardTypes.FormatsOf(offer.Types) : ClipboardFormats.None);
 
