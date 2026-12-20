@@ -12,9 +12,9 @@ namespace Cis.Interop.Linux;
 /// <c>Session.Close</c>), or when the portal closes it (<see cref="Session.Closed"/>).
 /// </para>
 /// <para>
-/// The portal answers a method with a request object and the result later, in that object's <c>Response</c> signal;
-/// the signal is subscribed before the call (at the request path the portal will use, from the handle token given), so
-/// a quick answer isn't missed.
+/// The portal answers a method with a request object and the result later, in that object's <c>Response</c> signal,
+/// which <see cref="PortalRequest"/> follows: a request the user dismissed, or one that ends as the portal leaves the
+/// bus or the connection closes, fails with <see cref="DBusErrors.Failed"/>.
 /// </para>
 /// <para>
 /// The portal knows an app that isn't sandboxed by the id it registers for its connection
@@ -25,18 +25,12 @@ namespace Cis.Interop.Linux;
 /// </remarks>
 internal sealed class GlobalShortcutsPortal : IDisposable
 {
-    public const string InterfaceName = "org.freedesktop.portal.GlobalShortcuts";
-    public const string RequestInterface = "org.freedesktop.portal.Request";
     public const string SessionInterface = "org.freedesktop.portal.Session";
     public const string RegistryInterface = "org.freedesktop.host.portal.Registry";
-
-    /// <summary>The portal's answer for a request the user dismissed.</summary>
-    public const uint ResponseCancelled = 1;
 
     private readonly DBusConnection _connection;
     private readonly Dictionary<string, Session> _sessions = [];
     private IDisposable? _activations;
-    private int _tokens;
     private bool _disposed;
 
     private GlobalShortcutsPortal(DBusConnection connection, uint version)
@@ -58,7 +52,7 @@ internal sealed class GlobalShortcutsPortal : IDisposable
         ArgumentNullException.ThrowIfNull(connection);
         if (!string.IsNullOrEmpty(appId))
         {
-            var register = DBusMessageWriter.MethodCall(PortalSettings.PortalName, PortalSettings.PortalPath, RegistryInterface, "Register", "sa{sv}");
+            var register = DBusMessageWriter.MethodCall(PortalRequest.PortalName, PortalRequest.PortalPath, RegistryInterface, "Register", "sa{sv}");
             register.WriteString(appId);
             register.BeginArray();
             register.EndArray();
@@ -66,37 +60,16 @@ internal sealed class GlobalShortcutsPortal : IDisposable
             {
                 await connection.CallAsync(register, cancellationToken).ConfigureAwait(false);
             }
-            catch (DBusException exception) when (IsAbsence(exception) || exception.ErrorName is DBusErrors.AccessDenied or DBusErrors.InvalidArgs or DBusErrors.Failed)
+            catch (DBusException exception) when (PortalRequest.IsAbsence(exception) || exception.ErrorName is DBusErrors.AccessDenied or DBusErrors.InvalidArgs or DBusErrors.Failed)
             {
                 // A portal before the registry, or one that knows the app already: it tells the app by other means.
             }
         }
-        uint version;
-        try
-        {
-            var get = DBusMessageWriter.MethodCall(PortalSettings.PortalName, PortalSettings.PortalPath, "org.freedesktop.DBus.Properties", "Get", "ss");
-            get.WriteString(InterfaceName);
-            get.WriteString("version");
-            version = await connection.CallAsync(get, static reply =>
-            {
-                reply.ExpectSignature("v");
-                var reader = reply.GetReader();
-                return reader.ReadVariant().WithoutVariants().AsUInt32();
-            }, cancellationToken).ConfigureAwait(false);
-        }
-        catch (DBusException exception) when (IsAbsence(exception) || exception.ErrorName is DBusErrors.InvalidArgs or DBusErrors.UnknownProperty)
-        {
-            return null;
-        }
-        catch (InvalidCastException)
-        {
-            // The version isn't a number: not the interface this speaks.
-            return null;
-        }
+        if (await PortalRequest.ReadVersionAsync(connection, PortalInterfaces.GlobalShortcuts, cancellationToken).ConfigureAwait(false) is not { } version) return null;
         var portal = new GlobalShortcutsPortal(connection, version);
         try
         {
-            var rule = new DBusMatchRule { Sender = PortalSettings.PortalName, Path = PortalSettings.PortalPath, Interface = InterfaceName, Member = "Activated" };
+            var rule = new DBusMatchRule { Sender = PortalRequest.PortalName, Path = PortalRequest.PortalPath, Interface = PortalInterfaces.GlobalShortcuts, Member = "Activated" };
             portal._activations = await connection.AddMatchAsync(rule, portal.OnActivated, cancellationToken).ConfigureAwait(false);
         }
         catch
@@ -112,19 +85,16 @@ internal sealed class GlobalShortcutsPortal : IDisposable
     public async Task<Session> CreateSessionAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var sessionToken = NextToken();
-        var results = await RequestAsync("CreateSession", "a{sv}", (call, handleToken) =>
-        {
-            call.BeginArray();
-            WriteOption(call, "handle_token", DBusValue.String(handleToken));
-            WriteOption(call, "session_handle_token", DBusValue.String(sessionToken));
-            call.EndArray();
-        }, cancellationToken).ConfigureAwait(false);
-        var handle = results.TryGetValue("session_handle", out var value) ? value.AsVariant().WithoutVariants().AsString() : PathOf("session", sessionToken);
+        var sessionToken = PortalRequest.NewToken();
+        var response = await RequestAsync("CreateSession", "a{sv}", null, [KeyValuePair.Create("session_handle_token", DBusValue.String(sessionToken))], cancellationToken).ConfigureAwait(false);
+        // The portal names the session's object; one that doesn't makes it as it makes a request's.
+        var handle = response.Results.TryGetValue("session_handle", out var value) && value.WithoutVariants() is { Type: DBusType.String or DBusType.ObjectPath } named
+            ? named.AsString()
+            : PortalRequest.SessionPath(_connection.UniqueName!, sessionToken);
         var session = new Session(this, handle);
         try
         {
-            var rule = new DBusMatchRule { Sender = PortalSettings.PortalName, Path = handle, Interface = SessionInterface, Member = "Closed" };
+            var rule = new DBusMatchRule { Sender = PortalRequest.PortalName, Path = handle, Interface = SessionInterface, Member = "Closed" };
             session.ClosedSubscription = await _connection.AddMatchAsync(rule, _ => session.OnClosed(), cancellationToken).ConfigureAwait(false);
         }
         catch
@@ -152,50 +122,22 @@ internal sealed class GlobalShortcutsPortal : IDisposable
     }
 
     /// <summary>
-    /// Calls <paramref name="method"/> of the interface, whose arguments <paramref name="write"/> writes (given the
-    /// handle token to put in its options), and waits for the request's response; its results when the response is
-    /// success.
+    /// Calls <paramref name="method"/> of the interface (<see cref="PortalRequest.StartAsync"/>), whose arguments
+    /// before the options <paramref name="writeArguments"/> writes, and waits for the request's response, which it
+    /// returns when it is success.
     /// </summary>
-    private async Task<DBusValue> RequestAsync(string method, string signature, Action<DBusMessageWriter, string> write, CancellationToken cancellationToken)
+    /// <exception cref="DBusException">The portal refused the call, or the request didn't succeed (<see cref="DBusErrors.Failed"/>).</exception>
+    private async Task<PortalResponse> RequestAsync(string method, string signature, Action<DBusMessageWriter>? writeArguments,
+        IEnumerable<KeyValuePair<string, DBusValue>> options, CancellationToken cancellationToken)
     {
-        var handleToken = NextToken();
-        var expected = PathOf("request", handleToken);
-        var response = new TaskCompletionSource<(uint Code, DBusValue Results)>(TaskCreationOptions.RunContinuationsAsynchronously);
-        void OnResponse(DBusMessage signal)
+        using var request = await PortalRequest.StartAsync(_connection, PortalInterfaces.GlobalShortcuts, method, signature, writeArguments, options, cancellationToken).ConfigureAwait(false);
+        var response = await request.Response.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return response.Code switch
         {
-            if (!signal.HasSignature("ua{sv}")) return;
-            var reader = signal.GetReader();
-            var code = reader.ReadUInt32();
-            response.TrySetResult((code, reader.ReadValue("a{sv}")));
-        }
-        using var subscription = await _connection.AddMatchAsync(ResponseRule(expected), OnResponse, cancellationToken).ConfigureAwait(false);
-        var call = DBusMessageWriter.MethodCall(PortalSettings.PortalName, PortalSettings.PortalPath, InterfaceName, method, signature);
-        write(call, handleToken);
-        var handle = await _connection.CallAsync(call, static reply =>
-        {
-            reply.ExpectSignature("o");
-            var reader = reply.GetReader();
-            return reader.ReadObjectPath();
-        }, cancellationToken).ConfigureAwait(false);
-        // A portal older than handle tokens answers at a path of its own choosing.
-        using var other = handle == expected ? null
-            : await _connection.AddMatchAsync(ResponseRule(handle), OnResponse, cancellationToken).ConfigureAwait(false);
-        using var cancel = cancellationToken.Register(() => response.TrySetCanceled(cancellationToken));
-        var (code, results) = await response.Task.ConfigureAwait(false);
-        if (code == 0) return results;
-        throw new DBusException(DBusErrors.Failed, code == ResponseCancelled ? $"The user dismissed the portal's {method}." : $"The portal's {method} ended with response {code}.");
-    }
-
-    private static DBusMatchRule ResponseRule(string path) =>
-        new() { Sender = PortalSettings.PortalName, Path = path, Interface = RequestInterface, Member = "Response" };
-
-    private string NextToken() => "cis" + Interlocked.Increment(ref _tokens).ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-    /// <summary>The path the portal gives a request or session of this connection's with <paramref name="token"/>.</summary>
-    private string PathOf(string kind, string token)
-    {
-        var sender = (_connection.UniqueName ?? "").TrimStart(':').Replace('.', '_');
-        return $"{PortalSettings.PortalPath}/{kind}/{sender}/{token}";
+            PortalResponseCode.Success => response,
+            PortalResponseCode.Cancelled => throw new DBusException(DBusErrors.Failed, $"The user dismissed the portal's {method}."),
+            _ => throw new DBusException(DBusErrors.Failed, $"The portal's {method} ended without succeeding."),
+        };
     }
 
     private static void WriteOption(DBusMessageWriter writer, string name, DBusValue value)
@@ -205,9 +147,6 @@ internal sealed class GlobalShortcutsPortal : IDisposable
         writer.WriteVariant(value);
         writer.EndDictEntry();
     }
-
-    private static bool IsAbsence(DBusException exception) => exception.ErrorName is DBusErrors.ServiceUnknown or DBusErrors.NameHasNoOwner
-        or DBusErrors.UnknownObject or DBusErrors.UnknownInterface or DBusErrors.UnknownMethod;
 
     public void Dispose()
     {
@@ -251,7 +190,7 @@ internal sealed class GlobalShortcutsPortal : IDisposable
         public async Task<string> BindAsync(string id, string description, string trigger, CancellationToken cancellationToken = default)
         {
             ObjectDisposedException.ThrowIf(_closed, this);
-            var results = await _portal.RequestAsync("BindShortcuts", "oa(sa{sv})sa{sv}", (call, handleToken) =>
+            var response = await _portal.RequestAsync("BindShortcuts", "oa(sa{sv})sa{sv}", call =>
             {
                 call.WriteObjectPath(Handle);
                 call.BeginArray();
@@ -264,12 +203,9 @@ internal sealed class GlobalShortcutsPortal : IDisposable
                 call.EndStruct();
                 call.EndArray();
                 call.WriteString("");
-                call.BeginArray();
-                WriteOption(call, "handle_token", DBusValue.String(handleToken));
-                call.EndArray();
-            }, cancellationToken).ConfigureAwait(false);
-            if (!results.TryGetValue("shortcuts", out var shortcuts)) return "";
-            var bound = shortcuts.AsVariant().WithoutVariants();
+            }, [], cancellationToken).ConfigureAwait(false);
+            if (!response.Results.TryGetValue("shortcuts", out var shortcuts)) return "";
+            var bound = shortcuts.WithoutVariants();
             for (var i = 0; i < bound.Count; i++)
             {
                 if (bound[i][0].AsString() != id) continue;
@@ -298,7 +234,7 @@ internal sealed class GlobalShortcutsPortal : IDisposable
         {
             if (_closed) return;
             Forget();
-            var close = DBusMessageWriter.MethodCall(PortalSettings.PortalName, Handle, SessionInterface, "Close");
+            var close = DBusMessageWriter.MethodCall(PortalRequest.PortalName, Handle, SessionInterface, "Close");
             _portal._connection.TrySend(close);
         }
 

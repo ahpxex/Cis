@@ -68,6 +68,9 @@ internal sealed class PortalRequest : IDisposable
     /// <summary>Where the portal puts its requests' objects: under it, the sender's name, then the token.</summary>
     public const string RequestPathPrefix = "/org/freedesktop/portal/desktop/request/";
 
+    /// <summary>Where the portal puts the sessions' objects that some interfaces make (GlobalShortcuts), as it puts requests'.</summary>
+    public const string SessionPathPrefix = "/org/freedesktop/portal/desktop/session/";
+
     private static int s_tokens;
 
     private readonly DBusConnection _connection;
@@ -205,12 +208,17 @@ internal sealed class PortalRequest : IDisposable
     }
 
     /// <summary>The path of the request <paramref name="sender"/> (a unique name, <c>:1.42</c>) makes with <paramref name="token"/>.</summary>
-    public static string RequestPath(string sender, string token)
+    public static string RequestPath(string sender, string token) => PathOf(RequestPathPrefix, sender, token);
+
+    /// <summary>The path of the session <paramref name="sender"/> makes with <paramref name="token"/> (its <c>session_handle_token</c>).</summary>
+    public static string SessionPath(string sender, string token) => PathOf(SessionPathPrefix, sender, token);
+
+    private static string PathOf(string prefix, string sender, string token)
     {
         ArgumentException.ThrowIfNullOrEmpty(sender);
         ArgumentException.ThrowIfNullOrEmpty(token);
         var name = sender.StartsWith(':') ? sender[1..] : sender;
-        return RequestPathPrefix + name.Replace('.', '_') + "/" + token;
+        return prefix + name.Replace('.', '_') + "/" + token;
     }
 
     /// <summary>
