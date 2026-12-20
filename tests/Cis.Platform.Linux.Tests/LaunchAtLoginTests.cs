@@ -30,7 +30,8 @@ public sealed class LaunchAtLoginTests : IDisposable
         Assert.Equal($"[Desktop Entry]\nType=Application\nName=My App\nExec=\"{Executable}\"\nX-GNOME-Autostart-enabled=true\n", text);
         // Enabling again leaves it.
         Assert.Equal(LaunchAtLoginStatus.On, await desktop.Ui.Run(login.Enable));
-        Assert.False(File.Exists(login.EntryPath + ".cis-new"));
+        // Written whole, with nothing left beside it.
+        Assert.Equal([login.EntryPath], Directory.GetFiles(Folder));
 
         Assert.Equal(LaunchAtLoginStatus.Off, await desktop.Ui.Run(login.Disable));
         Assert.False(File.Exists(login.EntryPath));

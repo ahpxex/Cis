@@ -1,5 +1,6 @@
 using System.Text;
 using Cis.Interop.Linux;
+using Cis.Storage;
 
 namespace Cis.Platform.Linux;
 
@@ -150,15 +151,12 @@ internal sealed class LinuxLaunchAtLogin : ILaunchAtLogin
         .Append("X-GNOME-Autostart-enabled=true\n")
         .ToString();
 
-    /// <summary>Writes <paramref name="text"/> to <paramref name="path"/> whole: beside it, then moved over it.</summary>
+    /// <summary>Writes <paramref name="text"/> to <paramref name="path"/> whole (<see cref="AtomicFile.Write(string, ReadOnlySpan{byte})"/>).</summary>
     private static void Write(string path, string text)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var temporary = path + ".cis-new";
-            File.WriteAllText(temporary, text, new UTF8Encoding(false));
-            File.Move(temporary, path, overwrite: true);
+            AtomicFile.Write(path, Encoding.UTF8.GetBytes(text));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using Cis.Storage;
 
 namespace Cis.Platform.Linux;
 
@@ -217,7 +218,7 @@ internal sealed class LinuxRecentDocuments : IRecentDocuments
         using (var writer = XmlWriter.Create(new Utf8StringWriter(text), settings)) document.Save(writer);
         try
         {
-            LinuxLinks.WriteAtomically(_file, text.Append('\n').ToString());
+            AtomicFile.Write(_file, Encoding.UTF8.GetBytes(text.Append('\n').ToString()));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

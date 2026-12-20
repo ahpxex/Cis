@@ -1,5 +1,6 @@
 using System.Text;
 using System.Xml;
+using Cis.Storage;
 
 namespace Cis.Platform.Linux;
 
@@ -137,30 +138,8 @@ internal static class LinuxLinks
             File.Delete(path);
             return true;
         }
-        WriteAtomically(path, content);
+        AtomicFile.Write(path, Encoding.UTF8.GetBytes(content));
         return true;
-    }
-
-    /// <summary>Writes <paramref name="content"/> to a new file beside <paramref name="path"/> and renames it over it, so a reader sees the old file or the new, whole.</summary>
-    internal static void WriteAtomically(string path, string content)
-    {
-        var folder = Path.GetDirectoryName(path)!;
-        Directory.CreateDirectory(folder);
-        var temporary = Path.Combine(folder, "." + Path.GetFileName(path) + "." + Guid.NewGuid().ToString("N")[..8]);
-        try
-        {
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
-            {
-                stream.Write(Encoding.UTF8.GetBytes(content));
-                stream.Flush(flushToDisk: true);
-            }
-            File.Move(temporary, path, overwrite: true);
-        }
-        catch
-        {
-            File.Delete(temporary);
-            throw;
-        }
     }
 }
 
