@@ -800,7 +800,7 @@ public sealed class MediaTests
 
     // ---- the tests' own --------------------------------------------------------------------------------------
 
-    private static LinuxMedia CreateMedia(UiThread ui) => LinuxMedia.TryCreate(() => ui.Dispatcher, static () => false, out var why) ?? throw new InvalidOperationException(why);
+    private static LinuxMedia CreateMedia(UiThread ui) => LinuxMedia.TryCreate(() => ui.Dispatcher, static _ => PermissionStatus.Granted, static () => false, out var why) ?? throw new InvalidOperationException(why);
 
     private static void RequireClip()
     {

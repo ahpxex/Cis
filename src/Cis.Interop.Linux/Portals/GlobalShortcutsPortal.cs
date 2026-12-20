@@ -17,16 +17,14 @@ namespace Cis.Interop.Linux;
 /// bus or the connection closes, fails with <see cref="DBusErrors.Failed"/>.
 /// </para>
 /// <para>
-/// The portal knows an app that isn't sandboxed by the id it registers for its connection
-/// (<c>org.freedesktop.host.portal.Registry.Register</c>, before any other call on it; portals that have no registry
-/// tell apps apart by their desktop entry, systemd unit or nothing), which is why the portal is used on a connection of
-/// its own.
+/// The portal knows an app that isn't sandboxed by the id it registers for its connection (<see cref="HostRegistry"/>,
+/// before any other call on it), which is why the portal is used on a connection of its own.
 /// </para>
 /// </remarks>
 internal sealed class GlobalShortcutsPortal : IDisposable
 {
     public const string SessionInterface = "org.freedesktop.portal.Session";
-    public const string RegistryInterface = "org.freedesktop.host.portal.Registry";
+    public const string RegistryInterface = HostRegistry.Interface;
 
     private readonly DBusConnection _connection;
     private readonly Dictionary<string, Session> _sessions = [];
@@ -50,21 +48,7 @@ internal sealed class GlobalShortcutsPortal : IDisposable
     public static async Task<GlobalShortcutsPortal?> OpenAsync(DBusConnection connection, string? appId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(connection);
-        if (!string.IsNullOrEmpty(appId))
-        {
-            var register = DBusMessageWriter.MethodCall(PortalRequest.PortalName, PortalRequest.PortalPath, RegistryInterface, "Register", "sa{sv}");
-            register.WriteString(appId);
-            register.BeginArray();
-            register.EndArray();
-            try
-            {
-                await connection.CallAsync(register, cancellationToken).ConfigureAwait(false);
-            }
-            catch (DBusException exception) when (exception.IsAbsence || exception.ErrorName is DBusErrors.AccessDenied or DBusErrors.InvalidArgs or DBusErrors.Failed)
-            {
-                // A portal before the registry, or one that knows the app already: it tells the app by other means.
-            }
-        }
+        await HostRegistry.RegisterAsync(connection, appId, cancellationToken).ConfigureAwait(false);
         if (await PortalRequest.ReadVersionAsync(connection, PortalInterfaces.GlobalShortcuts, cancellationToken).ConfigureAwait(false) is not { } version) return null;
         var portal = new GlobalShortcutsPortal(connection, version);
         try

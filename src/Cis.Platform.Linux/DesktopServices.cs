@@ -33,11 +33,20 @@ internal sealed record DesktopServices
 
     public uint? Camera { get; init; }
 
+    public uint? ScreenCast { get; init; }
+
     /// <summary>
     /// Whether the portal's Camera says the system has a camera (<c>IsCameraPresent</c>), which a sandboxed app reaches
     /// only through it; false without the interface.
     /// </summary>
     public bool IsCameraPresent { get; init; }
+
+    /// <summary>
+    /// What the portal's permission store says the user answered for the sandboxed app's camera: granted, denied, or
+    /// not determined where the user wasn't asked; null outside a sandbox, without the portal's Camera, or where the
+    /// store can't be read (a Flatpak reaches it only where its manifest lets it, see <see cref="PermissionStore"/>).
+    /// </summary>
+    public PermissionStatus? CameraPermission { get; init; }
 
     /// <summary>Whether a notification server (<c>org.freedesktop.Notifications</c>) is there.</summary>
     public bool HasNotificationServer { get; init; }
@@ -51,8 +60,13 @@ internal sealed record DesktopServices
     /// <summary>Whether the screen saver's inhibition (<c>org.freedesktop.ScreenSaver</c>) is there.</summary>
     public bool HasScreenSaver { get; init; }
 
-    /// <summary>Reads what <paramref name="bus"/> offers; what can't be read counts as not there, said once in the log.</summary>
-    public static async Task<DesktopServices> ProbeAsync(DBusConnection bus, Action<string, Exception> log, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Reads what <paramref name="bus"/> offers, and for a sandboxed app (<paramref name="sandboxAppId"/>, the id the
+    /// portal knows it by) what the user answered for its camera; what can't be read counts as not there, said once in
+    /// the log (but for a permission store the sandbox doesn't reach, which is how a Flatpak is made).
+    /// </summary>
+    public static async Task<DesktopServices> ProbeAsync(DBusConnection bus, Action<string, Exception> log, string? sandboxAppId = null,
+        CancellationToken cancellationToken = default)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         try
@@ -85,6 +99,7 @@ internal sealed record DesktopServices
         var background = Version(PortalInterfaces.Background);
         var print = Version(PortalInterfaces.Print);
         var camera = Version(PortalInterfaces.Camera);
+        var screenCast = Version(PortalInterfaces.ScreenCast);
         return new DesktopServices
         {
             FileChooser = await fileChooser.ConfigureAwait(true),
@@ -95,7 +110,9 @@ internal sealed record DesktopServices
             Background = await background.ConfigureAwait(true),
             Print = await print.ConfigureAwait(true),
             Camera = await camera.ConfigureAwait(true),
+            ScreenCast = await screenCast.ConfigureAwait(true),
             IsCameraPresent = await camera.ConfigureAwait(true) is not null && await CameraPresent().ConfigureAwait(true),
+            CameraPermission = sandboxAppId is not null && await camera.ConfigureAwait(true) is not null ? await ReadCameraPermissionAsync(bus, sandboxAppId, cancellationToken).ConfigureAwait(true) : null,
             HasNotificationServer = names.Contains(FreedesktopNotifications.ServerName),
             HasSecretService = names.Contains(SecretService.ServiceName),
             HasFileManager = names.Contains(FreedesktopNames.FileManager),
@@ -128,4 +145,33 @@ internal sealed record DesktopServices
             }
         }
     }
+
+    /// <summary>
+    /// What the permission store says of <paramref name="appId"/>'s camera (<see cref="PermissionStore.CameraEntry"/>):
+    /// granted for <c>yes</c>, denied for <c>no</c>, not determined where the user wasn't asked; null where the store
+    /// can't be read.
+    /// </summary>
+    internal static async Task<PermissionStatus?> ReadCameraPermissionAsync(DBusConnection bus, string appId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return CameraStatusOf(await PermissionStore.LookupAsync(bus, PermissionStore.DevicesTable, PermissionStore.CameraEntry, appId, cancellationToken).ConfigureAwait(true));
+        }
+        catch (DBusException)
+        {
+            // The sandbox keeps the store from the app (or there is none): the portal knows, and a request asks it.
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The camera's status the store's permissions of the app make: the portal's <c>yes</c> and <c>no</c> (its first
+    /// word, as the portal reads it); not determined for none.
+    /// </summary>
+    internal static PermissionStatus CameraStatusOf(IReadOnlyList<string>? permissions) => permissions is [var answer, ..] ? answer switch
+    {
+        "yes" => PermissionStatus.Granted,
+        "no" => PermissionStatus.Denied,
+        _ => PermissionStatus.NotDetermined,
+    } : PermissionStatus.NotDetermined;
 }

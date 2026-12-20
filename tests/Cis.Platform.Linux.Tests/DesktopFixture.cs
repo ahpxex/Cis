@@ -43,10 +43,13 @@ internal sealed class DesktopFixture : IDisposable
         return new DesktopFixture(bus, ui, app);
     }
 
-    /// <summary>A host on the app's connection, with what the bus offers read now (or as given).</summary>
-    public async Task<DesktopHost> HostAsync(bool sandboxed = false, DesktopServices? services = null)
+    /// <summary>
+    /// A host on the app's connection, with what the bus offers read now (or as given); a sandboxed app's
+    /// (<paramref name="sandboxAppId"/>) camera permission is read too.
+    /// </summary>
+    public async Task<DesktopHost> HostAsync(bool sandboxed = false, DesktopServices? services = null, string? sandboxAppId = null)
     {
-        var known = services ?? await Ui.Run(() => DesktopServices.ProbeAsync(App, (what, e) => Logged.Enqueue((what, e))));
+        var known = services ?? await Ui.Run(() => DesktopServices.ProbeAsync(App, (what, e) => Logged.Enqueue((what, e)), sandboxAppId));
         return new DesktopHost
         {
             Dispatcher = Ui.Dispatcher,

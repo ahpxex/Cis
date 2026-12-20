@@ -482,8 +482,6 @@ public sealed partial class LinuxPlatform : IPlatform
         }
     }
 
-    public IPermissions? Permissions => null;
-
     /// <summary>
     /// Asking the user to authenticate through polkit and the desktop's authentication agent
     /// (<see cref="LinuxUserAuthentication"/>), with the actions the app's package installs, read on the system bus as
@@ -515,7 +513,7 @@ public sealed partial class LinuxPlatform : IPlatform
         {
             if (!_mediaLoaded)
             {
-                _media = LinuxMedia.TryCreate(() => Dispatcher, () => LinuxSandbox.IsSandboxed && KnownServices.IsCameraPresent, out var why);
+                _media = LinuxMedia.TryCreate(() => Dispatcher, permission => PermissionModel.Read(permission), () => PermissionModel.CameraBehindPortal, out var why);
                 _mediaLoaded = true;
                 if (_media is null) Console.Error.WriteLine($"cis: The platform plays no media: {why}");
             }

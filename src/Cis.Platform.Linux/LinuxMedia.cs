@@ -13,11 +13,14 @@ namespace Cis.Platform.Linux;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Linux's desktops keep no permission for an app's camera or microphone outside a sandbox (the platform has no
-/// <see cref="IPermissions"/>, which the UI reads as allowed): an app that isn't sandboxed opens the devices the user's
-/// account can. A Flatpak reaches the camera only through the desktop portal's Camera interface, whose
-/// <c>AccessCamera</c> asks the user, which nothing here does; one that sees no camera where the portal says the system
-/// has one throws <see cref="UnauthorizedAccessException"/>, saying so, rather than that there is none.
+/// The camera and microphone are used only once the permission reads granted (<see cref="LinuxPermissions"/>, the
+/// platform's <see cref="IPermissions"/>), which nothing here asks for: an app that isn't sandboxed is granted them and
+/// opens the devices the user's account can. A sandboxed app reaches the camera only through the desktop portal's
+/// Camera, whose <c>AccessCamera</c> asks the user (<see cref="IPermissions.RequestAsync"/>); until the user allowed it,
+/// starting a camera throws. Once allowed, the portal shows the cameras only on a PipeWire connection of its own
+/// (<c>OpenPipeWireRemote</c>), which the device monitor doesn't read: a sandboxed app that sees no camera where the
+/// portal says the system has one throws <see cref="UnauthorizedAccessException"/>, saying so, rather than that there is
+/// none.
 /// </para>
 /// </remarks>
 internal sealed class LinuxMedia : IMedia
@@ -26,22 +29,24 @@ internal sealed class LinuxMedia : IMedia
     private readonly Func<bool> _cameraBehindPortal;
 
     /// <param name="dispatcher">The UI thread's dispatcher, the platform's run's.</param>
-    /// <param name="cameraBehindPortal">Whether the app is sandboxed and the desktop portal says the system has a camera.</param>
-    private LinuxMedia(Func<Dispatcher> dispatcher, Func<bool> cameraBehindPortal)
+    /// <param name="readPermission">Reads whether the user allowed the app a device (<see cref="LinuxPermissions.Read"/>).</param>
+    /// <param name="cameraBehindPortal">Whether the app is sandboxed and the desktop portal says the system has a camera (<see cref="LinuxPermissions.CameraBehindPortal"/>).</param>
+    private LinuxMedia(Func<Dispatcher> dispatcher, Func<PermissionKind, PermissionStatus> readPermission, Func<bool> cameraBehindPortal)
     {
         _dispatcher = dispatcher;
         _cameraBehindPortal = cameraBehindPortal;
+        ReadPermission = readPermission;
     }
 
     /// <summary>The media, or null where GStreamer can't be loaded (<paramref name="why"/> says why).</summary>
-    public static LinuxMedia? TryCreate(Func<Dispatcher> dispatcher, Func<bool> cameraBehindPortal, out string? why) =>
-        GStreamer.TryInitialize(out why) ? new LinuxMedia(dispatcher, cameraBehindPortal) : null;
+    public static LinuxMedia? TryCreate(Func<Dispatcher> dispatcher, Func<PermissionKind, PermissionStatus> readPermission, Func<bool> cameraBehindPortal, out string? why) =>
+        GStreamer.TryInitialize(out why) ? new LinuxMedia(dispatcher, readPermission, cameraBehindPortal) : null;
 
     /// <summary>
-    /// Reads whether the user allowed the app a device: granted, as Linux keeps no such permission, unless a test sets
-    /// another, to check what happens when not allowed.
+    /// Reads whether the user allowed the app a device, on the UI thread: the platform's permissions, unless a test sets
+    /// another reading, to check what happens when not allowed.
     /// </summary>
-    internal Func<PermissionKind, PermissionStatus> ReadPermission { get; set; } = static _ => PermissionStatus.Granted;
+    internal Func<PermissionKind, PermissionStatus> ReadPermission { get; set; }
 
     /// <summary>
     /// The source a camera session reads from, as a <c>gst-launch</c> description, for the camera given; the device's
@@ -82,7 +87,7 @@ internal sealed class LinuxMedia : IMedia
             {
                 throw _cameraBehindPortal()
                     ? new UnauthorizedAccessException(
-                        "The sandbox reaches the camera only through the desktop portal's Camera interface, which asks the user, which nothing here does.")
+                        "The sandbox shows the camera only on the desktop portal's own PipeWire connection, which the camera sessions don't read.")
                     : new InvalidOperationException("There is no camera.");
             }
             camera = cameras[0];
