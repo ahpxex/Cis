@@ -47,6 +47,7 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
     public nint Activation { get; private set; }
     public nint PointerGestures { get; private set; }
     public uint PointerGesturesVersion { get; private set; }
+    public nint TabletManager { get; private set; }
     public nint IdleInhibitManager { get; private set; }
     public nint Exporter { get; private set; }
     public nint DialogManager { get; private set; }
@@ -184,6 +185,12 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
         foreach (var seat in _seats) seat.OnCursorThemeChanged();
     }
 
+    /// <summary>A dialog of a view came up, which takes the window's input: the seats cancel the fingers on it.</summary>
+    public void CancelTouches(LinuxView view)
+    {
+        foreach (var seat in _seats) seat.CancelTouchesOn(view);
+    }
+
     /// <summary>A view is closing: the seats stop sending it input.</summary>
     public void OnViewClosing(LinuxView view)
     {
@@ -316,6 +323,11 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
             case "zwp_pointer_gestures_v1":
                 PointerGesturesVersion = Math.Min(version, ZwpPointerGesturesV1.Version);
                 PointerGestures = Bind(name, ZwpPointerGesturesV1.Interface, PointerGesturesVersion);
+                foreach (var seat in _seats) seat.BindManaged();
+                break;
+            case "zwp_tablet_manager_v2":
+                TabletManager = Bind(name, ZwpTabletManagerV2.Interface, 1);
+                foreach (var seat in _seats) seat.BindManaged();
                 break;
             case "zwp_idle_inhibit_manager_v1":
                 IdleInhibitManager = Bind(name, ZwpIdleInhibitManagerV1.Interface, 1);
