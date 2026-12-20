@@ -27,7 +27,7 @@ public sealed partial class LinuxPlatform
     /// <summary>The application as the bridge reads it.</summary>
     private sealed class Host(LinuxPlatform platform) : IAtspiApplication
     {
-        public string Name { get; } = Identity.Name;
+        public string Name { get; } = LinuxApp.Name;
 
         public IReadOnlyList<IAtspiWindow> Windows => platform._views;
 

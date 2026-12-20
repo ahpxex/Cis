@@ -57,7 +57,7 @@ internal sealed class LinuxLaunchAtLogin : ILaunchAtLogin
     public static LinuxLaunchAtLogin? Create(DesktopHost host, DesktopOpener? opener)
     {
         if (LinuxSystemRun.ThisExecutable() is not { } path) return null;
-        return new LinuxLaunchAtLogin(host, path, Path.Join(XdgDirectories.Current.ConfigHome, "autostart"), LinuxApp.Id, LinuxPlatform.Identity.Name, opener);
+        return new LinuxLaunchAtLogin(host, path, Path.Join(XdgDirectories.Current.ConfigHome, "autostart"), LinuxApp.Id, LinuxApp.Name, opener);
     }
 
     /// <summary>The entry's file.</summary>

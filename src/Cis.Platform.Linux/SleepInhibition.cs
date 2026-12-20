@@ -126,7 +126,7 @@ internal sealed class SleepInhibition : IDisposable
             if (await _systemBus().ConfigureAwait(true) is not { } system) return;
             var call = DBusMessageWriter.MethodCall(FreedesktopNames.Login, FreedesktopNames.LoginPath, FreedesktopNames.LoginManagerInterface, "Inhibit", "ssss");
             call.WriteString("idle");
-            call.WriteString(LinuxPlatform.Identity.Name);
+            call.WriteString(LinuxApp.Name);
             call.WriteString(Reason);
             call.WriteString("block");
             var handle = await system.CallAsync(call, static reply =>
@@ -148,7 +148,7 @@ internal sealed class SleepInhibition : IDisposable
         try
         {
             var call = DBusMessageWriter.MethodCall(FreedesktopNames.ScreenSaver, FreedesktopNames.ScreenSaverPath, FreedesktopNames.ScreenSaver, "Inhibit", "ss");
-            call.WriteString(LinuxPlatform.Identity.Name);
+            call.WriteString(LinuxApp.Name);
             call.WriteString(Reason);
             var cookie = await bus.CallAsync(call, static reply =>
             {

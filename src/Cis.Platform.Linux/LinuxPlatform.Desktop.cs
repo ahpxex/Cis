@@ -14,8 +14,7 @@ public sealed partial class LinuxPlatform
     {
         get
         {
-            var path = Environment.ProcessPath;
-            var name = path is null || Path.GetFileNameWithoutExtension(path) == "dotnet" ? AppDomain.CurrentDomain.FriendlyName : Path.GetFileName(path);
+            var name = LinuxSystemRun.ThisExecutable() is { } executable ? Path.GetFileName(executable) : AppDomain.CurrentDomain.FriendlyName;
             return new AppIdentity(name.Length > 0 ? name : "App", null, null);
         }
     }
