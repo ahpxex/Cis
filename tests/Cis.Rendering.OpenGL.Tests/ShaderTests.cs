@@ -104,7 +104,7 @@ public sealed unsafe class ShaderTests
         using var device = GLDevice.TryCreate(null, debug: true) ?? throw new InvalidOperationException("EGL made no context this time.");
         using var current = device.Use();
         var started = Stopwatch.GetTimestamp();
-        var program = GLDevice.BuildProgram(out var log);
+        var program = GLContext.BuildProgram(out var log);
         var time = Stopwatch.GetElapsedTime(started);
         try
         {

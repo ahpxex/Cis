@@ -10,8 +10,9 @@ namespace Cis.Rendering.OpenGL;
 /// <remarks>
 /// <para>
 /// The scene is recorded, batched and cached by the renderer core shared with the other GPU backends
-/// (<see cref="GpuRenderer"/>); this class gives it a <see cref="GLBackend"/> on a context of its own
-/// (<see cref="GLDevice"/>). The image matches the CPU reference renderer within anti-aliasing differences along
+/// (<see cref="GpuRenderer"/>); this class gives it a <see cref="GLBackend"/> on a context it has to itself while it
+/// lives (<see cref="GLDevice"/>), handed on to the next renderer on the display when it is disposed
+/// (<see cref="GLContext"/>). The image matches the CPU reference renderer within anti-aliasing differences along
 /// edges, as the Metal and Direct3D 11 renderers' do; a partial redraw is identical to a full one.
 /// </para>
 /// <para>
