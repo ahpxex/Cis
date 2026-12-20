@@ -150,6 +150,9 @@ internal sealed class WaylandClipboard(WaylandConnection wayland) : IClipboard, 
         var offers = ClipboardTypes.Offers(content);
         foreach (var (type, _) in offers) WlDataSource.Offer(source, type);
         WlDataDevice.SetSelection(seat.DataDevice, source, seat.LatestSerial);
+        // Sent now, not when the event loop next waits: a client asking for the clipboard meanwhile, or setting it
+        // (which makes this request older than its own to the compositor), would otherwise see the copy before.
+        _ = WaylandClient.wl_display_flush(wayland.Display);
         DestroySource();
         (_source, _owned, _offers) = (source, content, offers);
     }
