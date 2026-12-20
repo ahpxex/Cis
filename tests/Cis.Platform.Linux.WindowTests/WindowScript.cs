@@ -45,6 +45,13 @@ internal sealed class WindowScript(InputDevices devices) : IApplication, IViewHa
     // Linux event codes of the keys pressed.
     private const uint KEY_A = 30, KEY_LEFTSHIFT = 42, KEY_LEFTCTRL = 29, KEY_BACKSPACE = 14;
 
+    // The pointer shapes the views and their frames ask for.
+    private static readonly WpCursorShapeDeviceV1.Shape[] s_shapes =
+    [
+        WpCursorShapeDeviceV1.Shape.Default, WpCursorShapeDeviceV1.Shape.Text, WpCursorShapeDeviceV1.Shape.Pointer,
+        WpCursorShapeDeviceV1.Shape.EwResize, WpCursorShapeDeviceV1.Shape.NsResize, WpCursorShapeDeviceV1.Shape.NwseResize, WpCursorShapeDeviceV1.Shape.NeswResize,
+    ];
+
     private static readonly Color s_background = Color.FromRgba(40, 120, 200, 255);
     private static readonly Color s_red = Color.FromRgba(200, 30, 30, 255);
 
@@ -398,6 +405,20 @@ internal sealed class WindowScript(InputDevices devices) : IApplication, IViewHa
         view.SetCursor(PointerCursor.Text);
         Check(view.Cursor == PointerCursor.Text, "the view shows the text cursor");
         view.SetCursor(PointerCursor.Arrow);
+
+        Step("the pointer theme");
+        // What a compositor without cursor-shape-v1 is shown: every shape has an image, at each scale (the library's
+        // own few cursors where no theme is installed).
+        var theme = ((LinuxPlatform)_platform!).Wayland.CursorTheme;
+        foreach (var shape in s_shapes)
+        {
+            foreach (var scale in (int[])[1, 2])
+            {
+                var found = theme.TryGet(shape, scale, out var image);
+                Check(found && image.Buffer != 0 && image.Width > 0 && image.Height > 0 && image.HotspotX <= image.Width && image.HotspotY <= image.Height,
+                    $"the theme has the {shape} pointer at scale {scale}: {(found ? image.ToString() : "none")}");
+            }
+        }
 
         Step("out of full screen");
         Check(view.TrySetFullScreen(false), "the window leaves full screen");

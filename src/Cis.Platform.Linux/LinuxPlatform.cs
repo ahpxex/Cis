@@ -92,6 +92,8 @@ public sealed partial class LinuxPlatform : IPlatform
     private unsafe void RunOnThisThread()
     {
         _wayland = WaylandConnection.Connect();
+        // The settings a run before this one read: the session read again tells only what changes from them.
+        _wayland.ConfigureCursorTheme(_settings.CursorTheme, _settings.CursorSize);
         try
         {
             _wakeFd = Libc.eventfd(0, Libc.EFD_CLOEXEC | Libc.EFD_NONBLOCK);

@@ -160,10 +160,22 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
     private XkbKeyboard? _defaultKeyboard;
     private nint _xkbContext;
 
-    /// <summary>A view's pointer shape changed: the seats whose pointer is on it show it.</summary>
+    /// <summary>A view's pointer shape or scale changed: the seats whose pointer is on it show it.</summary>
     public void OnCursorChanged(LinuxView view)
     {
         foreach (var seat in _seats) seat.OnCursorChanged(view);
+    }
+
+    private WaylandCursorTheme? _cursorTheme;
+
+    /// <summary>The user's pointer theme, which shows shapes where the compositor has no <c>cursor-shape-v1</c>; loaded at first use.</summary>
+    public WaylandCursorTheme CursorTheme => _cursorTheme ??= new WaylandCursorTheme(this);
+
+    /// <summary>The desktop named a pointer theme or size (null where it says nothing): pointers shown from the theme show again.</summary>
+    public void ConfigureCursorTheme(string? name, int? size)
+    {
+        if (!CursorTheme.Configure(name, size)) return;
+        foreach (var seat in _seats) seat.OnCursorThemeChanged();
     }
 
     /// <summary>A view is closing: the seats stop sending it input.</summary>
@@ -405,6 +417,8 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
         foreach (var seat in _seats) seat.Dispose();
         _seats.Clear();
         _outputs.Clear();
+        // After the seats, whose cursor surfaces may show the theme's buffers.
+        _cursorTheme?.Dispose();
         WaylandClient.wl_display_disconnect(Display);
     }
 }

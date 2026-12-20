@@ -50,8 +50,11 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
     private PressCounter _presses;
     // The buttons whose presses the window's frame took (LinuxView.TakePress): their releases are its too.
     private PointerButtons _framePresses;
-    // The pointer shape last shown, since the pointer entered a window.
+    // The pointer shape last shown since the pointer entered a window, and (from the theme) the scale it was shown at.
     private WpCursorShapeDeviceV1.Shape? _shownShape;
+    private int _shownScale;
+    // The surface the theme's pointer images show on, where the compositor has no cursor-shape-v1.
+    private nint _cursorSurface;
     // A scroll's axes, gathered until the frame ends.
     private WlPointer.AxisSource? _axisSource;
     private Vector2 _axisValue;
@@ -292,14 +295,21 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
         if (_pointerView == view) ApplyCursor(view);
     }
 
+    /// <summary>The user's pointer theme changed: a pointer shown from it shows again.</summary>
+    public void OnCursorThemeChanged()
+    {
+        _shownShape = null;
+        if (_pointerView is { } view && Usable(view)) ApplyCursor(view);
+    }
+
     /// <summary>
     /// Shows the pointer shape of where the pointer is on <paramref name="view"/>: a resize shape over the edges of a
-    /// window that draws its own frame, else the shape the window asked for. Sent only when it changes.
+    /// window that draws its own frame, else the shape the window asked for. Sent only when it changes: by name where
+    /// the compositor has <c>cursor-shape-v1</c>, else as an image of the user's theme at the window's scale.
     /// </summary>
     private void ApplyCursor(LinuxView view)
     {
-        // Without the cursor shape protocol, the compositor keeps the pointer it showed (its default, on entering).
-        if (_cursorDevice == 0) return;
+        if (_pointer == 0) return;
         var shape = LinuxView.ResizeShape(view.ResizeEdgeAt(_position)) ?? view.Cursor switch
         {
             PointerCursor.Text => WpCursorShapeDeviceV1.Shape.Text,
@@ -308,9 +318,27 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
             PointerCursor.ResizeUpDown => WpCursorShapeDeviceV1.Shape.NsResize,
             _ => WpCursorShapeDeviceV1.Shape.Default,
         };
-        if (shape == _shownShape) return;
+        if (_cursorDevice != 0)
+        {
+            if (shape == _shownShape) return;
+            _shownShape = shape;
+            WpCursorShapeDeviceV1.SetShape(_cursorDevice, _enterSerial, shape);
+            return;
+        }
+        var scale = Math.Max(1, (int)MathF.Ceiling(view.Metrics.Scale));
+        if (shape == _shownShape && scale == _shownScale) return;
+        // Without an image of the theme's, the compositor keeps the pointer it showed (its default, on entering).
+        if (!_wayland.CursorTheme.TryGet(shape, scale, out var image)) return;
         _shownShape = shape;
-        WpCursorShapeDeviceV1.SetShape(_cursorDevice, _enterSerial, shape);
+        _shownScale = scale;
+        if (_cursorSurface == 0) _cursorSurface = WlCompositor.CreateSurface(_wayland.Compositor);
+        // A buffer scale must divide the buffer's size: an image the theme has no size of the scale's for shows unscaled.
+        var bufferScale = image.Width % scale == 0 && image.Height % scale == 0 ? scale : 1;
+        WlSurface.SetBufferScale(_cursorSurface, bufferScale);
+        WlSurface.Attach(_cursorSurface, image.Buffer, 0, 0);
+        WlSurface.DamageBuffer(_cursorSurface, 0, 0, image.Width, image.Height);
+        WlSurface.Commit(_cursorSurface);
+        WlPointer.SetCursor(_pointer, _enterSerial, _cursorSurface, image.HotspotX / bufferScale, image.HotspotY / bufferScale);
     }
 
     // ---- the keyboard ------------------------------------------------------------------------------------------
@@ -550,6 +578,8 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
         _repeatTimer?.Dispose();
         _repeatTimer = null;
         if (_pointer != 0) ReleasePointer();
+        if (_cursorSurface != 0) WlSurface.Destroy(_cursorSurface);
+        _cursorSurface = 0;
         if (_keyboard != 0) ReleaseKeyboard();
         _textInput?.Dispose();
         _textInput = null;

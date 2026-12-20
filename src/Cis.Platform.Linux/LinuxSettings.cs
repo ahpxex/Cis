@@ -27,7 +27,8 @@ namespace Cis.Platform.Linux;
 /// <para>
 /// The caret blinks as GNOME says: <c>cursor-blink</c> on or off, <c>cursor-blink-time</c> the whole cycle in
 /// milliseconds, half shown and half hidden. Key repeat is the compositor's (<c>wl_keyboard.repeat_info</c>), not a
-/// setting read here.
+/// setting read here. The pointer's theme and size are GNOME's <c>cursor-theme</c> and <c>cursor-size</c>, used where
+/// the compositor can't show a shape by name (<see cref="WaylandCursorTheme"/>).
 /// </para>
 /// </remarks>
 internal sealed record LinuxSettings
@@ -56,6 +57,12 @@ internal sealed record LinuxSettings
     public float TextScale { get; init; } = 1;
 
     public ScrollBarStyle ScrollBarStyle { get; init; } = ScrollBarStyle.Always;
+
+    /// <summary>The pointer theme the desktop names (GNOME's <c>cursor-theme</c>); null when it doesn't say.</summary>
+    public string? CursorTheme { get; init; }
+
+    /// <summary>The pointer's size in pixels at scale 1 the desktop gives (GNOME's <c>cursor-size</c>); null when it doesn't say.</summary>
+    public int? CursorSize { get; init; }
 
     /// <summary>How the caret blinks: <see cref="InputSettings.Default"/>'s when the desktop doesn't say, null when it doesn't blink.</summary>
     public CaretBlink? CaretBlink { get; init; } = InputSettings.Default.CaretBlink;
@@ -100,6 +107,15 @@ internal sealed record LinuxSettings
         if (Boolean(lookup, PortalSettings.GnomeInterfaceNamespace, PortalSettings.OverlayScrollingKey) == true)
         {
             settings = settings with { ScrollBarStyle = ScrollBarStyle.Overlay };
+        }
+
+        if (lookup(PortalSettings.GnomeInterfaceNamespace, PortalSettings.CursorThemeKey, out var theme) && theme.Signature == "s" && theme.AsString() is { Length: > 0 } name)
+        {
+            settings = settings with { CursorTheme = name };
+        }
+        if (Number(lookup, PortalSettings.GnomeInterfaceNamespace, PortalSettings.CursorSizeKey) is { } pixels && pixels is >= 1 and <= 256)
+        {
+            settings = settings with { CursorSize = (int)pixels };
         }
 
         if (Boolean(lookup, PortalSettings.GnomeInterfaceNamespace, PortalSettings.CursorBlinkKey) == false)

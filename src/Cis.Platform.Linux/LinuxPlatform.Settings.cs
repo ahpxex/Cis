@@ -121,6 +121,7 @@ public sealed partial class LinuxPlatform
         var old = _settings;
         if (settings == old) return;
         _settings = settings;
+        if (settings.CursorTheme != old.CursorTheme || settings.CursorSize != old.CursorSize) _wayland?.ConfigureCursorTheme(settings.CursorTheme, settings.CursorSize);
         foreach (var view in _views.ToArray())
         {
             if (Failed) return;

@@ -50,6 +50,8 @@ internal sealed class PortalSettings : IDisposable
     public const string EnableAnimationsKey = "enable-animations";
     public const string TextScalingFactorKey = "text-scaling-factor";
     public const string CursorBlinkKey = "cursor-blink";
+    public const string CursorThemeKey = "cursor-theme";
+    public const string CursorSizeKey = "cursor-size";
     public const string CursorBlinkTimeKey = "cursor-blink-time";
     public const string CursorBlinkTimeoutKey = "cursor-blink-timeout";
     public const string OverlayScrollingKey = "overlay-scrolling";

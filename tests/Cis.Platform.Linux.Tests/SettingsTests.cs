@@ -100,6 +100,18 @@ public class SettingsTests
     }
 
     [Fact]
+    public void The_pointer_theme_and_size_as_gnome_says()
+    {
+        var settings = Read((Gnome, PortalSettings.CursorThemeKey, DBusValue.String("Adwaita")), (Gnome, PortalSettings.CursorSizeKey, DBusValue.Int32(32)));
+        Assert.Equal("Adwaita", settings.CursorTheme);
+        Assert.Equal(32, settings.CursorSize);
+        // An empty name and a size no pointer has say nothing.
+        settings = Read((Gnome, PortalSettings.CursorThemeKey, DBusValue.String("")), (Gnome, PortalSettings.CursorSizeKey, DBusValue.Int32(0)));
+        Assert.Null(settings.CursorTheme);
+        Assert.Null(settings.CursorSize);
+    }
+
+    [Fact]
     public void A_value_of_another_type_is_ignored()
     {
         Assert.Equal(LinuxSettings.Default, Read(

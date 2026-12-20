@@ -316,6 +316,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     private void OnScaleChanged()
     {
         if (_closed || !UpdateMetrics()) return;
+        // A pointer shown from the theme on the window is drawn for the new scale.
+        _wayland.OnCursorChanged(this);
         _frameRequested = true;
         if (_configured && Visible) ProduceFrame(synchronous: true);
     }

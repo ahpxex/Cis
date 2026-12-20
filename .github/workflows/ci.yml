@@ -332,7 +332,7 @@ jobs:
       # llvmpipe for OpenGL 4.5 through EGL, so neither skips here (CIS_REQUIRE_SWAY, CIS_REQUIRE_OPENGL).
       - name: Install a compositor and OpenGL
         run: |
-          sudo apt-get install -y -q --no-install-recommends sway wl-clipboard libwayland-client0 libwayland-egl1 libxkbcommon0 \
+          sudo apt-get install -y -q --no-install-recommends sway wl-clipboard libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 \
             libegl1 libegl-mesa0 libgl1-mesa-dri libgl1
 
       - name: Build
