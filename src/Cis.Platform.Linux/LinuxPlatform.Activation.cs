@@ -85,11 +85,12 @@ public sealed partial class LinuxPlatform
         Activate(view, token.Token);
     }
 
-    /// <summary>A view was activated or deactivated.</summary>
+    /// <summary>A view was activated or deactivated: the requests for attention end when the app comes forward.</summary>
     internal void OnViewActivationChanged(LinuxView view)
     {
         if (!view.IsActivated) return;
         _lastActivatedView = view;
+        _appTile?.OnAppActivated();
     }
 
     /// <summary>

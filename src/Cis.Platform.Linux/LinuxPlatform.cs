@@ -396,8 +396,6 @@ public sealed partial class LinuxPlatform : IPlatform
 
     public bool MenuBarInWindows => true;
 
-    public IAppTile? AppTile => null;
-
     public INotifications? Notifications => null;
 
     public ISecretStore? Secrets => null;

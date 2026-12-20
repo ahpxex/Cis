@@ -5,8 +5,8 @@ using Cis.Threading;
 namespace Cis.Platform.Linux;
 
 /// <summary>
-/// What the app shows and hears outside its windows, over D-Bus: status items in the tray, and the tokens that bring
-/// windows forward.
+/// What the app shows and hears outside its windows, over D-Bus: the dock's icon (<see cref="LinuxAppTile"/>), status
+/// items in the tray, and the tokens that bring windows forward.
 /// </summary>
 /// <remarks>
 /// Started on the session bus once it is connected, before the application is launched where that is quick enough (the
@@ -18,8 +18,28 @@ namespace Cis.Platform.Linux;
     Justification = "It lasts one run: what it holds goes as Run returns (StopShell, StopSession).")]
 public sealed partial class LinuxPlatform
 {
+    private LinuxAppTile? _appTile;
     // The buses to connect to, for the tests; null for the user's (see ForShell).
     private string? _sessionBusAddress;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The app's icon in the dock, through the Unity launcher API (<see cref="LinuxAppTile"/>); null only before the run.
+    /// </remarks>
+    public IAppTile? AppTile
+    {
+        get
+        {
+            if (_dispatcher is null) return null;
+            _dispatcher.VerifyAccess();
+            if (_appTile is null && !_stopping)
+            {
+                _appTile = new LinuxAppTile(this);
+                if (_sessionBus is { IsConnected: true } bus) _appTile.Start(bus);
+            }
+            return _appTile;
+        }
+    }
 
     /// <summary>A connection of its own to the session bus, delivering on the UI thread: for what owns a name or objects of its own on it.</summary>
     internal Task<DBusConnection> ConnectSessionBusAsync()
@@ -40,6 +60,7 @@ public sealed partial class LinuxPlatform
     private async Task StartShellAsync(DBusConnection bus)
     {
         if (_portalSettings is { } settings) settings.Changed += OnShellSettingChanged;
+        _appTile?.Start(bus);
         await WatchStatusWatcherAsync(bus).ConfigureAwait(true);
     }
 
@@ -54,6 +75,7 @@ public sealed partial class LinuxPlatform
     {
         if (_portalSettings is { } settings) settings.Changed -= OnShellSettingChanged;
         StopStatusItems();
+        _appTile?.Dispose();
         StopActivation();
     }
 
