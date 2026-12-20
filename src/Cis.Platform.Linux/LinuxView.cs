@@ -163,6 +163,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     {
         if (!_mapped) return;
         _loop.WaitIdle();
+        Unexport();
         if (_decoration != 0) ZxdgToplevelDecorationV1.Destroy(_decoration);
         _decoration = 0;
         XdgToplevel.Destroy(_toplevel);
@@ -674,10 +675,6 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
 
     public bool SupportsDragOut => false;
 
-    public bool SupportsPrinting => false;
-
-    public bool IsDialogUp => false;
-
     // ---- visibility and focus ----------------------------------------------------------------------------------
 
     private void ReportVisibility()
@@ -701,7 +698,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     /// <summary>Tells the handler whether the view has the keyboard: the compositor's, or automation's held focus.</summary>
     private void UpdateFocus()
     {
-        var focused = !_closed && (_keyboard || _heldFocus);
+        var focused = !_closed && !IsDialogUp && (_keyboard || _heldFocus);
         if (focused == _focused || _platform.Failed) return;
         _focused = focused;
         _handler.OnFocusChanged(focused);
@@ -731,6 +728,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         if (_fractionalScale != 0) WpFractionalScaleV1.Destroy(_fractionalScale);
         if (_viewport != 0) WpViewport.Destroy(_viewport);
         _wayland.OnViewClosing(this);
+        CloseDialogs();
         WlSurface.Destroy(_surface);
         _decoration = _toplevel = _xdgSurface = _fractionalScale = _viewport = _surface = 0;
         _platform.OnViewClosed(this);

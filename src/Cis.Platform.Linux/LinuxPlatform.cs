@@ -294,7 +294,11 @@ public sealed partial class LinuxPlatform : IPlatform
     /// <summary>Stops the event loop, from the UI thread.</summary>
     internal void Stop() => _stopping = true;
 
-    internal void OnViewOpened(LinuxView view) => _views.Add(view);
+    internal void OnViewOpened(LinuxView view)
+    {
+        _views.Add(view);
+        view.UpdateIdleInhibitor();
+    }
 
     internal void OnViewClosed(LinuxView view)
     {
@@ -386,21 +390,11 @@ public sealed partial class LinuxPlatform : IPlatform
     {
     }
 
-    public bool OpenUrl(Uri url)
-    {
-        ArgumentNullException.ThrowIfNull(url);
-        return false;
-    }
-
     public INativeMenuBar? MenuBar => null;
 
     public bool MenuBarInWindows => true;
 
     public IAppTile? AppTile => null;
-
-    public INotifications? Notifications => null;
-
-    public ISecretStore? Secrets => null;
 
     public bool SupportsPopupWindows => false;
 
@@ -431,8 +425,6 @@ public sealed partial class LinuxPlatform : IPlatform
     public bool IsSessionLocked => false;
 
     public PowerState Power => default;
-
-    public IDisposable? PreventSleep(SleepPrevention what, string reason) => null;
 
     public void Beep()
     {
@@ -467,19 +459,11 @@ public sealed partial class LinuxPlatform : IPlatform
         return true;
     }
 
-    public bool RevealFile(string path) => false;
-
-    public bool OpenFile(string path) => false;
-
-    public Task<string?> MoveToTrashAsync(string path) => Task.FromException<string?>(new IOException("Moving to the trash isn't there yet on Linux (roadmap 2.3 item 10)."));
-
     public IRecentDocuments? RecentDocuments => null;
 
     public IReadOnlyList<string> UrlSchemes => [];
 
     public IGlobalShortcuts? GlobalShortcuts => null;
-
-    public ILaunchAtLogin? LaunchAtLogin => null;
 
     public IFileBookmarks? FileBookmarks => null;
 
@@ -492,8 +476,6 @@ public sealed partial class LinuxPlatform : IPlatform
     public IMedia? Media => null;
 
     public IUpdateInstaller? Updates => null;
-
-    public IScreenCapture? ScreenCapture => null;
 
     public Task<AlertResult> ShowAlertAsync(AlertOptions options) =>
         throw new NotSupportedException("The system's message box isn't there yet on Linux (roadmap 2.3 item 10).");
