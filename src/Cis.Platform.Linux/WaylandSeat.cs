@@ -43,20 +43,10 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
     private nint _composeTable;
 
     private nint _pointer;
-    private nint _cursorDevice;
-    private LinuxView? _pointerView;
-    private uint _enterSerial;
-    private Point _position;
+    // The pointer's state: the window it is on, where, its presses and its shape.
+    private readonly Pointing _mouse = new(PointerType.Mouse, isTool: false);
+    // Presses in a row, of the pointer and the tablets' tools alike (a pen's double tap is a double click).
     private PressCounter _presses;
-    // The buttons whose presses the window's frame took (LinuxView.TakePress): their releases are its too.
-    private PointerButtons _framePresses;
-    // The pointer shape last shown since the pointer entered a window, and (from the theme) the scale it was shown at.
-    private WpCursorShapeDeviceV1.Shape? _shownShape;
-    private int _shownScale;
-    // The surface the theme's pointer images show on, where the compositor has no cursor-shape-v1.
-    private nint _cursorSurface;
-    // The serial of the primary button's latest press.
-    private uint _primarySerial;
     // A scroll's axes, gathered until the frame ends.
     private WlPointer.AxisSource? _axisSource;
     private Vector2 _axisValue;
@@ -134,7 +124,8 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         {
             _pointer = WlSeat.GetPointer(_seat);
             WlPointer.Listen(_pointer, this);
-            if (_wayland.CursorShapeManager != 0) _cursorDevice = WpCursorShapeManagerV1.GetPointer(_wayland.CursorShapeManager, _pointer);
+            _mouse.Proxy = _pointer;
+            if (_wayland.CursorShapeManager != 0) _mouse.ShapeDevice = WpCursorShapeManagerV1.GetPointer(_wayland.CursorShapeManager, _pointer);
         }
         else if (!hasPointer && _pointer != 0)
         {
@@ -156,39 +147,22 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
 
     void WlPointer.IEvents.Enter(nint proxy, uint serial, nint surface, double surfaceX, double surfaceY)
     {
-        _enterSerial = serial;
         LatestSerial = serial;
-        _pointerView = ViewOf(surface);
-        _position = new Point((float)surfaceX, (float)surfaceY);
-        _framePresses = PointerButtons.None;
-        _shownShape = null;
-        if (_pointerView is not { } view) return;
-        ApplyCursor(view);
-        if (Usable(view)) view.Pointer.Entered(_position, Modifiers, LinuxClock.Now);
+        PointingEntered(_mouse, ViewOf(surface), serial, new Point((float)surfaceX, (float)surfaceY), Modifiers, LinuxClock.Now);
     }
 
     void WlPointer.IEvents.Leave(nint proxy, uint serial, nint surface)
     {
         LatestSerial = serial;
-        var view = _pointerView;
-        _pointerView = null;
-        if (view is not null && Usable(view)) view.Pointer.Exited(_position, Modifiers, LinuxClock.Now);
+        PointingLeft(_mouse, Modifiers, LinuxClock.Now);
     }
 
-    void WlPointer.IEvents.Motion(nint proxy, uint time, double surfaceX, double surfaceY)
-    {
-        _position = new Point((float)surfaceX, (float)surfaceY);
-        if (_pointerView is not { } view || !Usable(view)) return;
-        view.OnFramePointerMoved(_position);
-        if (view.IsClosed) return;
-        ApplyCursor(view);
-        if (TakesInput(view)) view.MovedFromSeat(this, _primarySerial, _position, Modifiers, LinuxClock.FromEventTime(time));
-    }
+    void WlPointer.IEvents.Motion(nint proxy, uint time, double surfaceX, double surfaceY) =>
+        PointingMoved(_mouse, new Point((float)surfaceX, (float)surfaceY), Modifiers, 0, LinuxClock.FromEventTime(time));
 
     void WlPointer.IEvents.Button(nint proxy, uint serial, uint time, uint button, WlPointer.ButtonState state)
     {
         LatestSerial = serial;
-        if (_pointerView is not { } view || !TakesInput(view)) return;
         var which = button switch
         {
             BTN_LEFT => PointerButtons.Primary,
@@ -200,32 +174,8 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         };
         if (which == PointerButtons.None) return;
         var timestamp = LinuxClock.FromEventTime(time);
-        if (state == WlPointer.ButtonState.Pressed)
-        {
-            // A press stops a scroll's momentum where it is, as a finger on a moving list does.
-            view.StopMomentum();
-            if (view.IsClosed) return;
-            var count = _presses.Press(which, _position, timestamp, s_doubleClickTime, DoubleClickDistance);
-            // The window's own frame (its title bar, its edges) may take the press, and then its release.
-            if (view.TakePress(this, serial, which, _position, count))
-            {
-                _framePresses |= which;
-                return;
-            }
-            if (view.IsClosed) return;
-            // A drag starts from the primary button's press (the compositor's implicit grab) or a move while it is held.
-            if (which == PointerButtons.Primary) _primarySerial = serial;
-            view.PressedFromSeat(this, serial, which, _position, Modifiers, timestamp, count);
-        }
-        else if ((_framePresses & which) != 0)
-        {
-            _framePresses &= ~which;
-            view.EndFramePress();
-        }
-        else
-        {
-            view.Pointer.Released(which, _position, PointerType.Mouse, Modifiers, timestamp, _presses.Count);
-        }
+        if (state == WlPointer.ButtonState.Pressed) PointingPressed(_mouse, serial, which, Modifiers, 0, timestamp);
+        else PointingReleased(_mouse, which, Modifiers, timestamp);
     }
 
     void WlPointer.IEvents.Axis(nint proxy, uint time, WlPointer.Axis axis, double value)
@@ -270,7 +220,7 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         _axisValue = _axis120 = Vector2.Zero;
         _axisStopped = false;
         if (value == Vector2.Zero && notches == Vector2.Zero && !stopped) return;
-        if (_pointerView is not { } view || !TakesInput(view)) return;
+        if (_mouse.View is not { } view || !TakesInput(view)) return;
         var time = LinuxClock.FromEventTime(_axisTime);
         // A new scroll stops the momentum of the last where it is.
         if (value != Vector2.Zero || notches != Vector2.Zero)
@@ -282,7 +232,7 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         if (source is WlPointer.AxisSource.Wheel or WlPointer.AxisSource.WheelTilt || (source is null && notches != Vector2.Zero))
         {
             var lines = notches != Vector2.Zero ? notches / 120 * LinesPerNotch : value / 10 * LinesPerNotch;
-            view.Handler.OnScroll(new ScrollEvent(_position, lines, ScrollUnit.Line, GesturePhase.None, false, Modifiers, time));
+            view.Handler.OnScroll(new ScrollEvent(_mouse.Position, lines, ScrollUnit.Line, GesturePhase.None, false, Modifiers, time));
             return;
         }
         // Fingers on a touchpad: a gesture that begins with the first motion and ends when they lift.
@@ -301,66 +251,27 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         if (value != Vector2.Zero)
         {
             _fingerVelocity.Add(time, value);
-            view.Handler.OnScroll(new ScrollEvent(_position, value, ScrollUnit.Logical, phase, false, Modifiers, time));
+            view.Handler.OnScroll(new ScrollEvent(_mouse.Position, value, ScrollUnit.Logical, phase, false, Modifiers, time));
         }
         if (!stopped || view.IsClosed) return;
         _scrollGesture = false;
-        view.Handler.OnScroll(new ScrollEvent(_position, Vector2.Zero, ScrollUnit.Logical, GesturePhase.Ended, false, Modifiers, time));
+        view.Handler.OnScroll(new ScrollEvent(_mouse.Position, Vector2.Zero, ScrollUnit.Logical, GesturePhase.Ended, false, Modifiers, time));
         // Lifted while moving fast enough, the fingers throw the content on (the compositor leaves the inertia to the client).
         var velocity = _fingerVelocity.Release(time);
-        if (!view.IsClosed) view.StartMomentum(velocity, _position, Modifiers);
+        if (!view.IsClosed) view.StartMomentum(velocity, _mouse.Position, Modifiers);
     }
 
     /// <summary>Shows the pointer shape on the window under the pointer, if it is <paramref name="view"/>.</summary>
     public void OnCursorChanged(LinuxView view)
     {
-        if (_pointerView == view) ApplyCursor(view);
+        if (_mouse.View == view) ApplyCursor(_mouse, view);
     }
 
     /// <summary>The user's pointer theme changed: a pointer shown from it shows again.</summary>
     public void OnCursorThemeChanged()
     {
-        _shownShape = null;
-        if (_pointerView is { } view && Usable(view)) ApplyCursor(view);
-    }
-
-    /// <summary>
-    /// Shows the pointer shape of where the pointer is on <paramref name="view"/>: a resize shape over the edges of a
-    /// window that draws its own frame, else the shape the window asked for. Sent only when it changes: by name where
-    /// the compositor has <c>cursor-shape-v1</c>, else as an image of the user's theme at the window's scale.
-    /// </summary>
-    private void ApplyCursor(LinuxView view)
-    {
-        if (_pointer == 0) return;
-        var shape = LinuxView.ResizeShape(view.ResizeEdgeAt(_position)) ?? view.Cursor switch
-        {
-            PointerCursor.Text => WpCursorShapeDeviceV1.Shape.Text,
-            PointerCursor.PointingHand => WpCursorShapeDeviceV1.Shape.Pointer,
-            PointerCursor.ResizeLeftRight => WpCursorShapeDeviceV1.Shape.EwResize,
-            PointerCursor.ResizeUpDown => WpCursorShapeDeviceV1.Shape.NsResize,
-            _ => WpCursorShapeDeviceV1.Shape.Default,
-        };
-        if (_cursorDevice != 0)
-        {
-            if (shape == _shownShape) return;
-            _shownShape = shape;
-            WpCursorShapeDeviceV1.SetShape(_cursorDevice, _enterSerial, shape);
-            return;
-        }
-        var scale = Math.Max(1, (int)MathF.Ceiling(view.Metrics.Scale));
-        if (shape == _shownShape && scale == _shownScale) return;
-        // Without an image of the theme's, the compositor keeps the pointer it showed (its default, on entering).
-        if (!_wayland.CursorTheme.TryGet(shape, scale, out var image)) return;
-        _shownShape = shape;
-        _shownScale = scale;
-        if (_cursorSurface == 0) _cursorSurface = WlCompositor.CreateSurface(_wayland.Compositor);
-        // A buffer scale must divide the buffer's size: an image the theme has no size of the scale's for shows unscaled.
-        var bufferScale = image.Width % scale == 0 && image.Height % scale == 0 ? scale : 1;
-        WlSurface.SetBufferScale(_cursorSurface, bufferScale);
-        WlSurface.Attach(_cursorSurface, image.Buffer, 0, 0);
-        WlSurface.DamageBuffer(_cursorSurface, 0, 0, image.Width, image.Height);
-        WlSurface.Commit(_cursorSurface);
-        WlPointer.SetCursor(_pointer, _enterSerial, _cursorSurface, image.HotspotX / bufferScale, image.HotspotY / bufferScale);
+        _mouse.ShownShape = null;
+        if (_mouse.View is { } view && Usable(view)) ApplyCursor(_mouse, view);
     }
 
     // ---- the keyboard ------------------------------------------------------------------------------------------
@@ -552,7 +463,7 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
     {
         _textInput?.OnViewClosing(view);
         _dropTarget?.OnViewClosing(view);
-        if (_pointerView == view) _pointerView = null;
+        if (_mouse.View == view) _mouse.View = null;
         if (_keyboardView != view) return;
         _keyboardView = null;
         _keysDown.Clear();
@@ -563,10 +474,11 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
 
     private void ReleasePointer()
     {
-        if (_cursorDevice != 0) WpCursorShapeDeviceV1.Destroy(_cursorDevice);
-        _cursorDevice = 0;
-        if (_pointerView is { } view && Usable(view)) view.Pointer.Cancel(LinuxClock.Now);
-        _pointerView = null;
+        if (_mouse.ShapeDevice != 0) WpCursorShapeDeviceV1.Destroy(_mouse.ShapeDevice);
+        _mouse.ShapeDevice = 0;
+        _mouse.Proxy = 0;
+        if (_mouse.View is { } view && Usable(view)) view.Pointer.Cancel(LinuxClock.Now);
+        _mouse.View = null;
         if (WaylandProxies.VersionOf(_pointer) >= WlPointer.ReleaseSince) WlPointer.Release(_pointer);
         else WaylandProxies.Destroy(_pointer);
         _pointer = 0;
@@ -593,8 +505,8 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         _repeatTimer?.Dispose();
         _repeatTimer = null;
         if (_pointer != 0) ReleasePointer();
-        if (_cursorSurface != 0) WlSurface.Destroy(_cursorSurface);
-        _cursorSurface = 0;
+        if (_mouse.CursorSurface != 0) WlSurface.Destroy(_mouse.CursorSurface);
+        _mouse.CursorSurface = 0;
         if (_keyboard != 0) ReleaseKeyboard();
         _textInput?.Dispose();
         _textInput = null;
@@ -618,27 +530,5 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         if (_version >= WlSeat.ReleaseSince) WlSeat.Release(_seat);
         else WaylandProxies.Destroy(_seat);
         _seat = 0;
-    }
-
-    /// <summary>
-    /// Counts presses in a row: one more than the last if it is the same button, within the double-click time of it
-    /// and its distance around it; otherwise one.
-    /// </summary>
-    private struct PressCounter
-    {
-        private PointerButtons _button;
-        private TimeSpan _time;
-        private Point _at;
-
-        public int Count { get; private set; }
-
-        public int Press(PointerButtons button, Point at, TimeSpan time, TimeSpan doubleClickTime, float distance)
-        {
-            var inRow = Count > 0 && button == _button && time - _time <= doubleClickTime
-                && MathF.Abs(at.X - _at.X) <= distance && MathF.Abs(at.Y - _at.Y) <= distance;
-            Count = inRow ? Count + 1 : 1;
-            (_button, _time, _at) = (button, time, at);
-            return Count;
-        }
     }
 }

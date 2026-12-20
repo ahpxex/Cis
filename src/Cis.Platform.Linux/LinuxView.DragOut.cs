@@ -54,15 +54,19 @@ internal sealed partial class LinuxView
         return _startedInAppDrag;
     }
 
-    /// <summary>The seat's <paramref name="button"/> went down at <paramref name="position"/>, the press <paramref name="serial"/>: a primary one may start a drag.</summary>
-    internal void PressedFromSeat(WaylandSeat seat, uint serial, PointerButtons button, Point position, KeyModifiers modifiers, TimeSpan time, int clickCount)
+    /// <summary>
+    /// The <paramref name="button"/> of the seat's pointer or tablet tool (<paramref name="type"/>) went down at
+    /// <paramref name="position"/>, the press <paramref name="serial"/>: a primary one may start a drag.
+    /// </summary>
+    internal void PressedFromSeat(WaylandSeat seat, uint serial, PointerButtons button, Point position, PointerType type, KeyModifiers modifiers,
+        float pressure, TimeSpan time, int clickCount)
     {
         var dragFrom = button == PointerButtons.Primary;
         if (dragFrom) _dragFrom = (seat, serial, position);
         var handled = false;
         try
         {
-            _pointer.Pressed(button, position, PointerType.Mouse, modifiers, 0, time, clickCount);
+            _pointer.Pressed(button, position, type, modifiers, pressure, time, clickCount);
             handled = true;
         }
         finally
@@ -71,15 +75,18 @@ internal sealed partial class LinuxView
         }
     }
 
-    /// <summary>The seat's pointer moved to <paramref name="position"/>: with the primary button held (pressed as <paramref name="pressSerial"/>), a drag may start.</summary>
-    internal void MovedFromSeat(WaylandSeat seat, uint pressSerial, Point position, KeyModifiers modifiers, TimeSpan time)
+    /// <summary>
+    /// The seat's pointer or tablet tool (<paramref name="type"/>) moved to <paramref name="position"/>: with the primary
+    /// button held (pressed as <paramref name="pressSerial"/>), a drag may start.
+    /// </summary>
+    internal void MovedFromSeat(WaylandSeat seat, uint pressSerial, Point position, PointerType type, KeyModifiers modifiers, float pressure, TimeSpan time)
     {
         var dragFrom = (_pointer.Buttons & PointerButtons.Primary) != 0;
         if (dragFrom) _dragFrom = (seat, pressSerial, position);
         var handled = false;
         try
         {
-            _pointer.Moved(position, PointerType.Mouse, modifiers, 0, time);
+            _pointer.Moved(position, type, modifiers, pressure, time);
             handled = true;
         }
         finally
