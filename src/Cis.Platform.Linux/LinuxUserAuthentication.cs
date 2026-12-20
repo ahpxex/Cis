@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Cis.Interop.Linux;
 using Cis.Threading;
 
@@ -35,9 +36,18 @@ namespace Cis.Platform.Linux;
 /// unavailable, as on Windows.
 /// </para>
 /// <para>
-/// The authority is called on a system bus connection of its own, delivering on its reader thread, so that what the
-/// properties read can be waited for on the UI thread (at most <see cref="CheckTimeout"/>); a check's result is posted
-/// to the UI thread. A check under way when the run ends is cancelled, its dialog closed.
+/// Nothing here waits on the UI thread: polkit and fprintd are services on the system bus that can be slow to start
+/// or not answer at all. What <see cref="CanAuthenticate"/> and <see cref="Biometry"/> say is read as the run starts,
+/// on the platform's system bus connection (delivering on the UI thread), before the launch where that is quick enough,
+/// and they answer at once with what was last read: until polkit first answered (and without a system bus or polkit)
+/// the user can't be asked and there is no biometry. It is read again when polkit says its actions or authorities
+/// changed (its <c>Changed</c> signal) or its name changes owner; the fingers again when fprintd starts (it is started
+/// as it is first called and exits when idle) and, as fprintd says nothing when fingers are enrolled or deleted, when
+/// <see cref="Biometry"/> is read, at most every <see cref="FingersInterval"/>, the property answering with the last
+/// read meanwhile. <see cref="AuthenticateAsync"/> checks again before asking.
+/// </para>
+/// <para>
+/// A check under way when the run ends is cancelled, its dialog closed, and completes as cancelled.
 /// </para>
 /// </remarks>
 internal sealed class LinuxUserAuthentication : IUserAuthentication, IDisposable
@@ -51,90 +61,208 @@ internal sealed class LinuxUserAuthentication : IUserAuthentication, IDisposable
     /// <summary>The PAM module that verifies fingerprints with fprintd.</summary>
     internal const string FingerprintModule = "pam_fprintd.so";
 
-    /// <summary>How long a read of <see cref="CanAuthenticate"/> or <see cref="Biometry"/> waits for polkit and fprintd to say.</summary>
-    internal static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(5);
+    private static readonly string[] s_watchedNames = [Polkit.AuthorityName, Fprint.ServiceName];
 
     private readonly Dispatcher _dispatcher;
+    private readonly Func<Task<DBusConnection?>> _systemBus;
     private readonly PamStack _pam;
-    private readonly Task<DBusConnection?> _bus;
-    private readonly Lock _lock = new();
+    private readonly List<IDisposable> _matches = [];
     private readonly HashSet<string> _pending = [];
     private readonly HashSet<string> _undeclared = [];
-    private bool _disposed;
+    private readonly TaskCompletionSource _disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private DBusConnection? _bus;
+    private bool _canAuthenticate;
+    private bool _hasFingers;
+    private Task? _readingAuthority;
+    private bool _readAuthorityAgain;
+    private Task? _readingFingers;
+    private bool _readFingersAgain;
+    private long _fingersReadAt;
 
-    /// <param name="dispatcher">The UI thread's.</param>
-    /// <param name="appId">The app's identifier, which its actions are named by.</param>
-    /// <param name="connect">Connects to the system bus, delivering on the connection's reader thread.</param>
-    /// <param name="pam">The PAM configuration.</param>
-    internal LinuxUserAuthentication(Dispatcher dispatcher, string appId, Func<Task<DBusConnection>> connect, PamStack pam)
+    private LinuxUserAuthentication(Dispatcher dispatcher, string appId, Func<Task<DBusConnection?>> systemBus, PamStack pam)
     {
         _dispatcher = dispatcher;
+        _systemBus = systemBus;
         _pam = pam;
         GeneralAction = appId + ".authenticate";
-        _bus = Task.Run(async () =>
-        {
-            try
-            {
-                return await connect().ConfigureAwait(false);
-            }
-            catch (DBusException)
-            {
-                return null;
-            }
-        });
+    }
+
+    /// <summary>
+    /// Starts reading and following what polkit and fprintd say on the UI thread (<paramref name="dispatcher"/>'s).
+    /// </summary>
+    /// <param name="dispatcher">The UI thread's.</param>
+    /// <param name="appId">The app's identifier, which its actions are named by.</param>
+    /// <param name="systemBus">The system bus connection, delivering on the UI thread, once connected; null without one.</param>
+    /// <param name="pam">The PAM configuration.</param>
+    internal static LinuxUserAuthentication Start(Dispatcher dispatcher, string appId, Func<Task<DBusConnection?>> systemBus, PamStack pam)
+    {
+        dispatcher.VerifyAccess();
+        var authentication = new LinuxUserAuthentication(dispatcher, appId, systemBus, pam);
+        authentication.Started = dispatcher.Observe(authentication.WatchAsync());
+        return authentication;
     }
 
     /// <summary>The app's general action.</summary>
     internal string GeneralAction { get; }
 
-    private bool IsDisposed
+    /// <summary>Completes once the first read finished (or can't be made), so that the launch can wait for it.</summary>
+    internal Task Started { get; private set; } = Task.CompletedTask;
+
+    /// <summary>How long reading <see cref="Biometry"/> leaves the fingers as last read before reading them again.</summary>
+    internal TimeSpan FingersInterval { get; set; } = TimeSpan.FromSeconds(1);
+
+    private bool IsDisposed => _disposed.Task.IsCompleted;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The fingerprint where polkit lets the user be asked and fprintd last said the user has fingers enrolled that
+    /// polkit's PAM stack verifies; <see cref="Biometry.None"/> before polkit and fprintd first answered. Reading it
+    /// reads the fingers again (see the remarks of the class).
+    /// </remarks>
+    public Biometry Biometry
     {
         get
         {
-            lock (_lock) return _disposed;
+            _dispatcher.VerifyAccess();
+            if (!_canAuthenticate) return Biometry.None;
+            if (Stopwatch.GetElapsedTime(_fingersReadAt) >= FingersInterval && _readingFingers is null or { IsCompleted: true }) ReadFingers();
+            return _hasFingers ? Biometry.Fingerprint : Biometry.None;
         }
     }
 
     /// <inheritdoc/>
-    public Biometry Biometry => CanAuthenticate && _pam.Runs(PamService, "auth", FingerprintModule) && Wait(HasEnrolledFingersAsync()) ? Biometry.Fingerprint : Biometry.None;
-
-    /// <inheritdoc/>
-    public bool CanAuthenticate => Wait(CanAuthenticateAsync());
-
-    // Waits on the UI thread for what is read off it; false where it didn't say in time.
-    private static bool Wait(Task<bool> read)
+    /// <remarks>What polkit last said; false before it first answered (see the remarks of the class).</remarks>
+    public bool CanAuthenticate
     {
+        get
+        {
+            _dispatcher.VerifyAccess();
+            return _canAuthenticate;
+        }
+    }
+
+    private async Task WatchAsync()
+    {
+        if (await _systemBus().ConfigureAwait(true) is not { } bus || IsDisposed) return;
+        _bus = bus;
         try
         {
-            return read.Wait(CheckTimeout) && read.Result;
+            var changed = new DBusMatchRule { Sender = Polkit.AuthorityName, Path = Polkit.AuthorityPath, Interface = Polkit.AuthorityInterface, Member = "Changed" };
+            if (!Keep(await bus.AddMatchAsync(changed, _ => ReadAuthority()).ConfigureAwait(true))) return;
+            foreach (var name in s_watchedNames)
+            {
+                var owner = new DBusMatchRule { Sender = DBusConnection.BusName, Path = DBusConnection.BusPath, Interface = DBusConnection.BusInterface, Member = "NameOwnerChanged" };
+                owner.Args[0] = name;
+                if (!Keep(await bus.AddMatchAsync(owner, OnNameOwnerChanged).ConfigureAwait(true))) return;
+            }
         }
-        catch (AggregateException)
+        catch (DBusException)
         {
+            // Not followed (the connection closed as the run ended): read once all the same.
+        }
+        await ReadAuthority().ConfigureAwait(true);
+        if (_canAuthenticate && _readingFingers is { } fingers) await fingers.ConfigureAwait(true);
+    }
+
+    private bool Keep(IDisposable match)
+    {
+        if (IsDisposed)
+        {
+            match.Dispose();
             return false;
         }
+        _matches.Add(match);
+        return true;
     }
 
-    private async Task<bool> CanAuthenticateAsync()
+    private void OnNameOwnerChanged(DBusMessage signal)
     {
-        if (await _bus.ConfigureAwait(false) is not { UniqueName: { } name } bus) return false;
+        if (IsDisposed || !signal.HasSignature("sss")) return;
+        var reader = signal.GetReader();
+        var name = reader.ReadString();
+        _ = reader.ReadString();
+        var owner = reader.ReadString();
+        // polkit restarted, or gone (asked again, it is started); fprintd started, so it is there to ask now, where
+        // its exit when idle changes nothing.
+        if (name == Polkit.AuthorityName) _ = ReadAuthority();
+        else if (name == Fprint.ServiceName && owner.Length > 0) _ = ReadFingers();
+    }
+
+    /// <summary>Reads whether the user can be asked, and then their fingers; once more after a read under way where one is under way.</summary>
+    private Task ReadAuthority()
+    {
+        if (_readingAuthority is { IsCompleted: false } reading)
+        {
+            _readAuthorityAgain = true;
+            return reading;
+        }
+        return _readingAuthority = _dispatcher.Observe(ReadAuthorityAsync());
+    }
+
+    private async Task ReadAuthorityAsync()
+    {
+        do
+        {
+            _readAuthorityAgain = false;
+            var can = await CheckAsync(_bus).ConfigureAwait(true);
+            if (IsDisposed) return;
+            _canAuthenticate = can;
+            // Not waited for: fprintd not answering leaves polkit's word followed.
+            if (can) _ = ReadFingers();
+        }
+        while (_readAuthorityAgain && !IsDisposed);
+    }
+
+    /// <summary>Whether polkit would let the user be asked for the general action (without asking them); false where it can't say.</summary>
+    private async Task<bool> CheckAsync(DBusConnection? bus)
+    {
+        if (bus is not { UniqueName: { } name }) return false;
         try
         {
-            var answer = await Polkit.CheckAuthorizationAsync(bus, name, GeneralAction, allowUserInteraction: false, "").ConfigureAwait(false);
+            var answer = await Polkit.CheckAuthorizationAsync(bus, name, GeneralAction, allowUserInteraction: false, "").ConfigureAwait(true);
             return answer.IsAuthorized || answer.IsChallenge;
         }
         catch (DBusException)
         {
+            // No polkit, the action not registered, or the connection closed.
             return false;
         }
     }
 
-    private async Task<bool> HasEnrolledFingersAsync()
+    /// <summary>Reads the fingers; once more after a read under way where one is under way.</summary>
+    private Task ReadFingers()
     {
-        if (await _bus.ConfigureAwait(false) is not { } bus) return false;
+        if (_readingFingers is { IsCompleted: false } reading)
+        {
+            _readFingersAgain = true;
+            return reading;
+        }
+        return _readingFingers = _dispatcher.Observe(ReadFingersAsync());
+    }
+
+    private async Task ReadFingersAsync()
+    {
+        do
+        {
+            _readFingersAgain = false;
+            var has = await HasFingersAsync().ConfigureAwait(true);
+            if (IsDisposed) return;
+            _hasFingers = has;
+            _fingersReadAt = Stopwatch.GetTimestamp();
+        }
+        while (_readFingersAgain && !IsDisposed);
+    }
+
+    /// <summary>Whether polkit's PAM stack verifies fingerprints and fprintd has fingers of the user's enrolled on the default reader.</summary>
+    private async Task<bool> HasFingersAsync()
+    {
+        if (_bus is not { } bus) return false;
+        // The PAM files are read off the UI thread.
+        if (!await Task.Run(() => _pam.Runs(PamService, "auth", FingerprintModule)).ConfigureAwait(true)) return false;
         try
         {
-            var device = await Fprint.GetDefaultDeviceAsync(bus).ConfigureAwait(false);
-            return (await Fprint.ListEnrolledFingersAsync(bus, device).ConfigureAwait(false)).Length > 0;
+            var device = await Fprint.GetDefaultDeviceAsync(bus).ConfigureAwait(true);
+            return (await Fprint.ListEnrolledFingersAsync(bus, device).ConfigureAwait(true)).Length > 0;
         }
         catch (DBusException)
         {
@@ -145,31 +273,46 @@ internal sealed class LinuxUserAuthentication : IUserAuthentication, IDisposable
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The dialog says the message of the action declared for <paramref name="reason"/>, or the app's general one.
-    /// Unavailable for biometry only, which the agent can't be asked for.
+    /// Checks again whether the user can be asked, then has the agent ask them; the dialog says the message of the
+    /// action declared for <paramref name="reason"/>, or the app's general one. Unavailable for biometry only, which
+    /// the agent can't be asked for.
     /// </remarks>
     public Task<AuthenticationResult> AuthenticateAsync(string reason, bool biometricsOnly = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(reason);
         _dispatcher.VerifyAccess();
-        if (biometricsOnly || IsDisposed || !CanAuthenticate) return Task.FromResult(AuthenticationResult.Unavailable);
-        return _dispatcher.Complete(Task.Run(() => AskAsync(reason)));
+        if (biometricsOnly || IsDisposed) return Task.FromResult(AuthenticationResult.Unavailable);
+        return AskAsync(reason);
     }
 
     private async Task<AuthenticationResult> AskAsync(string reason)
     {
-        if (await _bus.ConfigureAwait(false) is not { UniqueName: { } name } bus) return AuthenticationResult.Unavailable;
+        var asking = AskCoreAsync(reason);
+        if (await Task.WhenAny(asking, _disposed.Task).ConfigureAwait(true) == asking) return await asking.ConfigureAwait(true);
+        // The run ended (the check under way cancelled by its name): whatever polkit still answers is dropped.
+        _ = _dispatcher.Observe(asking);
+        return AuthenticationResult.Cancelled;
+    }
+
+    private async Task<AuthenticationResult> AskCoreAsync(string reason)
+    {
+        var bus = await _systemBus().ConfigureAwait(true);
+        var can = await CheckAsync(bus).ConfigureAwait(true);
+        if (IsDisposed) return AuthenticationResult.Cancelled;
+        if (_canAuthenticate != can)
+        {
+            _canAuthenticate = can;
+            if (can) _ = ReadFingers();
+        }
+        if (!can || bus is not { UniqueName: { } name }) return AuthenticationResult.Unavailable;
         var cancellation = Guid.NewGuid().ToString("N");
         try
         {
-            var action = ActionFor(await Polkit.EnumerateActionsAsync(bus).ConfigureAwait(false), reason);
+            var action = ActionFor(await Polkit.EnumerateActionsAsync(bus).ConfigureAwait(true), reason);
+            if (IsDisposed) return AuthenticationResult.Cancelled;
             if (action is null) return AuthenticationResult.Unavailable;
-            lock (_lock)
-            {
-                if (_disposed) return AuthenticationResult.Cancelled;
-                _pending.Add(cancellation);
-            }
-            return ResultOf(await Polkit.CheckAuthorizationAsync(bus, name, action, allowUserInteraction: true, cancellation).ConfigureAwait(false));
+            _pending.Add(cancellation);
+            return ResultOf(await Polkit.CheckAuthorizationAsync(bus, name, action, allowUserInteraction: true, cancellation).ConfigureAwait(true));
         }
         catch (DBusException e)
         {
@@ -178,7 +321,7 @@ internal sealed class LinuxUserAuthentication : IUserAuthentication, IDisposable
         }
         finally
         {
-            lock (_lock) _pending.Remove(cancellation);
+            _pending.Remove(cancellation);
         }
     }
 
@@ -191,14 +334,8 @@ internal sealed class LinuxUserAuthentication : IUserAuthentication, IDisposable
             if (action.Id == GeneralAction) general = action.Id;
             else if (action.Id.StartsWith(GeneralAction + ".", StringComparison.Ordinal) && action.Annotations.TryGetValue(ReasonAnnotation, out var said) && said == reason.Trim()) return action.Id;
         }
-        if (general is not null)
-        {
-            lock (_lock)
-            {
-                if (_undeclared.Add(reason))
-                    Console.Error.WriteLine($"cis: No polkit action of the app's is declared for the reason \"{reason}\" (a CisAuthenticationReason item), so the dialog says the app's general message.");
-            }
-        }
+        if (general is not null && _undeclared.Add(reason))
+            Console.Error.WriteLine($"cis: No polkit action of the app's is declared for the reason \"{reason}\" (a CisAuthenticationReason item), so the dialog says the app's general message.");
         return general;
     }
 
@@ -210,24 +347,21 @@ internal sealed class LinuxUserAuthentication : IUserAuthentication, IDisposable
         : answer.IsChallenge ? AuthenticationResult.Unavailable
         : AuthenticationResult.Failed;
 
-    /// <summary>Cancels the checks under way, closing their dialogs, and closes the connection.</summary>
+    /// <summary>
+    /// On the UI thread, as the run ends: cancels the checks under way by their names, closing their dialogs, which
+    /// complete as cancelled, and stops following polkit and fprintd; the connection is the platform's.
+    /// </summary>
     public void Dispose()
     {
-        string[] pending;
-        lock (_lock)
-        {
-            if (_disposed) return;
-            _disposed = true;
-            pending = [.. _pending];
-        }
-        if (_bus.IsCompletedSuccessfully && _bus.Result is { } bus)
-        {
-            foreach (var cancellation in pending) _ = Polkit.CancelCheckAuthorization(bus, cancellation);
-            bus.Dispose();
-        }
-        else
-        {
-            _ = _bus.ContinueWith(static connected => connected.Result?.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
-        }
+        _dispatcher.VerifyAccess();
+        if (IsDisposed) return;
+        if (_bus is { } bus)
+            foreach (var cancellation in _pending) _ = Polkit.CancelCheckAuthorization(bus, cancellation);
+        _pending.Clear();
+        foreach (var match in _matches) match.Dispose();
+        _matches.Clear();
+        _canAuthenticate = false;
+        _hasFingers = false;
+        _disposed.SetResult();
     }
 }

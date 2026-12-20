@@ -486,8 +486,8 @@ public sealed partial class LinuxPlatform : IPlatform
 
     /// <summary>
     /// Asking the user to authenticate through polkit and the desktop's authentication agent
-    /// (<see cref="LinuxUserAuthentication"/>), with the actions the app's package installs; null before the run starts
-    /// and once it ends.
+    /// (<see cref="LinuxUserAuthentication"/>), with the actions the app's package installs, read on the system bus as
+    /// the run starts; null before the run starts and once it ends.
     /// </summary>
     public IUserAuthentication? UserAuthentication
     {
@@ -495,9 +495,13 @@ public sealed partial class LinuxPlatform : IPlatform
         {
             if (_dispatcher is null || _stopping) return null;
             _dispatcher.VerifyAccess();
-            return _userAuthentication ??= new LinuxUserAuthentication(_dispatcher, LinuxApp.Id, ConnectAuthorityBusAsync, PamStack.System);
+            return StartUserAuthentication();
         }
     }
+
+    /// <summary>Starts reading what polkit and fprintd say, once in the run.</summary>
+    private LinuxUserAuthentication StartUserAuthentication() =>
+        _userAuthentication ??= LinuxUserAuthentication.Start(_dispatcher!, LinuxApp.Id, SystemBusAsync, PamStack.System);
 
     /// <summary>
     /// Playing, the cameras and recording through GStreamer 1.x (<see cref="LinuxMedia"/>), loaded the first time they
