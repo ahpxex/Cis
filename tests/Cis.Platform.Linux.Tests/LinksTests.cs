@@ -32,6 +32,14 @@ internal sealed class TempXdg : IDisposable
         return path;
     }
 
+    /// <summary>An executable program at <paramref name="path"/>, making its folder.</summary>
+    public static string Program(string path)
+    {
+        Write(path, "#!/bin/sh\n");
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return path;
+    }
+
     /// <summary>An installed app's entry, <paramref name="id"/>, opening <paramref name="mimeTypes"/>.</summary>
     public static string App(string folder, string id, string exec, params string[] mimeTypes) =>
         Write(Path.Combine(folder, id), $"[Desktop Entry]\nType=Application\nName={id}\nExec={exec}\nMimeType={string.Join(';', mimeTypes)};\n");
@@ -132,6 +140,7 @@ public sealed class LinksTests
     [InlineData("/opt/50%/notes", "/opt/50%%/notes")]
     [InlineData("/opt/a=b/notes", "/opt/a=b/notes")]
     [InlineData("/opt/(x)/notes;", "\"/opt/(x)/notes;\"")]
+    [InlineData("", "\"\"")]
     public void A_commands_program_is_quoted_where_the_specification_asks_and_read_back(string program, string quoted)
     {
         Assert.Equal(quoted, LinuxDesktopEntry.QuoteArgument(program));
@@ -241,12 +250,13 @@ public sealed class LinksTests
     public void A_scheme_is_served_when_the_desktop_opens_it_with_the_apps_entry_running_this_executable()
     {
         using var xdg = new TempXdg("ubuntu:GNOME");
-        const string Executable = "/opt/notes/notes";
+        // The entry's TryExec: the desktop opens nothing with it unless the program is there.
+        var executable = TempXdg.Program(Path.Combine(xdg.Root, "opt", "notes", "notes"));
         string[] schemes = ["notes", "todo"];
-        Assert.Empty(LinuxLinks.Served(schemes, Executable, "org.example.notes", xdg.Dirs));
+        Assert.Empty(LinuxLinks.Served(schemes, executable, "org.example.notes", xdg.Dirs));
 
-        LinuxLinks.Register("Notes", "org.example.notes", Executable, LinuxDocumentTypes.None, ["notes"], xdg.Dirs);
-        Assert.Equal(["notes"], LinuxLinks.Served(schemes, Executable, "org.example.notes", xdg.Dirs));
+        LinuxLinks.Register("Notes", "org.example.notes", executable, LinuxDocumentTypes.None, ["notes"], xdg.Dirs);
+        Assert.Equal(["notes"], LinuxLinks.Served(schemes, executable, "org.example.notes", xdg.Dirs));
         // The dotnet host, or another copy of the app, serves none.
         Assert.Empty(LinuxLinks.Served(schemes, null, "org.example.notes", xdg.Dirs));
         Assert.Empty(LinuxLinks.Served(schemes, "/elsewhere/notes", "org.example.notes", xdg.Dirs));
@@ -254,10 +264,13 @@ public sealed class LinksTests
         // Another app the user chose is the default; then the app again, in GNOME's own list, which comes first.
         TempXdg.App(xdg.SystemApplications, "other.desktop", "other %u", "x-scheme-handler/notes");
         var list = TempXdg.Write(Path.Combine(xdg.Dirs.ConfigHome, "mimeapps.list"), "[Default Applications]\nx-scheme-handler/notes=other.desktop;\n");
-        Assert.Empty(LinuxLinks.Served(schemes, Executable, "org.example.notes", xdg.Dirs));
+        Assert.Empty(LinuxLinks.Served(schemes, executable, "org.example.notes", xdg.Dirs));
         TempXdg.Write(Path.Combine(xdg.Dirs.ConfigHome, "gnome-mimeapps.list"), "[Default Applications]\nx-scheme-handler/notes=org.example.notes.desktop\n");
-        Assert.Equal(["notes"], LinuxLinks.Served(schemes, Executable, "org.example.notes", xdg.Dirs));
+        Assert.Equal(["notes"], LinuxLinks.Served(schemes, executable, "org.example.notes", xdg.Dirs));
         File.Delete(list);
+        // The executable gone (the app's folder moved or deleted), its entry isn't the default any more.
+        File.Delete(executable);
+        Assert.Empty(LinuxLinks.Served(schemes, executable, "org.example.notes", xdg.Dirs));
     }
 
     [Fact]
@@ -351,13 +364,20 @@ public sealed class LinksTests
             "XDG_DATA_HOME" => "relative/data",
             "XDG_DATA_DIRS" => "relative:/a::/b:/a",
             "XDG_CONFIG_DIRS" => "",
+            "XDG_STATE_HOME" => "~/state",
+            "XDG_CURRENT_DESKTOP" => "ubuntu: :GNOME",
             _ => null,
         }, "/home/me");
         Assert.Equal("/home/me/.local/share", dirs.DataHome);
         Assert.Equal(["/a", "/b"], dirs.DataDirs);
         Assert.Equal("/home/me/.config", dirs.ConfigHome);
         Assert.Equal(["/etc/xdg"], dirs.ConfigDirs);
+        Assert.Equal("/home/me/.local/state", dirs.StateHome);
+        Assert.Equal(["ubuntu", "GNOME"], dirs.CurrentDesktops);
         Assert.Equal(["/home/me/.local/share", "/a", "/b"], dirs.DataSearchPath);
-        Assert.Equal(["/usr/local/share", "/usr/share"], new XdgDirectories(_ => null, "/home/me").DataDirs);
+        var defaults = new XdgDirectories(_ => null, "/home/me");
+        Assert.Equal(["/usr/local/share", "/usr/share"], defaults.DataDirs);
+        Assert.Empty(defaults.CurrentDesktops);
+        Assert.Equal("/var/state", new XdgDirectories(name => name == "XDG_STATE_HOME" ? "/var/state" : null, "/home/me").StateHome);
     }
 }

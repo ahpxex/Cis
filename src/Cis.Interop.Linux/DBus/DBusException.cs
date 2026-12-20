@@ -20,6 +20,13 @@ internal sealed class DBusException : Exception
     public string ErrorMessage => base.Message;
 
     public override string Message => $"{ErrorName}: {base.Message}";
+
+    /// <summary>
+    /// Whether the error says that what was called isn't there (no owner of the name, no such object, interface or
+    /// method) rather than that the call failed: a service the desktop doesn't run, or one too old to have it.
+    /// </summary>
+    public bool IsAbsence => ErrorName is DBusErrors.ServiceUnknown or DBusErrors.NameHasNoOwner or DBusErrors.UnknownObject
+        or DBusErrors.UnknownInterface or DBusErrors.UnknownMethod;
 }
 
 /// <summary>

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Xml;
+using Cis.Storage;
 
 namespace Cis.Platform.Linux;
 
@@ -33,7 +34,7 @@ internal static class LinuxLinks
     /// The MIME types the app's entry lists: its documents' and <c>x-scheme-handler/</c> for each of its schemes.
     /// </summary>
     public static IReadOnlyList<string> MimeTypesOf(LinuxDocumentTypes types, IReadOnlyList<string> schemes) =>
-        [.. types.MimeTypes, .. schemes.Select(scheme => "x-scheme-handler/" + scheme)];
+        [.. types.MimeTypes, .. schemes.Select(LinuxMimeApps.SchemeType)];
 
     /// <summary>
     /// Writes (or takes away) the app's entry and MIME package for the user (see the remarks): the app named
@@ -77,19 +78,11 @@ internal static class LinuxLinks
         if (executable is null || declared.Count == 0) return [];
         var desktopFileId = appId + ".desktop";
         if (LinuxDesktopEntry.Find(desktopFileId, dirs.DataSearchPath) is not { } path) return [];
-        string text;
-        try
-        {
-            text = File.ReadAllText(path);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return [];
-        }
-        var entry = LinuxDesktopEntry.Read(text);
+        var entry = LinuxDesktopEntry.ReadFile(path);
         if (!entry.TryGetValue("Exec", out var exec) || !RunsExecutable(LinuxDesktopEntry.ProgramOf(exec), executable)) return [];
         var listed = entry.GetValueOrDefault("MimeType", "").Split(';', StringSplitOptions.RemoveEmptyEntries);
-        return [.. declared.Where(scheme => listed.Contains("x-scheme-handler/" + scheme) && LinuxMimeApps.DefaultFor("x-scheme-handler/" + scheme, dirs) == desktopFileId)];
+        return [.. declared.Where(scheme => listed.Contains(LinuxMimeApps.SchemeType(scheme), StringComparer.OrdinalIgnoreCase)
+            && LinuxMimeApps.DefaultFor(LinuxMimeApps.SchemeType(scheme), dirs) == desktopFileId)];
     }
 
     /// <summary>Whether a command's program runs <paramref name="executable"/>: its full path, or its name found on the <c>PATH</c> (a package's entry).</summary>
@@ -97,12 +90,7 @@ internal static class LinuxLinks
     {
         if (program is null) return false;
         if (Path.IsPathFullyQualified(program)) return program == executable;
-        foreach (var folder in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var path = Path.Combine(folder, program);
-            if (File.Exists(path)) return Path.GetFullPath(path) == executable || ResolvesTo(path, executable);
-        }
-        return false;
+        return LinuxPrograms.Find(program) is { } path && (Path.GetFullPath(path) == executable || ResolvesTo(path, executable));
     }
 
     private static bool ResolvesTo(string path, string executable)
@@ -150,30 +138,8 @@ internal static class LinuxLinks
             File.Delete(path);
             return true;
         }
-        WriteAtomically(path, content);
+        AtomicFile.Write(path, Encoding.UTF8.GetBytes(content));
         return true;
-    }
-
-    /// <summary>Writes <paramref name="content"/> to a new file beside <paramref name="path"/> and renames it over it, so a reader sees the old file or the new, whole.</summary>
-    internal static void WriteAtomically(string path, string content)
-    {
-        var folder = Path.GetDirectoryName(path)!;
-        Directory.CreateDirectory(folder);
-        var temporary = Path.Combine(folder, "." + Path.GetFileName(path) + "." + Guid.NewGuid().ToString("N")[..8]);
-        try
-        {
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
-            {
-                stream.Write(Encoding.UTF8.GetBytes(content));
-                stream.Flush(flushToDisk: true);
-            }
-            File.Move(temporary, path, overwrite: true);
-        }
-        catch
-        {
-            File.Delete(temporary);
-            throw;
-        }
     }
 }
 

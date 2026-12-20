@@ -1,5 +1,6 @@
 using System.Text;
 using Cis.Interop.Linux;
+using Cis.Storage;
 
 namespace Cis.Platform.Linux;
 
@@ -29,9 +30,6 @@ namespace Cis.Platform.Linux;
 /// </remarks>
 internal sealed class LinuxLaunchAtLogin : ILaunchAtLogin
 {
-    /// <summary>What the Exec key reserves, which an argument holding one is quoted for (<c>%</c> for field codes besides).</summary>
-    private static readonly System.Buffers.SearchValues<char> s_reserved = System.Buffers.SearchValues.Create(" \t\n\"'\\><~|&;$*?#()`%");
-
     private readonly DesktopHost _host;
     private readonly string _executable;
     private readonly string _autostartFolder;
@@ -58,11 +56,8 @@ internal sealed class LinuxLaunchAtLogin : ILaunchAtLogin
     /// <summary>The app's, for its executable in the user's autostart folder; null when the <c>dotnet</c> host runs it (see the remarks).</summary>
     public static LinuxLaunchAtLogin? Create(DesktopHost host, DesktopOpener? opener)
     {
-        var path = Environment.ProcessPath;
-        if (path is null || Path.GetFileNameWithoutExtension(path) == "dotnet") return null;
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var config = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } set && Path.IsPathFullyQualified(set) ? set : Path.Join(home, ".config");
-        return new LinuxLaunchAtLogin(host, path, Path.Join(config, "autostart"), LinuxApp.Id, LinuxPlatform.Identity.Name, opener);
+        if (LinuxSystemRun.ThisExecutable() is not { } path) return null;
+        return new LinuxLaunchAtLogin(host, path, Path.Join(XdgDirectories.Current.ConfigHome, "autostart"), LinuxApp.Id, LinuxApp.Name, opener);
     }
 
     /// <summary>The entry's file.</summary>
@@ -86,7 +81,16 @@ internal sealed class LinuxLaunchAtLogin : ILaunchAtLogin
         if (_host.IsSandboxed) return AskPortal(autostart: true);
         var status = ReadEntry();
         if (status != LaunchAtLoginStatus.Off) return status;
-        Write(EntryPath, Entry());
+        string entry;
+        try
+        {
+            entry = Entry();
+        }
+        catch (ArgumentException e)
+        {
+            throw new InvalidOperationException($"The app's executable ({_executable}) can't be run by an autostart entry: {e.Message}", e);
+        }
+        Write(EntryPath, entry);
         return LaunchAtLoginStatus.On;
     }
 
@@ -125,151 +129,34 @@ internal sealed class LinuxLaunchAtLogin : ILaunchAtLogin
     /// <summary>The entry's status (see the remarks).</summary>
     private LaunchAtLoginStatus ReadEntry()
     {
-        if (!TryRead(EntryPath, out var entry) || !RunsThis(entry)) return LaunchAtLoginStatus.Off;
+        var entry = LinuxDesktopEntry.ReadFile(EntryPath);
+        if (!RunsThis(entry)) return LaunchAtLoginStatus.Off;
         var off = entry.TryGetValue("Hidden", out var hidden) && hidden == "true"
             || entry.TryGetValue("X-GNOME-Autostart-enabled", out var enabled) && enabled == "false";
         return off ? LaunchAtLoginStatus.NeedsApproval : LaunchAtLoginStatus.On;
     }
 
-    private bool IsOurs(string path) => TryRead(path, out var entry) && RunsThis(entry);
+    private bool IsOurs(string path) => RunsThis(LinuxDesktopEntry.ReadFile(path));
 
     private bool RunsThis(Dictionary<string, string> entry) =>
-        entry.TryGetValue("Exec", out var exec) && ParseExec(exec) is [var program, ..] && program == _executable;
+        entry.TryGetValue("Exec", out var exec) && LinuxDesktopEntry.ProgramOf(exec) == _executable;
 
-    /// <summary>The entry this writes.</summary>
+    /// <summary>The entry this writes, its values escaped as <see cref="LinuxDesktopEntry"/> writes the app's own.</summary>
+    /// <exception cref="ArgumentException">The executable's path holds a control character, which no command can.</exception>
     internal string Entry() => new StringBuilder()
         .Append("[Desktop Entry]\n")
         .Append("Type=Application\n")
-        .Append("Name=").Append(EscapeValue(_name)).Append('\n')
-        .Append("Exec=").Append(EscapeValue(QuoteArgument(_executable))).Append('\n')
+        .Append("Name=").Append(LinuxDesktopEntry.EscapeString(_name)).Append('\n')
+        .Append("Exec=").Append(LinuxDesktopEntry.EscapeString(LinuxDesktopEntry.QuoteArgument(_executable))).Append('\n')
         .Append("X-GNOME-Autostart-enabled=true\n")
         .ToString();
 
-    /// <summary>
-    /// An argument as the Exec key quotes one (Desktop Entry Specification): in double quotes, with <c>"</c>, <c>`</c>,
-    /// <c>$</c> and <c>\</c> after a backslash, when it holds a reserved character; as it is otherwise.
-    /// </summary>
-    internal static string QuoteArgument(string argument)
-    {
-        if (argument.Length > 0 && argument.AsSpan().IndexOfAny(s_reserved) < 0) return argument;
-        var quoted = new StringBuilder(argument.Length + 2).Append('"');
-        foreach (var c in argument)
-        {
-            if (c is '"' or '`' or '$' or '\\') quoted.Append('\\');
-            if (c == '%') quoted.Append('%');
-            quoted.Append(c);
-        }
-        return quoted.Append('"').ToString();
-    }
-
-    /// <summary>A string value as a desktop entry writes it: <c>\</c>, newlines, tabs and returns escaped.</summary>
-    internal static string EscapeValue(string value) =>
-        value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal)
-            .Replace("\t", "\\t", StringComparison.Ordinal).Replace("\r", "\\r", StringComparison.Ordinal);
-
-    /// <summary>A string value as a desktop entry reads it: the escapes of <see cref="EscapeValue"/> undone.</summary>
-    internal static string UnescapeValue(string value)
-    {
-        if (!value.Contains('\\', StringComparison.Ordinal)) return value;
-        var text = new StringBuilder(value.Length);
-        for (var i = 0; i < value.Length; i++)
-        {
-            if (value[i] != '\\' || i + 1 == value.Length)
-            {
-                text.Append(value[i]);
-                continue;
-            }
-            text.Append(value[++i] switch { 's' => ' ', 'n' => '\n', 't' => '\t', 'r' => '\r', var other => other });
-        }
-        return text.ToString();
-    }
-
-    /// <summary>
-    /// The Exec key's arguments (its value unescaped first), quotes taken off and <c>%%</c> read as <c>%</c>; other
-    /// field codes such as <c>%U</c> left as they are.
-    /// </summary>
-    internal static List<string> ParseExec(string exec)
-    {
-        var arguments = new List<string>();
-        var current = new StringBuilder();
-        var inQuotes = false;
-        var started = false;
-        for (var i = 0; i < exec.Length; i++)
-        {
-            var c = exec[i];
-            if (c == '%' && i + 1 < exec.Length && exec[i + 1] == '%')
-            {
-                current.Append(exec[++i]);
-                started = true;
-            }
-            else if (inQuotes)
-            {
-                if (c == '\\' && i + 1 < exec.Length && exec[i + 1] is '"' or '`' or '$' or '\\') current.Append(exec[++i]);
-                else if (c == '"') inQuotes = false;
-                else current.Append(c);
-            }
-            else if (c == '"')
-            {
-                inQuotes = true;
-                started = true;
-            }
-            else if (c is ' ' or '\t')
-            {
-                if (started) arguments.Add(current.ToString());
-                current.Clear();
-                started = false;
-            }
-            else
-            {
-                current.Append(c);
-                started = true;
-            }
-        }
-        if (started) arguments.Add(current.ToString());
-        return arguments;
-    }
-
-    /// <summary>The main group's keys of the desktop entry at <paramref name="path"/>, their values unescaped (localized keys left out).</summary>
-    private static bool TryRead(string path, out Dictionary<string, string> entry)
-    {
-        entry = new Dictionary<string, string>(StringComparer.Ordinal);
-        string[] lines;
-        try
-        {
-            if (!File.Exists(path)) return false;
-            lines = File.ReadAllLines(path);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
-        var inEntry = false;
-        foreach (var raw in lines)
-        {
-            var line = raw.Trim();
-            if (line.Length == 0 || line[0] == '#') continue;
-            if (line[0] == '[')
-            {
-                if (inEntry) break;
-                inEntry = line == "[Desktop Entry]";
-                continue;
-            }
-            var equals = line.IndexOf('=', StringComparison.Ordinal);
-            if (!inEntry || equals <= 0) continue;
-            entry.TryAdd(line[..equals].TrimEnd(), UnescapeValue(line[(equals + 1)..].TrimStart()));
-        }
-        return inEntry;
-    }
-
-    /// <summary>Writes <paramref name="text"/> to <paramref name="path"/> whole: beside it, then moved over it.</summary>
+    /// <summary>Writes <paramref name="text"/> to <paramref name="path"/> whole (<see cref="AtomicFile.Write(string, ReadOnlySpan{byte})"/>).</summary>
     private static void Write(string path, string text)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var temporary = path + ".cis-new";
-            File.WriteAllText(temporary, text, new UTF8Encoding(false));
-            File.Move(temporary, path, overwrite: true);
+            AtomicFile.Write(path, Encoding.UTF8.GetBytes(text));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -341,7 +228,7 @@ internal sealed class LinuxLaunchAtLogin : ILaunchAtLogin
 
     private bool Run(string program, string? argument)
     {
-        if (!DesktopEntries.IsInstalled(program)) return false;
+        if (!LinuxPrograms.IsInstalled(program)) return false;
         var start = new System.Diagnostics.ProcessStartInfo(program) { UseShellExecute = false };
         if (argument is not null) start.ArgumentList.Add(argument);
         try

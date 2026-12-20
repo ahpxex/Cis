@@ -22,7 +22,7 @@ internal sealed class PortalNotifications : IDisposable
 
     /// <summary>
     /// Subscribes to the portal's actions and reads the interface's version. Fails with <see cref="DBusException"/>; the
-    /// portal's absence (<see cref="PortalRequest.IsAbsence"/>) is null instead.
+    /// portal's absence (<see cref="DBusException.IsAbsence"/>) is null instead.
     /// </summary>
     public static async Task<PortalNotifications?> OpenAsync(DBusConnection connection, CancellationToken cancellationToken = default)
     {

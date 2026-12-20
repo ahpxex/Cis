@@ -71,17 +71,8 @@ internal static class FreedesktopTrash
         return MoveInto(trash, item, Path.GetRelativePath(top, item), now);
     }
 
-    /// <summary>The user's home trash: <c>$XDG_DATA_HOME/Trash</c>, <c>~/.local/share/Trash</c> without it.</summary>
-    public static string HomeTrash
-    {
-        get
-        {
-            var data = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
-            if (string.IsNullOrEmpty(data) || !Path.IsPathFullyQualified(data))
-                data = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
-            return Path.Join(data, "Trash");
-        }
-    }
+    /// <summary>The user's home trash: <c>$XDG_DATA_HOME/Trash</c> (<see cref="XdgDirectories.DataHome"/>).</summary>
+    public static string HomeTrash => Path.Join(XdgDirectories.Current.DataHome, "Trash");
 
     /// <summary>
     /// Moves <paramref name="item"/> into <paramref name="trash"/>'s <c>files</c>, its <c>.trashinfo</c> saying it came

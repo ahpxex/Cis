@@ -83,6 +83,24 @@ public sealed class GlobalShortcutTests : IDisposable
     }
 
     [Fact]
+    public async Task A_binding_the_portal_leaves_unanswered_ends_as_the_portal_leaves_the_bus()
+    {
+        _bus.Require();
+        var portal = await ShortcutsPortal.StartAsync(_bus);
+        portal.AnswerBindings = false;
+        await using var session = await ShellSession.StartAsync(_bus);
+        var shortcuts = (LinuxGlobalShortcuts)(await session.Ui.Run(() => session.Platform.GlobalShortcuts))!;
+        var bound = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await session.Ui.Run(() => shortcuts.Bound += (_, trigger) => bound.TrySetResult(trigger));
+        var registration = await session.Ui.Run(() => shortcuts.TryRegister(s_quickEntry, () => { }, out _));
+        await BusChecks.Until(() => portal.Bindings.Count == 1, "the shortcut to be asked for");
+        Assert.False(bound.Task.IsCompleted);
+        await portal.DisposeAsync();
+        Assert.Null(await bound.Task.Within());
+        await session.Ui.Run(registration!.Dispose);
+    }
+
+    [Fact]
     public async Task Stopping_closes_every_session()
     {
         _bus.Require();
@@ -135,6 +153,9 @@ public sealed class GlobalShortcutTests : IDisposable
 
         public bool RefuseBindings { get; set; }
 
+        /// <summary>Whether bindings are answered at all: when not, the request is taken and its response never comes.</summary>
+        public bool AnswerBindings { get; set; } = true;
+
         public IReadOnlyList<(string Session, string Id, string Trigger)> Bindings
         {
             get
@@ -154,7 +175,7 @@ public sealed class GlobalShortcutTests : IDisposable
         public static async Task<ShortcutsPortal> StartAsync(PrivateBus bus)
         {
             var portal = new ShortcutsPortal(await bus.ConnectAsync().Within());
-            var shortcuts = new TestInterface(new DBusInterfaceInfo(GlobalShortcutsPortal.InterfaceName,
+            var shortcuts = new TestInterface(new DBusInterfaceInfo(PortalInterfaces.GlobalShortcuts,
                 methods:
                 [
                     new("CreateSession", [new("options", "a{sv}")], [new("handle", "o")]),
@@ -212,12 +233,13 @@ public sealed class GlobalShortcutTests : IDisposable
                         call.Reply(reply);
                         if (RefuseBindings)
                         {
-                            Respond(request, GlobalShortcutsPortal.ResponseCancelled);
+                            Respond(request, (uint)PortalResponseCode.Cancelled);
                             return true;
                         }
                         var id = shortcuts[0][0].AsString();
                         var trigger = Option(shortcuts[0][1], "preferred_trigger");
                         lock (_bindings) _bindings.Add((session, id, trigger));
+                        if (!AnswerBindings) return true;
                         var described = DBusValue.Array("(sa{sv})", DBusValue.Struct(DBusValue.String(id),
                             DBusValue.Dictionary(new KeyValuePair<string, DBusValue>("trigger_description", DBusValue.String("Ctrl+Alt+Space")))));
                         Respond(request, 0, ("shortcuts", described));
@@ -233,7 +255,7 @@ public sealed class GlobalShortcutTests : IDisposable
 
         private void Respond(string request, uint code, params (string Name, DBusValue Value)[] results)
         {
-            var signal = DBusMessageWriter.Signal(request, GlobalShortcutsPortal.RequestInterface, "Response", "ua{sv}");
+            var signal = DBusMessageWriter.Signal(request, PortalRequest.RequestInterface, "Response", "ua{sv}");
             signal.WriteUInt32(code);
             signal.BeginArray();
             foreach (var (name, value) in results)
@@ -250,7 +272,7 @@ public sealed class GlobalShortcutTests : IDisposable
         /// <summary>Signals a press of <paramref name="id"/> in <paramref name="session"/>, with an activation token if given.</summary>
         public void Activate(string session, string id, string? token)
         {
-            var signal = DBusMessageWriter.Signal(PortalSettings.PortalPath, GlobalShortcutsPortal.InterfaceName, "Activated", "osta{sv}");
+            var signal = DBusMessageWriter.Signal(PortalSettings.PortalPath, PortalInterfaces.GlobalShortcuts, "Activated", "osta{sv}");
             signal.WriteObjectPath(session);
             signal.WriteString(id);
             signal.WriteUInt64(0);

@@ -68,6 +68,9 @@ internal sealed class PortalRequest : IDisposable
     /// <summary>Where the portal puts its requests' objects: under it, the sender's name, then the token.</summary>
     public const string RequestPathPrefix = "/org/freedesktop/portal/desktop/request/";
 
+    /// <summary>Where the portal puts the sessions' objects that some interfaces make (GlobalShortcuts), as it puts requests'.</summary>
+    public const string SessionPathPrefix = "/org/freedesktop/portal/desktop/session/";
+
     private static int s_tokens;
 
     private readonly DBusConnection _connection;
@@ -109,7 +112,7 @@ internal sealed class PortalRequest : IDisposable
     /// portal took the call, with the request to wait for the response of.
     /// </summary>
     /// <param name="signature">The method's arguments' signature, ending with <c>a{sv}</c>.</param>
-    /// <exception cref="DBusException">The portal refused the call, or isn't there (<see cref="IsAbsence"/>).</exception>
+    /// <exception cref="DBusException">The portal refused the call, or isn't there (<see cref="DBusException.IsAbsence"/>).</exception>
     /// <exception cref="InvalidOperationException">The connection isn't to a bus (it has no unique name to make the path of).</exception>
     public static async Task<PortalRequest> StartAsync(DBusConnection connection, string @interface, string method, string signature,
         Action<DBusMessageWriter>? writeArguments, IEnumerable<KeyValuePair<string, DBusValue>>? options, CancellationToken cancellationToken = default)
@@ -205,12 +208,17 @@ internal sealed class PortalRequest : IDisposable
     }
 
     /// <summary>The path of the request <paramref name="sender"/> (a unique name, <c>:1.42</c>) makes with <paramref name="token"/>.</summary>
-    public static string RequestPath(string sender, string token)
+    public static string RequestPath(string sender, string token) => PathOf(RequestPathPrefix, sender, token);
+
+    /// <summary>The path of the session <paramref name="sender"/> makes with <paramref name="token"/> (its <c>session_handle_token</c>).</summary>
+    public static string SessionPath(string sender, string token) => PathOf(SessionPathPrefix, sender, token);
+
+    private static string PathOf(string prefix, string sender, string token)
     {
         ArgumentException.ThrowIfNullOrEmpty(sender);
         ArgumentException.ThrowIfNullOrEmpty(token);
         var name = sender.StartsWith(':') ? sender[1..] : sender;
-        return RequestPathPrefix + name.Replace('.', '_') + "/" + token;
+        return prefix + name.Replace('.', '_') + "/" + token;
     }
 
     /// <summary>
@@ -227,17 +235,6 @@ internal sealed class PortalRequest : IDisposable
         text.Append('_');
         foreach (var b in random) text.Append(b.ToString("x2", System.Globalization.CultureInfo.InvariantCulture));
         return text.ToString();
-    }
-
-    /// <summary>
-    /// Whether <paramref name="exception"/> says the portal, or the interface or method asked of it, isn't there,
-    /// rather than that the call failed.
-    /// </summary>
-    public static bool IsAbsence(DBusException exception)
-    {
-        ArgumentNullException.ThrowIfNull(exception);
-        return exception.ErrorName is DBusErrors.ServiceUnknown or DBusErrors.NameHasNoOwner or DBusErrors.UnknownObject
-            or DBusErrors.UnknownInterface or DBusErrors.UnknownMethod;
     }
 
     /// <summary>
@@ -259,7 +256,7 @@ internal sealed class PortalRequest : IDisposable
                 return value.Type == DBusType.UInt32 ? value.AsUInt32() : (uint?)0;
             }, cancellationToken).ConfigureAwait(false);
         }
-        catch (DBusException exception) when (IsAbsence(exception) || exception.ErrorName is DBusErrors.InvalidArgs or DBusErrors.UnknownProperty)
+        catch (DBusException exception) when (exception.IsAbsence || exception.ErrorName is DBusErrors.InvalidArgs or DBusErrors.UnknownProperty)
         {
             // xdg-desktop-portal answers InvalidArgs for an interface it doesn't have.
             return null;

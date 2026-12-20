@@ -60,7 +60,7 @@ internal sealed partial class LinuxView
     {
         ArgumentNullException.ThrowIfNull(request);
         request.Validate();
-        var title = request.Title is { Length: > 0 } named ? named : _title.Length > 0 ? _title : LinuxPlatform.Identity.Name;
+        var title = request.Title is { Length: > 0 } named ? named : _title.Length > 0 ? _title : LinuxApp.Name;
         return Show((host, parent, closing) => PortalPrint.PrintAsync(host, parent, request, title, closing));
     }
 

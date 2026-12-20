@@ -175,7 +175,7 @@ internal sealed class LinuxNotifications : INotifications, IDisposable
             : notification.Subtitle + "\n" + notification.Body;
         var id = await server.NotifyAsync(new FreedesktopNotification
         {
-            AppName = LinuxPlatform.Identity.Name,
+            AppName = LinuxApp.Name,
             Summary = notification.Title,
             Body = body,
             ReplacesId = replaces,

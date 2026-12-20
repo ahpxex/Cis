@@ -94,14 +94,14 @@ internal sealed class PortalSettings : IDisposable
                 {
                     settings.Version = await settings.ReadVersionAsync(cancellationToken).ConfigureAwait(false);
                 }
-                catch (DBusException exception) when (!IsAbsence(exception) || exception.ErrorName == DBusErrors.UnknownInterface)
+                catch (DBusException exception) when (!exception.IsAbsence || exception.ErrorName == DBusErrors.UnknownInterface)
                 {
                     // A portal that doesn't say its version (no property) still has its settings.
                 }
                 await settings.ReadAllAsync(namespaces ?? DefaultNamespaces, cancellationToken).ConfigureAwait(false);
                 settings.IsAvailable = true;
             }
-            catch (DBusException exception) when (IsAbsence(exception))
+            catch (DBusException exception) when (exception.IsAbsence)
             {
                 settings.IsAvailable = false;
             }
@@ -284,8 +284,4 @@ internal sealed class PortalSettings : IDisposable
         lock (_lock) _values[(@namespace, key)] = value;
         Changed?.Invoke(@namespace, key, value);
     }
-
-    /// <summary>Whether <paramref name="exception"/> says there is no portal, or no Settings in it, rather than that something failed.</summary>
-    private static bool IsAbsence(DBusException exception) => exception.ErrorName is DBusErrors.ServiceUnknown or DBusErrors.NameHasNoOwner
-        or DBusErrors.UnknownObject or DBusErrors.UnknownInterface or DBusErrors.UnknownMethod;
 }

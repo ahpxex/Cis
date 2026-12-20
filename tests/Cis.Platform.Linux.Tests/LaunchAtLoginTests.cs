@@ -30,7 +30,8 @@ public sealed class LaunchAtLoginTests : IDisposable
         Assert.Equal($"[Desktop Entry]\nType=Application\nName=My App\nExec=\"{Executable}\"\nX-GNOME-Autostart-enabled=true\n", text);
         // Enabling again leaves it.
         Assert.Equal(LaunchAtLoginStatus.On, await desktop.Ui.Run(login.Enable));
-        Assert.False(File.Exists(login.EntryPath + ".cis-new"));
+        // Written whole, with nothing left beside it.
+        Assert.Equal([login.EntryPath], Directory.GetFiles(Folder));
 
         Assert.Equal(LaunchAtLoginStatus.Off, await desktop.Ui.Run(login.Disable));
         Assert.False(File.Exists(login.EntryPath));
@@ -46,7 +47,7 @@ public sealed class LaunchAtLoginTests : IDisposable
         using var desktop = await DesktopFixture.StartAsync();
         var login = Of(await desktop.HostAsync());
         Directory.CreateDirectory(Folder);
-        var entry = $"# Kept by the desktop's settings\n[Desktop Entry]\nType=Application\nExec={LinuxLaunchAtLogin.EscapeValue(LinuxLaunchAtLogin.QuoteArgument(Executable))} --hidden\n{off}\n";
+        var entry = $"# Kept by the desktop's settings\n[Desktop Entry]\nType=Application\nExec={LinuxDesktopEntry.EscapeString(LinuxDesktopEntry.QuoteArgument(Executable))} --hidden\n{off}\n";
         File.WriteAllText(login.EntryPath, entry);
         Assert.Equal(LaunchAtLoginStatus.NeedsApproval, await desktop.Ui.Run(() => login.Status));
         Assert.Equal(LaunchAtLoginStatus.NeedsApproval, await desktop.Ui.Run(login.Enable));
@@ -69,28 +70,6 @@ public sealed class LaunchAtLoginTests : IDisposable
         // Enabling makes it this copy's.
         Assert.Equal(LaunchAtLoginStatus.On, await desktop.Ui.Run(login.Enable));
         Assert.Equal(LaunchAtLoginStatus.Off, await desktop.Ui.Run(() => other.Status));
-    }
-
-    [Theory]
-    [InlineData("/usr/bin/app", "/usr/bin/app")]
-    [InlineData("/opt/My App/app", "\"/opt/My App/app\"")]
-    [InlineData("/opt/a\"b$c`d\\e/app", "\"/opt/a\\\"b\\$c\\`d\\\\e/app\"")]
-    [InlineData("/opt/100%/app", "\"/opt/100%%/app\"")]
-    [InlineData("", "\"\"")]
-    public void Arguments_are_quoted_as_the_exec_key_has_it_and_read_back(string argument, string quoted)
-    {
-        Assert.Equal(quoted, LinuxLaunchAtLogin.QuoteArgument(argument));
-        var exec = LinuxLaunchAtLogin.EscapeValue(LinuxLaunchAtLogin.QuoteArgument(argument) + " %U");
-        Assert.Equal(new[] { argument, "%U" }, LinuxLaunchAtLogin.ParseExec(LinuxLaunchAtLogin.UnescapeValue(exec)));
-    }
-
-    [Fact]
-    public void Values_are_escaped_and_read_back()
-    {
-        const string Value = "a\\b\nc\td\re";
-        Assert.Equal("a\\\\b\\nc\\td\\re", LinuxLaunchAtLogin.EscapeValue(Value));
-        Assert.Equal(Value, LinuxLaunchAtLogin.UnescapeValue(LinuxLaunchAtLogin.EscapeValue(Value)));
-        Assert.Equal("a b", LinuxLaunchAtLogin.UnescapeValue("a\\sb"));
     }
 
     [Fact]

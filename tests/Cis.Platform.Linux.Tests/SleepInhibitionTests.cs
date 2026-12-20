@@ -111,10 +111,10 @@ public class SleepInhibitionTests
         await inhibition.Started.Within();
         var (member, arguments) = login.NextCall();
         Assert.Equal("Inhibit", member);
-        Assert.Equal(new[] { "idle", LinuxPlatform.Identity.Name, "Presenting", "block" }, arguments.Select(a => a.AsString()));
+        Assert.Equal(new[] { "idle", LinuxApp.Name, "Presenting", "block" }, arguments.Select(a => a.AsString()));
         (member, arguments) = screenSaver.NextCall();
         Assert.Equal("Inhibit", member);
-        Assert.Equal(new[] { LinuxPlatform.Identity.Name, "Presenting" }, arguments.Select(a => a.AsString()));
+        Assert.Equal(new[] { LinuxApp.Name, "Presenting" }, arguments.Select(a => a.AsString()));
 
         // Held: nothing comes through the lock's pipe until it closes.
         var read = Task.Run(() => pipe.Read(new byte[1], 0, 1), TestContext.Current.CancellationToken);

@@ -35,9 +35,6 @@ namespace Cis.Platform.Linux;
 /// </remarks>
 public sealed partial class LinuxPlatform
 {
-    private const string LoginName = "org.freedesktop.login1";
-    private const string LoginPath = "/org/freedesktop/login1";
-    private const string LoginManagerInterface = "org.freedesktop.login1.Manager";
     private const string LoginSessionInterface = "org.freedesktop.login1.Session";
     private const string LoginUserInterface = "org.freedesktop.login1.User";
     private const string UPowerName = "org.freedesktop.UPower";
@@ -45,7 +42,6 @@ public sealed partial class LinuxPlatform
     private const string UPowerInterface = "org.freedesktop.UPower";
     private const string DisplayDevicePath = "/org/freedesktop/UPower/devices/DisplayDevice";
     private const string DeviceInterface = "org.freedesktop.UPower.Device";
-    private const string PropertiesInterface = "org.freedesktop.DBus.Properties";
 
     private readonly List<IDisposable> _systemMatches = [];
     private readonly Dictionary<string, DBusValue> _upower = [];
@@ -148,28 +144,28 @@ public sealed partial class LinuxPlatform
     {
         try
         {
-            var sleep = new DBusMatchRule { Sender = LoginName, Path = LoginPath, Interface = LoginManagerInterface, Member = "PrepareForSleep" };
+            var sleep = new DBusMatchRule { Sender = FreedesktopNames.Login, Path = FreedesktopNames.LoginPath, Interface = FreedesktopNames.LoginManagerInterface, Member = "PrepareForSleep" };
             if (!KeepMatch(await bus.AddMatchAsync(sleep, OnPrepareForSleep).ConfigureAwait(true))) return;
             await TakeSleepDelayAsync(bus).ConfigureAwait(true);
             if (_stopping || await FindLoginSessionAsync(bus).ConfigureAwait(true) is not { } session) return;
-            var changes = new DBusMatchRule { Sender = LoginName, Path = session, Interface = PropertiesInterface, Member = "PropertiesChanged" };
+            var changes = new DBusMatchRule { Sender = FreedesktopNames.Login, Path = session, Interface = DBusConnection.PropertiesInterface, Member = "PropertiesChanged" };
             changes.Args[0] = LoginSessionInterface;
             if (!KeepMatch(await bus.AddMatchAsync(changes, OnLoginSessionChanged).ConfigureAwait(true))) return;
             _loginSession = session;
-            var properties = await GetAllAsync(bus, LoginName, session, LoginSessionInterface).ConfigureAwait(true);
+            var properties = await GetAllAsync(bus, FreedesktopNames.Login, session, LoginSessionInterface).ConfigureAwait(true);
             if (_stopping) return;
             ApplySessionProperties(properties);
         }
         catch (DBusException e)
         {
-            if (!_stopping && !IsAbsent(e)) Log("logind can't be followed, so the session counts as unlocked", e);
+            if (!_stopping && !e.IsAbsence) Log("logind can't be followed, so the session counts as unlocked", e);
         }
     }
 
     /// <summary>The app's login session: its process's, else the user's graphical one; null when there is none.</summary>
     private static async Task<string?> FindLoginSessionAsync(DBusConnection bus)
     {
-        var byPid = DBusMessageWriter.MethodCall(LoginName, LoginPath, LoginManagerInterface, "GetSessionByPID", "u");
+        var byPid = DBusMessageWriter.MethodCall(FreedesktopNames.Login, FreedesktopNames.LoginPath, FreedesktopNames.LoginManagerInterface, "GetSessionByPID", "u");
         byPid.WriteUInt32((uint)Environment.ProcessId);
         try
         {
@@ -180,11 +176,11 @@ public sealed partial class LinuxPlatform
                 return reader.ReadObjectPath();
             }).ConfigureAwait(true);
         }
-        catch (DBusException e) when (!IsAbsent(e) && e.ErrorName != DBusErrors.Disconnected)
+        catch (DBusException e) when (!e.IsAbsence && e.ErrorName != DBusErrors.Disconnected)
         {
             // Not in a session (a systemd user unit's): the user's graphical session.
         }
-        var display = DBusMessageWriter.MethodCall(LoginName, LoginPath + "/user/self", PropertiesInterface, "Get", "ss");
+        var display = DBusMessageWriter.MethodCall(FreedesktopNames.Login, FreedesktopNames.LoginPath + "/user/self", DBusConnection.PropertiesInterface, "Get", "ss");
         display.WriteString(LoginUserInterface);
         display.WriteString("Display");
         var path = await bus.CallAsync(display, static reply =>
@@ -221,7 +217,7 @@ public sealed partial class LinuxPlatform
     {
         try
         {
-            var properties = await GetAllAsync(bus, LoginName, session, LoginSessionInterface).ConfigureAwait(true);
+            var properties = await GetAllAsync(bus, FreedesktopNames.Login, session, LoginSessionInterface).ConfigureAwait(true);
             if (!_stopping) ApplySessionProperties(properties);
         }
         catch (DBusException e)
@@ -263,26 +259,16 @@ public sealed partial class LinuxPlatform
     {
         if (_sleepDelay is not null || _takingSleepDelay || !bus.UnixFdsSupported) return;
         _takingSleepDelay = true;
-        var inhibit = DBusMessageWriter.MethodCall(LoginName, LoginPath, LoginManagerInterface, "Inhibit", "ssss");
-        inhibit.WriteString("sleep");
-        inhibit.WriteString(LinuxApp.Name);
-        inhibit.WriteString("Finishing what can't wait before the computer sleeps");
-        inhibit.WriteString("delay");
         try
         {
-            var handle = await bus.CallAsync(inhibit, static reply =>
-            {
-                reply.ExpectSignature("h");
-                var reader = reply.GetReader();
-                return reader.ReadUnixFd();
-            }).ConfigureAwait(true);
+            var handle = await FreedesktopNames.InhibitLoginAsync(bus, "sleep", LinuxApp.Name, "Finishing what can't wait before the computer sleeps", "delay").ConfigureAwait(true);
             if (_stopping || _sleepDelay is not null) handle.Dispose();
             else _sleepDelay = handle;
         }
         catch (DBusException e)
         {
             // Not allowed (polkit says no) or no logind: the app is told all the same, with no time held for it.
-            if (!_stopping && !IsAbsent(e)) Log("No delay lock on sleep is held for the app", e);
+            if (!_stopping && !e.IsAbsence) Log("No delay lock on sleep is held for the app", e);
         }
         finally
         {
@@ -302,10 +288,10 @@ public sealed partial class LinuxPlatform
     {
         try
         {
-            var daemon = new DBusMatchRule { Sender = UPowerName, Path = UPowerPath, Interface = PropertiesInterface, Member = "PropertiesChanged" };
+            var daemon = new DBusMatchRule { Sender = UPowerName, Path = UPowerPath, Interface = DBusConnection.PropertiesInterface, Member = "PropertiesChanged" };
             daemon.Args[0] = UPowerInterface;
             if (!KeepMatch(await bus.AddMatchAsync(daemon, signal => OnPowerChanged(signal, _upower)).ConfigureAwait(true))) return;
-            var device = new DBusMatchRule { Sender = UPowerName, Path = DisplayDevicePath, Interface = PropertiesInterface, Member = "PropertiesChanged" };
+            var device = new DBusMatchRule { Sender = UPowerName, Path = DisplayDevicePath, Interface = DBusConnection.PropertiesInterface, Member = "PropertiesChanged" };
             device.Args[0] = DeviceInterface;
             if (!KeepMatch(await bus.AddMatchAsync(device, signal => OnPowerChanged(signal, _displayDevice)).ConfigureAwait(true))) return;
             var daemonProperties = await GetAllAsync(bus, UPowerName, UPowerPath, UPowerInterface).ConfigureAwait(true);
@@ -328,7 +314,7 @@ public sealed partial class LinuxPlatform
         }
         catch (DBusException e)
         {
-            if (!_stopping && !IsAbsent(e)) Log("UPower can't be followed, so the power is unknown", e);
+            if (!_stopping && !e.IsAbsence) Log("UPower can't be followed, so the power is unknown", e);
         }
     }
 
@@ -389,7 +375,7 @@ public sealed partial class LinuxPlatform
 
     private static async Task<Dictionary<string, DBusValue>> GetAllAsync(DBusConnection bus, string service, string path, string @interface)
     {
-        var call = DBusMessageWriter.MethodCall(service, path, PropertiesInterface, "GetAll", "s");
+        var call = DBusMessageWriter.MethodCall(service, path, DBusConnection.PropertiesInterface, "GetAll", "s");
         call.WriteString(@interface);
         return await bus.CallAsync(call, static reply =>
         {
@@ -401,7 +387,4 @@ public sealed partial class LinuxPlatform
             return properties;
         }).ConfigureAwait(true);
     }
-
-    private static bool IsAbsent(DBusException exception) => exception.ErrorName is DBusErrors.ServiceUnknown or DBusErrors.NameHasNoOwner
-        or DBusErrors.UnknownObject or DBusErrors.UnknownInterface or DBusErrors.UnknownMethod;
 }

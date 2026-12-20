@@ -5,7 +5,7 @@ namespace Cis.Platform.Linux.Tests;
 
 /// <summary>
 /// Opening URLs and files and showing files (<see cref="DesktopOpener"/>) through an xdg-open, a portal and a file
-/// manager of the tests' own, and which apps open what (<see cref="DesktopEntries"/>) from desktop entries of their own.
+/// manager of the tests' own, and which apps open what (<see cref="LinuxMimeApps.DefaultFor"/>) from desktop entries of their own.
 /// </summary>
 public sealed class OpenerTests : IDisposable
 {
@@ -16,12 +16,34 @@ public sealed class OpenerTests : IDisposable
     private static FakePortalInterface OpenUri(uint version) => new(PortalInterfaces.OpenUri, version,
         new FakePortalMethod("OpenURI", "ssa{sv}"), new FakePortalMethod("OpenFile", "sha{sv}"), new FakePortalMethod("OpenDirectory", "sha{sv}"));
 
-    /// <summary>An applications folder holding a browser for https and nothing for gopher.</summary>
-    private DesktopEntries Entries()
+    /// <summary>The XDG folders of the test's own, the user's and the system's, under its folder.</summary>
+    private XdgDirectories Dirs()
     {
-        var applications = Directory.CreateDirectory(Path.Join(_root, "applications")).FullName;
+        var variables = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["XDG_DATA_HOME"] = Path.Join(_root, "user"),
+            ["XDG_DATA_DIRS"] = Path.Join(_root, "system"),
+            ["XDG_CONFIG_HOME"] = Path.Join(_root, "config"),
+            ["XDG_CONFIG_DIRS"] = Path.Join(_root, "etc"),
+        };
+        return new XdgDirectories(variables.GetValueOrDefault, Path.Join(_root, "home"));
+    }
+
+    /// <summary>The system's applications holding a browser for https and nothing for gopher.</summary>
+    private XdgDirectories Entries()
+    {
+        var dirs = Dirs();
+        var applications = Directory.CreateDirectory(Path.Join(dirs.DataDirs[0], "applications")).FullName;
         File.WriteAllText(Path.Join(applications, "browser.desktop"), "[Desktop Entry]\nType=Application\nName=Browser\nExec=browser %u\nMimeType=x-scheme-handler/https;x-scheme-handler/http;\n");
-        return new DesktopEntries([applications], []);
+        return dirs;
+    }
+
+    /// <summary>A program at <paramref name="name"/> in the test's folder, executable or not.</summary>
+    private string Program(string name, bool executable)
+    {
+        var path = Item(name);
+        if (executable) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return path;
     }
 
     private string Item(string name)
@@ -175,26 +197,48 @@ public sealed class OpenerTests : IDisposable
     [Fact]
     public void Which_apps_open_what_follows_the_entries_and_the_associations()
     {
-        var user = Directory.CreateDirectory(Path.Join(_root, "user", "applications")).FullName;
-        var system = Directory.CreateDirectory(Path.Join(_root, "system", "applications")).FullName;
+        var dirs = Dirs();
+        var user = Directory.CreateDirectory(Path.Join(dirs.DataHome, "applications")).FullName;
+        var system = Directory.CreateDirectory(Path.Join(dirs.DataDirs[0], "applications")).FullName;
         Directory.CreateDirectory(Path.Join(system, "kde"));
         File.WriteAllText(Path.Join(system, "mail.desktop"), "[Desktop Entry]\nName=Mail\nExec=mail\nMimeType=x-scheme-handler/mailto;\n");
         File.WriteAllText(Path.Join(system, "kde", "news.desktop"), "[Desktop Entry]\nName=News\nExec=news\nMimeType=x-scheme-handler/news;\n");
         File.WriteAllText(Path.Join(system, "irc.desktop"), "[Desktop Entry]\nName=IRC\nExec=irc\nTryExec=/nonexistent/irc\nMimeType=x-scheme-handler/irc;\n");
+        // TryExec names a program: one that is there but can't be run isn't installed.
+        File.WriteAllText(Path.Join(system, "telnet.desktop"), $"[Desktop Entry]\nName=Telnet\nExec=telnet\nTryExec={Program("telnet", executable: false)}\nMimeType=x-scheme-handler/telnet;\n");
+        File.WriteAllText(Path.Join(system, "ssh.desktop"), $"[Desktop Entry]\nName=SSH\nExec=ssh\nTryExec={Program("ssh", executable: true)}\nMimeType=x-scheme-handler/ssh;\n");
         File.WriteAllText(Path.Join(system, "ftp.desktop"), "[Desktop Entry]\nName=FTP\nExec=ftp\nMimeType=x-scheme-handler/ftp;\n");
         File.WriteAllText(Path.Join(system, "maps.desktop"), "[Desktop Entry]\nName=Maps\nExec=maps\n");
         File.WriteAllText(Path.Join(system, "actions.desktop"), "[Desktop Entry]\nName=A\nExec=a\n\n[Desktop Action x]\nMimeType=x-scheme-handler/action;\n");
+        // MIME types are matched whatever their case.
+        File.WriteAllText(Path.Join(system, "wiki.desktop"), "[Desktop Entry]\nName=Wiki\nExec=wiki\nMimeType=X-Scheme-Handler/Wiki;\n");
         // The user's own entry of the same id hides the system's: FTP deleted.
         File.WriteAllText(Path.Join(user, "ftp.desktop"), "[Desktop Entry]\nName=FTP\nHidden=true\n");
-        var lists = Path.Join(_root, "mimeapps.list");
-        File.WriteAllText(lists, "[Removed Associations]\nx-scheme-handler/mailto=mail.desktop;\n\n[Added Associations]\nx-scheme-handler/geo=maps.desktop;\n");
-        var entries = new DesktopEntries([user, system], [lists, Path.Join(_root, "missing.list")]);
-        Assert.False(entries.HasSchemeHandler("mailto"));
-        Assert.True(entries.HasSchemeHandler("NEWS"));
-        Assert.False(entries.HasSchemeHandler("irc"));
-        Assert.False(entries.HasSchemeHandler("ftp"));
-        Assert.True(entries.HasSchemeHandler("geo"));
-        Assert.False(entries.HasSchemeHandler("action"));
-        Assert.False(entries.HasSchemeHandler("gopher"));
+        // A missing list file, as most of those looked at are, and the user's list.
+        Directory.CreateDirectory(dirs.ConfigHome);
+        File.WriteAllText(Path.Join(dirs.ConfigHome, "mimeapps.list"),
+            "[Removed Associations]\nx-scheme-handler/mailto=mail.desktop;\n\n[Added Associations]\nX-Scheme-Handler/GEO=maps.desktop;\n");
+        string? Handler(string scheme) => LinuxMimeApps.DefaultFor(LinuxMimeApps.SchemeType(scheme), dirs);
+        Assert.Null(Handler("mailto"));
+        Assert.Equal("kde-news.desktop", Handler("NEWS"));
+        Assert.Null(Handler("irc"));
+        Assert.Null(Handler("telnet"));
+        Assert.Equal("ssh.desktop", Handler("ssh"));
+        Assert.Null(Handler("ftp"));
+        Assert.Equal("maps.desktop", Handler("geo"));
+        Assert.Equal("wiki.desktop", Handler("wiki"));
+        Assert.Null(Handler("action"));
+        Assert.Null(Handler("gopher"));
+
+        // The user's entry of an id hides the system's whatever it lists: the system's news entry no longer counts, nor
+        // does a cache of the system's folder listing it.
+        File.WriteAllText(Path.Join(user, "kde-news.desktop"), "[Desktop Entry]\nName=Not News\nExec=other\n");
+        Assert.Null(Handler("news"));
+        File.WriteAllText(Path.Join(system, "mimeinfo.cache"), "[MIME Cache]\nx-scheme-handler/news=kde-news.desktop;\nx-scheme-handler/ssh=ssh.desktop;\n");
+        Assert.Null(Handler("news"));
+        Assert.Equal("ssh.desktop", Handler("ssh"));
+        // Deleting the program its TryExec names leaves it out, cache or none.
+        File.Delete(Path.Join(_root, "ssh"));
+        Assert.Null(Handler("ssh"));
     }
 }

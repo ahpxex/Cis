@@ -72,7 +72,7 @@ public class NotificationTests
         };
         await desktop.Ui.Run(() => notifications.PostAsync(notification));
         var (_, arguments) = NextNotify(server);
-        Assert.Equal(LinuxPlatform.Identity.Name, arguments[0].AsString());
+        Assert.Equal(LinuxApp.Name, arguments[0].AsString());
         Assert.Equal(0u, arguments[1].AsUInt32());
         Assert.Equal("Buy milk", arguments[3].AsString());
         // The subtitle is the body's first line; the body escaped, the server reading markup.

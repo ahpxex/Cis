@@ -109,7 +109,7 @@ internal static partial class LinuxSystemRun
     /// </summary>
     public static bool RunTool(string name, params string[] arguments)
     {
-        if (FindOnPath(name) is not { } program) return false;
+        if (LinuxPrograms.Find(name) is not { } program) return false;
         var start = new ProcessStartInfo(program)
         {
             UseShellExecute = false,
@@ -136,15 +136,5 @@ internal static partial class LinuxSystemRun
         {
             return false;
         }
-    }
-
-    private static string? FindOnPath(string name)
-    {
-        foreach (var folder in (Environment.GetEnvironmentVariable("PATH") ?? "/usr/bin:/bin").Split(':', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var path = Path.Combine(folder, name);
-            if (File.Exists(path)) return path;
-        }
-        return null;
     }
 }
