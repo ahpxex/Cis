@@ -52,14 +52,15 @@ public sealed class FuzzTests
     ];
 
     /// <summary>
-    /// The real test fonts, and synthetic ones for tables they barely use: the Noto emoji subset has COLR layers,
-    /// solid fills and one gradient, while these reach every paint format, variable paints and clip boxes, sbix
-    /// bitmaps in several strikes, and a collection of variable faces with named instances. Then the layout fonts.
+    /// The real test fonts, and synthetic ones for tables they barely use: the Noto emoji subsets have COLR layers,
+    /// solid fills and one gradient, and CBDT bitmaps in one index format, while these reach every paint format,
+    /// variable paints and clip boxes, sbix bitmaps in several strikes, CBDT bitmaps in every index format, and a
+    /// collection of variable faces with named instances. Then the layout fonts.
     /// </summary>
     private static readonly string[] s_corpus =
     [
         .. TestFonts.All,
-        .. new[] { "colr.ttf", "colr-variable.ttf", "colr-variable-nomap.ttf", "sbix.ttf", "instances.ttc" }.Select(name => System.IO.Path.Combine(SyntheticTests.Directory, name)),
+        .. new[] { "colr.ttf", "colr-variable.ttf", "colr-variable-nomap.ttf", "sbix.ttf", "cbdt.ttf", "instances.ttc" }.Select(name => System.IO.Path.Combine(SyntheticTests.Directory, name)),
         .. s_layoutFonts.Select(TestFonts.Font),
     ];
 

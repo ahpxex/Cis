@@ -57,6 +57,12 @@ internal static unsafe partial class Fontconfig
     /// <summary>Whether the face has outlines, rather than only bitmaps (<c>FC_OUTLINE</c>).</summary>
     public static ReadOnlySpan<byte> Outline => "outline"u8;
 
+    /// <summary>
+    /// Whether the face has color glyphs, as FreeType tells (<c>FT_HAS_COLOR</c>: color bitmaps in CBDT or sbix, or
+    /// COLR layers) (<c>FC_COLOR</c>, fontconfig 2.13.1 and later).
+    /// </summary>
+    public static ReadOnlySpan<byte> Color => "color"u8;
+
     /// <summary>The weight, on fontconfig's scale (<c>FC_WEIGHT</c>).</summary>
     public static ReadOnlySpan<byte> Weight => "weight"u8;
 

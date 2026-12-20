@@ -1,7 +1,14 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Numerics;
 using Cis.Text;
+using Bitmap = Cis.Graphics.Bitmap;
+using CompositeMode = Cis.Graphics.CompositeMode;
 using FontVariation = Cis.Graphics.FontVariation;
+using GlyphColor = Cis.Graphics.GlyphColor;
+using GradientExtend = Cis.Graphics.GradientExtend;
+using GradientStop = Cis.Graphics.GradientStop;
+using IColorGlyphSink = Cis.Graphics.IColorGlyphSink;
 
 namespace Cis.Platform.Linux.Tests;
 
@@ -9,7 +16,7 @@ namespace Cis.Platform.Linux.Tests;
 /// Font discovery through fontconfig, checked against fonts every desktop Linux has (DejaVu, which fontconfig's own
 /// configuration names first for sans-serif where nothing else is preferred) and, where installed, fonts that show
 /// what the others don't: Noto Sans CJK (a collection, ordered by language), Inter Variable (named instances),
-/// WenQuanYi Micro Hei (Chinese family names), Noto Color Emoji (bitmaps only) and URW's Type 1 fonts. The CI job
+/// WenQuanYi Micro Hei (Chinese family names), Noto Color Emoji (color bitmaps only) and URW's Type 1 fonts. The CI job
 /// installs all of them, so nothing is skipped there; on another machine a test that needs a font it lacks says so.
 /// </summary>
 public class FontTests
@@ -152,12 +159,37 @@ public class FontTests
             Assert.All(list, f => Assert.True(IsOpenType(f.Path), f.Path));
             Assert.DoesNotContain(list, f => f.FamilyName.Equals(font.FamilyName, StringComparison.OrdinalIgnoreCase));
             Assert.Equal(list.Count, list.Select(f => f.FamilyName).Distinct(StringComparer.OrdinalIgnoreCase).Count());
-            // Bitmap-only faces (Noto Color Emoji's CBDT) are no face layout can draw from, so none hides one that can.
-            Assert.DoesNotContain(list, f => f.FamilyName == "Noto Color Emoji");
         }
         // A font the system doesn't list (an app's own, given by its path) falls back as a regular one does.
         var own = new SystemFont("/nowhere/Own.ttf", "Own-Regular", "Own Sans");
         Assert.NotEmpty(_fonts.GetFallbackFonts(own, "en"));
+    }
+
+    /// <summary>
+    /// Emoji fall back to Noto Color Emoji, whose glyphs are only color bitmaps (CBDT's PNG images, no outlines): it is
+    /// among the faces layout draws from, in every language's list, and draws an emoji in color.
+    /// </summary>
+    [Fact]
+    public void Emoji_fall_back_to_the_color_emoji_face_which_draws_them_in_color()
+    {
+        if (_fonts.GetFamily("Noto Color Emoji").Count == 0) Assert.Skip("Noto Color Emoji isn't installed (fonts-noto-color-emoji).");
+        var font = _fonts.GetInterfaceFont()!;
+        foreach (var language in (string[])["", "en-US", "zh-Hans", "ja", "ar"])
+        {
+            Assert.Contains(_fonts.GetFallbackFonts(font, language), f => f.FamilyName == "Noto Color Emoji");
+        }
+        var emoji = _fonts.GetFallbackFonts(font, "en-US").First(f => f.FamilyName == "Noto Color Emoji");
+        var face = FontFile.LoadFace(emoji.Path, emoji.PostScriptName, emoji.FamilyName, emoji.IsImmutable);
+        // As distributions install it, Noto Color Emoji is CBDT bitmaps alone (the COLRv1 build has outlines).
+        Assert.False(face.HasOutlines);
+        var typeface = new Typeface(face);
+        Assert.True(face.TryGetGlyph(0x1F600, out var grin));
+        Assert.True(typeface.IsColorGlyph(grin));
+        var sink = new ImageSink();
+        Assert.True(typeface.TryGetColorGlyph(grin, 32, sink));
+        Assert.Equal(1, sink.Images);
+        Assert.False(typeface.GetGlyphBounds(grin).IsEmpty);
+        Assert.True(typeface.GetAdvanceWidth(grin) > 0);
     }
 
     [Fact]
@@ -234,7 +266,8 @@ public class FontTests
         foreach (var failure in failures) output?.WriteLine(failure);
         foreach (var guess in guesses) output?.WriteLine($"Found by family only: {guess}");
 
-        Assert.All(failures, f => Assert.Matches(@": The font has only embedded bitmaps \((CBDT|EBDT)\), which are not supported\.$", f));
+        // Faces with only color bitmaps (Noto Color Emoji's CBDT) load; only those with only other bitmaps don't.
+        Assert.All(failures, f => Assert.Matches(@": The font has only embedded bitmaps \(EBDT\), which are not supported\.$", f));
         Assert.Empty(guesses);
     }
 
@@ -297,6 +330,32 @@ public class FontTests
             _ = typeface.GetGlyphBounds(glyph);
             _ = typeface.GetAdvanceWidth(glyph);
         }
+    }
+
+    /// <summary>Counts the images a color glyph draws; any other paint operation is not what a bitmap glyph draws.</summary>
+    private sealed class ImageSink : IColorGlyphSink
+    {
+        public int Images { get; private set; }
+
+        public void DrawImage(Bitmap image, Rect destination)
+        {
+            Assert.True(image.Width > 0 && image.Height > 0 && !destination.IsEmpty);
+            Images++;
+        }
+
+        public void PushTransform(Matrix3x2 transform) => Unexpected();
+        public void PopTransform() => Unexpected();
+        public void PushClipGlyph(ushort glyphId) => Unexpected();
+        public void PushClipRect(Rect rect) => Unexpected();
+        public void PopClip() => Unexpected();
+        public void PushLayer() => Unexpected();
+        public void PopLayer(CompositeMode mode) => Unexpected();
+        public void FillSolid(GlyphColor color) => Unexpected();
+        public void FillLinearGradient(Point p0, Point p1, Point p2, ReadOnlySpan<GradientStop> stops, GradientExtend extend) => Unexpected();
+        public void FillRadialGradient(Point c0, float r0, Point c1, float r1, ReadOnlySpan<GradientStop> stops, GradientExtend extend) => Unexpected();
+        public void FillSweepGradient(Point center, float startAngle, float endAngle, ReadOnlySpan<GradientStop> stops, GradientExtend extend) => Unexpected();
+
+        private static void Unexpected() => Assert.Fail("A bitmap glyph draws only its image.");
     }
 
     private static bool IsCollection(string path) => Tag(path) == 0x74746366;

@@ -4,7 +4,7 @@ namespace Cis.Graphics;
 
 /// <summary>
 /// Receives a color glyph as a sequence of paint operations, in font units with y pointing up. A typeface emits
-/// them from its color data (COLR layers and paint graphs, or sbix bitmaps); renderers rasterize them through a
+/// them from its color data (COLR layers and paint graphs, or sbix and CBDT bitmaps); renderers rasterize them through a
 /// compositor, tests record them, and a bounds sink measures them.
 /// </summary>
 /// <remarks>
