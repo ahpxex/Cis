@@ -22,6 +22,8 @@
     <CisAppIcon>Assets/AppIcon.icns</CisAppIcon>
     <!-- Built for Windows, the executable's icon (Cis.targets). -->
     <CisWindowsIcon>Assets/AppIcon.ico</CisWindowsIcon>
+    <!-- Published for Linux, the icon in the app folder's share folder (Cis.targets). -->
+    <CisLinuxIcon>Assets/AppIcon.png</CisLinuxIcon>
   </PropertyGroup>
   <!-- Links such as cis-todo://show/today open in it (TodoLink, TodoApp.OnOpenUrls). -->
   <ItemGroup>
