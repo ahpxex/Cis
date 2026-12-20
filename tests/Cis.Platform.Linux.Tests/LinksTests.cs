@@ -140,6 +140,7 @@ public sealed class LinksTests
     [InlineData("/opt/50%/notes", "/opt/50%%/notes")]
     [InlineData("/opt/a=b/notes", "/opt/a=b/notes")]
     [InlineData("/opt/(x)/notes;", "\"/opt/(x)/notes;\"")]
+    [InlineData("", "\"\"")]
     public void A_commands_program_is_quoted_where_the_specification_asks_and_read_back(string program, string quoted)
     {
         Assert.Equal(quoted, LinuxDesktopEntry.QuoteArgument(program));
