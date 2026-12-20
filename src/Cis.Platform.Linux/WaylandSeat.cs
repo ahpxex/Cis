@@ -7,8 +7,8 @@ using static Cis.Interop.Linux.Xkb;
 namespace Cis.Platform.Linux;
 
 /// <summary>
-/// A seat: the pointer, keyboard and touch screen the compositor gives the app's surfaces, sent to the view under the
-/// pointer (or the finger) and the view with the keyboard.
+/// A seat: the pointer, keyboard, touch screen and tablets the compositor gives the app's surfaces, sent to the view
+/// under the pointer (or the finger, or the tablet's tool) and the view with the keyboard.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -19,8 +19,9 @@ namespace Cis.Platform.Linux;
 /// as a gesture that ends with <c>axis_stop</c>. While a button is held the compositor keeps the pointer on the
 /// surface it pressed (an implicit grab), so a drag goes on outside the window; the
 /// <see cref="PointerTracker"/> holds a leave back until the last button is released. The touchpad's pinches and
-/// held fingers come as gestures of the pointer's (<see cref="TouchpadGestures{TTarget}"/>), and the touch screen's
-/// fingers as pointers of their own (<see cref="TouchContacts{TTarget}"/>).
+/// held fingers come as gestures of the pointer's (<see cref="TouchpadGestures{TTarget}"/>), the touch screen's fingers
+/// as pointers of their own (<see cref="TouchContacts{TTarget}"/>), and a tablet's tools as pens the window follows with
+/// the mouse (<see cref="TabletToolInput{TTarget}"/>).
 /// </para>
 /// <para>
 /// Keys come as event codes, their position; the keymap the compositor sends makes them keys and text
@@ -88,8 +89,8 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
 
     /// <summary>
     /// Makes the seat's objects that come from managers bound so far (its data device, its text input, its pointer's
-    /// gestures), each once: the
-    /// registry announces globals in the compositor's order, so a manager can come after the seat.
+    /// gestures, its tablets), each once: the registry announces globals in the compositor's order, so a manager can
+    /// come after the seat.
     /// </summary>
     public void BindManaged()
     {
@@ -101,6 +102,7 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         if (_textInput is null && _wayland.TextInputManager != 0) _textInput = new WaylandTextInput(this, _wayland.TextInputManager);
         BindPrimaryDevice();
         BindGestures();
+        BindTablets();
     }
 
     /// <summary>The seat's text input, where the compositor has text input (<c>zwp_text_input_manager_v3</c>).</summary>
@@ -283,10 +285,14 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         if (!view.IsClosed) view.StartMomentum(velocity, _mouse.Position, Modifiers);
     }
 
-    /// <summary>Shows the pointer shape on the window under the pointer, if it is <paramref name="view"/>.</summary>
+    /// <summary>Shows the pointer shape on the window under the pointer or a tablet's tool, if it is <paramref name="view"/>.</summary>
     public void OnCursorChanged(LinuxView view)
     {
         if (_mouse.View == view) ApplyCursor(_mouse, view);
+        foreach (var tool in _tools)
+        {
+            if (tool.Pointing.View == view) ApplyCursor(tool.Pointing, view);
+        }
     }
 
     /// <summary>The user's pointer theme changed: a pointer shown from it shows again.</summary>
@@ -294,6 +300,11 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
     {
         _mouse.ShownShape = null;
         if (_mouse.View is { } view && Usable(view)) ApplyCursor(_mouse, view);
+        foreach (var tool in _tools)
+        {
+            tool.Pointing.ShownShape = null;
+            if (tool.Pointing.View is { } toolView && Usable(toolView)) ApplyCursor(tool.Pointing, toolView);
+        }
     }
 
     // ---- the keyboard ------------------------------------------------------------------------------------------
@@ -488,6 +499,7 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         if (_mouse.View == view) _mouse.View = null;
         _touchContacts?.Forget(view);
         _touchpadGestures?.Forget(view);
+        foreach (var tool in _tools) tool.Forget(view);
         if (_keyboardView != view) return;
         _keyboardView = null;
         _keysDown.Clear();
@@ -533,6 +545,7 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         if (_mouse.CursorSurface != 0) WlSurface.Destroy(_mouse.CursorSurface);
         _mouse.CursorSurface = 0;
         if (_touch != 0) ReleaseTouch();
+        ReleaseTablets();
         if (_keyboard != 0) ReleaseKeyboard();
         _textInput?.Dispose();
         _textInput = null;

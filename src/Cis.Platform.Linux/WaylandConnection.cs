@@ -47,6 +47,7 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
     public nint Activation { get; private set; }
     public nint PointerGestures { get; private set; }
     public uint PointerGesturesVersion { get; private set; }
+    public nint TabletManager { get; private set; }
     public nint IdleInhibitManager { get; private set; }
     public nint Exporter { get; private set; }
     public nint DialogManager { get; private set; }
@@ -322,6 +323,10 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
             case "zwp_pointer_gestures_v1":
                 PointerGesturesVersion = Math.Min(version, ZwpPointerGesturesV1.Version);
                 PointerGestures = Bind(name, ZwpPointerGesturesV1.Interface, PointerGesturesVersion);
+                foreach (var seat in _seats) seat.BindManaged();
+                break;
+            case "zwp_tablet_manager_v2":
+                TabletManager = Bind(name, ZwpTabletManagerV2.Interface, 1);
                 foreach (var seat in _seats) seat.BindManaged();
                 break;
             case "zwp_idle_inhibit_manager_v1":

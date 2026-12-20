@@ -7,11 +7,20 @@ namespace Cis.Platform.Linux;
 /// the seat's pointer and its tablets' tools.
 /// </summary>
 /// <remarks>
+/// <para>
+/// A window's tracker follows one pointer at a time, as on macOS and Windows: a tablet's tool in proximity over the
+/// window is its pointer. As the tool comes, the mouse there leaves (so the pen enters as a pointer of its own, and
+/// what the mouse hovered is left); while the tool stays, the seat's pointer isn't delivered to the window (wlroots
+/// moves its cursor with the tool and sends the pointer's motion as it does, an echo of the tool's); once the tool
+/// goes, the mouse enters again where it is.
+/// </para>
+/// <para>
 /// A press may be the window's frame's (its title bar, its edges: <see cref="LinuxView.TakePress"/>), which then has
 /// its release too; one of the primary button may start a drag, as may a move while it is held. A press stops a
 /// scroll's momentum where it is, as a finger on a moving list does. Each device shows its own pointer shape: by name
 /// where the compositor has <c>cursor-shape-v1</c>, else as an image of the user's theme at the window's scale, on a
 /// surface of its own (the protocol lets a surface be one tool's cursor only).
+/// </para>
 /// </remarks>
 internal sealed partial class WaylandSeat
 {
@@ -51,6 +60,17 @@ internal sealed partial class WaylandSeat
         public nint CursorSurface;
     }
 
+    /// <summary>Whether <paramref name="view"/>'s tracker follows <paramref name="device"/>: a tool always, the seat's pointer while no tool is over the window.</summary>
+    private bool Follows(Pointing device, LinuxView view)
+    {
+        if (device.IsTool) return true;
+        foreach (var tool in _tools)
+        {
+            if (tool.Pointing.View == view) return false;
+        }
+        return true;
+    }
+
     private void PointingEntered(Pointing device, LinuxView? view, uint serial, Point position, KeyModifiers modifiers, TimeSpan time)
     {
         device.EnterSerial = serial;
@@ -59,21 +79,45 @@ internal sealed partial class WaylandSeat
         device.FramePresses = PointerButtons.None;
         device.ShownShape = null;
         if (view is null) return;
+        // Each device shows its own shape, whichever the window follows.
         ApplyCursor(device, view);
-        if (Usable(view)) view.Pointer.Entered(position, modifiers, time, device.Type);
+        if (!Usable(view) || !Follows(device, view)) return;
+        // A tool coming over the window takes over from the mouse there: the mouse leaves first.
+        if (device.IsTool && _mouse.View == view && !OtherToolOn(device, view))
+        {
+            view.Pointer.Exited(_mouse.Position, modifiers, time);
+            if (view.IsClosed) return;
+        }
+        view.Pointer.Entered(position, modifiers, time, device.Type);
+    }
+
+    /// <summary>Whether a tool other than <paramref name="device"/> is over <paramref name="view"/>.</summary>
+    private bool OtherToolOn(Pointing device, LinuxView view)
+    {
+        foreach (var tool in _tools)
+        {
+            if (tool.Pointing != device && tool.Pointing.View == view) return true;
+        }
+        return false;
     }
 
     private void PointingLeft(Pointing device, KeyModifiers modifiers, TimeSpan time)
     {
         var view = device.View;
         device.View = null;
-        if (view is not null && Usable(view)) view.Pointer.Exited(device.Position, modifiers, time);
+        if (view is null || !Usable(view) || !Follows(device, view)) return;
+        view.Pointer.Exited(device.Position, modifiers, time);
+        // The last tool going gives the window back to the mouse, where it is now.
+        if (device.IsTool && _mouse.View == view && Follows(_mouse, view) && !view.IsClosed)
+        {
+            view.Pointer.Entered(_mouse.Position, modifiers, time, _mouse.Type);
+        }
     }
 
     private void PointingMoved(Pointing device, Point position, KeyModifiers modifiers, float pressure, TimeSpan time)
     {
         device.Position = position;
-        if (device.View is not { } view || !Usable(view)) return;
+        if (device.View is not { } view || !Usable(view) || !Follows(device, view)) return;
         view.OnFramePointerMoved(position);
         if (view.IsClosed) return;
         ApplyCursor(device, view);
@@ -108,6 +152,18 @@ internal sealed partial class WaylandSeat
             return;
         }
         view.Pointer.Released(button, device.Position, device.Type, modifiers, time, _presses.Count);
+    }
+
+    /// <summary>The device's buttons were taken away (a tool left for another window with them held): they are cancelled.</summary>
+    private void PointingCancelled(Pointing device, TimeSpan time)
+    {
+        if (device.View is not { } view || !Usable(view)) return;
+        if (device.FramePresses != PointerButtons.None)
+        {
+            device.FramePresses = PointerButtons.None;
+            view.EndFramePress();
+        }
+        view.Pointer.Cancel(time);
     }
 
     /// <summary>
