@@ -4,7 +4,8 @@ namespace Cis.Rendering.OpenGL;
 
 /// <summary>
 /// An initialized EGL display shared by every renderer made on the same platform and native display, counted so that
-/// the last renderer to let go of it terminates it.
+/// the last renderer to let go of it terminates it, and keeping the contexts its renderers are done with for the next
+/// ones (<see cref="GLContext"/>) until then.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,6 +25,7 @@ internal sealed class EglDisplay
     private static readonly Lock s_lock = new();
     private static readonly List<EglDisplay> s_open = new();
 
+    private readonly List<GLContext> _idle = new();
     private int _references;
 
     private EglDisplay(int platform, nint native, nint handle, int major, int minor, string? extensions)
@@ -88,14 +90,52 @@ internal sealed class EglDisplay
         }
     }
 
-    /// <summary>Counts one use fewer, terminating the display when none is left.</summary>
+    /// <summary>
+    /// Counts one use fewer; when none is left, destroys the idle contexts and terminates the display, as no renderer
+    /// is left to want them and the native display may go away.
+    /// </summary>
     public void Release()
     {
         lock (s_lock)
         {
             if (--_references > 0) return;
             s_open.Remove(this);
+            foreach (var context in _idle) context.Destroy();
+            _idle.Clear();
             _ = Egl.eglTerminate(Handle);
+        }
+    }
+
+    /// <summary>
+    /// An idle context of this display's made with <paramref name="config"/> and, for tests, as a debug context
+    /// (<paramref name="debug"/>), taken out of the idle ones for a renderer; null when there is none.
+    /// </summary>
+    public GLContext? TakeIdleContext(nint config, bool debug)
+    {
+        lock (s_lock)
+        {
+            // The one kept last, whose memory was touched most recently.
+            for (var i = _idle.Count - 1; i >= 0; i--)
+            {
+                var context = _idle[i];
+                if (context.Config != config || context.IsDebug != debug) continue;
+                _idle.RemoveAt(i);
+                return context;
+            }
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Keeps <paramref name="context"/>, which a renderer is done with and which is current nowhere, for the next
+    /// renderer on this display. The caller still holds the display.
+    /// </summary>
+    public void KeepIdleContext(GLContext context)
+    {
+        lock (s_lock)
+        {
+            if (_references <= 0) throw new InvalidOperationException("An idle context was given to a display nothing holds.");
+            _idle.Add(context);
         }
     }
 

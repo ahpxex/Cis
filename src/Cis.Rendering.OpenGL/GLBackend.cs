@@ -485,7 +485,8 @@ internal sealed unsafe class GLBackend : IGpuBackend
         _textureCount = _uploadBufferCount = 0;
         _textureBytes = _uploadBufferBytes = 0;
         _emptyTexture = 0;
-        // The window surface goes with the context, before the presenter destroys the window it was made on.
+        // Every object this backend made on the context is deleted above, so the context can go on to the next renderer
+        // as it was made; the window surface goes first, before the presenter destroys the window it was made on.
         _device.Dispose();
         _presenter?.Dispose();
     }
