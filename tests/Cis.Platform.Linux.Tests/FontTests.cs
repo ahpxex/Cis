@@ -118,8 +118,8 @@ public class FontTests
         Assert.DoesNotContain("Italic", font.PostScriptName, StringComparison.Ordinal);
         Assert.DoesNotContain("Oblique", font.PostScriptName, StringComparison.Ordinal);
         Assert.DoesNotContain("Bold", font.PostScriptName, StringComparison.Ordinal);
-        // The distribution's fonts are root's, in /usr.
-        if (font.Path.StartsWith("/usr/share/", StringComparison.Ordinal)) Assert.True(font.IsImmutable, font.Path);
+        // It is mapped as the rules say its file may be (FontFileRulesTests tests them).
+        Assert.Equal(FontFileRules.IsImmutable(font.Path), font.IsImmutable);
         // It is what fontconfig matches for sans-serif, where its command is installed.
         if (Run("fc-match", "-f", "%{file}", "sans-serif:weight=regular:slant=roman") is { } matched && IsOpenType(matched))
             Assert.Equal(matched, font.Path);
