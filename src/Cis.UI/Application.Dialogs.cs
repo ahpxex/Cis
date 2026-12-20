@@ -7,20 +7,68 @@ namespace Cis.UI;
 // app's windows and tell it each pick.
 public partial class Application
 {
+    // The app's alert while the UI draws it (where the system has no message box).
+    private DrawnAlert? _drawnAlert;
+
     /// <summary>
     /// Asks the user with the system's alert, not attached to any window (for one about a window, use
     /// <see cref="Window.ShowAlertAsync"/>): which button they pressed, and whether they checked the suppression check
     /// box (<see cref="AlertOptions.SuppressionText"/>). No window takes input until it is answered.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The alert has the system's look, and its order of buttons: the first is the default (Return presses it), a
     /// cancel button answers Escape. For a question inside a window, styled as the app, use <c>Dialog</c> or
     /// <c>Confirm</c>.
+    /// </para>
+    /// <para>
+    /// Where the system has no message box (<see cref="IPlatform.HasAlerts"/> false, as on Linux), the app draws it in
+    /// a window of its own, as <see cref="Window.ShowAlertAsync"/> does: the one with the keyboard, else the first open
+    /// one without a dialog up. The content of the app's other windows open then is inert until it is answered (seen,
+    /// but not used), and the answer is -1 when the window it is drawn in closes first.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The options say nothing, or have no button or two cancel buttons.</exception>
-    /// <exception cref="InvalidOperationException">The app hasn't launched yet, or its alert is up already.</exception>
-    public Task<AlertResult> ShowAlertAsync(AlertOptions options) =>
-        (_platform ?? throw new InvalidOperationException("The app hasn't launched yet.")).ShowAlertAsync(options);
+    /// <exception cref="InvalidOperationException">
+    /// The app hasn't launched yet, or its alert is up already; where it is drawn, the app has no open window with
+    /// content and no dialog up to draw it in.
+    /// </exception>
+    public Task<AlertResult> ShowAlertAsync(AlertOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var platform = _platform ?? throw new InvalidOperationException("The app hasn't launched yet.");
+        if (platform.HasAlerts) return platform.ShowAlertAsync(options);
+        options.Validate();
+        if (_drawnAlert is not null) throw new InvalidOperationException("The app's alert is up already.");
+        var window = _windows.Find(w => w.HasFocus && CanDrawAlert(w)) ?? _windows.Find(CanDrawAlert)
+            ?? throw new InvalidOperationException("The system has no message box (IPlatform.HasAlerts is false), and the app has no open window with content and no dialog up to draw its alert in.");
+        var alert = window.DrawAlert(options);
+        _drawnAlert = alert;
+        // The app's other windows take no input until it is answered: their content is inert meanwhile.
+        var held = new List<Element>();
+        foreach (var other in _windows)
+        {
+            if (other == window || other.Content is not { IsInert: false } content) continue;
+            content.IsInert = true;
+            held.Add(content);
+        }
+        return Answered(alert, held);
+    }
+
+    private static bool CanDrawAlert(Window window) => window.IsOpen && window.Content is not null && !window.IsDialogUp;
+
+    private async Task<AlertResult> Answered(DrawnAlert alert, List<Element> held)
+    {
+        try
+        {
+            return await alert.Result.ConfigureAwait(true);
+        }
+        finally
+        {
+            foreach (var content in held) content.IsInert = false;
+            _drawnAlert = null;
+        }
+    }
 
     /// <summary>Whether the system has a color panel (<see cref="ShowColorPanel(Color, Action{Color}, bool, Action?)"/>); false before launch.</summary>
     public bool HasColorPanel => _platform?.ColorPanel is not null;

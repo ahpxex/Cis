@@ -912,6 +912,7 @@ public partial class Window : IViewHandler
     {
         ArgumentNullException.ThrowIfNull(options);
         var view = _view ?? throw new InvalidOperationException("The window isn't open, so it can't show a dialog.");
+        ThrowIfAlertDrawn();
         return view.OpenFilesAsync(options);
     }
 
@@ -926,6 +927,7 @@ public partial class Window : IViewHandler
     {
         ArgumentNullException.ThrowIfNull(options);
         var view = _view ?? throw new InvalidOperationException("The window isn't open, so it can't show a dialog.");
+        ThrowIfAlertDrawn();
         return view.SaveFileAsync(options);
     }
 
@@ -939,6 +941,7 @@ public partial class Window : IViewHandler
     {
         ArgumentNullException.ThrowIfNull(options);
         var view = _view ?? throw new InvalidOperationException("The window isn't open, so it can't show a dialog.");
+        ThrowIfAlertDrawn();
         return view.OpenFolderAsync(options);
     }
 
@@ -948,24 +951,53 @@ public partial class Window : IViewHandler
     /// when the window closed meanwhile. The window takes no input while it is up.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The alert has the system's look and order of buttons: the first is the default (Return presses it), a cancel
     /// button answers Escape. For a question styled as the app, use <c>Dialog</c> or <c>Confirm</c>; for one not about
     /// any window, <see cref="Application.ShowAlertAsync"/>.
+    /// </para>
+    /// <para>
+    /// Where the system has no message box (<see cref="IPlatform.HasAlerts"/> false, as on Linux), the window draws the
+    /// alert itself, over its dimmed content as a <c>Dialog</c> is, with the same answers: its buttons laid out as the
+    /// app's dialogs lay theirs out (the default last), Return and Escape as above.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The options say nothing, or have no button or two cancel buttons.</exception>
-    /// <exception cref="InvalidOperationException">The window isn't open, or a dialog of it is up already.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The window isn't open, a dialog of it is up already, or (where the alert is drawn) it has no content to draw it over.
+    /// </exception>
     public Task<AlertResult> ShowAlertAsync(AlertOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         var view = _view ?? throw new InvalidOperationException("The window isn't open, so it can't show an alert.");
-        return view.ShowAlertAsync(options);
+        ThrowIfAlertDrawn();
+        if (_platform!.HasAlerts) return view.ShowAlertAsync(options);
+        options.Validate();
+        if (view.IsDialogUp) throw new InvalidOperationException("A dialog of the window (a file dialog, an alert or the print panel) is up already.");
+        return DrawAlert(options).Result;
     }
 
     /// <summary>
     /// Whether a dialog of the window (a file dialog, an alert) is up: it takes no input meanwhile, and can't show
     /// another until it is answered. False while it isn't open.
     /// </summary>
-    public bool IsDialogUp => _view?.IsDialogUp ?? false;
+    public bool IsDialogUp => (_view?.IsDialogUp ?? false) || _drawnAlert is { IsOpen: true };
+
+    /// <summary>The alert drawn over the window while it is up (<see cref="ShowAlertAsync"/> where the system has none).</summary>
+    private DrawnAlert? _drawnAlert;
+
+    /// <summary>Draws <paramref name="options"/> over the window's content: the window's alert, or the app's shown in it.</summary>
+    internal DrawnAlert DrawAlert(AlertOptions options)
+    {
+        var alert = DrawnAlert.Show(this, options);
+        _drawnAlert = alert;
+        return alert;
+    }
+
+    private void ThrowIfAlertDrawn()
+    {
+        if (_drawnAlert is { IsOpen: true }) throw new InvalidOperationException("An alert of the window is up already.");
+    }
 
     /// <summary>
     /// Opens <paramref name="url"/> in the app the system has for it, a browser for a web address
