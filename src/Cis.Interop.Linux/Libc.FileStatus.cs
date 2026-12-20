@@ -56,6 +56,18 @@ internal static unsafe partial class Libc
     [LibraryImport(Library, SetLastError = true)]
     public static partial byte* realpath(byte* path, byte* resolved);
 
+    /// <summary>The absolute path of <paramref name="path"/> with every link, <c>.</c> and <c>..</c> resolved (<see cref="realpath"/>); null if it can't be (a part is missing).</summary>
+    public static string? RealPath(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var bytes = Utf8Z(path);
+        var resolved = stackalloc byte[PATH_MAX];
+        fixed (byte* p = bytes)
+        {
+            return realpath(p, resolved) is null ? null : Marshal.PtrToStringUTF8((nint)resolved);
+        }
+    }
+
     /// <summary>A timestamp of <see cref="Statx"/> (<c>struct statx_timestamp</c>).</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct StatxTimestamp

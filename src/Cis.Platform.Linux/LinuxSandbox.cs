@@ -9,6 +9,12 @@ namespace Cis.Platform.Linux;
 /// </remarks>
 internal static class LinuxSandbox
 {
-    /// <summary>Whether the app runs in a Flatpak (<c>/.flatpak-info</c>) or a Snap (<c>SNAP</c> set).</summary>
-    public static bool IsSandboxed { get; } = File.Exists("/.flatpak-info") || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SNAP"));
+    /// <summary>Whether the app runs in a Flatpak: Flatpak gives every sandbox <c>/.flatpak-info</c>.</summary>
+    public static bool IsFlatpak { get; } = File.Exists("/.flatpak-info");
+
+    /// <summary>Whether the app runs as a Snap: snapd sets <c>SNAP</c> to where the snap is mounted.</summary>
+    public static bool IsSnap { get; } = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SNAP"));
+
+    /// <summary>Whether the app runs in a Flatpak (<see cref="IsFlatpak"/>) or a Snap (<see cref="IsSnap"/>).</summary>
+    public static bool IsSandboxed => IsFlatpak || IsSnap;
 }

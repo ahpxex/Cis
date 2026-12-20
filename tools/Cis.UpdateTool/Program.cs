@@ -30,7 +30,9 @@ using Cis.UpdateTool;
 //       Prints the feed's JSON, signed or not, without checking it.
 //
 // A macOS archive is the app bundle zipped with its folder: ditto -c -k --keepParent "Notes.app" Notes-1.4.0.zip
-// (ditto keeps the symbolic links and the code signatures that live in extended attributes). Exit code 0 is success,
+// (ditto keeps the symbolic links and the code signatures that live in extended attributes). A Linux archive is the
+// app's folder (the one dotnet publish -r linux-* writes, with its cis-app.json) in a gzip-compressed tar archive:
+// tar -czf Notes-1.4.0.tar.gz -C publish Notes (tar keeps the modes and the symbolic links). Exit code 0 is success,
 // 1 a failure (said on stderr), 2 a wrong command line.
 
 return Tool.Run(args, Console.Out, Console.Error);
