@@ -323,6 +323,14 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends fontconfig fonts-dejavu-core fonts-noto-cjk fonts-inter-variable \
             fonts-wqy-microhei fonts-dejavu-extra fonts-noto-color-emoji fonts-urw-base35
 
+      # What the window tests and the OpenGL renderer's run in: a headless sway the window tests start themselves (with
+      # its virtual keyboard, pointer and input method), wl-clipboard as the other client of the clipboard, and Mesa's
+      # llvmpipe for OpenGL 4.5 through EGL, so neither skips here (CIS_REQUIRE_SWAY, CIS_REQUIRE_OPENGL).
+      - name: Install a compositor and OpenGL
+        run: |
+          sudo apt-get install -y -q --no-install-recommends sway wl-clipboard libwayland-client0 libwayland-egl1 libxkbcommon0 \
+            libegl1 libegl-mesa0 libgl1-mesa-dri libgl1
+
       - name: Build
         run: dotnet build Cis.slnx -c Release
 
@@ -330,6 +338,9 @@ jobs:
         run: dotnet format Cis.slnx --verify-no-changes --severity warn --no-restore
 
       - name: Test
+        env:
+          CIS_REQUIRE_SWAY: "1"
+          CIS_REQUIRE_OPENGL: "1"
         run: dotnet test Cis.slnx -c Release --no-build -- --filter-not-trait "Category=Timed"
 
       - name: Keep the test results
