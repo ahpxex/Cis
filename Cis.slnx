@@ -63,6 +63,7 @@
     <Project Path="tests/Cis.Rendering.D3D11.Tests/Cis.Rendering.D3D11.Tests.csproj" />
     <Project Path="tests/Cis.Rendering.Gpu.Testing/Cis.Rendering.Gpu.Testing.csproj" />
     <Project Path="tests/Cis.Rendering.Metal.Tests/Cis.Rendering.Metal.Tests.csproj" />
+    <Project Path="tests/Cis.Rendering.OpenGL.Tests/Cis.Rendering.OpenGL.Tests.csproj" />
     <Project Path="tests/Cis.Rendering.Software.Tests/Cis.Rendering.Software.Tests.csproj" />
     <Project Path="tests/Cis.SnapshotReview.Tests/Cis.SnapshotReview.Tests.csproj" />
     <Project Path="tests/Cis.Settings.Tests/Cis.Settings.Tests.csproj" />
