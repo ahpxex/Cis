@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsCisLibrary>true</IsCisLibrary>
+    <Description>Linux interop used by the Linux backends: the C library, Wayland, EGL and OpenGL, xkbcommon, fontconfig and D-Bus.</Description>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Linux-only: see Properties/AssemblyInfo.cs ([assembly: SupportedOSPlatform("linux")]). -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Interop surface is an implementation detail shared only with the Linux backends and their tests. -->
+    <InternalsVisibleTo Include="Cis.Interop.Linux.Tests" />
+    <InternalsVisibleTo Include="Cis.Rendering.OpenGL" />
+    <InternalsVisibleTo Include="Cis.Rendering.OpenGL.Tests" />
+    <InternalsVisibleTo Include="Cis.Platform.Linux" />
+    <InternalsVisibleTo Include="Cis.Platform.Linux.Tests" />
+    <InternalsVisibleTo Include="Cis.Platform.Linux.WindowTests" />
+  </ItemGroup>
+
+</Project>

@@ -1093,7 +1093,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 - 改变大小时同步出帧。
 - 设备丢失（驱动更新、TDR）后重建。
 
-**Linux 待定**：Vulkan 加自己生成的 SPIR-V，还是 OpenGL；CI 上用 lavapipe 还是 llvmpipe。Windows 做完再定。
+**Linux**：OpenGL 4.5 core，GLSL 由驱动编译，CI 上用 llvmpipe（见 2.3）。
 
 ### 2.2 Windows 后端 `Cis.Platform.Windows`
 
@@ -1254,12 +1254,30 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 
 ### 2.3 Linux 后端
 
-Wayland（以及是否支持 X11）、xkbcommon、IME、fontconfig、用 AT-SPI 支持无障碍。Windows 做完后细化。
+2026-12-21 开始。已定（理由写在每条后面）：
 
-**待决定**：
-- Linux 上哪些库算“系统库”（libwayland-client、xkbcommon、fontconfig、Vulkan loader）。
-- 是否支持 X11。
-- `SystemNames` 在 Linux 上的称呼：没有统一的文件管理器名（“Show in Folder”这样的整句不点名），设置应用和放图标、状态项的地方随桌面环境（GNOME、KDE）不同，读桌面环境还是取通用的说法。
+- **只做 Wayland，不做 X11**。GNOME 50 和 KDE Plasma 6.8 已去掉 X11 会话，Ubuntu、Fedora 默认是 Wayland；X11 是另一整套后端（XCB、XIM、另一套剪贴板和拖放），换不来多少用户。以后真有需要再加，平台接口不挡它。
+- **GPU 用 OpenGL 4.5 core，经 EGL**，同一个 `GpuRenderer` 核心加 `GLBackend`。着色器是 GLSL 4.50，运行时由驱动编译，同 Metal 的 `newLibraryWithSource` 和 D3D11 的系统编译器；与 MSL、HLSL 逐段对应，同一批基准图按误差比较。不用 Vulkan：它只收 SPIR-V，系统里没有把着色器编成 SPIR-V 的编译器，要么带第三方编译器，要么自己写一个；渲染器用到的 GPU 能力很少（一条 pipeline、实例化、纹理上传、呈现），显式 API 的复杂度换不来东西（同 2.1 不用 D3D12 的理由）。Mesa 的各硬件驱动、NVIDIA 的驱动、软件的 llvmpipe 都有 4.5；没有 4.5 的（树莓派之类）用 CPU 渲染器，经 `wl_shm` 呈现，同没有 Metal、D3D11 时一样。CI 和虚拟机上用 llvmpipe。
+- **系统库**：C 库、`libwayland-client`、`libwayland-egl`、`libEGL`（glvnd；GL 的函数经 `eglGetProcAddress` 取）、`libxkbcommon`、`libfontconfig`。这些在每个 Wayland 桌面上都有。
+- **D-Bus 用 C# 自己说**，不用 libdbus：协议简单（认证、消息的编组、方法调用、信号、导出对象、传文件描述符），自己写的能 AOT、在自己的线程上收发，不受 libdbus 的线程规矩限制。门户（xdg-desktop-portal）、无障碍（AT-SPI2）、通知、钥匙串（Secret Service）、状态项（StatusNotifierItem）都走它。
+- **Wayland 协议的绑定由生成器写出**：`tools/Cis.Generators` 的 `wayland-protocols` 读提交进仓库的协议 XML（wayland-protocols，MIT），写出接口表和请求、事件的代码，同 `wayland-scanner`；核心协议的接口表用 `libwayland-client` 自己导出的。请求经不变参的 `wl_proxy_marshal_array_flags`，事件经 `wl_proxy_add_dispatcher` 交给一个回调，按 opcode 分派。
+- **窗口装饰**：合成器给服务端装饰（`xdg-decoration`：KDE、sway）就用；不给（GNOME）就由 Cis.UI 画标题栏和窗口按钮，同 Windows 的叠加标题栏（`HandlerDrawsWindowButtons`），拖动和改大小交给 `xdg_toplevel.move`/`resize`。
+- **`SystemNames`**：读 `XDG_CURRENT_DESKTOP`，GNOME 和 KDE 用它们自己的叫法（Files、Dolphin、Settings、System Settings），别的桌面用通用的说法（“文件管理器”“系统设置”）。
+- **测试**：窗口端到端测试在无头的 sway 里跑（`WLR_BACKENDS=headless`，本机的 OrbStack 虚拟机和 CI 都这样），真实的输入经 `zwp_virtual_keyboard_v1`、`zwlr_virtual_pointer_v1` 送给合成器，输入法由测试扮演（`zwp_input_method_v2`），D-Bus 的测试用自己起的 `dbus-daemon`。真实桌面（GNOME、KDE）上的输入法、Orca 读屏要在真机上手动查。
+
+按能逐步检查的顺序做：
+
+1. **地基**：Linux CI（`ubuntu-latest`）构建并跑不依赖平台的测试，失败的就是适配清单；`Cis.Interop.Linux`；fontconfig 的系统字体（`ISystemFonts`：文件路径、PostScript 名、家族名、命名实例，按语言的回退列表）。
+2. **OpenGL 渲染器** `Cis.Rendering.OpenGL`：EGL 的离屏设备（surfaceless，NVIDIA 用 device 平台）、`GLBackend`、GLSL，与 Metal、D3D11 共用 `Cis.Rendering.Gpu.Testing` 的测试；呈现到 `wl_egl_window`。
+3. **D-Bus**：连接、认证、编组、调用、信号和匹配规则、导出对象、传文件描述符；门户的 `Settings`。
+4. **窗口和出帧**：`wl_display` 的事件循环兼作调度器（`poll` 加 `eventfd`），xdg-shell 的窗口，帧回调，每个窗口一个渲染线程，缩放（`fractional-scale-v1` 加 `viewporter`），装饰，可见性，失败处理；`Cis.Desktop` 选它；窗口端到端测试 `tests/Cis.Platform.Linux.WindowTests`。
+5. **输入**：指针、滚动（含高精度滚轮和触控板）、手势、触摸、数位笔，键盘（xkbcommon 的键位表、组合键），指针形状（`cursor-shape-v1`，没有时读光标主题），自动操作的输入。
+6. **文本输入**：`zwp_text_input_v3`（GNOME、KDE、sway 都有，IBus、Fcitx5 经它工作）。
+7. **剪贴板和拖放**：`wl_data_device`，主选区（中键粘贴）。
+8. **系统设置**：门户 `Settings` 的深浅色、强调色、对比度，减少动态效果、滚动条、文字大小、光标闪烁等输入设置，变了告知。
+9. **无障碍**：AT-SPI2。
+10. **对话框和平台能力**（1.16、1.17）：门户的文件对话框、打开 URL、通知、阻止休眠、打印、截屏和录屏、全局快捷键、开机启动；Secret Service；状态项和程序坞的角标（StatusNotifierItem、Unity LauncherEntry）；`.desktop` 文件、图标和 URL scheme；单实例；崩溃报告；音视频。
+11. **退出**：七个应用的 walk 在真实窗口（无头 sway）上跑通、截图看过；CI 跑冒烟和 NativeAOT 发布后的冒烟。
 
 ### 2.4 三平台一致性
 

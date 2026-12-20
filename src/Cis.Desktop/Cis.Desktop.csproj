@@ -13,6 +13,7 @@
     <ProjectReference Include="../Cis.UI/Cis.UI.csproj" />
     <ProjectReference Include="../Cis.Platform.MacOS/Cis.Platform.MacOS.csproj" />
     <ProjectReference Include="../Cis.Platform.Windows/Cis.Platform.Windows.csproj" />
+    <ProjectReference Include="../Cis.Platform.Linux/Cis.Platform.Linux.csproj" />
   </ItemGroup>
 
 </Project>
