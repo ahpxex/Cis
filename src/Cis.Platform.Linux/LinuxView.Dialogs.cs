@@ -102,6 +102,7 @@ internal sealed partial class LinuxView
         // The dialog has the keyboard and the pointer now, over what the window held.
         _heldFocus = false;
         _pointer.Cancel(LinuxClock.Now);
+        _wayland.CancelTouches(this);
         UpdateFocus();
         return _platform.Dispatcher.Complete(Run());
 

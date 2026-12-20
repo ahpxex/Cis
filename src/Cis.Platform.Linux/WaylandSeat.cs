@@ -7,8 +7,8 @@ using static Cis.Interop.Linux.Xkb;
 namespace Cis.Platform.Linux;
 
 /// <summary>
-/// A seat: the pointer and keyboard the compositor gives the app's surfaces, sent to the view under the pointer and
-/// the view with the keyboard.
+/// A seat: the pointer, keyboard and touch screen the compositor gives the app's surfaces, sent to the view under the
+/// pointer (or the finger) and the view with the keyboard.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -18,7 +18,8 @@ namespace Cis.Platform.Linux;
 /// notch; a touchpad's fingers (<c>axis_source</c> finger or continuous) scroll by the logical units they moved,
 /// as a gesture that ends with <c>axis_stop</c>. While a button is held the compositor keeps the pointer on the
 /// surface it pressed (an implicit grab), so a drag goes on outside the window; the
-/// <see cref="PointerTracker"/> holds a leave back until the last button is released.
+/// <see cref="PointerTracker"/> holds a leave back until the last button is released. The touch screen's fingers
+/// come as pointers of their own (<see cref="TouchContacts{TTarget}"/>).
 /// </para>
 /// <para>
 /// Keys come as event codes, their position; the keymap the compositor sends makes them keys and text
@@ -140,6 +141,16 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         else if (!hasKeyboard && _keyboard != 0)
         {
             ReleaseKeyboard();
+        }
+        var hasTouch = (capabilities & WlSeat.Capability.Touch) != 0;
+        if (hasTouch && _touch == 0)
+        {
+            _touch = WlSeat.GetTouch(_seat);
+            WlTouch.Listen(_touch, this);
+        }
+        else if (!hasTouch && _touch != 0)
+        {
+            ReleaseTouch();
         }
     }
 
@@ -464,6 +475,7 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         _textInput?.OnViewClosing(view);
         _dropTarget?.OnViewClosing(view);
         if (_mouse.View == view) _mouse.View = null;
+        _touchContacts?.Forget(view);
         if (_keyboardView != view) return;
         _keyboardView = null;
         _keysDown.Clear();
@@ -507,6 +519,7 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         if (_pointer != 0) ReleasePointer();
         if (_mouse.CursorSurface != 0) WlSurface.Destroy(_mouse.CursorSurface);
         _mouse.CursorSurface = 0;
+        if (_touch != 0) ReleaseTouch();
         if (_keyboard != 0) ReleaseKeyboard();
         _textInput?.Dispose();
         _textInput = null;

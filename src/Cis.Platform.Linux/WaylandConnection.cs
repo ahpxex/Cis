@@ -184,6 +184,12 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
         foreach (var seat in _seats) seat.OnCursorThemeChanged();
     }
 
+    /// <summary>A dialog of a view came up, which takes the window's input: the seats cancel the fingers on it.</summary>
+    public void CancelTouches(LinuxView view)
+    {
+        foreach (var seat in _seats) seat.CancelTouchesOn(view);
+    }
+
     /// <summary>A view is closing: the seats stop sending it input.</summary>
     public void OnViewClosing(LinuxView view)
     {
