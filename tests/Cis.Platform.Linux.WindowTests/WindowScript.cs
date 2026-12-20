@@ -1,0 +1,615 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using Cis.Graphics;
+
+namespace Cis.Platform.Linux.WindowTests;
+
+/// <summary>
+/// Opens a window and checks the backend in it: frames paced by the compositor and drawn into the window (read back),
+/// the keyboard and pointer as the compositor delivers them from its virtual devices (keys, text through the keymap,
+/// repeating, presses counted in a row, a wheel's notches, a touchpad's scroll), automation's input, the clipboard
+/// with another client (<c>wl-copy</c>, <c>wl-paste</c>), resizing, full screen, the output's scale changing, and
+/// closing as the compositor asks.
+/// </summary>
+/// <remarks>
+/// It expects a wlroots compositor (sway) that floats the window, so it keeps the size it asks for, with one output;
+/// the steps that ask sway for something (its scale, closing the window) need <c>SWAYSOCK</c>. A watchdog
+/// (<see cref="CheckProgress"/>) ends the process when the script stops making progress for <see cref="StallLimit"/>.
+/// </remarks>
+internal sealed class WindowScript(InputDevices devices) : IApplication, IViewHandler
+{
+    /// <summary>The longest wait for the next frame or step.</summary>
+    public static readonly TimeSpan StallLimit = TimeSpan.FromSeconds(15);
+
+    /// <summary>The longest a step waits for what the compositor or another client delivers later.</summary>
+    private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(5);
+
+    private const string Title = "Cis window tests";
+    private const uint BTN_LEFT = 0x110, BTN_RIGHT = 0x111;
+    // Linux event codes of the keys pressed.
+    private const uint KEY_A = 30, KEY_LEFTSHIFT = 42, KEY_LEFTCTRL = 29, KEY_BACKSPACE = 14;
+
+    private static readonly Color s_background = Color.FromRgba(40, 120, 200, 255);
+    private static readonly Color s_red = Color.FromRgba(200, 30, 30, 255);
+
+    private readonly List<string> _failures = [];
+    private readonly List<string> _notChecked = [];
+    private readonly List<PointerEvent> _pointers = [];
+    private readonly List<KeyEvent> _keys = [];
+    private readonly List<ScrollEvent> _scrolls = [];
+    private readonly List<bool> _focusChanges = [];
+    private readonly List<WindowPlacement> _placements = [];
+    private readonly DrawingContext _context = new();
+    private readonly TextRecorder _text = new();
+    private IPlatform? _platform;
+    private LinuxView? _view;
+    private TaskCompletionSource? _frame;
+    private int _frames;
+    private bool _focused;
+    private bool _closed;
+    private bool _mayClose;
+    private int _closeRequests;
+    private volatile string _step = "starting";
+    private long _progress = Stopwatch.GetTimestamp();
+
+    /// <summary>The step the script is at, for a failure of the backend's to name.</summary>
+    public string CurrentStep => _step;
+
+    public void OnLaunched(IPlatform platform)
+    {
+        _platform = platform;
+        _view = (LinuxView)platform.CreateView(new ViewOptions { Title = Title, Size = new Size(400, 300) }, this);
+        _ = RunAsync();
+    }
+
+    private async Task RunAsync()
+    {
+        try
+        {
+            await Script();
+            if (!_closed)
+            {
+                Fail("the script ended with the view still open");
+                _view?.Dispose();
+            }
+        }
+        catch (Exception ex)
+        {
+            Fail(ex.ToString());
+            _view?.Dispose();
+        }
+    }
+
+    private async Task Script()
+    {
+        var view = _view!;
+        Step("first frames");
+        await Frames(3);
+        Check(view.Statistics.Renderer is "Software" or "OpenGL", $"the window draws with a renderer of Linux's: {view.Statistics.Renderer}");
+        Check(view.Metrics.Size == new Size(400, 300), $"the view opened at the size asked: {view.Metrics.Size}");
+        Check(view.Metrics.Scale == 1, $"the view's scale is the output's, 1: {view.Metrics.Scale}");
+        Check(!view.IsHidden && view.Placement is { IsFullScreen: false }, $"the view is shown, not full screen: {view.Placement}");
+
+        await Capture(view, 400, 300, 1);
+        await Keyboard(view);
+        await Pointer(view);
+        await Automation(view);
+        await Clipboard();
+        await Resizing(view);
+        await OutputScale(view);
+        await Closing(view);
+    }
+
+    // ---- frames ----------------------------------------------------------------------------------------------
+
+    private async Task Capture(LinuxView view, int width, int height, float scale)
+    {
+        Step($"capture at {width}×{height}");
+        await Frames(1);
+        var frame = await view.CaptureAsync();
+        Check(frame.PixelWidth == width && frame.PixelHeight == height && frame.Scale == scale,
+            $"the captured frame is {width}×{height} at {scale}: {frame.PixelWidth}×{frame.PixelHeight} at {frame.Scale}, the view {view.Metrics.Size} at {view.Metrics.Scale}");
+        if (frame.PixelWidth < 100 || frame.PixelHeight < 100) return;
+        CheckPixel(frame, frame.PixelWidth / 2, frame.PixelHeight / 2, s_background, "the middle");
+        CheckPixel(frame, (int)(40 * scale), (int)(40 * scale), s_red, "the red square");
+    }
+
+    private void CheckPixel(CapturedFrame frame, int x, int y, Color expected, string where)
+    {
+        var at = ((y * frame.PixelWidth) + x) * 4;
+        var (b, g, r) = (frame.Pixels[at], frame.Pixels[at + 1], frame.Pixels[at + 2]);
+        var rgba = expected.ToRgba32();
+        var (er, eg, eb) = ((byte)(rgba >> 24), (byte)(rgba >> 16), (byte)(rgba >> 8));
+        Check(Math.Abs(r - er) <= 2 && Math.Abs(g - eg) <= 2 && Math.Abs(b - eb) <= 2,
+            $"{where} ({x}, {y}) is drawn as {expected}: rgb({r}, {g}, {b})");
+    }
+
+    // ---- the keyboard ----------------------------------------------------------------------------------------
+
+    private async Task Keyboard(LinuxView view)
+    {
+        Step("the keyboard comes");
+        await Until(() => _focused);
+        Check(_focused, "the window has the keyboard: the compositor gave the new window focus and the seat's virtual keyboard entered it");
+        Check(view.Focus == InputFocus.Platform, $"automation sees the compositor's focus: {view.Focus}");
+        view.SetTextInput(_text);
+
+        Step("a key");
+        _keys.Clear();
+        devices.Key(KEY_A, down: true);
+        devices.Key(KEY_A, down: false);
+        await Until(() => _keys.Count >= 2);
+        Check(_keys is [{ Kind: KeyEventKind.Down, Key: Key.A, PhysicalKey: Key.A, Modifiers: KeyModifiers.None, IsRepeat: false }, { Kind: KeyEventKind.Up, Key: Key.A }],
+            $"A went down and up: {Describe(_keys)}");
+        Check(_text.Committed is ["a"], $"A typed a: {string.Join(", ", _text.Committed)}");
+
+        Step("Shift with a key");
+        _keys.Clear();
+        _text.Committed.Clear();
+        devices.Key(KEY_LEFTSHIFT, down: true);
+        devices.Hold(KeyModifiers.Shift);
+        devices.Key(KEY_A, down: true);
+        devices.Key(KEY_A, down: false);
+        devices.Hold(KeyModifiers.None);
+        devices.Key(KEY_LEFTSHIFT, down: false);
+        await Until(() => _keys.Count >= 4);
+        Check(_keys.Any(k => k is { Kind: KeyEventKind.Down, Key: Key.A, Modifiers: KeyModifiers.Shift }), $"A went down with Shift: {Describe(_keys)}");
+        Check(_keys.Any(k => k is { Kind: KeyEventKind.Down, Key: Key.ShiftLeft }), $"Shift itself went down: {Describe(_keys)}");
+        Check(_text.Committed is ["A"], $"Shift and A typed A: {string.Join(", ", _text.Committed)}");
+
+        Step("Control with a key");
+        _keys.Clear();
+        _text.Committed.Clear();
+        devices.Key(KEY_LEFTCTRL, down: true);
+        devices.Hold(KeyModifiers.Control);
+        devices.Key(KEY_A, down: true);
+        devices.Key(KEY_A, down: false);
+        devices.Hold(KeyModifiers.None);
+        devices.Key(KEY_LEFTCTRL, down: false);
+        await Until(() => _keys.Count >= 4);
+        Check(_keys.Any(k => k is { Kind: KeyEventKind.Down, Key: Key.A, Modifiers: KeyModifiers.Control }), $"A went down with Control: {Describe(_keys)}");
+        Check(_text.Committed.Count == 0, $"Control and A typed nothing: {string.Join(", ", _text.Committed)}");
+        Check(_text.Commands.Any(c => c.Kind == TextCommandKind.SelectAll), $"Control and A is select all for the text client: {string.Join(", ", _text.Commands)}");
+
+        Step("Backspace");
+        _text.Commands.Clear();
+        devices.Key(KEY_BACKSPACE, down: true);
+        devices.Key(KEY_BACKSPACE, down: false);
+        await Until(() => _text.Commands.Count > 0);
+        Check(_text.Commands is [{ Kind: TextCommandKind.DeleteBackward }], $"Backspace deletes backward: {string.Join(", ", _text.Commands)}");
+        Check(_text.Committed.Count == 0, $"Backspace typed nothing: {string.Join(", ", _text.Committed)}");
+
+        Step("a held key repeats");
+        _keys.Clear();
+        _text.Committed.Clear();
+        devices.Key(KEY_A, down: true);
+        await Delay(TimeSpan.FromMilliseconds(1200));
+        devices.Key(KEY_A, down: false);
+        await Until(() => _keys.Any(k => k.Kind == KeyEventKind.Up));
+        var repeats = _keys.Count(k => k is { Kind: KeyEventKind.Down, IsRepeat: true });
+        Check(repeats >= 2, $"A held for 1.2 s repeated after the compositor's delay: {repeats} repeats");
+        Check(_text.Committed.Count == repeats + 1 && _text.Committed.All(t => t == "a"), $"each repeat typed a: {string.Join("", _text.Committed)}");
+        var downsAfter = _keys.SkipWhile(k => k.Kind != KeyEventKind.Up).Count(k => k.Kind == KeyEventKind.Down);
+        Check(downsAfter == 0, "no repeat after the key went up");
+        view.SetTextInput(null);
+    }
+
+    private static string Describe(List<KeyEvent> keys) => string.Join(", ", keys.Select(k => $"{k.Kind} {k.Key}/{k.PhysicalKey} {k.Modifiers}{(k.IsRepeat ? " repeat" : "")}"));
+
+    // ---- the pointer -----------------------------------------------------------------------------------------
+
+    private async Task Pointer(LinuxView view)
+    {
+        // The pointer starts at the output's corner, outside the floating window, so it comes in only once the
+        // window covers the output. Full screen, the window's corner is the output's: the virtual pointer's
+        // positions are the window's.
+        devices.MoveTo(0, 0, 1, 1);
+        await Frames(2);
+        _pointers.Clear();
+        Step("full screen");
+        Check(view.TrySetFullScreen(true), "the window goes full screen");
+        await Until(() => view.Placement is { IsFullScreen: true } && view.Metrics.Size.Width > 400);
+        Check(view.Placement is { IsFullScreen: true }, $"the compositor made the window full screen: {view.Placement}");
+        Check(_placements.Any(p => p.IsFullScreen), "the handler heard the window went full screen");
+        var size = view.Metrics.Size;
+        var (width, height) = ((uint)size.Width, (uint)size.Height);
+
+        Step("the pointer moves in");
+        devices.MoveTo(100, 120, width, height);
+        await Until(() => _pointers.Any(p => p is { Kind: PointerEventKind.Move } && p.Position == new Point(100, 120)));
+        Check(_pointers.FirstOrDefault().Kind == PointerEventKind.Enter, $"the pointer entered first: {Describe(_pointers)}");
+        Check(_pointers.Any(p => p is { Kind: PointerEventKind.Move } && p.Position == new Point(100, 120)), $"the pointer moved to (100, 120): {Describe(_pointers)}");
+
+        Step("presses in a row");
+        _pointers.Clear();
+        for (var i = 0; i < 3; i++)
+        {
+            devices.Button(BTN_LEFT, down: true);
+            devices.Button(BTN_LEFT, down: false);
+        }
+        await Until(() => _pointers.Count(p => p.Kind == PointerEventKind.Up) >= 3);
+        var counts = _pointers.Where(p => p.Kind == PointerEventKind.Down).Select(p => p.ClickCount).ToArray();
+        Check(counts is [1, 2, 3], $"three presses in a row count 1, 2, 3: {string.Join(", ", counts)}");
+        Check(_pointers.All(p => p.Kind is not (PointerEventKind.Down or PointerEventKind.Up) || p.ChangedButton == PointerButtons.Primary),
+            $"the presses are the primary button's: {Describe(_pointers)}");
+
+        Step("the secondary button");
+        _pointers.Clear();
+        devices.MoveTo(300, 200, width, height);
+        devices.Button(BTN_RIGHT, down: true);
+        devices.Button(BTN_RIGHT, down: false);
+        await Until(() => _pointers.Any(p => p.Kind == PointerEventKind.Up));
+        Check(_pointers.Any(p => p is { Kind: PointerEventKind.Down, ChangedButton: PointerButtons.Secondary, ClickCount: 1 } && p.Position == new Point(300, 200)),
+            $"the secondary button pressed once at (300, 200): {Describe(_pointers)}");
+
+        Step("a wheel");
+        _scrolls.Clear();
+        devices.Wheel(1);
+        devices.Wheel(-2);
+        await Until(() => _scrolls.Count >= 2);
+        Check(_scrolls is [{ Unit: ScrollUnit.Line, Phase: GesturePhase.None }, { Unit: ScrollUnit.Line }] && _scrolls[0].Delta.Y == 3 && _scrolls[1].Delta.Y == -6,
+            $"a notch toward the user scrolls 3 lines toward the end, two away 6 lines back: {DescribeScrolls()}");
+        Check(_scrolls.All(s => s.Position == new Point(300, 200)), $"the scrolls are where the pointer is: {DescribeScrolls()}");
+
+        Step("a touchpad");
+        _scrolls.Clear();
+        devices.FingerScroll([10, 5]);
+        await Until(() => _scrolls.Any(s => s.Phase == GesturePhase.Ended));
+        Check(_scrolls is [{ Phase: GesturePhase.Began, Unit: ScrollUnit.Logical }, { Phase: GesturePhase.Changed }, { Phase: GesturePhase.Ended }]
+            && _scrolls[0].Delta.Y == 10 && _scrolls[1].Delta.Y == 5,
+            $"fingers scroll by what they moved, as a gesture that ends as they lift: {DescribeScrolls()}");
+
+        Step("the pointer shape");
+        view.SetCursor(PointerCursor.Text);
+        Check(view.Cursor == PointerCursor.Text, "the view shows the text cursor");
+        view.SetCursor(PointerCursor.Arrow);
+
+        Step("out of full screen");
+        Check(view.TrySetFullScreen(false), "the window leaves full screen");
+        await Until(() => view.Placement is { IsFullScreen: false });
+        Check(view.Placement is { IsFullScreen: false }, $"the compositor took the window out of full screen: {view.Placement}");
+        await Until(() => view.Metrics.Size == new Size(400, 300));
+        Check(view.Metrics.Size == new Size(400, 300), $"the window has its size again: {view.Metrics.Size}");
+    }
+
+    private static string Describe(List<PointerEvent> pointers) =>
+        string.Join(", ", pointers.Select(p => $"{p.Kind} {p.ChangedButton} ({p.Position.X}, {p.Position.Y}) ×{p.ClickCount}"));
+
+    private string DescribeScrolls() => string.Join(", ", _scrolls.Select(s => $"{s.Phase} {s.Unit} ({s.Delta.X}, {s.Delta.Y}) at ({s.Position.X}, {s.Position.Y})"));
+
+    // ---- automation ------------------------------------------------------------------------------------------
+
+    private async Task Automation(LinuxView view)
+    {
+        Step("automation's input");
+        view.SetTextInput(_text);
+        _text.Committed.Clear();
+        _keys.Clear();
+        Check(view.Focus == InputFocus.Platform, $"the view has the compositor's keyboard: {view.Focus}");
+        Check(view.SendKey(KeyEventKind.Down, Key.A, KeyModifiers.Shift), "automation's Shift+A is used");
+        _ = view.SendKey(KeyEventKind.Up, Key.A, KeyModifiers.Shift);
+        Check(_text.Committed is ["A"], $"automation's Shift+A typed A through the keymap: {string.Join(", ", _text.Committed)}");
+        Check(_keys is [{ Kind: KeyEventKind.Down, Key: Key.A, PhysicalKey: Key.A, Modifiers: KeyModifiers.Shift }, { Kind: KeyEventKind.Up }],
+            $"automation's keys reached the handler: {Describe(_keys)}");
+        view.SendText("é");
+        Check(_text.Committed is ["A", "é"], $"automation's text was committed: {string.Join(", ", _text.Committed)}");
+        _pointers.Clear();
+        view.SendMouse(PointerEventKind.Down, new Point(50, 60), PointerButtons.Primary, KeyModifiers.None, 1);
+        view.SendMouse(PointerEventKind.Up, new Point(50, 60), PointerButtons.Primary, KeyModifiers.None, 1);
+        Check(_pointers.Any(p => p is { Kind: PointerEventKind.Down, ChangedButton: PointerButtons.Primary } && p.Position == new Point(50, 60)),
+            $"automation's press reached the handler: {Describe(_pointers)}");
+        view.SetTextInput(null);
+        await Frames(1);
+    }
+
+    // ---- the clipboard ---------------------------------------------------------------------------------------
+
+    private async Task Clipboard()
+    {
+        var clipboard = _platform!.Clipboard;
+        Step("copying for another client");
+        clipboard.SetText("copied by Cis ✓");
+        Check(await clipboard.GetTextAsync() == "copied by Cis ✓", "the app reads its own copy back");
+        Check(clipboard.Formats == ClipboardFormats.Text, $"the clipboard holds text: {clipboard.Formats}");
+        var (pasted, pasteError) = await RunTool("wl-paste", "--no-newline");
+        if (pasteError is not null)
+        {
+            NotChecked($"another client pasting the app's copy: {pasteError}");
+        }
+        else
+        {
+            Check(pasted == "copied by Cis ✓", $"wl-paste pasted the app's copy: \"{pasted}\"");
+        }
+
+        Step("pasting another client's copy");
+        var (_, copyError) = await RunTool("wl-copy", "from another client ✓");
+        if (copyError is not null)
+        {
+            NotChecked($"pasting another client's copy: {copyError}");
+            return;
+        }
+        await Until(() => clipboard.Formats.HasFlag(ClipboardFormats.Text) && _platform is LinuxPlatform);
+        var text = await clipboard.GetTextAsync();
+        Check(text == "from another client ✓", $"the app read wl-copy's copy: \"{text}\"");
+        // wl-copy stays until its copy is replaced; the app can't replace it now (no input since, the compositor would
+        // take the app's request as older than wl-copy's), so wl-copy clears it.
+        _ = await RunTool("wl-copy", "--clear");
+    }
+
+    /// <summary>Runs a tool, the UI thread dispatching meanwhile (the app answers it): its output, or why it couldn't run.</summary>
+    private static async Task<(string Output, string? Error)> RunTool(string tool, params string[] arguments)
+    {
+        try
+        {
+            var start = new ProcessStartInfo(tool) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            foreach (var argument in arguments) start.ArgumentList.Add(argument);
+            using var process = Process.Start(start)!;
+            var output = process.StandardOutput.ReadToEndAsync();
+            var error = process.StandardError.ReadToEndAsync();
+            using var timeout = new CancellationTokenSource(s_patience);
+            await process.WaitForExitAsync(timeout.Token);
+            return process.ExitCode == 0 ? (await output, null) : ("", $"{tool} exited with {process.ExitCode}: {(await error).Trim()}");
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or OperationCanceledException)
+        {
+            return ("", $"{tool} couldn't run: {ex.Message}");
+        }
+    }
+
+    // ---- sizes and scale -------------------------------------------------------------------------------------
+
+    private async Task Resizing(LinuxView view)
+    {
+        Step("resizing");
+        Check(view.TryResize(new Size(500, 350)), "the window resizes");
+        Check(view.Metrics.Size == new Size(500, 350), $"the window has the new size at once: {view.Metrics.Size}");
+        await Capture(view, 500, 350, 1);
+        Check(view.TrySetMinSize(new Size(450, 320)) && view.TryResize(new Size(200, 200)) && view.Metrics.Size == new Size(450, 320),
+            $"a size under the minimum is kept to it: {view.Metrics.Size}");
+        Check(view.TrySetMinSize(Size.Zero) && view.TryResize(new Size(400, 300)), "the window goes back to its size");
+    }
+
+    private async Task OutputScale(LinuxView view)
+    {
+        Step("the output's scale changes");
+        if (Environment.GetEnvironmentVariable("SWAYSOCK") is null)
+        {
+            NotChecked("the output's scale changing: no SWAYSOCK to ask sway");
+            return;
+        }
+        var (_, error) = await RunTool("swaymsg", "output * scale 1.5");
+        if (error is not null)
+        {
+            NotChecked($"the output's scale changing: {error}");
+            return;
+        }
+        try
+        {
+            await Until(() => view.Metrics.Scale == 1.5f);
+            Check(view.Metrics.Scale == 1.5f, $"the view's scale follows the output's, 1.5 (fractional): {view.Metrics.Scale}");
+            Check(view.Metrics.Size == new Size(400, 300), $"the logical size stays: {view.Metrics.Size}");
+            await Capture(view, 600, 450, 1.5f);
+        }
+        finally
+        {
+            // Sway keeps the scale after the tests; the next run starts from 1.
+            _ = await RunTool("swaymsg", "output * scale 1");
+        }
+        await Until(() => view.Metrics.Scale == 1);
+        Check(view.Metrics.Scale == 1, $"the view's scale is 1 again: {view.Metrics.Scale}");
+    }
+
+    // ---- closing ---------------------------------------------------------------------------------------------
+
+    private async Task Closing(LinuxView view)
+    {
+        Step("the compositor asks to close");
+        if (Environment.GetEnvironmentVariable("SWAYSOCK") is null)
+        {
+            NotChecked("closing as the compositor asks: no SWAYSOCK to ask sway");
+            view.Dispose();
+            return;
+        }
+        _mayClose = false;
+        _ = await RunTool("swaymsg", $"[title=\"{Title}\"] kill");
+        await Until(() => _closeRequests > 0);
+        Check(_closeRequests == 1 && !_closed, $"the handler was asked once and kept the window open: {_closeRequests} asks");
+        _mayClose = true;
+        _ = await RunTool("swaymsg", $"[title=\"{Title}\"] kill");
+        await Until(() => _closed);
+        Check(_closed, "the window closed when the handler let it");
+    }
+
+    // ---- the handler -----------------------------------------------------------------------------------------
+
+    public Rect? OnFrame(Scene target, in FrameTiming timing)
+    {
+        Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
+        _frames++;
+        var size = _view!.Metrics.Size;
+        _context.FillRectangle(new Rect(0, 0, size.Width, size.Height), s_background);
+        _context.FillRectangle(new Rect(20, 20, 40, 40), s_red);
+        _context.FinishScene(target, Colors.White);
+        var frame = _frame;
+        _frame = null;
+        frame?.SetResult();
+        return null;
+    }
+
+    public void OnPointer(in PointerEvent e) => _pointers.Add(e);
+
+    public void OnScroll(in ScrollEvent e) => _scrolls.Add(e);
+
+    public bool OnKey(in KeyEvent e)
+    {
+        _keys.Add(e);
+        return false;
+    }
+
+    public void OnFocusChanged(bool focused)
+    {
+        _focused = focused;
+        _focusChanges.Add(focused);
+    }
+
+    public void OnPlacementChanged(in WindowPlacement placement) => _placements.Add(placement);
+
+    public bool OnCloseRequested()
+    {
+        _closeRequests++;
+        return _mayClose;
+    }
+
+    public void OnClosed()
+    {
+        _closed = true;
+        _frame?.TrySetResult();
+    }
+
+    public void OnMetricsChanged(in ViewMetrics metrics) => Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
+
+    public void OnColorSchemeChanged(ColorScheme scheme)
+    {
+    }
+
+    public void OnScrollBarStyleChanged(ScrollBarStyle style)
+    {
+    }
+
+    public void OnReducesMotionChanged(bool reduces)
+    {
+    }
+
+    public void OnContrastChanged(in ContrastPreference contrast)
+    {
+    }
+
+    public void OnTextScaleChanged(float scale)
+    {
+    }
+
+    public WindowRegion HitTestWindow(Point position) => WindowRegion.Content;
+
+    public void OnGesture(in GestureEvent e)
+    {
+    }
+
+    public DropEffects OnDrag(in DragEvent e) => DropEffects.None;
+
+    public bool OnEditCommand(EditCommand command, bool perform) => false;
+
+    public void OnVisibilityChanged(bool visible)
+    {
+    }
+
+    public IAccessibilityTree? Accessibility => null;
+
+    public void OnSuspended()
+    {
+    }
+
+    public void OnResumed()
+    {
+    }
+
+    public void OnLowMemory()
+    {
+    }
+
+    public void OnExiting()
+    {
+    }
+
+    public void OnUnhandledException(Exception exception) => Fail($"the app failed: {exception}");
+
+    public void OnNotificationResponse(NotificationResponse response)
+    {
+    }
+
+    public void OnOpenFiles(IReadOnlyList<PickedFile> files)
+    {
+    }
+
+    public void OnOpenUrls(IReadOnlyList<Uri> urls)
+    {
+    }
+
+    public void OnSecondInstance(SecondInstance instance)
+    {
+    }
+
+    public void OnSystemEvent(SystemEvent e)
+    {
+    }
+
+    // ---- the script's own ------------------------------------------------------------------------------------
+
+    private void Step(string name)
+    {
+        _step = name;
+        Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
+        Console.WriteLine($"step: {name}");
+    }
+
+    /// <summary>Completes after <paramref name="count"/> more frames were produced.</summary>
+    private async Task Frames(int count)
+    {
+        for (var i = 0; i < count && !_closed; i++)
+        {
+            _frame = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _view!.RequestFrame();
+            await _frame.Task;
+        }
+    }
+
+    /// <summary>Completes once <paramref name="condition"/> holds, checked every few milliseconds, or after <see cref="s_patience"/>.</summary>
+    private async Task Until(Func<bool> condition)
+    {
+        var waited = Stopwatch.StartNew();
+        while (!condition() && waited.Elapsed < s_patience) await Delay(TimeSpan.FromMilliseconds(10));
+        Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
+    }
+
+    /// <summary>Completes after <paramref name="time"/>, on the UI thread, the event loop going on meanwhile.</summary>
+    private Task Delay(TimeSpan time)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _platform!.Dispatcher.PostDelayed(time, () => done.SetResult());
+        return done.Task;
+    }
+
+    private void Check(bool condition, string what, [CallerLineNumber] int line = 0)
+    {
+        if (!condition) Fail($"{what} (line {line})");
+    }
+
+    private void NotChecked(string what)
+    {
+        lock (_failures) _notChecked.Add($"{_step}: {what}");
+    }
+
+    private void Fail(string what)
+    {
+        lock (_failures) _failures.Add($"{_step}: {what}");
+    }
+
+    /// <summary>Ends the process when the script stopped making progress: called every second off the UI thread.</summary>
+    public void CheckProgress()
+    {
+        if (Stopwatch.GetElapsedTime(Volatile.Read(ref _progress)) <= StallLimit) return;
+        Console.Error.WriteLine($"window tests: stalled at \"{_step}\" for {StallLimit.TotalSeconds:F0} s");
+        Environment.Exit(3);
+    }
+
+    /// <summary>Prints what was checked and returns the exit code: 0 when every check made passed, 1 when one failed.</summary>
+    public int Report()
+    {
+        lock (_failures)
+        {
+            foreach (var notChecked in _notChecked) Console.WriteLine($"NOT CHECKED: {notChecked}");
+            foreach (var failure in _failures) Console.Error.WriteLine($"FAILED: {failure}");
+            Console.WriteLine(_failures.Count == 0 ? $"window tests: passed ({_frames} frames)" : $"window tests: {_failures.Count} failed");
+            return _failures.Count == 0 ? 0 : 1;
+        }
+    }
+}

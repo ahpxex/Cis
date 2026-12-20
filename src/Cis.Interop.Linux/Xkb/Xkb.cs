@@ -46,6 +46,10 @@ internal static unsafe partial class Xkb
     [LibraryImport(Library)]
     public static partial void xkb_keymap_unref(nint keymap);
 
+    /// <summary>The keymap as text, which the caller frees with the C library's <c>free</c>.</summary>
+    [LibraryImport(Library)]
+    public static partial byte* xkb_keymap_get_as_string(nint keymap, int format);
+
     [LibraryImport(Library)]
     public static partial uint xkb_keymap_mod_get_index(nint keymap, byte* name);
 

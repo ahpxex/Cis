@@ -23,6 +23,7 @@
     <ProjectReference Include="../../src/Cis.Platform.Linux/Cis.Platform.Linux.csproj" />
     <ProjectReference Include="../../src/Cis.Text/Cis.Text.csproj" />
     <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />
+    <ProjectReference Include="../Cis.Platform.Linux.WindowTests/Cis.Platform.Linux.WindowTests.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>
