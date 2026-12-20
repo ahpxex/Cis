@@ -415,6 +415,21 @@ internal static class SfntBuilder
         return font;
     }
 
+    /// <summary>The tables of a font file that isn't a collection.</summary>
+    public static List<(string Tag, byte[] Data)> Tables(byte[] font)
+    {
+        var tables = new List<(string, byte[])>();
+        var count = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4));
+        for (var i = 0; i < count; i++)
+        {
+            var record = font.AsSpan(12 + (16 * i));
+            var offset = (int)BinaryPrimitives.ReadUInt32BigEndian(record[8..]);
+            var length = (int)BinaryPrimitives.ReadUInt32BigEndian(record[12..]);
+            tables.Add((System.Text.Encoding.ASCII.GetString(record[..4]), font.AsSpan(offset, length).ToArray()));
+        }
+        return tables;
+    }
+
     /// <summary>head, maxp, hhea, hmtx and an empty cmap, plus <paramref name="extra"/>.</summary>
     public static List<(string, byte[])> MinimalTables(int glyphCount, params (string Tag, byte[] Data)[] extra)
     {

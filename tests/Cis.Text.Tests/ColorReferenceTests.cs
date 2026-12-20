@@ -61,7 +61,7 @@ public sealed class ColorReferenceTests
     }
 
     /// <summary>Whether two lines have the same words, numbers within tolerance.</summary>
-    private static bool Same(string actual, string expected)
+    internal static bool Same(string actual, string expected)
     {
         var a = actual.Split(' ');
         var e = expected.Split(' ');
