@@ -200,6 +200,17 @@ internal static class BusChecks
         }
     }
 
+    /// <summary>As <see cref="Until(Func{bool}, string)"/>, for a condition read elsewhere (on a UI thread).</summary>
+    public static async Task Until(Func<Task<bool>> condition, string what)
+    {
+        var deadline = DateTime.UtcNow + Waits.Timeout;
+        while (!await condition())
+        {
+            if (DateTime.UtcNow > deadline) Assert.Fail($"Waited {Waits.Timeout.TotalSeconds:0} seconds for {what}.");
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+    }
+
     /// <summary>Reads the property <paramref name="name"/> of <paramref name="interface"/> at <paramref name="path"/> of <paramref name="service"/>.</summary>
     public static Task<DBusValue> GetPropertyAsync(this DBusConnection connection, string service, string path, string @interface, string name)
     {

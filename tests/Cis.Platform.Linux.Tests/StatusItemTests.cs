@@ -24,7 +24,8 @@ public sealed class StatusItemTests : IDisposable
         await using var tray = await Tray.StartAsync(_bus);
         await BusChecks.Until(() => tray.Registered.Contains(item.ServiceName), "the item to register with the tray that appeared");
         Assert.True(await session.Ui.Run(() => session.Platform.SupportsStatusItems));
-        Assert.True(item.IsRegistered);
+        // The tray has the registration as the call comes; the item knows once the tray's answer is back on the UI thread.
+        await BusChecks.Until(() => session.Ui.Run(() => item.IsRegistered), "the item to hear the tray took it");
     }
 
     [Fact]
@@ -64,9 +65,9 @@ public sealed class StatusItemTests : IDisposable
             item.ToolTip = "Reminders";
             item.Icon = BusChecks.SquareTemplate(32);
         });
-        await BusChecks.Until(() => tray.Signals.Contains("XAyatanaNewLabel 3 due"), "the new label to be told");
-        Assert.Contains("NewIcon", tray.Signals);
-        Assert.Contains("NewToolTip", tray.Signals);
+        // Told in the order they changed: the label first, the icon last.
+        await BusChecks.Until(() => tray.Signals is var told && told.Contains("XAyatanaNewLabel 3 due") && told.Contains("NewToolTip") && told.Contains("NewIcon"),
+            "the new label, tooltip and icon to be told");
         Assert.Equal("3 due", (await tray.ItemPropertyAsync(service, "XAyatanaLabel")).AsString());
         var toolTip = await tray.ItemPropertyAsync(service, "ToolTip");
         Assert.Equal("Reminders", toolTip[2].AsString());
