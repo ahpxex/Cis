@@ -1268,6 +1268,35 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 按能逐步检查的顺序做：
 
 1. **地基**：Linux CI（`ubuntu-latest`）构建并跑不依赖平台的测试，失败的就是适配清单；`Cis.Interop.Linux`；fontconfig 的系统字体（`ISystemFonts`：文件路径、PostScript 名、家族名、命名实例，按语言的回退列表）。
+   - 已做（2026-12-21）：`ci.yml` 加了 `linux` 和 `linux-timed` 两个任务，同 Windows 的那两个。`ubuntu-latest` 现在是 Ubuntu 26.04 x64，`linux` 先装 fontconfig 测试要读的字体（Noto CJK、Inter Variable、文泉驿微米黑、DejaVu extra、Noto Color Emoji、URW base35）。macOS、Windows 专属的测试项目在 Linux 上照样构建，报告“not run here”（`CisTestsRunOn`）。
+   - 第一次在 Linux 上跑（本机 Ubuntu 24.04 arm64 虚拟机和 CI），失败的是这几类，都按原因修了：
+     - 单实例的测试：发垃圾的一方读到的不是流的结束，而是 ECONNRESET。Linux 上 Unix socket 关闭时如果还有没读的数据，对方收到的是 reset，macOS 上是结束。测试把两种都当作“没回答就关了”。
+     - Ubuntu 的 Noto Color Emoji 只有 CBDT 位图，没有轮廓。Cis.Text 只画 sbix 的位图，读进来的话它的字符映射到画不出东西的字形，还会挡住回退。现在只有 CBDT/EBDT 位图的字体同苹果只有位图的字体一样拒绝（`InvalidFontException`），既有轮廓又带位图的照旧读。
+     - Gallery 的 walk 测试：CI 的进程是 `LANG=C.UTF-8`，当前区域是 invariant，进度条读作 “100 %”，脚本写的是 en-US 的 “100%”。测试改在 `TestCultures.In("en-US")` 里跑。
+     - 字体测试原来照 24.04 的字体包写，26.04 上不成立：Inter 4.1 有实例自己的 PostScript 名（`InterVariable-Bold`，24.04 上是 FreeType 由轴值拼出的 `InterVariable_700wght`），Cantarell 0.303 成了可变字体。测试改按文件和轴值查实例，旧式家族名用 DejaVu Sans Light 来测。这一项是在本机另开一台 26.04 虚拟机复现的。
+     - 内存映射的规则在 CI 上说 DejaVu 不能映射，这是对的：GitHub 的镜像把 `/usr/share/fonts` 改成了所有人可写（0777），任何人都能原地改这些文件，所以只能按表读。测试改在一个包原样留下的文件（`/usr/bin/env`）上检查规则，并检查列出的字体里凡是别人可写的都不映射。
+     - 虚拟机里 Generators 的测试找不到仓库：构建输出放在了仓库外（`ArtifactsPath`），这只是本机的设置，CI 上通过。
+     - 已知的偶发：`VirtualListTests.Flinging_through_rows_of_text_allocates_nothing` 在虚拟机里并行跑整个解决方案时有一次多记了 1152 字节，同 macOS、Windows CI 上见过的那个；单独跑、整个程序集跑都通过。
+   - 计时测试在 Linux x64 上有 76 项（macOS 80 项，多出的 4 项是 Metal 的），没改预算。三次运行里两次全过；一次 Todo 在 5000 条提醒里勾一条的中位数是 16.32 ms，超了 16 ms 的预算。
+     - 这不是 Linux 的问题，是机器：GitHub 的 Linux 机器硬件不一，同一个 CPU 渲染器的“铺满窗口”从 0.63 ms 到 1.58 ms 不等（Windows 的机器 0.31 ms）。慢的机器上这一项是 11 到 16 ms，快的 5 到 7 ms；macOS CI 上也有 10 ms 左右，余量不多。
+     - 本机 profile 看到每勾一条的时间与列表的行数成正比：`FrameComposer.Compose` 每帧走遍 1000 行（不在视野里、自己不裁剪的行也走，约占 35%），`For` 按普通列表重排全部行（`Region.Reorder` 约 13%）。要真正有余量得从这里下手（合成时跳过视野外的子树，或待办的列表改成虚拟列表、`ReactiveList`），这已超出本项的范围，留着；在那之前 `linux-timed` 在慢机器上可能偶尔因这一项失败。
+   - 测试数（2026-12-21，CI）：Linux 跑 6196 项、跳过 95；macOS 6548 项、跳过 15；Windows 6532 项、跳过 36。
+     - Linux 比 macOS、Windows 少的：macOS 专属的三个项目（约 390 项）和 Windows 专属的三个（约 380）；多出 `Cis.Platform.Linux.Tests` 的 41 项。
+     - 只在 Linux 上跳过的：PDF 由系统的 PDF 渲染器画出来比较（55），Linux 没有系统的 PDF 渲染器，要比较得另找独立的参照（如 poppler），放到第 10 项做打印时；`LoadImageW` 读 Windows 图标（6）。
+     - 同 Windows 一样跳过的：CoreGraphics 和 PDFKit 读回（14）、`iconutil`（6）、Metal（4）、本机的书库和整形参照（7）、CI 没装 qpdf 和 pdftotext（各 1）、Apple Color Emoji（1）。
+   - `Cis.Interop.Linux`：C 库是一个 partial 类 `Libc`，每个领域一个文件（`Libc.FileStatus.cs`：`statx`、`statvfs`、`realpath`）；fontconfig 的绑定在 `Fontconfig/`。
+   - 系统字体 `LinuxSystemFonts`（`LinuxPlatform.InstalledFonts`），任何线程都能调用，字体文件夹变了（装了字体）就重新加载配置：
+     - 只列 OpenType 的面。fontconfig 也列 Type 1、位图字体和 WOFF，这些不列。可变字体的整个设计空间不算一个面，它的命名实例各算一面，带着从 fvar 读出的轴值。
+     - 家族名取 fontconfig 给的第一个英文名（即排版用的家族名，不是给某一样式另起的旧式家族名）。`GetFamily` 按任一语言的任一家族名找，中文名也行，不分大小写。
+     - 界面字体：fontconfig 按用户的语言给 sans-serif 匹配的常规、直立的面。随桌面设置的界面字体放到第 8 项。
+     - 回退：fontconfig 按字体的家族、样式和文字的语言排序（`zh-Hans` 读作 `zh-cn`，`ko-KR` 经 `FcLangNormalize` 读作 `ko`），只在排版能画的面里排，所以只有位图的面挡不住别的。
+     - 内存映射：只映射发行版的文件，即 `/usr` 下、不在 `/usr/local` 里、与 `/usr` 在同一个文件系统上，并且 `/usr` 只读挂载，或文件属于 root、别人不能写。依据是包管理器从不原地写已装的文件（dpkg、rpm 写新文件再改名，pacman 先 unlink），映射着的页不会变。其余的按表读。
+     - 列出的每个面都经 Cis.Text 加载（有测试），被拒的只有只带 CBDT 位图的。
+   - `Cis.Desktop` 的 `LinuxBackend`：
+     - 已安装字体来自 fontconfig；应用名取进程名；日志写在 `$XDG_STATE_HOME/<名字>/logs`。
+     - 崩溃日志没有可读的系统来源（systemd-coredump 存的是 core 和日志条目，apport 只报打包的程序），所以返回 null。
+     - 激活别的进程在 Wayland 上没有可等的：窗口只能凭启动时交出的 xdg-activation 令牌，或经单实例的通道调到前面。
+   - 没做的：CBDT 彩色表情，等 Cis.Text 读 CBDT 后 Noto Color Emoji 才用得上；`.desktop` 给的应用 id 和名字放到第 10 项。
 2. **OpenGL 渲染器** `Cis.Rendering.OpenGL`：EGL 的离屏设备（surfaceless，NVIDIA 用 device 平台）、`GLBackend`、GLSL，与 Metal、D3D11 共用 `Cis.Rendering.Gpu.Testing` 的测试；呈现到 `wl_egl_window`。
 3. **D-Bus**：连接、认证、编组、调用、信号和匹配规则、导出对象、传文件描述符；门户的 `Settings`。
 4. **窗口和出帧**：`wl_display` 的事件循环兼作调度器（`poll` 加 `eventfd`），xdg-shell 的窗口，帧回调，每个窗口一个渲染线程，缩放（`fractional-scale-v1` 加 `viewporter`），装饰，可见性，失败处理；`Cis.Desktop` 选它；窗口端到端测试 `tests/Cis.Platform.Linux.WindowTests`。
