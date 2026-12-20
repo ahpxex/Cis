@@ -14,6 +14,8 @@
     <InternalsVisibleTo Include="Cis.Rendering.Metal.Tests" />
     <InternalsVisibleTo Include="Cis.Rendering.D3D11" />
     <InternalsVisibleTo Include="Cis.Rendering.D3D11.Tests" />
+    <InternalsVisibleTo Include="Cis.Rendering.OpenGL" />
+    <InternalsVisibleTo Include="Cis.Rendering.OpenGL.Tests" />
     <InternalsVisibleTo Include="Cis.Rendering.Gpu.Testing" />
   </ItemGroup>
 
