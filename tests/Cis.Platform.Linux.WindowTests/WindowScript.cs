@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Cis.Graphics;
 using Cis.Interop.Linux;
 
@@ -10,8 +11,8 @@ namespace Cis.Platform.Linux.WindowTests;
 /// the keyboard and pointer as the compositor delivers them from its virtual devices (keys, text through the keymap,
 /// repeating, presses counted in a row, a wheel's notches, a touchpad's scroll), an input method composing and committing
 /// text (as the compositor's input method, <c>zwp_input_method_v2</c>), automation's input, the clipboard
-/// with another client (<c>wl-copy</c>, <c>wl-paste</c>), resizing, full screen, the output's scale changing, and
-/// closing as the compositor asks.
+/// with another client (<c>wl-copy</c>, <c>wl-paste</c>), resizing, full screen, the output's scale changing, a window
+/// that draws its own frame moved by its title bar and resized by its edge, and closing as the compositor asks.
 /// </summary>
 /// <remarks>
 /// It expects a wlroots compositor (sway) that floats the window, so it keeps the size it asks for, with one output;
@@ -26,7 +27,12 @@ internal sealed class WindowScript(InputDevices devices) : IApplication, IViewHa
     /// <summary>The longest a step waits for what the compositor or another client delivers later.</summary>
     private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(5);
 
+    /// <summary>How long a step that stands for a user's hand waits for the app to have had what came before.</summary>
+    private static readonly TimeSpan s_handTime = TimeSpan.FromMilliseconds(150);
+
     private const string Title = "Cis window tests";
+    // The title of a window that draws its own frame: the tests' window's (sway floats both), with more after it.
+    private const string FramedTitle = Title + ": frame";
     private const uint BTN_LEFT = 0x110, BTN_RIGHT = 0x111;
     // Linux event codes of the keys pressed.
     private const uint KEY_A = 30, KEY_LEFTSHIFT = 42, KEY_LEFTCTRL = 29, KEY_BACKSPACE = 14;
@@ -101,6 +107,7 @@ internal sealed class WindowScript(InputDevices devices) : IApplication, IViewHa
         await Clipboard();
         await Resizing(view);
         await OutputScale(view);
+        await OwnFrame();
         await Closing(view);
     }
 
@@ -517,6 +524,129 @@ internal sealed class WindowScript(InputDevices devices) : IApplication, IViewHa
         }
         await Until(() => view.Metrics.Scale == 1);
         Check(view.Metrics.Scale == 1, $"the view's scale is 1 again: {view.Metrics.Scale}");
+    }
+
+    // ---- a window's own frame ---------------------------------------------------------------------------------
+
+    private async Task OwnFrame()
+    {
+        Step("a window's own frame");
+        if (Environment.GetEnvironmentVariable("SWAYSOCK") is null)
+        {
+            NotChecked("a window's own frame: no SWAYSOCK to ask sway where the window is");
+            return;
+        }
+        var framed = new FramedWindow();
+        var view = (LinuxView)_platform!.CreateView(new ViewOptions { Title = FramedTitle, Size = new Size(300, 200), TitleBar = TitleBarStyle.Overlay }, framed);
+        framed.View = view;
+        try
+        {
+            // An overlaid title bar asks the compositor for no frame: its title bar would be one.
+            Check(view.HandlerDrawsTitleBar && view.HandlerDrawsWindowButtons, "the handler draws the overlaid title bar's buttons");
+            Check(view.Metrics.SafeArea.Top == LinuxView.TitleBarHeight, $"the title bar's strip is the top of the safe area: {view.Metrics.SafeArea}");
+            await Until(() => framed.Visible && framed.Frames > 0);
+
+            // Clear of the tests' window, which sway put in the middle of the output.
+            _ = await RunTool("swaymsg", $"[title=\"{FramedTitle}\"] move position 20 20");
+            var at = await SwayRect(FramedTitle, r => r.X == 20 && r.Y == 20);
+            Check(at is { X: 20, Y: 20 }, $"sway put the window at (20, 20): {at}");
+            if (at is not { } start) return;
+
+            Step("moving the window by its title bar");
+            framed.Pointers.Clear();
+            Point(start.X + 60, start.Y + 12);
+            await Frames(1);
+            // Sway takes a request to move or resize only while the press it answers is the latest button event it
+            // had, so each step waits for the app to have had the last: a user's hand is slower than these.
+            devices.Button(BTN_LEFT, down: true);
+            await Delay(s_handTime);
+            // The window moves once the pointer goes past the drag threshold, from there on.
+            Point(start.X + 64, start.Y + 14);
+            await Delay(s_handTime);
+            Point(start.X + 100, start.Y + 52);
+            Point(start.X + 140, start.Y + 92);
+            var moved = await SwayRect(FramedTitle, r => r.X > start.X + 30 && r.Y > start.Y + 30);
+            devices.Button(BTN_LEFT, down: false);
+            Check(moved is { } m && m.X > start.X + 30 && m.Y > start.Y + 30 && m.Size == start.Size,
+                $"the window moved with the pointer: from {start} to {moved}");
+            Check(!framed.Pointers.Any(p => p.Kind is PointerEventKind.Down or PointerEventKind.Up),
+                $"the press on the title bar didn't reach the content: {Describe(framed.Pointers)}");
+            if (moved is not { } after) return;
+
+            Step("resizing the window by its edge");
+            framed.Pointers.Clear();
+            var edge = new Point(after.Right - 2, after.Y + 100);
+            Point(edge.X, edge.Y);
+            await Frames(1);
+            devices.Button(BTN_LEFT, down: true);
+            await Delay(s_handTime);
+            Point(edge.X + 30, edge.Y);
+            await Until(() => view.Metrics.Size.Width >= 320);
+            var first = view.Metrics.Size;
+            Point(edge.X + 60, edge.Y);
+            await Until(() => view.Metrics.Size.Width >= 350);
+            var resized = await SwayRect(FramedTitle, r => r.Width >= 350);
+            devices.Button(BTN_LEFT, down: false);
+            Check(view.Metrics.Size is { Width: >= 350, Height: 200 }, $"the window grew rightward with the pointer: {first}, then {view.Metrics.Size} (sway: {resized})");
+            Check(!framed.Pointers.Any(p => p.Kind is PointerEventKind.Down or PointerEventKind.Up),
+                $"the press on the edge didn't reach the content: {Describe(framed.Pointers)}");
+
+            Step("a press on the content");
+            framed.Pointers.Clear();
+            Point(after.X + 150, after.Y + 120);
+            devices.Button(BTN_LEFT, down: true);
+            devices.Button(BTN_LEFT, down: false);
+            await Until(() => framed.Pointers.Any(p => p.Kind == PointerEventKind.Up));
+            Check(framed.Pointers.Any(p => p is { Kind: PointerEventKind.Down, ChangedButton: PointerButtons.Primary }) && framed.Pointers.Any(p => p.Kind == PointerEventKind.Up),
+                $"a press inside the window reached the content: {Describe(framed.Pointers)}");
+            var still = await SwayRect(FramedTitle, _ => true);
+            Check(still is { } s && s.X == after.X && s.Y == after.Y, $"the window stayed where it was: {still}");
+        }
+        finally
+        {
+            view.Dispose();
+            devices.MoveTo(0, 0, 1, 1);
+        }
+
+        // In the output's layout (the one output's, 1280×800).
+        void Point(float x, float y) => devices.MoveTo((uint)x, (uint)y, 1280, 800);
+    }
+
+    /// <summary>
+    /// Where sway shows the window titled <paramref name="title"/> in the output's layout, once <paramref name="until"/>
+    /// holds of it (or the patience runs out: as it was then); null where sway can't say.
+    /// </summary>
+    private async Task<Rect?> SwayRect(string title, Func<Rect, bool> until)
+    {
+        var deadline = Stopwatch.GetTimestamp() + (long)(s_patience.TotalSeconds * Stopwatch.Frequency);
+        Rect? rect = null;
+        while (true)
+        {
+            Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
+            var (output, error) = await RunTool("swaymsg", "-r", "-t", "get_tree");
+            if (error is not null) return null;
+            using (var tree = JsonDocument.Parse(output)) rect = Find(tree.RootElement);
+            if (rect is { } found && until(found) || Stopwatch.GetTimestamp() > deadline) return rect;
+            await Delay(TimeSpan.FromMilliseconds(50));
+        }
+
+        Rect? Find(JsonElement node)
+        {
+            if (node.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String && name.GetString() == title
+                && node.TryGetProperty("rect", out var r))
+            {
+                return new Rect(r.GetProperty("x").GetSingle(), r.GetProperty("y").GetSingle(), r.GetProperty("width").GetSingle(), r.GetProperty("height").GetSingle());
+            }
+            foreach (var children in new[] { "nodes", "floating_nodes" })
+            {
+                if (!node.TryGetProperty(children, out var list)) continue;
+                foreach (var child in list.EnumerateArray())
+                {
+                    if (Find(child) is { } found) return found;
+                }
+            }
+            return null;
+        }
     }
 
     // ---- closing ---------------------------------------------------------------------------------------------

@@ -239,6 +239,14 @@ public sealed record HeadlessOptions
     public bool HandlerDrawsWindowButtons { get; init; }
 
     /// <summary>
+    /// Whether views' handlers draw their title bars, as the system draws none (<see cref="IPlatformView.HandlerDrawsTitleBar"/>),
+    /// as on Linux compositors that leave frames to apps (GNOME's): a standard title bar is a strip
+    /// <see cref="OverlayTitleBarHeight"/> high at the top of the view's safe area, the title and the window's buttons
+    /// in it; an overlaid one's buttons are the handler's too. Ignored where views are screens.
+    /// </summary>
+    public bool HandlerDrawsTitleBars { get; init; }
+
+    /// <summary>
     /// Whether to check every frame's damage: the frame is also drawn in full by a second renderer, and a pixel that
     /// differs from the image drawn with only the damage repainted (something changed outside the damage the handler
     /// reported) fails the frame with an <see cref="InvalidOperationException"/>. It doubles the cost of a frame.
@@ -687,11 +695,14 @@ public sealed partial class HeadlessPlatform : IPlatform
         return view;
     }
 
-    /// <summary>A view's safe area: the options', with the strip an overlaid title bar's buttons sit in outside full screen.</summary>
+    /// <summary>
+    /// A view's safe area: the options', with the strip an overlaid title bar's buttons sit in outside full screen, or
+    /// the title bar the handler draws (<see cref="HeadlessOptions.HandlerDrawsTitleBars"/>).
+    /// </summary>
     internal Thickness SafeAreaOf(TitleBarStyle titleBar, bool fullScreen)
     {
         var safeArea = Options.SafeArea;
-        if (titleBar == TitleBarStyle.Overlay && SupportsMultipleViews && !fullScreen)
+        if ((titleBar == TitleBarStyle.Overlay || (titleBar == TitleBarStyle.Standard && Options.HandlerDrawsTitleBars)) && SupportsMultipleViews && !fullScreen)
         {
             safeArea = safeArea with { Top = MathF.Max(safeArea.Top, Options.OverlayTitleBarHeight) };
         }

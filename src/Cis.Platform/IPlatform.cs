@@ -725,7 +725,7 @@ public enum TitleBarStyle : byte
 
     /// <summary>
     /// None drawn: the view fills the window, and the window's buttons sit over it: on macOS the system's, at the top
-    /// left; on Windows, where the system draws none over the view, the handler's, at the top right
+    /// left; on Windows and Linux, where the system draws none over the view, the handler's, at the top right
     /// (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>). The strip they are in is covered by the view's top
     /// safe-area inset, so content kept inside the safe area stays clear of it; a press there moves the window where
     /// the handler says nothing of its content uses it (<see cref="IViewHandler.HitTestWindow"/>).
@@ -734,7 +734,8 @@ public enum TitleBarStyle : byte
 
     /// <summary>
     /// No title bar and no window buttons: the view fills the window, which keeps the system's frame (edge, rounded
-    /// corners, shadow, resizing by its edges). It moves where the handler says
+    /// corners, shadow, resizing by its edges; on Linux, where a compositor's frame comes with a title bar, only the
+    /// resizing, by a band inside the view's edges). It moves where the handler says
     /// (<see cref="IViewHandler.HitTestWindow"/>, asked of every press); the user closes, minimizes and maximizes it by
     /// the system's commands and keys only.
     /// </summary>

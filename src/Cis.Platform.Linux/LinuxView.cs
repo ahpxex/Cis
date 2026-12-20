@@ -26,7 +26,7 @@ namespace Cis.Platform.Linux;
 /// </para>
 /// <para>
 /// Where the compositor draws the window's frame and title bar (<c>xdg-decoration</c>, server side) it does; else the
-/// window has none of the system's and Cis.UI draws its buttons (<see cref="HandlerDrawsWindowButtons"/>).
+/// handler draws the title bar and the window moves and resizes itself through the compositor (see LinuxView.Frame.cs).
 /// </para>
 /// </remarks>
 internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEvents, XdgToplevel.IEvents, WlSurface.IEvents,
@@ -68,7 +68,6 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     // Whether the frame being rendered may be committed to the surface: read by the render thread.
     private bool _presenting;
     private long _produced;
-    private bool _serverDecorations;
 
     // What the latest configure said, applied when its xdg_surface.configure comes.
     private int _pendingWidth;
@@ -102,8 +101,11 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _minSize = options.MinSize;
         _maxSize = options.MaxSize;
         _hidden = options.Hidden;
+        _clientSide = IsClientSide(options, _wayland.DecorationManager != 0);
+        _drawsTitleBar = DrawsTitleBar(options, _clientSide);
+        _movesFromAnywhere = (options.TitleBar == TitleBarStyle.None || options.Borderless) && options.Kind != WindowKind.Popup;
         _size = KeepToLimits(options.Placement?.Bounds.Size ?? options.Size);
-        _metrics = new ViewMetrics(_size, 1, default, default);
+        _metrics = new ViewMetrics(_size, 1, SafeArea, default);
 
         _surface = WlCompositor.CreateSurface(_wayland.Compositor);
         WlSurface.Listen(_surface, this);
@@ -145,7 +147,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         XdgToplevel.SetTitle(_toplevel, _title);
         XdgToplevel.SetAppId(_toplevel, LinuxApp.Id);
         ApplyLimits();
-        if (_wayland.DecorationManager != 0)
+        // Without a decoration object, the compositor draws none: the protocol's default is the client's own.
+        if (_wayland.DecorationManager != 0 && !_clientSide)
         {
             _decoration = ZxdgDecorationManagerV1.GetToplevelDecoration(_wayland.DecorationManager, _toplevel);
             ZxdgToplevelDecorationV1.Listen(_decoration, this);
@@ -185,6 +188,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _pendingWidth = width;
         _pendingHeight = height;
         _pendingMaximized = _pendingFullScreen = _pendingActivated = _pendingSuspended = false;
+        _pendingTiled = XdgToplevel.ResizeEdge.None;
         for (var i = 0; i + 4 <= states.Length; i += 4)
         {
             switch ((XdgToplevel.State)BitConverter.ToUInt32(states.Slice(i, 4)))
@@ -201,6 +205,9 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
                 case XdgToplevel.State.Suspended:
                     _pendingSuspended = true;
                     break;
+                case var state:
+                    ReadTiled(state);
+                    break;
             }
         }
     }
@@ -213,6 +220,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _configured = true;
         _maximized = _pendingMaximized;
         _fullScreen = _pendingFullScreen;
+        _tiled = _pendingTiled;
         var activated = _pendingActivated;
         _suspended = _pendingSuspended;
         if (_pendingWidth > 0 && _pendingHeight > 0)
@@ -256,8 +264,14 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         if (AskToClose()) Dispose();
     }
 
-    void ZxdgToplevelDecorationV1.IEvents.Configure(nint proxy, ZxdgToplevelDecorationV1.Mode mode) =>
-        _serverDecorations = mode == ZxdgToplevelDecorationV1.Mode.ServerSide;
+    /// <summary>
+    /// The compositor says who draws the frame. Only a standard window asks it to, and one that offers the protocol
+    /// does: a compositor that answered otherwise would leave the window without a title bar, which it can't then get,
+    /// as whether the handler draws one is settled when the view is made (<see cref="HandlerDrawsTitleBar"/>).
+    /// </summary>
+    void ZxdgToplevelDecorationV1.IEvents.Configure(nint proxy, ZxdgToplevelDecorationV1.Mode mode)
+    {
+    }
 
     /// <summary>Asks the handler whether the window may close, as the user closing it does; true once closed already.</summary>
     internal bool AskToClose() => _closed || _platform.Failed || _handler.OnCloseRequested();
@@ -307,7 +321,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     /// <summary>Reads the size and scale again; tells the handler when they changed, and whether they did.</summary>
     private bool UpdateMetrics()
     {
-        var metrics = new ViewMetrics(_size, Scale, default, default);
+        var metrics = new ViewMetrics(_size, Scale, SafeArea, default);
         if (metrics == _metrics) return false;
         _metrics = metrics;
         if (!_platform.Failed) _handler.OnMetricsChanged(metrics);
@@ -478,9 +492,6 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     }
 
     public ScrollBarStyle ScrollBarStyle => _platform.Settings.ScrollBarStyle;
-
-    /// <summary>Whether the handler draws the window's buttons: where the compositor draws no decorations of its own.</summary>
-    public bool HandlerDrawsWindowButtons => !_serverDecorations;
 
     public bool ReducesMotion => _platform.Settings.ReducesMotion;
 

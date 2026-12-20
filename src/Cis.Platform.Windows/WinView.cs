@@ -219,6 +219,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     /// <summary>The DWM's buttons are drawn under the client area, which covers them over an overlaid title bar (WinView.Frame.cs).</summary>
     public bool HandlerDrawsWindowButtons => _titleBar == TitleBarStyle.Overlay;
 
+    public bool HandlerDrawsTitleBar => false;
+
     public bool ReducesMotion => _platform.ReducesMotion;
 
     /// <summary>A contrast theme with its colors while one is on, else the standard look (see <see cref="WinContrast"/>).</summary>

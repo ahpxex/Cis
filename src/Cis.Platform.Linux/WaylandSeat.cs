@@ -48,6 +48,10 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
     private uint _enterSerial;
     private Point _position;
     private PressCounter _presses;
+    // The buttons whose presses the window's frame took (LinuxView.TakePress): their releases are its too.
+    private PointerButtons _framePresses;
+    // The pointer shape last shown, since the pointer entered a window.
+    private WpCursorShapeDeviceV1.Shape? _shownShape;
     // A scroll's axes, gathered until the frame ends.
     private WlPointer.AxisSource? _axisSource;
     private Vector2 _axisValue;
@@ -149,8 +153,10 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
         LatestSerial = serial;
         _pointerView = ViewOf(surface);
         _position = new Point((float)surfaceX, (float)surfaceY);
+        _framePresses = PointerButtons.None;
+        _shownShape = null;
         if (_pointerView is not { } view) return;
-        ApplyCursor(view.Cursor);
+        ApplyCursor(view);
         if (Usable(view)) view.Pointer.Entered(_position, Modifiers, LinuxClock.Now);
     }
 
@@ -165,8 +171,11 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
     void WlPointer.IEvents.Motion(nint proxy, uint time, double surfaceX, double surfaceY)
     {
         _position = new Point((float)surfaceX, (float)surfaceY);
-        if (_pointerView is { } view && Usable(view))
-            view.Pointer.Moved(_position, PointerType.Mouse, Modifiers, 0, LinuxClock.FromEventTime(time));
+        if (_pointerView is not { } view || !Usable(view)) return;
+        view.OnFramePointerMoved(_position);
+        if (view.IsClosed) return;
+        ApplyCursor(view);
+        view.Pointer.Moved(_position, PointerType.Mouse, Modifiers, 0, LinuxClock.FromEventTime(time));
     }
 
     void WlPointer.IEvents.Button(nint proxy, uint serial, uint time, uint button, WlPointer.ButtonState state)
@@ -187,7 +196,19 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
         if (state == WlPointer.ButtonState.Pressed)
         {
             var count = _presses.Press(which, _position, timestamp, s_doubleClickTime, DoubleClickDistance);
+            // The window's own frame (its title bar, its edges) may take the press, and then its release.
+            if (view.TakePress(this, serial, which, _position, count))
+            {
+                _framePresses |= which;
+                return;
+            }
+            if (view.IsClosed) return;
             view.Pointer.Pressed(which, _position, PointerType.Mouse, Modifiers, 0, timestamp, count);
+        }
+        else if ((_framePresses & which) != 0)
+        {
+            _framePresses &= ~which;
+            view.EndFramePress();
         }
         else
         {
@@ -268,14 +289,18 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
     /// <summary>Shows the pointer shape on the window under the pointer, if it is <paramref name="view"/>.</summary>
     public void OnCursorChanged(LinuxView view)
     {
-        if (_pointerView == view) ApplyCursor(view.Cursor);
+        if (_pointerView == view) ApplyCursor(view);
     }
 
-    private void ApplyCursor(PointerCursor cursor)
+    /// <summary>
+    /// Shows the pointer shape of where the pointer is on <paramref name="view"/>: a resize shape over the edges of a
+    /// window that draws its own frame, else the shape the window asked for. Sent only when it changes.
+    /// </summary>
+    private void ApplyCursor(LinuxView view)
     {
         // Without the cursor shape protocol, the compositor keeps the pointer it showed (its default, on entering).
         if (_cursorDevice == 0) return;
-        var shape = cursor switch
+        var shape = LinuxView.ResizeShape(view.ResizeEdgeAt(_position)) ?? view.Cursor switch
         {
             PointerCursor.Text => WpCursorShapeDeviceV1.Shape.Text,
             PointerCursor.PointingHand => WpCursorShapeDeviceV1.Shape.Pointer,
@@ -283,6 +308,8 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
             PointerCursor.ResizeUpDown => WpCursorShapeDeviceV1.Shape.NsResize,
             _ => WpCursorShapeDeviceV1.Shape.Default,
         };
+        if (shape == _shownShape) return;
+        _shownShape = shape;
         WpCursorShapeDeviceV1.SetShape(_cursorDevice, _enterSerial, shape);
     }
 
