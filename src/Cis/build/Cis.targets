@@ -556,6 +556,10 @@
 
       <CisLinuxIcon>Assets/AppIcon.png</CisLinuxIcon>      optional: an SVG, or a PNG of any size
 
+      cis-app.json                          the app's description, as on Windows: its identifier (CisBundleIdentifier),
+                                            name, version (CisAppVersion, its numbers) and executable; what makes the
+                                            folder the app's own, which its updates replace (IPlatform.Updates)
+
     The entry's command runs the executable by its name, as a package installs it on the PATH (/usr/bin). A package
     installs share into /usr/share, then runs update-desktop-database and update-mime-database there, as packages do.
     The folder copied anywhere and run as it is needs none of that: the app writes its desktop entry and MIME package
@@ -572,6 +576,8 @@
            Text="CisAppName '$(CisAppName)' can't name the app's folder: it has a '/', ';', '\' or a control character, or is '.' or '..'." />
     <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(AssemblyName)', '^[A-Za-z0-9._+-]+$'))"
            Text="The executable's name '$(AssemblyName)' needs quoting in a desktop entry's command: letters, digits and . _ + - only." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(CisAppVersion)', '^\d+(\.\d+){0,2}$'))"
+           Text="CisAppVersion '$(CisAppVersion)' isn't a version's numbers: one to three numbers joined by dots." />
     <Error Condition="'$(CisLinuxIcon)' != '' and !Exists('$(CisLinuxIcon)')" Text="CisLinuxIcon names '$(CisLinuxIcon)', which doesn't exist." />
     <Error Condition="'$(CisLinuxIcon)' != '' and !$(CisLinuxIcon.ToLowerInvariant().EndsWith('.svg')) and !$(CisLinuxIcon.ToLowerInvariant().EndsWith('.png'))"
            Text="CisLinuxIcon names '$(CisLinuxIcon)': an icon is an SVG or a PNG file." />
@@ -588,6 +594,9 @@
       <_CisLinuxIconExtension Condition="'$(CisLinuxIcon)' != ''">$([System.IO.Path]::GetExtension('$(CisLinuxIcon)').ToLowerInvariant())</_CisLinuxIconExtension>
       <_CisLinuxIconPath Condition="'$(_CisLinuxIconExtension)' == '.svg'">share/icons/hicolor/scalable/apps/$(CisBundleIdentifier).svg</_CisLinuxIconPath>
       <_CisLinuxIconPath Condition="'$(_CisLinuxIconExtension)' == '.png'">share/pixmaps/$(CisBundleIdentifier).png</_CisLinuxIconPath>
+      <!-- The identifier, version and executable are checked to need no escaping in JSON; the name may hold a quotation
+           mark (not a backslash or a control character), which is escaped. -->
+      <_CisLinuxAppDescription>{"identifier":"$(CisBundleIdentifier)","name":"$(CisAppName.Replace('&quot;', '\&quot;'))","version":"$(CisAppVersion)","executable":"$(AssemblyName)"}</_CisLinuxAppDescription>
     </PropertyGroup>
     <ItemGroup>
       <!-- The document types the desktop is told of (their role and rank aren't None), and the imported types among their content types. -->
@@ -645,6 +654,7 @@ MimeType=$(_CisLinuxMimeTypes)</_CisLinuxEntry>
 
     <RemoveDir Directories="$(_CisAppFolder)" />
     <Copy SourceFiles="@(_CisAppFile)" DestinationFiles="@(_CisAppFile->'%(Destination)')" />
+    <WriteLinesToFile File="$(_CisAppFolder)/cis-app.json" Lines="$(_CisLinuxAppDescription)" Overwrite="true" WriteOnlyWhenDifferent="false" />
     <WriteLinesToFile File="$(_CisAppFolder)/share/applications/$(CisBundleIdentifier).desktop" Lines="$(_CisLinuxEntry)" Overwrite="true" WriteOnlyWhenDifferent="false" />
     <WriteLinesToFile Condition="'@(_CisLinuxDefinition)' != ''" File="$(_CisAppFolder)/share/mime/packages/$(CisBundleIdentifier).xml" Lines="@(_CisLinuxPackageLine)" Overwrite="true" WriteOnlyWhenDifferent="false" />
     <Copy Condition="'$(_CisLinuxIconPath)' != ''" SourceFiles="$(CisLinuxIcon)" DestinationFiles="$(_CisAppFolder)/$(_CisLinuxIconPath)" />
