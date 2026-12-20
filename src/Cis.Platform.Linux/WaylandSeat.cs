@@ -18,8 +18,9 @@ namespace Cis.Platform.Linux;
 /// notch; a touchpad's fingers (<c>axis_source</c> finger or continuous) scroll by the logical units they moved,
 /// as a gesture that ends with <c>axis_stop</c>. While a button is held the compositor keeps the pointer on the
 /// surface it pressed (an implicit grab), so a drag goes on outside the window; the
-/// <see cref="PointerTracker"/> holds a leave back until the last button is released. The touch screen's fingers
-/// come as pointers of their own (<see cref="TouchContacts{TTarget}"/>).
+/// <see cref="PointerTracker"/> holds a leave back until the last button is released. The touchpad's pinches and
+/// held fingers come as gestures of the pointer's (<see cref="TouchpadGestures{TTarget}"/>), and the touch screen's
+/// fingers as pointers of their own (<see cref="TouchContacts{TTarget}"/>).
 /// </para>
 /// <para>
 /// Keys come as event codes, their position; the keymap the compositor sends makes them keys and text
@@ -86,7 +87,8 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
     }
 
     /// <summary>
-    /// Makes the seat's objects that come from managers bound so far (its data device, its text input), each once: the
+    /// Makes the seat's objects that come from managers bound so far (its data device, its text input, its pointer's
+    /// gestures), each once: the
     /// registry announces globals in the compositor's order, so a manager can come after the seat.
     /// </summary>
     public void BindManaged()
@@ -98,6 +100,7 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         }
         if (_textInput is null && _wayland.TextInputManager != 0) _textInput = new WaylandTextInput(this, _wayland.TextInputManager);
         BindPrimaryDevice();
+        BindGestures();
     }
 
     /// <summary>The seat's text input, where the compositor has text input (<c>zwp_text_input_manager_v3</c>).</summary>
@@ -127,6 +130,7 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
             WlPointer.Listen(_pointer, this);
             _mouse.Proxy = _pointer;
             if (_wayland.CursorShapeManager != 0) _mouse.ShapeDevice = WpCursorShapeManagerV1.GetPointer(_wayland.CursorShapeManager, _pointer);
+            BindGestures();
         }
         else if (!hasPointer && _pointer != 0)
         {
@@ -218,7 +222,12 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         else _axis120.X += value120;
     }
 
-    void WlPointer.IEvents.Frame(nint proxy) => EndScroll();
+    void WlPointer.IEvents.Frame(nint proxy)
+    {
+        EndScroll();
+        // A hold cancelled for what didn't begin a scroll cancels the scroll that may have begun.
+        _touchpadGestures?.PointerFrame(Modifiers, LinuxClock.Now);
+    }
 
     /// <summary>The frame's scroll, gathered from its axes, to the view under the pointer.</summary>
     private void EndScroll()
@@ -253,6 +262,8 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
             if (stopped && value == Vector2.Zero) return;
             _scrollGesture = true;
             _fingerVelocity.Reset();
+            // Fingers that rested first (a hold) began the scroll they may have.
+            _touchpadGestures?.ScrollBegins();
             phase = GesturePhase.Began;
         }
         else
@@ -476,6 +487,7 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         _dropTarget?.OnViewClosing(view);
         if (_mouse.View == view) _mouse.View = null;
         _touchContacts?.Forget(view);
+        _touchpadGestures?.Forget(view);
         if (_keyboardView != view) return;
         _keyboardView = null;
         _keysDown.Clear();
@@ -486,6 +498,7 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
 
     private void ReleasePointer()
     {
+        ReleaseGestures();
         if (_mouse.ShapeDevice != 0) WpCursorShapeDeviceV1.Destroy(_mouse.ShapeDevice);
         _mouse.ShapeDevice = 0;
         _mouse.Proxy = 0;

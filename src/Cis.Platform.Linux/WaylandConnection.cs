@@ -322,6 +322,7 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
             case "zwp_pointer_gestures_v1":
                 PointerGesturesVersion = Math.Min(version, ZwpPointerGesturesV1.Version);
                 PointerGestures = Bind(name, ZwpPointerGesturesV1.Interface, PointerGesturesVersion);
+                foreach (var seat in _seats) seat.BindManaged();
                 break;
             case "zwp_idle_inhibit_manager_v1":
                 IdleInhibitManager = Bind(name, ZwpIdleInhibitManagerV1.Interface, 1);
