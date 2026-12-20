@@ -44,7 +44,8 @@ namespace Cis.Platform.Linux;
 /// dictionary doesn't know it (a word every one of them knows is learned nowhere: there is nothing to teach); unlearning
 /// takes it out of each where it was added, which also excludes it there (<c>&lt;tag&gt;.exc</c>), harmless as that
 /// dictionary didn't know it. Whether the user taught a word is whether one of their languages has it among the words
-/// added.
+/// added. Where Enchant's Aspell provider holds a language's dictionary, Aspell keeps the word in its own list as well
+/// (<c>~/.aspell.&lt;language&gt;.pws</c>, or the home directory <c>ASPELL_CONF</c> names), as it does for every app.
 /// </para>
 /// </remarks>
 internal sealed class LinuxSpellChecker : ISpellChecker
