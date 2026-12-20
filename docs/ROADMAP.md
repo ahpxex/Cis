@@ -1298,14 +1298,26 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
      - 激活别的进程在 Wayland 上没有可等的：窗口只能凭启动时交出的 xdg-activation 令牌，或经单实例的通道调到前面。
    - 没做的：CBDT 彩色表情，等 Cis.Text 读 CBDT 后 Noto Color Emoji 才用得上；`.desktop` 给的应用 id 和名字放到第 10 项。
 2. **OpenGL 渲染器** `Cis.Rendering.OpenGL`：EGL 的离屏设备（surfaceless，NVIDIA 用 device 平台）、`GLBackend`、GLSL，与 Metal、D3D11 共用 `Cis.Rendering.Gpu.Testing` 的测试；呈现到 `wl_egl_window`。
+   - 已做（2026-12-21）：`GLBackend` 接在共用的 GPU 核心上，每个渲染器一个 OpenGL 4.5 core 的上下文（EGL，先 surfaceless、再按设备；有重置通知就要，测试里用调试上下文、出错就让帧失败）；统一着色器的 GLSL 与 MSL、HLSL 逐段对应；实例在顶点阶段按实例属性读、在片元阶段从 storage block 读，每帧的实例、裁剪节点和上传放在持久映射、按槽加 fence 的缓冲里，帧用 GPU 时间戳计时。上下文在调用的线程上取得、用完放回原来的。
+   - 呈现：窗口是 `wl_egl_window`，EGL surface 只在一帧取得到交换之间绑定（交换间隔 0，由平台按帧回调定节奏），所以窗口跟着帧的大小，跳过的帧不占缓冲；什么都没变的帧不带缓冲提交，帧回调照样到。建不出 4.5 的上下文或 `CIS_RENDERER=software` 时用 CPU 渲染器，经 `wl_shm`。
+   - 上下文比渲染器活得久：渲染器放开时把上下文还给显示（`GLContext`，`EglDisplay` 保管），下一个渲染器在任何线程接着用，丢失的不传下去，显示的最后一个渲染器放开时一起放开。原来每个窗口建一个、关窗口就销毁，glibc 留着每个上下文的内存，开关窗口的 soak 会一直涨；`MemoryTests` 开关 80 个窗口，增长在 12 MB 以内。
+   - 测试：Metal、D3D11 共用的 GPU 测试（参考快照按 Metal 的误差表、局部重绘逐字节一致、上传、视频、图层、内存、设备丢失）在 llvmpipe 上全过（虚拟机里 117 项），另有呈现进无头 sway 真实窗口的测试；CI 的 `linux` 任务用 Mesa 的 llvmpipe 跑它们。
 3. **D-Bus**：连接、认证、编组、调用、信号和匹配规则、导出对象、传文件描述符；门户的 `Settings`。
+   - 已做（2026-12-21）：`Cis.Interop.Linux` 里 C# 写的 D-Bus 客户端，不用 libdbus。消息按签名编组，读两种字节序、写本机的，所有类型含 unix fd；读之前整条按规范的上限检查（消息 2^27 字节、数组 2^26、签名 255、嵌套 32 层数组和结构、64 层值、填充为零），不可信的输入只抛 `InvalidDBusMessageException`，不崩、不挂、不超出消息分配。连接会话总线、系统总线或任何地址（`unix:path=`、`unix:abstract=`），SASL EXTERNAL 认证、协商 fd，再 Hello；自己的读线程按顺序在调用方给的同步上下文上交付回答、信号和调用；调用可等待、可取消，失败是带错误名的 `DBusException`；按匹配规则订阅信号，跟着知名名字换主人；在路径上导出对象，自带 Introspectable、Properties（含 PropertiesChanged）和 Peer；导出的处理器失败时对方只听到方法失败，不带异常信息。
+   - 门户的 `Settings`（`PortalSettings`）、请求（`PortalRequest`：先在由唯一名和 handle_token 组成的路径上订阅 Response 再调用，回答早于回复也不漏）、通知服务器、Secret Service（`dh-ietf1024-sha256-aes128-cbc-pkcs7` 的加密会话，DH、HKDF、AES 都用 .NET 自己的）都建在它上面。
+   - 测试（`Cis.Interop.Linux.Tests`，虚拟机里 193 项）：编组与 GLib 的 `GDBusMessage` 逐字节一致，两种字节序，每种类型与独立的实现往返；模糊的消息；自己起的 `dbus-daemon` 上的调用、信号、导出、名字和传 fd。
 4. **窗口和出帧**：`wl_display` 的事件循环兼作调度器（`poll` 加 `eventfd`），xdg-shell 的窗口，帧回调，每个窗口一个渲染线程，缩放（`fractional-scale-v1` 加 `viewporter`），装饰，可见性，失败处理；`Cis.Desktop` 选它；窗口端到端测试 `tests/Cis.Platform.Linux.WindowTests`。
+   - 已做（2026-12-21）：`wl_display` 的连接加 `eventfd` 的事件循环兼作调度器；xdg-shell 的窗口照合成器的 configure 定大小和状态（最大化、全屏、激活、挂起），帧回调定节奏，每个窗口一个渲染线程（OpenGL 或 CPU 渲染器），新大小、新缩放的那一帧先画好再回答 configure；分数缩放经 `wp_viewport`，没有时用合成器偏好的整数缩放；窗口的 app id 是应用的标识。自己定大小的窗口把合成器对自己提交的大小的回答当作回答，不被它拉回（sway 对浮动窗口每次提交都回答）。`Cis.Desktop` 在 Linux 上选它。
+   - 窗口端到端测试 `tests/Cis.Platform.Linux.WindowTests`：在 wlroots 合成器（无头 sway）的真实窗口里经虚拟键盘、虚拟指针驱动：帧和像素、按键、指针、连击、滚轮和触控板、指针形状、全屏、自动操作的输入、剪贴板、改大小和最小尺寸、输出的缩放 1.5 来回、合成器关窗口；两种渲染器各跑一遍，CI 装 sway 跑它（`CIS_REQUIRE_SWAY=1`、`CIS_REQUIRE_OPENGL=1`）。
    - 装饰（2026-12-21）：只有标准窗口请合成器画框（`xdg-decoration` 的服务端装饰，sway、KDE）；合成器没有这个协议（GNOME），或窗口是叠加标题栏、没有标题栏、无边框的，就不要合成器的框（它的框带标题栏）。
      - 这时窗口自己画标题栏（新的平台接口 `IPlatformView.HandlerDrawsTitleBar`，Cis.UI 的 `WindowTitleBar`：`Muted` 色的条和底线、居中的粗体标题、Cis 画的窗口按钮，窗口没键盘时标题变淡）。标题栏在视图里、视图的尺寸包含它，窗口打开时按它长高，内容仍是应用给的大小；应用的菜单栏在它下面另占一行。
      - 在标题栏上按下，越过拖动阈值后经 `xdg_toplevel.move` 移动窗口，双击最大化或还原，右键是合成器的窗口菜单；窗口边缘往里 6 点的一圈经 `xdg_toplevel.resize` 改大小（角上 16 点内是角，贴着屏幕边或别的窗口的边不改），指针显示对应的改大小形状。这些按下都不交给内容。
      - 窗口端到端测试在 sway 里开一个叠加标题栏的窗口，用虚拟指针拖它的标题栏、拖右边缘，从 sway 读回位置和大小。sway 只接受最新一次按键对应的请求，所以测试在按下、移动之间等应用收到。Headless 用 `HandlerDrawsTitleBars` 扮演，有浅深两张快照。
      - 窗口的投影和圆角（GNOME 的客户端装饰画在窗口外面）没做：边框外的阴影要靠 `xdg_surface.set_window_geometry` 留出透明的边，留着；GNOME 上的样子要在真机上看。
 5. **输入**：指针、滚动（含高精度滚轮和触控板）、手势、触摸、数位笔，键盘（xkbcommon 的键位表、组合键），指针形状（`cursor-shape-v1`，没有时读光标主题），自动操作的输入。
+   - 已做（2026-12-21）：指针（连击按系统的双击间隔和距离数，滚轮的刻度按行，高精度滚轮按 120 分之一，触控板的滚动是带开始、结束的手势），键盘（合成器给的 XKB 键位表经 libxkbcommon 读出键和文字，按区域的组合键序列，按合成器给的速率重复，键盘离开时松开按着的键），自动操作的输入。
+   - 指针形状经 `cursor-shape-v1`；合成器没有它时从用户的 XCursor 主题读（libwayland-cursor，主题和大小取 GNOME 经门户给的 `cursor-theme`、`cursor-size`，否则 `XCURSOR_THEME`、`XCURSOR_SIZE`，按窗口的缩放取图，按 CSS 名、旧主题的名字、库自带的依次找），窗口测试查了每种形状在缩放 1 和 2 下都有图。
+   - 惯性滚动：Wayland 把它交给客户端（libinput 只给手指在板上时的滚动和抬起的那一刻），所以照 GTK 做：抬起时按最后 0.1 秒的速度抛出（抬起前手指停过 50 毫秒以上，或慢于 150 点每秒，就不抛；上限 8000 点每秒），按 0.25 秒的时间常数指数减慢（GTK 的摩擦系数每秒 4），慢于 20 点每秒停下；作为 `IsMomentum` 的滚动事件按帧送出（开始、变化、结束），新的滚动、按下、窗口隐藏或关闭时停下。`KineticScrollTests` 测速度的估计和衰减，窗口测试经虚拟指针查惯性、按下停下、新的滚动停下。
 6. **文本输入**：`zwp_text_input_v3`（GNOME、KDE、sway 都有，IBus、Fcitx5 经它工作）。
    - 已做（2026-12-21）：每个座位一个 `WaylandTextInput`，视图的文本输入客户端可编辑（不是只读、不是密码）时打开，客户端或选项换了就关上再开。
      - 送给输入法的是周围的文字（UTF-8，最多 3800 字节，不含正在组合的部分，放得下时选区完整，不在代理对中间切开，NUL 换成空格）、光标和选区、候选框的位置，以及内容的种类：邮箱和网址是拉丁字母加对应的用途，数字和电话各是它们的用途，普通文字要补全和拼写检查，多行加多行的提示。
@@ -1334,6 +1346,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 只能手动查的：真实的文件管理器（Nautilus、Dolphin）拖进拖出文件，浏览器拖进链接和图片，GNOME（mutter）和 KDE（KWin）上的拖放和主选区。wlroots 在拖动期间不把按键交给任何窗口（它的拖动键盘抓取什么都不做），所以拖动开始后才按的修饰键不起作用，这里只查了开始前按住的；mutter、KWin 自己按修饰键选动作，在它们上面换键时选的动作要手动看。
    - 没做的：`FlowDocumentReader` 的选区不发布主选区，中键也不在阅读器里做什么（它只读）；拖动途中换图（`SetImage`）没有自动测试。
 8. **系统设置**：门户 `Settings` 的深浅色、强调色、对比度，减少动态效果、滚动条、文字大小、光标闪烁等输入设置，变了告知。
+   - 已做（2026-12-21）：启动时连会话总线，读完门户的设置再启动应用（最多等一秒，之后来的当作变化告知）：深浅色读 `color-scheme`，强调色作系统色（文字选区是它在底色上的三分之一），对比度读 `contrast` 或 GNOME 的 `high-contrast`，减少动态效果读 GNOME 的 `enable-animations` 或 KDE 的动画系数，文字大小读 GNOME 的 `text-scaling-factor`，叠加滚动条照 GNOME 的设置，光标闪烁读 GNOME 的 `cursor-blink`、`cursor-blink-time`，按键重复取合成器的 `repeat_info`；变了把不同的部分告知视图和应用。没有总线或门户时用默认值。
 9. **无障碍**：AT-SPI2。已做（2026-12-21）：`AtspiBridge` 经会话总线上的 `org.a11y.Bus` 找到无障碍总线（或 `AT_SPI_BUS_ADDRESS`），照 `org.a11y.Status` 的 `IsEnabled`、`ScreenReaderEnabled` 决定服务与否（同 Qt；`CIS_ACCESSIBILITY=on`/`off` 可改），变了跟着接入或退出，注册表重启后重新 `Embed`；读树之前不建节点、不发事件，事件只发给注册表说有人听的（注册表不回答时全发）。应用、窗口（frame，激活状态随键盘）和每个节点各是一个对象，按节点有的能力给出 Accessible、Component、Action、Text、EditableText、Value、Selection、Table、TableCell、Hyperlink、Hypertext 和 Application，角色、状态、关系（单选组的 member-of、标签）、属性（posinset/setsize、排序方向）同 macOS 和 UIA 的桥；文字的偏移按码位，边界同 ATK；坐标同 GTK4 在 Wayland 上的做法，按窗口算（屏幕坐标就是窗口坐标）；调用都带到 UI 线程，删掉的节点答 UnknownObject，序号和偏移经检查，枚举和参数类型不对答 InvalidArgs，处理器的异常不外泄。事件：焦点（含旧的 `focus:`）、状态、名称、描述、值（`accessible-value`）、子元素增删、文字增删、光标、选区、边界、窗口激活、读屏通知（`announcement`）。测试 `tests/Cis.Platform.Linux.Tests/Atspi`：自己起的 `dbus-daemon` 同时当会话总线和无障碍总线，扮演启动器和注册表，C# 写的读屏客户端；另经 Headless 驱动真实的 Cis.UI 窗口。虚拟机里对着真实的 at-spi2-core 2.52（`at-spi-bus-launcher`、`at-spi2-registryd`，libatspi 的 Python 客户端）查过计数器：树、角色、名字、状态、坐标、命中、动作、事件都对；Orca 46 在无头 sway 里读出窗口和焦点（“Increase push button”“Step combo box. 1. opens popup”），先开应用后开 Orca 时应用跟着接入。还要在真机上手动查：GNOME、KDE 上 Orca 用真键盘操作时读的内容。
 10. **对话框和平台能力**（1.16、1.17）：门户的文件对话框、打开 URL、通知、阻止休眠、打印、截屏和录屏、全局快捷键、开机启动；Secret Service；状态项和程序坞的角标（StatusNotifierItem、Unity LauncherEntry）；`.desktop` 文件、图标和 URL scheme；单实例；崩溃报告；音视频。
 11. **退出**：七个应用的 walk 在真实窗口（无头 sway）上跑通、截图看过；CI 跑冒烟和 NativeAOT 发布后的冒烟。
