@@ -75,7 +75,8 @@ public class TreeViewTests
         new Item("Toolbar"),
         new Item("Menu", new Item("File")));
 
-    private static (UIHarness Ui, TreeView Tree, Outline Outline, Signal<int> Selected) Open(Outline? outline = null, Size? size = null, bool checkFrames = true)
+    private static (UIHarness Ui, TreeView Tree, Outline Outline, Signal<int> Selected) Open(Outline? outline = null, Size? size = null, bool checkFrames = true,
+        bool? auditLayout = null)
     {
         outline ??= Sample();
         var selected = new Signal<int>(-1);
@@ -83,14 +84,14 @@ public class TreeViewTests
         var model = outline;
         var ui = new UIHarness(Window("Test", size: size ?? new Size(240, 200), content: () =>
             tree = TreeView(Bind(() => model.Rows.Value.Count),
-                template: index => Label(() => model.At(index.Value)?.Name ?? ""),
+                template: index => Label(() => model.At(index.Value)?.Name ?? "", maxLines: 1),
                 level: model.LevelAt,
                 expanded: model.ExpandedAt,
                 itemKey: model.At,
                 selected: selected,
                 onExpand: model.Expand,
                 onHover: model.Hovered.Add,
-                accessibilityLabel: "Elements")), checkFrames: checkFrames);
+                accessibilityLabel: "Elements")), checkFrames: checkFrames, auditLayout: auditLayout);
         ui.Frames();
         return (ui, tree!, outline, selected);
     }
@@ -173,6 +174,39 @@ public class TreeViewTests
         Assert.Equal(["Window", "Sidebar", "Search", "Lists", "Content", "Toolbar", "Menu"], rows.Select(Text));
         Assert.Equal([0, 1, 2, 2, 1, 0, 0], rows.Select(r => r.ItemLevel));
         Assert.Equal([true, true, null, null, null, null, false], rows.Select(r => r.IsExpanded));
+    }
+
+    [Fact]
+    public void A_row_deeper_than_the_tree_is_wide_keeps_its_content_within_itself_and_clips_it()
+    {
+        // Twenty levels in a tree 240 wide: past the thirteenth, the indent alone is about as wide as the row. The
+        // layout isn't audited frame by frame, as the words of the deepest rows have no room even for an ellipsis and
+        // say so (their label's text runs past it), cut by the row's clip; what is checked is the rows themselves.
+        var deepest = new Item("Bottom");
+        for (var level = 19; level >= 0; level--) deepest = new Item($"Level {level}", deepest);
+        var outline = new Outline(deepest);
+        var (ui, tree, _, _) = Open(outline, size: new Size(240, 600), auditLayout: false);
+        using var _ = ui;
+        for (var level = 0; level < 20; level++)
+        {
+            outline.Open($"Level {level}");
+            ui.Frames();
+        }
+        var rows = Shown(tree);
+        Assert.Equal(21, rows.Count);
+        foreach (var row in rows)
+        {
+            var bounds = row.Bounds;
+            var content = row.Content.Bounds;
+            Assert.True(content.X >= 0 && content.Right <= bounds.Width, $"{Text(row)}: its content at {content} in a row of {bounds.Width}");
+        }
+        // Where the row has room, its content still starts past its level's indent and the triangle.
+        Assert.Equal((5 * TreeView.Indent) + TreeView.DisclosureWidth, rows[5].Content.Bounds.X);
+        // A row whose indent leaves no room shows its content as nothing at its end, rather than past it, and every row
+        // clips what it draws (its triangle and the content's words), so none spills over the tree's edge.
+        Assert.Equal(0, rows[^1].Content.Bounds.Width);
+        Assert.All(rows, row => Assert.True(row.ClipToBounds));
+        Assert.DoesNotContain(ui.Window.AuditLayout(), problem => problem.Kind is LayoutProblemKind.ChildrenOutside or LayoutProblemKind.LargerThanSlot);
     }
 
     [Fact]

@@ -291,6 +291,11 @@ public class TreeView : VirtualList
 /// A row of a <see cref="TreeView"/>: the indent of its item's level, the triangle of an item with children, and what
 /// the app made for it. It reads as an item of the tree.
 /// </summary>
+/// <remarks>
+/// A row whose item lies deeper than the tree is wide keeps what it holds within itself: the content starts no further
+/// than the row's end (with no room left, it is nothing there), and the row clips what it draws, so the triangle and
+/// the content of a deep row never spill over the tree's edge.
+/// </remarks>
 public sealed class TreeViewRow : Element
 {
     // A chevron pointing right, and one pointing down, centered in a box of 10.
@@ -309,6 +314,7 @@ public sealed class TreeViewRow : Element
         _tree = tree;
         _index = index;
         _content = content;
+        ClipToBounds = true;
         AddChild(content);
         Bind(() => (tree.LevelOf(index.Value), tree.ExpandedOf(index.Value)), Show, "the level and whether its item is expanded");
         Bind(() => tree.Selection.Value == index.Value, selected =>
@@ -363,11 +369,12 @@ public sealed class TreeViewRow : Element
 
     protected override void ArrangeOverride(Rect content)
     {
-        // Centered in the row's height, as the triangle is, at the height it asks for.
-        var start = ContentStart;
+        // Centered in the row's height, as the triangle is, at the height it asks for; past the indent, but no further
+        // than the row's end.
+        var start = MathF.Min(ContentStart, content.Width);
         var height = MathF.Min(_content.DesiredSize.Height, content.Height);
         var top = MathF.Round(content.Y + ((content.Height - height) / 2));
-        _content.Arrange(new Rect(content.X + start, top, MathF.Max(0, content.Width - start), height));
+        _content.Arrange(new Rect(content.X + start, top, content.Width - start, height));
     }
 
     /// <summary>The triangle's square, where a press expands or collapses the item.</summary>
