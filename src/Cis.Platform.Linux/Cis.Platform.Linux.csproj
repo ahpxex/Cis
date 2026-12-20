@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsCisLibrary>true</IsCisLibrary>
+    <Description>Linux (Wayland) platform backend for Cis.</Description>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Linux-only: see Properties/AssemblyInfo.cs ([assembly: SupportedOSPlatform("linux")]). -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cis.Platform.Linux.Tests" />
+    <InternalsVisibleTo Include="Cis.Platform.Linux.WindowTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Cis.Platform/Cis.Platform.csproj" />
+    <ProjectReference Include="../Cis.Interop.Linux/Cis.Interop.Linux.csproj" />
+    <ProjectReference Include="../Cis.Rendering.Software/Cis.Rendering.Software.csproj" />
+    <ProjectReference Include="../Cis.Rendering.OpenGL/Cis.Rendering.OpenGL.csproj" />
+  </ItemGroup>
+
+</Project>

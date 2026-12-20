@@ -331,6 +331,123 @@ public sealed class AmplificationTests
         Assert.False(sparse.Contains(9) || sparse.Contains(21) || sparse.Contains(299));
     }
 
+    [Fact]
+    public void Color_bitmap_strikes_naming_every_glyph_over_shared_images_are_rejected()
+    {
+        // 13000 strikes, each one index subtable of 20 bytes (format 2: images of one size) for all 65535 glyphs, all
+        // over the same 650 KB of images: 850 million records in a 1.6 MB font, each to be found and bounded.
+        var font = CbdtStrikes(_ => 10);
+        var watch = Stopwatch.StartNew();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var error = Assert.Throws<InvalidFontException>(() => FontFile.Load(font));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(watch.Elapsed < s_limit, $"Loading took {watch.Elapsed}.");
+        Assert.True(allocated < 4L * font.Length, $"Loading allocated {allocated} bytes for a {font.Length}-byte font.");
+        Assert.Equal("The CBDT images of the CBLC's ranges of images of one size overlap.", error.Message);
+    }
+
+    [Fact]
+    public void A_bitmap_glyph_costs_its_records_not_the_strikes_that_lack_it()
+    {
+        // The same 13000 strikes of 255 sizes, only the first of which has images: drawing and bounding a glyph would
+        // look in each of the 255 read, 17 million lookups for all of them; it looks in the one that has it.
+        var font = CbdtStrikes(i => i == 0 ? 10 : 0);
+        var watch = Stopwatch.StartNew();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var typeface = new Typeface(FontFile.Load(font).Faces[0]);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var loaded = watch.Elapsed;
+        // What it keeps of each glyph's strikes is a byte for each record: proportional to the font, not to the 850
+        // million records it would name over shared images.
+        Assert.True(allocated < 4L * font.Length, $"Loading allocated {allocated} bytes for a {font.Length}-byte font.");
+        var bounds = Rect.Empty;
+        for (var g = 0; g < 65535; g++) bounds = bounds.Union(typeface.GetGlyphBounds((ushort)g));
+        var recorder = new PaintRecorder();
+        for (var g = 0; g < 65535; g += 7) Assert.True(typeface.TryGetColorGlyph((ushort)g, 9.5f, recorder));
+        Assert.True(watch.Elapsed < s_limit, $"Loading took {loaded}, then bounding and drawing every glyph {watch.Elapsed - loaded}.");
+        // Every glyph is a color one, its images lying where the one strike with images, at 1 pixel per em, puts them.
+        Assert.True(typeface.IsColorGlyph(0) && typeface.IsColorGlyph(65534));
+        Assert.Equal(Rect.FromLTRB(0, 0, 1000, 2000), bounds);
+        // None decodes, and there are no outlines: nothing is drawn.
+        Assert.Empty(recorder.Lines);
+    }
+
+    /// <summary>
+    /// A font of 65535 glyphs whose CBLC has 13000 strikes, of sizes 1 to 255 in turn, each one index subtable of format
+    /// 2 for every glyph, with images of <paramref name="imageSize"/> bytes for each strike (none for 0), all over the
+    /// same images in CBDT: small metrics of 1 by 2 pixels, then one byte of data, which is no PNG.
+    /// </summary>
+    private static byte[] CbdtStrikes(Func<int, int> imageSize)
+    {
+        const int Glyphs = 65535, Strikes = 13000, Size = 10;
+        var cbdt = new byte[4 + (Glyphs * Size)];
+        BinaryPrimitives.WriteUInt16BigEndian(cbdt, 3);
+        for (var g = 0; g < Glyphs; g++)
+        {
+            // Small metrics: height, width, bearing x, bearing y, advance; then the data's length.
+            var record = cbdt.AsSpan(4 + (g * Size));
+            (record[0], record[1], record[2], record[3], record[4]) = (2, 1, 0, 2, 1);
+            BinaryPrimitives.WriteUInt32BigEndian(record[5..], 1);
+        }
+        const int Arrays = 8 + (48 * Strikes), Each = 8 + 20;
+        var cblc = new byte[Arrays + (Strikes * Each)];
+        BinaryPrimitives.WriteUInt16BigEndian(cblc, 3);
+        BinaryPrimitives.WriteUInt32BigEndian(cblc.AsSpan(4), Strikes);
+        for (var i = 0; i < Strikes; i++)
+        {
+            var size = cblc.AsSpan(8 + (48 * i));
+            var array = Arrays + (i * Each);
+            BinaryPrimitives.WriteUInt32BigEndian(size, (uint)array);
+            BinaryPrimitives.WriteUInt32BigEndian(size[4..], Each);
+            BinaryPrimitives.WriteUInt32BigEndian(size[8..], 1);
+            (size[44], size[45], size[46]) = ((byte)(1 + (i % 255)), (byte)(1 + (i % 255)), 32);
+            var record = cblc.AsSpan(array);
+            BinaryPrimitives.WriteUInt16BigEndian(record[2..], Glyphs - 1);
+            BinaryPrimitives.WriteUInt32BigEndian(record[4..], 8);
+            var subtable = record[8..];
+            BinaryPrimitives.WriteUInt16BigEndian(subtable, 2);
+            BinaryPrimitives.WriteUInt16BigEndian(subtable[2..], 17);
+            BinaryPrimitives.WriteUInt32BigEndian(subtable[4..], 4);
+            BinaryPrimitives.WriteUInt32BigEndian(subtable[8..], (uint)imageSize(i));
+        }
+        return SfntBuilder.Build(SfntBuilder.MinimalTables(Glyphs, ("CBLC", cblc), ("CBDT", cbdt)));
+    }
+
+    [Fact]
+    public void A_bitmap_glyph_in_one_of_many_strikes_is_found_once_not_each_time_it_is_drawn()
+    {
+        // An sbix table of 100000 strikes of one glyph, only the smallest of which has an image for it: drawing it at
+        // a large size would look in all the others each time.
+        const int Strikes = 100_000, Header = 4 + 8;
+        var record = 8 + 4 + 1;
+        var table = new byte[8 + (4 * Strikes) + (Strikes * Header) + record];
+        BinaryPrimitives.WriteUInt16BigEndian(table, 1);
+        BinaryPrimitives.WriteUInt32BigEndian(table.AsSpan(4), Strikes);
+        var strikes = 8 + (4 * Strikes);
+        for (var i = 0; i < Strikes; i++)
+        {
+            var strike = strikes + (i * Header);
+            BinaryPrimitives.WriteUInt32BigEndian(table.AsSpan(8 + (4 * i)), (uint)strike);
+            // The last strike, at 1 pixel per em, holds the record after its header; the others, from 2 up, none.
+            var last = i == Strikes - 1;
+            BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(strike), (ushort)(last ? 1 : 2 + (i % 60000)));
+            BinaryPrimitives.WriteUInt32BigEndian(table.AsSpan(strike + 4), Header);
+            BinaryPrimitives.WriteUInt32BigEndian(table.AsSpan(strike + 8), (uint)(last ? Header + record : Header));
+        }
+        var data = table.AsSpan(strikes + ((Strikes - 1) * Header) + Header);
+        "png "u8.CopyTo(data[4..]);
+        var font = SfntBuilder.Build(SfntBuilder.MinimalTables(1, ("sbix", table)));
+
+        var watch = Stopwatch.StartNew();
+        var typeface = new Typeface(FontFile.Load(font).Faces[0]);
+        Assert.True(typeface.IsColorGlyph(0));
+        var recorder = new PaintRecorder();
+        for (var i = 0; i < 20_000; i++) Assert.True(typeface.TryGetColorGlyph(0, 500, recorder));
+        Assert.True(watch.Elapsed < s_limit, $"Drawing took {watch.Elapsed}.");
+        // Its one byte of image data is no PNG, and there is no outline: nothing is drawn.
+        Assert.Empty(recorder.Lines);
+    }
+
     /// <summary>A CFF2 table with one empty glyph and many font dicts sharing a large private dict.</summary>
     private static byte[] Cff2WithSharedPrivate(int fontDicts, int privateSize)
     {
@@ -413,6 +530,21 @@ internal static class SfntBuilder
             offset += (data.Length + 3) & ~3;
         }
         return font;
+    }
+
+    /// <summary>The tables of a font file that isn't a collection.</summary>
+    public static List<(string Tag, byte[] Data)> Tables(byte[] font)
+    {
+        var tables = new List<(string, byte[])>();
+        var count = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4));
+        for (var i = 0; i < count; i++)
+        {
+            var record = font.AsSpan(12 + (16 * i));
+            var offset = (int)BinaryPrimitives.ReadUInt32BigEndian(record[8..]);
+            var length = (int)BinaryPrimitives.ReadUInt32BigEndian(record[12..]);
+            tables.Add((System.Text.Encoding.ASCII.GetString(record[..4]), font.AsSpan(offset, length).ToArray()));
+        }
+        return tables;
     }
 
     /// <summary>head, maxp, hhea, hmtx and an empty cmap, plus <paramref name="extra"/>.</summary>

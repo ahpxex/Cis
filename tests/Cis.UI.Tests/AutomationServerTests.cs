@@ -778,8 +778,9 @@ public sealed class AutomationServerTests : IDisposable
         Assert.Single(events, e => e.Name == "stopping");
         if (fail)
         {
-            var failure = events.FindIndex(e => e.Name == "console" &&
-                e.Json.GetProperty("lines")[0].GetProperty("text").GetString()!.StartsWith("The app failed", StringComparison.Ordinal));
+            // The console is the process's: lines other tests write as this one runs may come in the same batch, before the failure's.
+            var failure = events.FindIndex(e => e.Name == "console" && e.Json.GetProperty("lines").EnumerateArray()
+                .Any(line => line.GetProperty("text").GetString()!.StartsWith("The app failed", StringComparison.Ordinal)));
             Assert.InRange(failure, 0, events.Count - 2);
         }
         while (Pump(other.ReadEventAsync(Cancel)) is { } received) Assert.NotEqual("stopping", received.Name);

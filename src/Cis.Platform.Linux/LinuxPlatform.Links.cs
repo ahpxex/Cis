@@ -1,0 +1,120 @@
+namespace Cis.Platform.Linux;
+
+/// <summary>
+/// The links and documents the desktop sends the app (<see cref="LinuxSystemRun"/>, <see cref="LinuxLinks"/>), and the
+/// documents it opened lately (<see cref="LinuxRecentDocuments"/>).
+/// </summary>
+public sealed partial class LinuxPlatform
+{
+    private static IReadOnlyList<string>? s_declaredUrlSchemes;
+    private static LinuxDocumentTypes? s_declaredDocumentTypes;
+
+    /// <summary>The files and links the desktop started this run to open, told once the app has launched.</summary>
+    private IReadOnlyList<PickedFile> _launchFiles = [];
+    private IReadOnlyList<Uri> _launchLinks = [];
+    private LinuxRecentDocuments? _recentDocuments;
+    private bool _recentDocumentsMade;
+
+    /// <summary>The schemes the app declares (<see cref="LinuxSystemRun.DeclaredSchemes"/>).</summary>
+    private static IReadOnlyList<string> DeclaredUrlSchemes => s_declaredUrlSchemes ??= LinuxSystemRun.DeclaredSchemes(AppContext.GetData);
+
+    /// <summary>The document types the app declares (<see cref="LinuxDocumentTypes.Declared"/>).</summary>
+    private static LinuxDocumentTypes DeclaredDocumentTypes => s_declaredDocumentTypes ??= LinuxDocumentTypes.Declared(AppContext.GetData);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Those of the app's declared schemes the desktop opens with the app's desktop entry, whose command runs this
+    /// executable (<see cref="LinuxLinks.Served"/>): none when the <c>dotnet</c> host runs the app, and not one another
+    /// app is the default of.
+    /// </remarks>
+    public IReadOnlyList<string> UrlSchemes =>
+        LinuxLinks.Served(DeclaredUrlSchemes, LinuxSystemRun.ThisExecutable(), LinuxApp.Id, XdgDirectories.Current);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The user's recently used files (<see cref="LinuxRecentDocuments"/>), for an app run as its own executable that
+    /// may write to the user's desktop (see <see cref="LinuxSystemRun.RegisteringExecutable"/>); null otherwise, as the
+    /// bookmarks' command would start the <c>dotnet</c> host, and tests leave the user's file alone.
+    /// </remarks>
+    public IRecentDocuments? RecentDocuments
+    {
+        get
+        {
+            if (!_recentDocumentsMade)
+            {
+                _recentDocumentsMade = true;
+                if (LinuxSystemRun.RegisteringExecutable() is { } executable)
+                {
+                    var dirs = XdgDirectories.Current;
+                    _recentDocuments = new LinuxRecentDocuments(Path.Combine(dirs.DataHome, "recently-used.xbel"), LinuxApp.Id, executable,
+                        name => DeclaredDocumentTypes.MimeTypeOf(name) ?? LinuxMimeApps.MimeTypeOf(name, dirs), RecentFilesSetting, TimeProvider.System);
+                }
+            }
+            return _recentDocuments;
+        }
+    }
+
+    /// <summary>The user's setting for recent files, from GNOME's privacy settings through the portal; kept, without a limit, where it says nothing.</summary>
+    private RecentFilesSetting RecentFilesSetting()
+    {
+        var remembers = _portalSettings?.GetBoolean(LinuxRecentDocuments.PrivacyNamespace, LinuxRecentDocuments.RememberKey) != false;
+        var maxAge = _portalSettings is { } settings && settings.TryGetValue(LinuxRecentDocuments.PrivacyNamespace, LinuxRecentDocuments.MaxAgeKey, out var value)
+            && value.Type == Interop.Linux.DBusType.Int32 ? value.AsInt32() : -1;
+        return new RecentFilesSetting(remembers && maxAge != 0, maxAge);
+    }
+
+    /// <summary>
+    /// Writes the app's desktop entry and MIME package for the user, off the UI thread (<see cref="LinuxLinks.Register"/>),
+    /// and reads what the desktop started this run to open, for once the app has launched.
+    /// </summary>
+    private void StartSystemRuns()
+    {
+        if (LinuxSystemRun.RegisteringExecutable() is { } executable)
+        {
+            var (name, id) = (LinuxApp.Name, LinuxApp.Id);
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    LinuxLinks.Register(name, id, executable, DeclaredDocumentTypes, DeclaredUrlSchemes, XdgDirectories.Current);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    Console.Error.WriteLine($"cis: the app's desktop entry wasn't written: {e.Message}");
+                }
+            });
+        }
+        if (SystemRunArguments is { } arguments) _ = OpenedBySystem(arguments, out _launchFiles, out _launchLinks);
+    }
+
+    /// <summary>Tells the app what the desktop started this run to open, once it has launched: files first, as on macOS.</summary>
+    private void TellSystemRun()
+    {
+        if (!Failed && _launchFiles.Count > 0) _application.OnOpenFiles(_launchFiles);
+        if (!Failed && _launchLinks.Count > 0) _application.OnOpenUrls(_launchLinks);
+    }
+
+    /// <summary>
+    /// When the desktop started this process to open links or documents of the app's (its desktop entry's command, see
+    /// <see cref="LinuxSystemRun"/>), the arguments that say so: the switch, then the links and the files' URIs; null for
+    /// a run started any other way. The process's own arguments are then the desktop's, not the app's to read: a link can
+    /// put options among them. Readable on any thread, before <see cref="Run"/>.
+    /// </summary>
+    public static IReadOnlyList<string>? SystemRunArguments => LinuxSystemRun.Read(Environment.GetCommandLineArgs()[1..]);
+
+    /// <summary>
+    /// What <paramref name="arguments"/> of a run (<see cref="SystemRunArguments"/>, or what another run handed over)
+    /// ask the app to open as the desktop's: false when they aren't a system run's; else true, with the files there
+    /// are (<paramref name="files"/>: <c>file:</c> URIs or full paths) and the absolute links of schemes the app
+    /// declares (<paramref name="links"/>), in the order given.
+    /// </summary>
+    public static bool OpenedBySystem(IReadOnlyList<string> arguments, out IReadOnlyList<PickedFile> files, out IReadOnlyList<Uri> links)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        files = [];
+        links = [];
+        if (LinuxSystemRun.Read(arguments) is null) return false;
+        LinuxSystemRun.Split(arguments.Skip(1), DeclaredUrlSchemes, out files, out links);
+        return true;
+    }
+}

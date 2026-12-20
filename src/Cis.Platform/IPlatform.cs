@@ -154,6 +154,19 @@ public interface IPlatform
 
     IClipboard Clipboard { get; }
 
+    /// <summary>
+    /// The primary selection, where the system has one (Linux desktops, after X11): what the user last selected, in
+    /// any app, which a press of the middle button pastes where it is pressed; null on systems without one (macOS,
+    /// Windows), where selecting and the middle button do neither. A clipboard of its own, apart from
+    /// <see cref="Clipboard"/>: selecting puts nothing on the clipboard, and copying selects nothing. Text boxes set it
+    /// to their selection's text as the user selects (never a password's), as GTK's and Qt's do.
+    /// </summary>
+    /// <remarks>
+    /// As with the clipboard, systems take a new primary selection only as the user works in the app (with a recent
+    /// input event's serial on Wayland), and tell it only to the app with the keyboard.
+    /// </remarks>
+    IClipboard? PrimarySelection { get; }
+
     /// <summary>The fonts installed on the system; usable from any thread.</summary>
     ISystemFonts Fonts { get; }
 
@@ -462,11 +475,20 @@ public interface IPlatform
     IScreenCapture? ScreenCapture { get; }
 
     /// <summary>
+    /// Whether the system has a message box for apps (<see cref="ShowAlertAsync"/> and
+    /// <see cref="IPlatformView.ShowAlertAsync"/>). Where it hasn't, the UI draws its alert itself, in the window: Linux's
+    /// desktops offer an app none (no portal and no D-Bus service shows one, and GTK's and Qt's are drawn by each app
+    /// in its own windows, as the app's is then).
+    /// </summary>
+    bool HasAlerts { get; }
+
+    /// <summary>
     /// Asks the user with the system's message box, of the app rather than a window: in front of every window, the app
     /// taking no other input until it is answered. For a question about one window's content, use the view's
     /// (<see cref="IPlatformView.ShowAlertAsync"/>). The task completes in work posted to the UI dispatcher.
     /// </summary>
     /// <exception cref="ArgumentException">The options aren't an alert (<see cref="AlertOptions.Validate"/>).</exception>
+    /// <exception cref="NotSupportedException">The system has no message box (<see cref="HasAlerts"/> is false).</exception>
     Task<AlertResult> ShowAlertAsync(AlertOptions options);
 
     /// <summary>The system's color panel; null where there is none (a phone, which has the app pick its own).</summary>
@@ -725,7 +747,7 @@ public enum TitleBarStyle : byte
 
     /// <summary>
     /// None drawn: the view fills the window, and the window's buttons sit over it: on macOS the system's, at the top
-    /// left; on Windows, where the system draws none over the view, the handler's, at the top right
+    /// left; on Windows and Linux, where the system draws none over the view, the handler's, at the top right
     /// (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>). The strip they are in is covered by the view's top
     /// safe-area inset, so content kept inside the safe area stays clear of it; a press there moves the window where
     /// the handler says nothing of its content uses it (<see cref="IViewHandler.HitTestWindow"/>).
@@ -734,7 +756,8 @@ public enum TitleBarStyle : byte
 
     /// <summary>
     /// No title bar and no window buttons: the view fills the window, which keeps the system's frame (edge, rounded
-    /// corners, shadow, resizing by its edges). It moves where the handler says
+    /// corners, shadow, resizing by its edges; on Linux, where a compositor's frame comes with a title bar, only the
+    /// resizing, by a band inside the view's edges). It moves where the handler says
     /// (<see cref="IViewHandler.HitTestWindow"/>, asked of every press); the user closes, minimizes and maximizes it by
     /// the system's commands and keys only.
     /// </summary>

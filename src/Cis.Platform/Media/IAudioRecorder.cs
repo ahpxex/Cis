@@ -25,7 +25,7 @@ public readonly record struct AudioLevel(float Average, float Peak)
 /// <summary>
 /// Records the microphone into a file, as AAC in an MPEG-4 audio file (<c>.m4a</c>) (<see cref="IMedia.CreateAudioRecorder"/>):
 /// on macOS an <c>AVAudioRecorder</c>, on Windows Media Foundation's <c>IMFSinkWriter</c> fed by the audio capture source,
-/// on Linux GStreamer's <c>pipewiresrc ! avenc_aac ! mp4mux</c>. Called on the UI thread.
+/// on Linux GStreamer's <c>autoaudiosrc</c> through an AAC encoder into <c>mp4mux</c>. Called on the UI thread.
 /// </summary>
 /// <remarks>
 /// Recording needs the user's permission for the microphone (<see cref="PermissionKind.Microphone"/>), which the recorder

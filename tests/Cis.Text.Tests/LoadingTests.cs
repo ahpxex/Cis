@@ -325,6 +325,25 @@ public class LoadingTests
         Assert.Equal("The font has only embedded bitmaps (bhed), which are not supported.", error.Message);
     }
 
+    [Theory]
+    [InlineData("CBDT", "CBLC")]
+    [InlineData("EBDT", "EBLC")]
+    public void A_font_drawn_only_from_bitmap_strikes_the_reader_does_not_draw_is_rejected_as_one(string bitmaps, string locations)
+    {
+        // Monochrome bitmap fonts have no outlines, and the reader draws no monochrome bitmaps; nor color ones in tables
+        // of a version it doesn't read (version 0 here; CbdtTests has the color bitmap fonts it reads, version 3).
+        var font = SfntBuilder.Build(SfntBuilder.MinimalTables(1, (bitmaps, new byte[8]), (locations, new byte[8])));
+        var error = Assert.Throws<InvalidFontException>(() => FontFile.Load(font));
+        Assert.Equal($"The font has only embedded bitmaps ({bitmaps}), which are not supported.", error.Message);
+
+        // With outlines beside the strikes (or sbix's bitmaps), it is drawn from those; a font with neither strikes nor
+        // outlines is read as before.
+        var outlined = File.ReadAllBytes(System.IO.Path.Combine(SyntheticTests.Directory, "composites.ttf"));
+        var withStrikes = SfntBuilder.Build([.. SfntBuilder.Tables(outlined), (bitmaps, new byte[8]), (locations, new byte[8])]);
+        Assert.True(FontFile.Load(withStrikes).Faces[0].HasOutlines);
+        Assert.False(FontFile.Load(SfntBuilder.Build(SfntBuilder.MinimalTables(1))).Faces[0].HasOutlines);
+    }
+
     private static int FaceOffset(byte[] collection, int face) => (int)BinaryPrimitives.ReadUInt32BigEndian(collection.AsSpan(12 + (4 * face)));
 
     /// <summary>Where the table directory record of <paramref name="tag"/> is, for the face at <paramref name="face"/>.</summary>

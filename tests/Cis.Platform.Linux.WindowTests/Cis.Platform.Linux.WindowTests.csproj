@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Not a test project: an app that runs the Linux backend in a real window of a Wayland compositor (wlroots', which
+    has virtual input devices: sway, headless for tests), drives it as the user would through the compositor's virtual
+    keyboard and pointer, and exits with 0 when everything checked out.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Cis.Platform.Linux/Cis.Platform.Linux.csproj" />
+  </ItemGroup>
+
+  <!-- The gallery's clip, which the media tests play. -->
+  <ItemGroup>
+    <None Include="../../samples/Cis.Gallery/Assets/sample.mp4" Link="sample.mp4" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -23,6 +23,8 @@
     <CisAppIcon>Assets/AppIcon.icns</CisAppIcon>
     <!-- Built for Windows, the executable's icon (Cis.targets). -->
     <CisWindowsIcon>Assets/AppIcon.ico</CisWindowsIcon>
+    <!-- Published for Linux, the icon in the app folder's share folder (Cis.targets). -->
+    <CisLinuxIcon>Assets/AppIcon.png</CisLinuxIcon>
   </PropertyGroup>
   <!-- Why the video page may ask for the camera (Cis.targets writes it into the bundle's Info.plist): the system asks
        only an app that says, and only when the user shows the camera's preview. -->

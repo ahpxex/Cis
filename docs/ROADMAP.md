@@ -1093,7 +1093,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 - 改变大小时同步出帧。
 - 设备丢失（驱动更新、TDR）后重建。
 
-**Linux 待定**：Vulkan 加自己生成的 SPIR-V，还是 OpenGL；CI 上用 lavapipe 还是 llvmpipe。Windows 做完再定。
+**Linux**：OpenGL 4.5 core，GLSL 由驱动编译，CI 上用 llvmpipe（见 2.3）。
 
 ### 2.2 Windows 后端 `Cis.Platform.Windows`
 
@@ -1254,12 +1254,149 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 
 ### 2.3 Linux 后端
 
-Wayland（以及是否支持 X11）、xkbcommon、IME、fontconfig、用 AT-SPI 支持无障碍。Windows 做完后细化。
+2026-12-21 开始。已定（理由写在每条后面）：
 
-**待决定**：
-- Linux 上哪些库算“系统库”（libwayland-client、xkbcommon、fontconfig、Vulkan loader）。
-- 是否支持 X11。
-- `SystemNames` 在 Linux 上的称呼：没有统一的文件管理器名（“Show in Folder”这样的整句不点名），设置应用和放图标、状态项的地方随桌面环境（GNOME、KDE）不同，读桌面环境还是取通用的说法。
+- **只做 Wayland，不做 X11**。GNOME 50 和 KDE Plasma 6.8 已去掉 X11 会话，Ubuntu、Fedora 默认是 Wayland；X11 是另一整套后端（XCB、XIM、另一套剪贴板和拖放），换不来多少用户。以后真有需要再加，平台接口不挡它。
+- **GPU 用 OpenGL 4.5 core，经 EGL**，同一个 `GpuRenderer` 核心加 `GLBackend`。着色器是 GLSL 4.50，运行时由驱动编译，同 Metal 的 `newLibraryWithSource` 和 D3D11 的系统编译器；与 MSL、HLSL 逐段对应，同一批基准图按误差比较。不用 Vulkan：它只收 SPIR-V，系统里没有把着色器编成 SPIR-V 的编译器，要么带第三方编译器，要么自己写一个；渲染器用到的 GPU 能力很少（一条 pipeline、实例化、纹理上传、呈现），显式 API 的复杂度换不来东西（同 2.1 不用 D3D12 的理由）。Mesa 的各硬件驱动、NVIDIA 的驱动、软件的 llvmpipe 都有 4.5；没有 4.5 的（树莓派之类）用 CPU 渲染器，经 `wl_shm` 呈现，同没有 Metal、D3D11 时一样。CI 和虚拟机上用 llvmpipe。
+- **系统库**：C 库、`libwayland-client`、`libwayland-egl`、`libEGL`（glvnd；GL 的函数经 `eglGetProcAddress` 取）、`libxkbcommon`、`libfontconfig`。这些在每个 Wayland 桌面上都有。
+- **D-Bus 用 C# 自己说**，不用 libdbus：协议简单（认证、消息的编组、方法调用、信号、导出对象、传文件描述符），自己写的能 AOT、在自己的线程上收发，不受 libdbus 的线程规矩限制。门户（xdg-desktop-portal）、无障碍（AT-SPI2）、通知、钥匙串（Secret Service）、状态项（StatusNotifierItem）都走它。
+- **Wayland 协议的绑定由生成器写出**：`tools/Cis.Generators` 的 `wayland-protocols` 读提交进仓库的协议 XML（wayland-protocols，MIT），写出接口表和请求、事件的代码，同 `wayland-scanner`；核心协议的接口表用 `libwayland-client` 自己导出的。请求经不变参的 `wl_proxy_marshal_array_flags`，事件经 `wl_proxy_add_dispatcher` 交给一个回调，按 opcode 分派。
+- **窗口装饰**：合成器给服务端装饰（`xdg-decoration`：KDE、sway）就用；不给（GNOME）就由 Cis.UI 画标题栏和窗口按钮，同 Windows 的叠加标题栏（`HandlerDrawsWindowButtons`），拖动和改大小交给 `xdg_toplevel.move`/`resize`。
+- **`SystemNames`**：读 `XDG_CURRENT_DESKTOP`，GNOME 和 KDE 用它们自己的叫法（Files、Dolphin、Settings、System Settings），别的桌面用通用的说法（“文件管理器”“系统设置”）。
+- **测试**：窗口端到端测试在无头的 sway 里跑（`WLR_BACKENDS=headless`，本机的 OrbStack 虚拟机和 CI 都这样），真实的输入经 `zwp_virtual_keyboard_v1`、`zwlr_virtual_pointer_v1` 送给合成器，输入法由测试扮演（`zwp_input_method_v2`），D-Bus 的测试用自己起的 `dbus-daemon`。真实桌面（GNOME、KDE）上的输入法、Orca 读屏要在真机上手动查。
+
+按能逐步检查的顺序做：
+
+1. **地基**：Linux CI（`ubuntu-latest`）构建并跑不依赖平台的测试，失败的就是适配清单；`Cis.Interop.Linux`；fontconfig 的系统字体（`ISystemFonts`：文件路径、PostScript 名、家族名、命名实例，按语言的回退列表）。
+   - 已做（2026-12-21）：`ci.yml` 加了 `linux` 和 `linux-timed` 两个任务，同 Windows 的那两个。`ubuntu-latest` 现在是 Ubuntu 26.04 x64，`linux` 先装 fontconfig 测试要读的字体（Noto CJK、Inter Variable、文泉驿微米黑、DejaVu extra、Noto Color Emoji、URW base35）。macOS、Windows 专属的测试项目在 Linux 上照样构建，报告“not run here”（`CisTestsRunOn`）。
+   - 第一次在 Linux 上跑（本机 Ubuntu 24.04 arm64 虚拟机和 CI），失败的是这几类，都按原因修了：
+     - 单实例的测试：发垃圾的一方读到的不是流的结束，而是 ECONNRESET。Linux 上 Unix socket 关闭时如果还有没读的数据，对方收到的是 reset，macOS 上是结束。测试把两种都当作“没回答就关了”。
+     - Ubuntu 的 Noto Color Emoji 只有 CBDT 位图，没有轮廓。Cis.Text 只画 sbix 的位图，读进来的话它的字符映射到画不出东西的字形，还会挡住回退。现在只有 CBDT/EBDT 位图的字体同苹果只有位图的字体一样拒绝（`InvalidFontException`），既有轮廓又带位图的照旧读。
+     - Gallery 的 walk 测试：CI 的进程是 `LANG=C.UTF-8`，当前区域是 invariant，进度条读作 “100 %”，脚本写的是 en-US 的 “100%”。测试改在 `TestCultures.In("en-US")` 里跑。
+     - 字体测试原来照 24.04 的字体包写，26.04 上不成立：Inter 4.1 有实例自己的 PostScript 名（`InterVariable-Bold`，24.04 上是 FreeType 由轴值拼出的 `InterVariable_700wght`），Cantarell 0.303 成了可变字体。测试改按文件和轴值查实例，旧式家族名用 DejaVu Sans Light 来测。这一项是在本机另开一台 26.04 虚拟机复现的。
+     - 内存映射的规则在 CI 上说 DejaVu 不能映射，这是对的：GitHub 的镜像把 `/usr/share/fonts` 改成了所有人可写（0777），任何人都能原地改这些文件，所以只能按表读。测试改在一个包原样留下的文件（`/usr/bin/env`）上检查规则，并检查列出的字体里凡是别人可写的都不映射。
+     - 虚拟机里 Generators 的测试找不到仓库：构建输出放在了仓库外（`ArtifactsPath`），这只是本机的设置，CI 上通过。
+     - 已知的偶发：`VirtualListTests.Flinging_through_rows_of_text_allocates_nothing` 在虚拟机里并行跑整个解决方案时有一次多记了 1152 字节，同 macOS、Windows CI 上见过的那个；单独跑、整个程序集跑都通过。
+   - 计时测试在 Linux x64 上有 76 项（macOS 80 项，多出的 4 项是 Metal 的），没改预算。三次运行里两次全过；一次 Todo 在 5000 条提醒里勾一条的中位数是 16.32 ms，超了 16 ms 的预算。
+     - 这不是 Linux 的问题，是机器：GitHub 的 Linux 机器硬件不一，同一个 CPU 渲染器的“铺满窗口”从 0.63 ms 到 1.58 ms 不等（Windows 的机器 0.31 ms）。慢的机器上这一项是 11 到 16 ms，快的 5 到 7 ms；macOS CI 上也有 10 ms 左右，余量不多。
+     - 本机 profile 看到每勾一条的时间与列表的行数成正比：`FrameComposer.Compose` 每帧走遍 1000 行（不在视野里、自己不裁剪的行也走，约占 35%），`For` 按普通列表重排全部行（`Region.Reorder` 约 13%）。要真正有余量得从这里下手（合成时跳过视野外的子树，或待办的列表改成虚拟列表、`ReactiveList`），这已超出本项的范围，留着；在那之前 `linux-timed` 在慢机器上可能偶尔因这一项失败。
+   - 测试数（2026-12-21，CI）：Linux 跑 6196 项、跳过 95；macOS 6548 项、跳过 15；Windows 6532 项、跳过 36。
+     - Linux 比 macOS、Windows 少的：macOS 专属的三个项目（约 390 项）和 Windows 专属的三个（约 380）；多出 `Cis.Platform.Linux.Tests` 的 41 项。
+     - 只在 Linux 上跳过的：PDF 由系统的 PDF 渲染器画出来比较（55），Linux 没有系统的 PDF 渲染器，要比较得另找独立的参照（如 poppler），放到第 10 项做打印时；`LoadImageW` 读 Windows 图标（6）。
+     - 同 Windows 一样跳过的：CoreGraphics 和 PDFKit 读回（14）、`iconutil`（6）、Metal（4）、本机的书库和整形参照（7）、CI 没装 qpdf 和 pdftotext（各 1）、Apple Color Emoji（1）。
+   - `Cis.Interop.Linux`：C 库是一个 partial 类 `Libc`，每个领域一个文件（`Libc.FileStatus.cs`：`statx`、`statvfs`、`realpath`）；fontconfig 的绑定在 `Fontconfig/`。
+   - 系统字体 `LinuxSystemFonts`（`LinuxPlatform.InstalledFonts`），任何线程都能调用，字体文件夹变了（装了字体）就重新加载配置：
+     - 只列 OpenType 的面。fontconfig 也列 Type 1、位图字体和 WOFF，这些不列。可变字体的整个设计空间不算一个面，它的命名实例各算一面，带着从 fvar 读出的轴值。
+     - 家族名取 fontconfig 给的第一个英文名（即排版用的家族名，不是给某一样式另起的旧式家族名）。`GetFamily` 按任一语言的任一家族名找，中文名也行，不分大小写。
+     - 界面字体：fontconfig 按用户的语言给 sans-serif 匹配的常规、直立的面。随桌面设置的界面字体放到第 8 项。
+     - 回退：fontconfig 按字体的家族、样式和文字的语言排序（`zh-Hans` 读作 `zh-cn`，`ko-KR` 经 `FcLangNormalize` 读作 `ko`），只在排版能画的面里排，所以只有位图的面挡不住别的。
+     - 内存映射：只映射发行版的文件，即 `/usr` 下、不在 `/usr/local` 里、与 `/usr` 在同一个文件系统上，并且 `/usr` 只读挂载，或文件属于 root、别人不能写。依据是包管理器从不原地写已装的文件（dpkg、rpm 写新文件再改名，pacman 先 unlink），映射着的页不会变。其余的按表读。
+     - 列出的每个面都经 Cis.Text 加载（有测试），被拒的只有只带 CBDT 位图的。
+   - `Cis.Desktop` 的 `LinuxBackend`：
+     - 已安装字体来自 fontconfig；应用名取进程名；日志写在 `$XDG_STATE_HOME/<名字>/logs`。
+     - 崩溃日志没有可读的系统来源（systemd-coredump 存的是 core 和日志条目，apport 只报打包的程序），所以返回 null。
+     - 激活别的进程在 Wayland 上没有可等的：窗口只能凭启动时交出的 xdg-activation 令牌，或经单实例的通道调到前面。
+   - 彩色表情（2026-12-21 补上）：Cis.Text 读 Google 的彩色位图字形（CBLC、CBDT：索引子表格式 1 到 5，PNG 图像格式 17、18、19），同 sbix 一样经两个渲染器共用的彩色字形路径画出，按度量的 bearing 放在它那一档的像素里，档的选择同 sbix（`StrikeOrder`）。只有 CBDT 位图的 Noto Color Emoji（发行版就这样装）因此能加载，fontconfig 的回退也算上只有彩色字形的面（`FC_COLOR`），表情回退到它、画成彩色；只有 EBDT 单色或灰度位图的面仍拒绝（要另一个解码器和遮罩路径，目标平台都用不着）。不可信的表按花的字节计工作量：格式 2 的范围（20 字节就能点名一整段字形）不许共用图像数据，同一纵向大小只读第一档（同 HarfBuzz），每个字形的档在加载时找一次；一个 1.6 MB、13000 档的恶意 CBLC 原来要 38 秒才能求完所有字形的边界，现在当场拒绝。sbix 的字形第一次用时找出有它的档并留着。测试：合成字体 `cbdt.ttf`（fontTools 逐字节读回）和 Ubuntu 的 Noto Color Emoji 子集，与 fontTools、Pillow 的参照比较，快照逐张看过，模糊语料，放大攻击三项；Linux 的字体测试要求表情字体在每种语言的回退列表里并画成图像。
+   - 没做的：`.desktop` 给的应用 id 和名字放到第 10 项。
+2. **OpenGL 渲染器** `Cis.Rendering.OpenGL`：EGL 的离屏设备（surfaceless，NVIDIA 用 device 平台）、`GLBackend`、GLSL，与 Metal、D3D11 共用 `Cis.Rendering.Gpu.Testing` 的测试；呈现到 `wl_egl_window`。
+   - 已做（2026-12-21）：`GLBackend` 接在共用的 GPU 核心上，每个渲染器一个 OpenGL 4.5 core 的上下文（EGL，先 surfaceless、再按设备；有重置通知就要，测试里用调试上下文、出错就让帧失败）；统一着色器的 GLSL 与 MSL、HLSL 逐段对应；实例在顶点阶段按实例属性读、在片元阶段从 storage block 读，每帧的实例、裁剪节点和上传放在持久映射、按槽加 fence 的缓冲里，帧用 GPU 时间戳计时。上下文在调用的线程上取得、用完放回原来的。
+   - 呈现：窗口是 `wl_egl_window`，EGL surface 只在一帧取得到交换之间绑定（交换间隔 0，由平台按帧回调定节奏），所以窗口跟着帧的大小，跳过的帧不占缓冲；什么都没变的帧不带缓冲提交，帧回调照样到。建不出 4.5 的上下文或 `CIS_RENDERER=software` 时用 CPU 渲染器，经 `wl_shm`。
+   - 上下文比渲染器活得久：渲染器放开时把上下文还给显示（`GLContext`，`EglDisplay` 保管），下一个渲染器在任何线程接着用，丢失的不传下去，显示的最后一个渲染器放开时一起放开。原来每个窗口建一个、关窗口就销毁，glibc 留着每个上下文的内存，开关窗口的 soak 会一直涨；`MemoryTests` 开关 80 个窗口，增长在 12 MB 以内。
+   - 测试：Metal、D3D11 共用的 GPU 测试（参考快照按 Metal 的误差表、局部重绘逐字节一致、上传、视频、图层、内存、设备丢失）在 llvmpipe 上全过（虚拟机里 117 项），另有呈现进无头 sway 真实窗口的测试；CI 的 `linux` 任务用 Mesa 的 llvmpipe 跑它们。
+3. **D-Bus**：连接、认证、编组、调用、信号和匹配规则、导出对象、传文件描述符；门户的 `Settings`。
+   - 已做（2026-12-21）：`Cis.Interop.Linux` 里 C# 写的 D-Bus 客户端，不用 libdbus。消息按签名编组，读两种字节序、写本机的，所有类型含 unix fd；读之前整条按规范的上限检查（消息 2^27 字节、数组 2^26、签名 255、嵌套 32 层数组和结构、64 层值、填充为零），不可信的输入只抛 `InvalidDBusMessageException`，不崩、不挂、不超出消息分配。连接会话总线、系统总线或任何地址（`unix:path=`、`unix:abstract=`），SASL EXTERNAL 认证、协商 fd，再 Hello；自己的读线程按顺序在调用方给的同步上下文上交付回答、信号和调用；调用可等待、可取消，失败是带错误名的 `DBusException`；按匹配规则订阅信号，跟着知名名字换主人；在路径上导出对象，自带 Introspectable、Properties（含 PropertiesChanged）和 Peer；导出的处理器失败时对方只听到方法失败，不带异常信息。
+   - 门户的 `Settings`（`PortalSettings`）、请求（`PortalRequest`：先在由唯一名和 handle_token 组成的路径上订阅 Response 再调用，回答早于回复也不漏）、通知服务器、Secret Service（`dh-ietf1024-sha256-aes128-cbc-pkcs7` 的加密会话，DH、HKDF、AES 都用 .NET 自己的）都建在它上面。
+   - 测试（`Cis.Interop.Linux.Tests`，虚拟机里 193 项）：编组与 GLib 的 `GDBusMessage` 逐字节一致，两种字节序，每种类型与独立的实现往返；模糊的消息；自己起的 `dbus-daemon` 上的调用、信号、导出、名字和传 fd。
+4. **窗口和出帧**：`wl_display` 的事件循环兼作调度器（`poll` 加 `eventfd`），xdg-shell 的窗口，帧回调，每个窗口一个渲染线程，缩放（`fractional-scale-v1` 加 `viewporter`），装饰，可见性，失败处理；`Cis.Desktop` 选它；窗口端到端测试 `tests/Cis.Platform.Linux.WindowTests`。
+   - 已做（2026-12-21）：`wl_display` 的连接加 `eventfd` 的事件循环兼作调度器；xdg-shell 的窗口照合成器的 configure 定大小和状态（最大化、全屏、激活、挂起），帧回调定节奏，每个窗口一个渲染线程（OpenGL 或 CPU 渲染器），新大小、新缩放的那一帧先画好再回答 configure；分数缩放经 `wp_viewport`，没有时用合成器偏好的整数缩放；窗口的 app id 是应用的标识。自己定大小的窗口把合成器对自己提交的大小的回答当作回答，不被它拉回（sway 对浮动窗口每次提交都回答）。`Cis.Desktop` 在 Linux 上选它。
+   - 窗口端到端测试 `tests/Cis.Platform.Linux.WindowTests`：在 wlroots 合成器（无头 sway）的真实窗口里经虚拟键盘、虚拟指针驱动：帧和像素、按键、指针、连击、滚轮和触控板、指针形状、全屏、自动操作的输入、剪贴板、改大小和最小尺寸、输出的缩放 1.5 来回、合成器关窗口；两种渲染器各跑一遍，CI 装 sway 跑它（`CIS_REQUIRE_SWAY=1`、`CIS_REQUIRE_OPENGL=1`）。
+   - 装饰（2026-12-21）：只有标准窗口请合成器画框（`xdg-decoration` 的服务端装饰，sway、KDE）；合成器没有这个协议（GNOME），或窗口是叠加标题栏、没有标题栏、无边框的，就不要合成器的框（它的框带标题栏）。
+     - 这时窗口自己画标题栏（新的平台接口 `IPlatformView.HandlerDrawsTitleBar`，Cis.UI 的 `WindowTitleBar`：`Muted` 色的条和底线、居中的粗体标题、Cis 画的窗口按钮，窗口没键盘时标题变淡）。标题栏在视图里、视图的尺寸包含它，窗口打开时按它长高，内容仍是应用给的大小；应用的菜单栏在它下面另占一行。
+     - 在标题栏上按下，越过拖动阈值后经 `xdg_toplevel.move` 移动窗口，双击最大化或还原，右键是合成器的窗口菜单；窗口边缘往里 6 点的一圈经 `xdg_toplevel.resize` 改大小（角上 16 点内是角，贴着屏幕边或别的窗口的边不改），指针显示对应的改大小形状。这些按下都不交给内容。
+     - 窗口端到端测试在 sway 里开一个叠加标题栏的窗口，用虚拟指针拖它的标题栏、拖右边缘，从 sway 读回位置和大小。sway 只接受最新一次按键对应的请求，所以测试在按下、移动之间等应用收到。Headless 用 `HandlerDrawsTitleBars` 扮演，有浅深两张快照。
+     - 窗口的投影和圆角（GNOME 的客户端装饰画在窗口外面）没做：边框外的阴影要靠 `xdg_surface.set_window_geometry` 留出透明的边，留着；GNOME 上的样子要在真机上看。
+5. **输入**：指针、滚动（含高精度滚轮和触控板）、手势、触摸、数位笔，键盘（xkbcommon 的键位表、组合键），指针形状（`cursor-shape-v1`，没有时读光标主题），自动操作的输入。
+   - 已做（2026-12-21）：指针（连击按系统的双击间隔和距离数，滚轮的刻度按行，高精度滚轮按 120 分之一，触控板的滚动是带开始、结束的手势），键盘（合成器给的 XKB 键位表经 libxkbcommon 读出键和文字，按区域的组合键序列，按合成器给的速率重复，键盘离开时松开按着的键），自动操作的输入。
+   - 指针形状经 `cursor-shape-v1`；合成器没有它时从用户的 XCursor 主题读（libwayland-cursor，主题和大小取 GNOME 经门户给的 `cursor-theme`、`cursor-size`，否则 `XCURSOR_THEME`、`XCURSOR_SIZE`，按窗口的缩放取图，按 CSS 名、旧主题的名字、库自带的依次找），窗口测试查了每种形状在缩放 1 和 2 下都有图。
+   - 惯性滚动：Wayland 把它交给客户端（libinput 只给手指在板上时的滚动和抬起的那一刻），所以照 GTK 做：抬起时按最后 0.1 秒的速度抛出（抬起前手指停过 50 毫秒以上，或慢于 150 点每秒，就不抛；上限 8000 点每秒），按 0.25 秒的时间常数指数减慢（GTK 的摩擦系数每秒 4），慢于 20 点每秒停下；作为 `IsMomentum` 的滚动事件按帧送出（开始、变化、结束），新的滚动、按下、窗口隐藏或关闭时停下。`KineticScrollTests` 测速度的估计和衰减，窗口测试经虚拟指针查惯性、按下停下、新的滚动停下。
+   - 触摸（`wl_touch`）：每根手指是自己的指针（id 从 `0x10000` 起，同 Windows），压力 0.5（没有压力的设备照契约给的）；按 Wayland 的 `frame` 一批批按顺序交付，同一批里同一根手指的多次移动合并；没有别的手指时第一根按下的是主手指（同 Windows），只有它的轻点计连击、只有它能拖动和改大小自己画的边框；合成器取消、开对话框、关窗口时取消窗口上的所有手指。接触的形状和方向契约里没有，不传。
+   - 数位笔（`zwp_tablet_v2`）：进出感应范围是进入、离开，笔尖是主键、橡皮一端是 `Eraser`；压力取工具的轴（没有时 0.5，没接触时 0），只变压力也是移动；笔杆上的键照 GTK：第一个是次键、第二个是中键、第三个是后退；笔离开时还按着的键取消；笔和鼠标的按下一起计连击（同 Windows）。笔在窗口上时它占着窗口的指针（同 macOS、Windows）：笔来时鼠标离开，期间不理鼠标在这个窗口上的移动，最后一支笔走时鼠标在原处进入（sway 在用笔时照样给鼠标的 enter、motion，原来会多出一个带着笔按键的鼠标移动）。平板保留到合成器说它被拿走（wlroots 只把工具的事件给还拿着它平板的客户端）。倾斜、距离、旋转、滑块、滚轮契约里没有，不传。
+   - 触控板手势（`zwp_pointer_gestures_v1`）：捏合分成缩放和旋转两个手势，各在它的值第一次变时开始（旋转从度换成顺时针的弧度），位置是指针加上手指移动的距离（同 GTK）；两指按住（第 3 版）是滚动的 `MayBegin`，抬起或做了别的就 `Cancelled`；按住、捏合、轻扫都停下惯性滚动（同 GTK）；契约没有轻扫手势，不交付。
+   - 三者各是一个不依赖合成器的转换器（`TouchContacts`、`TabletToolInput`、`TouchpadGestures`），喂协议的事件序列测试（38 项，含零分配和处理器在交付途中重入）；Wayland 的监听代码只转发。虚拟机里另起一个用 libinput 的 sway、用 uinput 造的触摸屏、数位板和触控板实际走过：位置、id、压力、连击、两指交替、笔的压力和键、橡皮、两指按住、捏合和旋转都对。只能在真机上查的：用笔拖出和移动窗口（sway 拒绝工具的这两种请求，GNOME 接受）、真触控板的手感、系统手势时的取消、两指以上的多点触摸，以及真数位板靠近时会不会像模拟设备那样反复进出感应范围。
+6. **文本输入**：`zwp_text_input_v3`（GNOME、KDE、sway 都有，IBus、Fcitx5 经它工作）。
+   - 已做（2026-12-21）：每个座位一个 `WaylandTextInput`，视图的文本输入客户端可编辑（不是只读、不是密码）时打开，客户端或选项换了就关上再开。
+     - 送给输入法的是周围的文字（UTF-8，最多 3800 字节，不含正在组合的部分，放得下时选区完整，不在代理对中间切开，NUL 换成空格）、光标和选区、候选框的位置，以及内容的种类：邮箱和网址是拉丁字母加对应的用途，数字和电话各是它们的用途，普通文字要补全和拼写检查，多行加多行的提示。
+     - 输入法的一批变化在 `done` 时按协议的顺序应用：先去掉组合，删光标两边的字（先后再前），提交文字，再设新的组合和其中的光标；单行的文字去掉换行。只有输入法回答的是我们最新一次提交时才回告因输入法而变；应用自己改文字或选区，合并到投递的一次以“别的原因”告知，打字的按键和按键绑定也是。
+     - 窗口端到端测试扮演输入法（`zwp_input_method_v2`）：组合、提交、删字、在提交上再组合、单行、应用结束组合、应用自己改、打字、密码和只读关掉、邮箱、多行、没有可编辑的关掉，都在 sway 里通过。sway 只在有输入法时才给 `text_input` 的 enter。
+     - 真实的 IBus、Fcitx5（拼音、日文）在 GNOME、KDE 上要在真机上手动查。
+7. **剪贴板和拖放**：`wl_data_device`，主选区（中键粘贴）。
+   - 已做（2026-12-21）：剪贴板之前已经有了；这一项做了拖进、拖出和主选区。读别的客户端给的东西（剪贴板、主选区、拖放共用 `WaylandOffer`）：每种内容按 MIME 类型读，经管道在 UI 线程外读，有大小和停顿的上限；应用自己的数据类型以 `application/x-` 加类型名传。
+   - 拖进窗口（`WaylandDropTarget`，每个 seat 一个）：`wl_data_device` 的 enter、motion、leave、drop 转成 `IViewHandler.OnDrag`。
+     - 进来时按提供的 MIME 类型算出内容的种类，应用自己的类型只给注册过的（`RegisterDataTypes`）；什么都拿不了的拖动不告诉视图、不接受。
+     - 允许的动作来自源的 `source_actions`，按按住的键收窄，照 GTK：Control 复制，Shift 移动，两个一起是链接（Wayland 没有链接，只有应用自己的拖动能是）。键只在应用的窗口有键盘时知道（Wayland 只把修饰键告诉有键盘的客户端）；从别的应用拖来时通常没有，就不收窄。
+     - `ask`：平台从不向合成器要 `ask`，处理器的回答就是选择；只提供 `ask` 的源什么都不允许。
+     - 视图的回答经 `accept`（源的第一个类型，或不接受）和 `set_actions` 告诉合成器，变了才发。放下后在 UI 线程外读出全部内容，读完在投递的工作里交给视图，接受了就 `finish`（带最后的动作），拒绝的不 finish、直接销毁，源听到取消；读出来什么都没有的当作离开。
+     - offer 只在拖动离开后（或放下处理完后）才销毁：wlroots 在拖动还在目标上时目标销毁 offer 就取消整个拖动（测试里查出来的）。放下后合成器还会发 leave，offer 留给放下用。
+     - 应用自己的拖动（按标记类型 `application/x-cis-drag;process=…;drag=…` 认出）带着 `LocalData` 和全部内容，直接从内存给出，允许 `AllowedWithin`；源没向别的应用提供的动作（如链接）告诉合成器一个替身，结果是视图的回答。
+   - 拖出（`WaylandDragSession`）：`StartDrag` 只能在主键的按下或按住时的移动里调用（`start_drag` 要这次按下的 serial，即合成器的隐式抓取）；处理器处理完这个事件后把按下放掉（处理器收到 `Cancel`），再开始拖动。
+     - 源提供 `ClipboardTypes.Offers` 的那些类型（同剪贴板）和标记类型，`set_actions` 是 `Allowed`（不许拖出应用的只提供 `AllowedWithin`，让应用自己的窗口照样能放）。拖动的图是一个 surface（有 `wp_viewport` 时按缩放后的像素画、目标大小设成逻辑大小，没有时用整数的 buffer scale），热点是按下处在 `ImageBounds` 里的位置，`SetImage` 换图。
+     - 结束来自 `dnd_drop_performed`、`dnd_finished`、`cancelled`，结果投递到 UI 线程：放在应用自己的窗口上的是视图的回答，别处是合成器选的动作。需要 `wl_data_device_manager` 版本 3（`SupportsDragOut`）。
+     - 自动操作的鼠标开始的拖动不是合成器的（合成器只跟用户的指针和按键），是 `InAppDrag`：在应用的窗口上跟着自动操作的鼠标，Esc 放弃，同 Windows 和 Headless。
+   - 主选区：平台接口加了 `IPlatform.PrimarySelection`（`IClipboard?`：Linux 上有，macOS、Windows 是 null），Headless 由选项给出（`HeadlessOptions.HasPrimarySelection`）。Linux 用 `zwp_primary_selection_device_manager_v1`（GNOME、KDE、sway 都有），同剪贴板一样要最近一次输入的 serial、只告诉有键盘的客户端。
+     - `TextBox`：用户选中文字（指针拖动或双击、三击放开时，按键扩展选区，全选）时把选中的文字设成主选区，只有文字，同 GTK、Qt；密码框从不。中键在按下处粘贴主选区（按在选区里的替换选区），先取得焦点；只读、密码框、禁用的不粘贴，平台没有主选区时中键照旧不管。应用自己设选区不发布。
+   - 测试：
+     - `Cis.Platform.Linux.Tests`：动作的换算、按键收窄、选一个动作、替身，应用自己的数据类型和链接的读法（`DataTransferTests`）。
+     - 窗口端到端测试加了另一个客户端（`DragPeer`：自己的连接和一个小窗口，sway 的规则把它浮在右边、打开时不取键盘），按 `swaymsg -t get_tree` 找两个窗口在屏幕上的位置。查了：主选区经 `wl-paste --primary`、`wl-copy --primary` 双向；应用内的拖动（按住 Control 和 Shift 是链接，带 `LocalData`，结果是链接）；别的客户端拖进来（种类、只给注册过的数据类型、移动、离开再回来、放下后读出文字、文件和数据，源听到移动和完成）；拒绝的放下（源听到取消、视图没有放下）；拖出到别的客户端（它读到文字、源的动作、复制），拖动的图用 `grim` 从屏幕读回，按热点在指针处；放到没有窗口的地方（结果是 None）；自动操作的拖动和 Esc。两种渲染器都跑，CI 另装 `grim`。
+     - `Cis.UI.Tests`（Headless）：选中发布、密码不发布、中键粘贴到位置和撤销、只读、密码、禁用和没有主选区时不动；`Cis.Platform.Headless.Tests`：主选区按选项有无、与剪贴板分开。
+   - 只能手动查的：真实的文件管理器（Nautilus、Dolphin）拖进拖出文件，浏览器拖进链接和图片，GNOME（mutter）和 KDE（KWin）上的拖放和主选区。wlroots 在拖动期间不把按键交给任何窗口（它的拖动键盘抓取什么都不做），所以拖动开始后才按的修饰键不起作用，这里只查了开始前按住的；mutter、KWin 自己按修饰键选动作，在它们上面换键时选的动作要手动看。
+   - 没做的：`FlowDocumentReader` 的选区不发布主选区，中键也不在阅读器里做什么（它只读）；拖动途中换图（`SetImage`）没有自动测试。
+8. **系统设置**：门户 `Settings` 的深浅色、强调色、对比度，减少动态效果、滚动条、文字大小、光标闪烁等输入设置，变了告知。
+   - 已做（2026-12-21）：启动时连会话总线，读完门户的设置再启动应用（最多等一秒，之后来的当作变化告知）：深浅色读 `color-scheme`，强调色作系统色（文字选区是它在底色上的三分之一），对比度读 `contrast` 或 GNOME 的 `high-contrast`，减少动态效果读 GNOME 的 `enable-animations` 或 KDE 的动画系数，文字大小读 GNOME 的 `text-scaling-factor`，叠加滚动条照 GNOME 的设置，光标闪烁读 GNOME 的 `cursor-blink`、`cursor-blink-time`，按键重复取合成器的 `repeat_info`；变了把不同的部分告知视图和应用。没有总线或门户时用默认值。
+9. **无障碍**：AT-SPI2。已做（2026-12-21）：`AtspiBridge` 经会话总线上的 `org.a11y.Bus` 找到无障碍总线（或 `AT_SPI_BUS_ADDRESS`），照 `org.a11y.Status` 的 `IsEnabled`、`ScreenReaderEnabled` 决定服务与否（同 Qt；`CIS_ACCESSIBILITY=on`/`off` 可改），变了跟着接入或退出，注册表重启后重新 `Embed`；读树之前不建节点、不发事件，事件只发给注册表说有人听的（注册表不回答时全发）。应用、窗口（frame，激活状态随键盘）和每个节点各是一个对象，按节点有的能力给出 Accessible、Component、Action、Text、EditableText、Value、Selection、Table、TableCell、Hyperlink、Hypertext 和 Application，角色、状态、关系（单选组的 member-of、标签）、属性（posinset/setsize、排序方向）同 macOS 和 UIA 的桥；文字的偏移按码位，边界同 ATK；坐标同 GTK4 在 Wayland 上的做法，按窗口算（屏幕坐标就是窗口坐标）；调用都带到 UI 线程，删掉的节点答 UnknownObject，序号和偏移经检查，枚举和参数类型不对答 InvalidArgs，处理器的异常不外泄。事件：焦点（含旧的 `focus:`）、状态、名称、描述、值（`accessible-value`）、子元素增删、文字增删、光标、选区、边界、窗口激活、读屏通知（`announcement`）。测试 `tests/Cis.Platform.Linux.Tests/Atspi`：自己起的 `dbus-daemon` 同时当会话总线和无障碍总线，扮演启动器和注册表，C# 写的读屏客户端；另经 Headless 驱动真实的 Cis.UI 窗口。虚拟机里对着真实的 at-spi2-core 2.52（`at-spi-bus-launcher`、`at-spi2-registryd`，libatspi 的 Python 客户端）查过计数器：树、角色、名字、状态、坐标、命中、动作、事件都对；Orca 46 在无头 sway 里读出窗口和焦点（“Increase push button”“Step combo box. 1. opens popup”），先开应用后开 Orca 时应用跟着接入。还要在真机上手动查：GNOME、KDE 上 Orca 用真键盘操作时读的内容。
+10. **对话框和平台能力**（1.16、1.17）：门户的文件对话框、打开 URL、通知、阻止休眠、打印、截屏和录屏、全局快捷键、开机启动；Secret Service；状态项和程序坞的角标（StatusNotifierItem、Unity LauncherEntry）；`.desktop` 文件、图标和 URL scheme；单实例；崩溃报告；音视频。
+   - 已做（2026-12-21）：启动时先读会话总线上有什么（门户的接口和版本，有没有通知服务器、Secret Service、文件管理器、屏保），和设置一起最多等一秒。沙盒（Flatpak、Snap，`LinuxSandbox`）里走门户，沙盒外直接用桌面的服务，同 GLib。
+   - 对话框：打开、存文件、选文件夹（第 3 版起）经门户的 `FileChooser`，以 `wayland:HANDLE` 附在窗口上，模态：开着时窗口不收键盘和输入，窗口关上时关掉它。文件类型是不分大小写的 glob 过滤器，第一种是当前的。存的名字没有所选种类的扩展名时补上，补上后已有同名文件就再问。打印经门户的 `Print`：`PreparePrint` 显示桌面的打印对话框，`Print` 把 PDF 以只读的内存文件描述符交出。
+   - 系统没有给应用用的消息框（门户和 D-Bus 都没有，GTK、Qt 的都是各自在窗口里画的），所以 `IPlatform.HasAlerts` 是 false，Cis.UI 画警告框：盖在窗口上的 `Dialog`，按钮顺序和键同系统的警告框，答完之前应用的其他窗口惰性。
+   - 打开：沙盒外 URL 和文件用 `xdg-open`（真实的 xdg-desktop-portal 1.18 的 GTK 后端对没有应用 id 的调用方即使说了不要也会弹“打开方式”）；没有处理这个 scheme 的应用（按桌面项和 `mimeapps.list`）就拒绝。显示文件经文件管理器的 `FileManager1.ShowItems`，否则 `xdg-open` 它的文件夹。沙盒里用门户的 `OpenURI`、`OpenFile`（按描述符）、`OpenDirectory`。
+   - 废纸篓：沙盒外照 freedesktop 的 Trash 规范 1.0 自己做：先独占地写 `.trashinfo` 再改名进去，从不复制；在别的挂载点上用它的 `.Trash/UID` 或 `.Trash-UID`。沙盒里用门户的 `TrashFile`。
+   - 通知：沙盒外经通知服务器（按钮是 action，按下带回激活令牌，按 id 替换和关闭），沙盒里或没有服务器时经门户。要以后显示的在应用里等到时候。
+   - 秘密：Secret Service（gnome-keyring、KWallet、KeePassXC），加密的会话，在 UI 线程外一次一件；钥匙串锁着时由服务问用户，用户取消、服务不在或只有明文会话时抛 `SecretStoreException` 说明原因。
+   - 阻止休眠：沙盒里和 GNOME、KDE 上经门户的 `Inhibit`，别处是 logind 的 idle 锁（block 模式，持有描述符）加屏保的 inhibit。会话和电源：logind 的锁屏、是否活动、睡眠前后（持有 delay 锁，应用先听到要睡了），UPower 的电源和电量。
+   - 开机启动：用户的 autostart 项（按桌面项规范引号和转义，整个写入），沙盒里经门户的 `Background`；`dotnet` 主机跑的应用没有。全局快捷键经门户的 `GlobalShortcuts`（每个注册一个会话，桌面选的或拒绝的说出来，按下带回激活令牌），没有这个接口时是 null。
+   - 状态项：每项一个 StatusNotifierItem，注册到 StatusNotifierWatcher（托盘回来时再注册），模板图标按托盘的大小画、深浅随面板，菜单经 `com.canonical.dbusmenu`；没有 watcher 时 `SupportsStatusItems` 为假，跟着它出现和消失。程序坞的角标、进度、请求注意和菜单经 Unity 的 `LauncherEntry`（GNOME 的 Dash to Dock、KDE 的任务管理器、Plank 读它），请求注意同时经 xdg-activation 标记窗口。
+   - 激活：托盘、启动或合成器交来的激活令牌（`XDG_ACTIVATION_TOKEN`）留一会儿，用 xdg-activation 把窗口调到前面。单实例经会话总线上由应用 id 起的名字，后来的运行把参数、工作目录和激活令牌交给第一个就退出；没有会话总线时仍用锁文件和 socket。
+   - 桌面项和文档：`CisAppBundle` 发布 linux-* 时写出 `<CisAppName>/` 文件夹，里面是程序和照 `/usr/share` 排的 `share/`：桌面项（名字、图标、`--cis-open %U`、`StartupWMClass` 是应用 id、文档的 MIME 类型和 URL scheme）、应用自己类型的 MIME 包、图标（`CisLinuxIcon`）。应用自己的可执行文件运行时为用户写桌面项和 MIME 包（只改自己写的，安装了的不写，从不把自己设成默认），再跑 `update-desktop-database`、`update-mime-database`；`CIS_NO_SHELL_REGISTRATION=1` 和 `dotnet` 主机不写。桌面以 `--cis-open` 启动时，文件和链接在应用启动后交给它。最近的文档写在 `recently-used.xbel`（GTK、GNOME 的文件、KDE 都读），GNOME 关了最近文件时不记。
+   - 音视频经 GStreamer 1.x，第一次要时才加载，没装时 `Media` 是 null（标准错误说一次原因）：
+     - 播放：每个播放器一个 `playbin`，视频按标签转正、转成方像素的 BGRA 进 appsink，帧要时拷进 `VideoSurface`（暂停时是 preroll 的那张）；声音经 `autoaudiosink`，`scaletempo` 保持音高；带速率的冲刷式精确 seek，循环，缓冲时暂停；总线在自己的线程上读、投递到 UI 线程。能开什么取决于装的插件：base、good，H.264 和 AAC 要 libav。
+     - 摄像头：设备监视器列出的视频源，内置的在前（按 libcamera 的位置或内核的可移除端口）；会话在流的线程上加锁写帧，出错或流结束时停下并说出原因。
+     - 录音：`autoaudiosrc` 到 44.1 kHz 16 位单声道，`level` 量音量，装着的最好的 AAC 编码器进 `mp4mux`，暂停不留空隙；先打开麦克风再碰文件，`Stop` 返回前写完，失败时删掉文件。权限只读、从不询问，读到不允许就拒绝。
+     - 测试（虚拟机里 26 项，CI 装 base、good、libav 并设 `CIS_REQUIRE_GSTREAMER=1`）：Gallery 的样片打开、播放、暂停、seek、播完、循环，不是媒体的文件和不存在的文件，静音的声音播完，用样片代替设备的摄像头会话，录一段测试音读回是同样长、同样响的 MPEG-4 AAC；窗口测试在平台自己的事件循环上播样片；NativeAOT 发布零警告，可执行文件不链接 GStreamer。
+     - 只能在真机上查的：真摄像头和麦克风（虚拟机和 CI 都没有），真声卡上听到声音。
+   - 测试：每项都有对着自己起的 `dbus-daemon`、扮演门户和服务的测试；`CIS_REAL_DESKTOP=1` 在自己的会话里（私有总线、无头 sway、临时的 home、带运行密码的钥匙串）对着真实的 xdg-desktop-portal（GTK 后端）、gnome-keyring 跑：门户的打开、存、文件夹和打印对话框在 sway 里出现、随应用关上，URL 按桌面项打开，门户的废纸篓和自己的排得一样，通知和 inhibit 说出桌面做了什么，秘密往返。
+   - 只能在真机上查的：GNOME、KDE 上的门户对话框和打印，真的托盘（KDE 的、GNOME 的 AppIndicator 扩展）和程序坞的角标，通知服务器显示的样子，全局快捷键的确认对话框，Flatpak 里走门户的各条路。
+   - 崩溃报告：没有可读的系统来源（见第 1 项），是 null。
+   - 截屏和录屏（`IPlatform.ScreenCapture`）：Wayland 上客户端读不到屏幕，只能经门户的 `ScreenCast`（`CreateSession`、`SelectSources`、`Start`、`OpenPipeWireRemote`）拿到 PipeWire 的描述符，再由 GStreamer 的 `pipewiresrc` 读成 BGRA，同摄像头的帧路径；录制按与 Windows 共用的 `FramePacer`（从 Windows 后端挪进 `Cis.Platform`）出帧，门户关掉会话时以 `StoppedByUser`、源没了以 `SourceClosed`、别的错误以 `Failed` 结束。门户没有 `ScreenCast` 或 GStreamer 读不了 PipeWire 时是 null。
+     - 选什么由门户自己的对话框定：窗口只有大小，没有标题、应用和位置，`IsOwn` 总是 false，所以 `includeOwnWindows` 不起作用；是否带指针按门户的会话定一次，每次截取的 `ShowsCursor` 做不到。这些写在契约的 Linux 一段里。
+     - 测试：对着扮演的门户在私有总线上的 14 项；`ScreenCastDesktopTests` 自己起一套桌面（私有总线、PipeWire 和 WirePlumber、真实的 xdg-desktop-portal、测试自己的 ScreenCast 后端和一个纯色的 GStreamer 源）查列出、截图、录制的帧、两种结束，缺哪样就跳过并说明，`CIS_REQUIRE_SCREENCAST=1` 时改为失败。不用 xdg-desktop-portal-wlr：0.7.1 截不了没有 GPU 的无头 sway。`pipewiresink` 作源时，前一个读者离开一秒内连上的新读者会先收到一帧空的（脱离 Cis 和门户用 Python 复现过），所以测试让第一帧可以是黑的、之后每帧都要是源的颜色。
+     - 只能在真机上查的：GNOME、KDE 的选择对话框和真实的画面、带指针，有 GPU 的 sway 上的 xdg-desktop-portal-wlr，真实窗口关掉、显示器拔掉时的结束原因。
+   - 权限（`IPlatform.Permissions`）：沙盒外桌面什么都不问，都读作允许；沙盒里摄像头的状态来自摄像头门户（`IsCameraPresent`）和权限库（`PermissionStore.Lookup("devices", "camera")`，跟着它的 `Changed`），请求经 `AccessCamera`。`OpenSettings` 在 GNOME、KDE 上打开它们的隐私页（程序在时），别处什么都不做。媒体和权限共用这一个模型。只能在真机上查的：Flatpak 里的摄像头对话框和它存下的回答，打开的设置页。
+   - 拼写检查（`IPlatform.SpellChecker`）：Enchant 2（`libenchant-2.so.2`，GTK 应用用的那个，背后是用户装的 Hunspell、Nuspell、Aspell 词典），用到时才加载，没有它或没有词典时是 null。语言取 `LANGUAGE` 加消息的区域，地区没有词典时退到语言本身，都没有时用美式英语或第一个有的（同 gspell）；分词用词典自己的词字符（同 `enchant-2` 工具），弯撇号按直撇号查；不指定语言时所有用户语言都不认识的词才标出；学的词写进 Enchant 按语言分的词表，各应用共用。测试 11 项，CI 装 `libenchant-2-2` 和 `hunspell-en-us` 并设 `CIS_REQUIRE_ENCHANT=1`。
+   - 验证用户（`IPlatform.UserAuthentication`）：经 polkit，由桌面的验证 agent 在系统对话框里问密码，PAM 栈有 `pam_fprintd` 且 fprintd 有录入的手指时也能用指纹（平台加了 `Biometry.Fingerprint`）。
+     - 不是 root 的应用不能往 polkit 的对话框里放自己的文字，所以原因在项目里声明（`CisAuthenticationReason`，名字和应用传的原文），`build/Cis.targets` 写出 `share/polkit-1/actions/<id>.policy`：每个原因一个 `<id>.authenticate.<名字>`（“<应用名> wants to <原因>.”），没声明的原因用通用的 `<id>.authenticate`，都是 `auth_self`、每次都问。只有包装进系统的应用有这些动作：从文件夹直接运行、在沙盒里运行时不能验证（`CanAuthenticate` 为 false）。只要生物识别时不可用（polkit 的对话框同时给密码，不说用了哪个，同 Windows）。
+     - 能不能问、有没有指纹在启动时于平台的 system bus 连接上读（与 logind、UPower 一起，启动前最多等一秒），之后跟着 polkit 的 `Changed`、polkit 和 fprintd 的名字换主人重读，读 `Biometry` 时在后台再读手指（fprintd 录入时不发信号）；属性从不在 UI 线程上等，第一次回答前读作不能。运行结束时取消正在问的。
+     - 测试：私有 system bus 上扮演的 polkit 和 fprintd（20 项，含 polkitd 一直不回答时属性立即返回、问的在后台挂着），PAM 文件的读法；`CIS_POLKIT_APP_ID` 时对真实的 polkitd 用 `pkttyagent` 查：没有 agent、显示的原因、输错密码、问到一半取消。只能在真机上查的：GNOME、KDE 的验证对话框，真密码验证成功（虚拟机的用户没有密码），指纹。
+   - 自动更新（`IPlatform.Updates`）：发布的应用文件夹带 `cis-app.json`（标识、名字、版本、可执行文件；版本不是 1 到 3 段数字时构建失败）。更新是 `tar -czf` 打的应用文件夹，Linux 没有代码签名，所以必须给 feed 的 SHA-256、应用允许 `AllowAdHocSigned`。
+     - 在应用旁只有本用户能进的隐藏文件夹里解包并检查：只有一个顶层文件夹，路径和链接（连同链接再指的链接）不出它，没有硬链接和特殊文件，去掉 setuid、setgid 和组、其他人的写位；同一个应用标识、同一处理器的程序。
+     - 落盘后用 `renameat2` 的 `RENAME_EXCHANGE` 一步换上；文件系统不支持时两次改名，第二次失败就撤回第一次。应用退出后由 `/bin/sh` 跑的固定脚本（程序和参数只作位置参数，`exec "$@"`）从原路径再运行，下次运行清理旧文件夹。
+     - `/usr` 下（`/usr/local` 除外）、只读文件系统、用户改不了的文件夹拒绝并说明原因；AppImage、Flatpak、Snap 说明由谁更新。
+     - 测试 20 项（坏签名、下载中断、改不了的文件夹、换不上时旧的完好、拒绝的各种、包的规则）；虚拟机里 NativeAOT 发布的 Todo 1.0.0 经签名的 feed 更新到 2.0.0 并从原路径重开，桌面项仍指向它。
+     - 只能在真机上查的：重开的窗口拿不拿得到焦点（退出时不再向合成器要 activation token：那要在退出途中做阻塞的 Wayland 请求），真的 AppImage、Flatpak、Snap，不支持交换的文件系统（NFS、FUSE），刚换完就断电。
+11. **退出**：七个应用的 walk 在真实窗口（无头 sway）上跑通、截图看过；CI 跑冒烟和 NativeAOT 发布后的冒烟。
+   - 已做（2026-12-21）：七个应用（计数器、表单、设置、待办、Books、Gallery、DevTools）的 walk 在虚拟机的无头 sway 里的真实窗口上全部跑通，截图逐张看过（窗口要浮动：sway 平铺的窗口不照应用给的大小，Books 因此显示两页、页数对不上，CI 和虚拟机的 sway 都加了 `for_window [all] floating enable`）。走的路上查出并修了：`TreeView` 层级比树还宽的行把内容放到了自己外面（行现在把内容截在自己里面、不越过行尾）；DevTools 的元素树在等宽字体较宽（Linux 的 DejaVu Sans Mono）时窄窗口里类型和标记溢出（现在名字先、类型和标记后以省略号收短）；Gallery 的视频页在没有媒体的平台上失败（音视频已做）；Label 页的表情是方框（CBDT 已做）。
+   - CI 的 `linux-gallery` 任务：在无头 sway 里（OpenGL，llvmpipe）跑冒烟和三个周期的 soak，NativeAOT 发布 linux-x64，检查应用文件夹（没有库文件，带着 `share/`、`cis-app.json`）并跑原生的冒烟和 CPU 渲染器的冒烟。虚拟机里（arm64）原生冒烟第一帧 84 毫秒上屏，原生 soak 的常驻内存、显存和线程数有界。
+   - 第一次在全新机器上运行时 llvmpipe 用 LLVM 优化渲染器的统一着色器（CI 上 3 到 4.6 秒，虚拟机 1.2 秒，其中约 0.9 秒是 LLVM 的优化；之后在 Mesa 的磁盘缓存里），单这一项就让 CI 上的第一次冒烟碰到 5 秒的启动预算（4.3、5.7 秒，下一次 1.1 秒）。试过在启动时于另一个线程先建好第一个窗口的上下文、和应用的启动重叠，量下来只快 50 毫秒（启动时窗口之前几乎没有可重叠的工作），没有留下。CI 现在先跑一遍填 Mesa 的缓存，只容许启动预算这一种失败（临时的，写在 `ci.yml` 里）；真正的修法是让统一着色器在 llvmpipe 上编得快些，留着。真显卡的驱动不受这一项影响。
+   - 测试数（虚拟机，2026-12-21）：`Cis.Platform.Linux.Tests` 392 项（跳过 8 项：要真实桌面的 7 项和要已装 polkit 策略的 1 项），`Cis.Interop.Linux.Tests` 202 项，`Cis.Rendering.OpenGL.Tests` 117 项，窗口端到端测试两种渲染器都通过。
+   - 已知的偶发（不是 Linux 的）：macOS CI 上 Books 的“反复读一本书内存不变”（堆多了约 370 KB）和“改大小重排”的计时，Windows CI 上 DevTools 的“悬停立即高亮”（4.5 秒）各见过一次；本机复现不出。macOS CI 上三个周期的 Gallery soak 有一次托管堆“GREW”（2.0 MB，容差 1 MB）：图集每页是 1 MB 的托管内存加同样大的纹理（显存同步涨了 1.9 MB），页数到每个图集 4 页为止，三个周期的 soak 只拿第二个周期和第三个比，新的一页落在哪个周期全看时机，所以一直贴着容差（master 上 12-16 也以 1.03 MB 失败过一次，平时是 0.95 MB）；重跑通过。真正的修法是让渲染器报告它的有界缓存占了多少（`ViewStatistics`），soak 比较缓存之外的内存，没做，留着。虚拟机里媒体测试“静音的声音播完”在别的会话装 PipeWire 的那段时间连续失败、之后再没失败过，按住声卡也复现不出，疑是那时虚拟机的音频被占，没能定下原因。
 
 ### 2.4 三平台一致性
 

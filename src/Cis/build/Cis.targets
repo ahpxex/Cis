@@ -148,16 +148,47 @@
   </Target>
 
   <!--
+    The imported types for Cis.ImportedMimeTypes, one item at a time (see _CisDocumentTypeTexts below): the identifier,
+    the MIME types separated by commas, and the description with its '%', ';' and '|' percent-encoded, which the app
+    decodes; '%' and ';' are written escaped for MSBuild, so they reach the option as they are.
+  -->
+  <Target Name="_CisImportedTypeOptionTexts" Outputs="%(CisImportedType.Identity)">
+    <PropertyGroup>
+      <_CisText>%(CisImportedType.Description)</_CisText>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CisImportedMimeTypeOption Include="@(CisImportedType)" Condition="'%(CisImportedType.MimeTypes)' != '' or '%(CisImportedType.Extensions)' != ''">
+        <Value>%(CisImportedType.Identity)|$([System.Text.RegularExpressions.Regex]::Replace('%(CisImportedType.MimeTypes)', '\s*;\s*', ',').Trim().Trim(','))|$(_CisText.Trim().Replace('%25', '%2525').Replace(';', '%253B').Replace('|', '%257C'))</Value>
+      </_CisImportedMimeTypeOption>
+    </ItemGroup>
+  </Target>
+
+  <!--
     The document types the app declares, as the runtime options Cis.DocumentTypes and Cis.ImportedTypes, for a platform
     that reads them as the app runs: Windows has no bundle and knows files by their extensions, so the app writes a
     program id for each type with extensions (its own Extensions, and those of the CisImportedType items of its content
     types) into the user's classes as it starts, in each extension's Open with list, and as the extension's own where it
     has none and the type's rank is Owner or Default.
+
+    Linux knows files by their MIME types, so a type's are its own MimeTypes (for a type the system declares, which the
+    app doesn't import: MimeTypes="text/plain") and those of its imported types; an imported type with Extensions but
+    no MimeTypes is the app's own, and is application/x- and its identifier in lower case. They go into the runtime
+    options Cis.DocumentMimeTypes and Cis.ImportedMimeTypes (with the imported types' descriptions, percent-encoded),
+    which the app's desktop entry lists as the app writes it for the user (see CisLinuxAppFolder below for a package's).
   -->
-  <Target Name="CisDocumentTypesOption" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" Condition="'@(CisDocumentType)' != ''">
+  <Target Name="CisDocumentTypesOption" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" Condition="'@(CisDocumentType)' != ''"
+          DependsOnTargets="_CisImportedTypeOptionTexts">
     <Error Condition="'%(CisDocumentType.Extensions)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(CisDocumentType.Extensions)', '^\s*[A-Za-z0-9_-]+\s*(;\s*[A-Za-z0-9_-]+\s*)*;?\s*$'))"
            Text="CisDocumentType '%(CisDocumentType.Identity)' has Extensions '%(CisDocumentType.Extensions)': extensions without their dot, separated by semicolons." />
+    <Error Condition="'%(CisDocumentType.MimeTypes)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(CisDocumentType.MimeTypes)', '^\s*[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+\s*(;\s*[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+\s*)*;?\s*$'))"
+           Text="CisDocumentType '%(CisDocumentType.Identity)' has MimeTypes '%(CisDocumentType.MimeTypes)', which aren't MIME types separated by semicolons." />
     <ItemGroup>
+      <_CisDocumentMimeTypeOption Include="@(CisDocumentType)" Condition="'%(CisDocumentType.MimeTypes)' != ''" />
+      <_CisDocumentMimeTypeOption>
+        <Value>%(_CisDocumentMimeTypeOption.Identity)|$([System.Text.RegularExpressions.Regex]::Replace('%(_CisDocumentMimeTypeOption.MimeTypes)', '\s*;\s*', ',').Trim().Trim(','))</Value>
+      </_CisDocumentMimeTypeOption>
+      <RuntimeHostConfigurationOption Include="Cis.DocumentMimeTypes" Value="@(_CisDocumentMimeTypeOption->'%(Value)')" Condition="'@(_CisDocumentMimeTypeOption)' != ''" />
+      <RuntimeHostConfigurationOption Include="Cis.ImportedMimeTypes" Value="@(_CisImportedMimeTypeOption->'%(Value)')" Condition="'@(_CisImportedMimeTypeOption)' != ''" />
       <_CisDocumentTypeOption Include="@(CisDocumentType)" />
       <_CisDocumentTypeOption>
         <Value>$([System.Text.RegularExpressions.Regex]::Replace('%(_CisDocumentTypeOption.ContentTypes)', '\s*;\s*', ',').Trim().Trim(','))|$([System.Text.RegularExpressions.Regex]::Replace('%(_CisDocumentTypeOption.Extensions)', '\s*;\s*', ',').Trim().Trim(','))|%(_CisDocumentTypeOption.Role)|%(_CisDocumentTypeOption.Rank)|%(_CisDocumentTypeOption.Identity)</Value>
@@ -189,13 +220,24 @@
   <!--
     The app's identifier (CisBundleIdentifier) as the runtime option Cis.AppId, for a platform that reads it as the app
     runs: on Windows it is the app's user model id, which the taskbar groups the app's windows by, pins it by and keeps
-    its jump list under (at most 128 characters, no blanks: a reverse-DNS name is one).
+    its jump list under (at most 128 characters, no blanks: a reverse-DNS name is one); on Linux it is the windows' app
+    id, which the desktop finds the app's .desktop file by.
   -->
   <Target Name="CisAppIdOption" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" Condition="'$(CisBundleIdentifier)' != ''">
     <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(CisBundleIdentifier)', '^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$')) or $(CisBundleIdentifier.Length) &gt; 128"
            Text="CisBundleIdentifier '$(CisBundleIdentifier)' is not an identifier: letters, digits and hyphens, in parts joined by dots, at most 128 characters." />
     <ItemGroup>
       <RuntimeHostConfigurationOption Include="Cis.AppId" Value="$(CisBundleIdentifier)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    The app's name (CisAppName) as the runtime option Cis.AppName, for a platform that reads it as the app runs: on
+    Linux it is the name of the desktop entry the app writes for the user, and of its status items.
+  -->
+  <Target Name="CisAppNameOption" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" Condition="'$(CisAppName)' != ''">
+    <ItemGroup>
+      <RuntimeHostConfigurationOption Include="Cis.AppName" Value="$(CisAppName)" />
     </ItemGroup>
   </Target>
 
@@ -268,6 +310,22 @@
         <Key Condition="'%(CisUsageDescription.Identity)' == 'Microphone'">NSMicrophoneUsageDescription</Key>
         <Key Condition="'%(CisUsageDescription.Identity)' != 'Camera' and '%(CisUsageDescription.Identity)' != 'Microphone'">%(CisUsageDescription.Identity)</Key>
       </_CisUsageDescription>
+    </ItemGroup>
+  </Target>
+
+  <!--
+    Each reason the app asks the user to authenticate for, trimmed, as polkit's policy gives it (see CisLinuxAppFolder):
+    in the action's message, without a final period, and in its annotation, as the app passes it.
+  -->
+  <Target Name="_CisAuthenticationReasonTexts" Outputs="%(CisAuthenticationReason.Identity)">
+    <PropertyGroup>
+      <_CisText>%(CisAuthenticationReason.Text)</_CisText>
+      <_CisText>$(_CisText.Trim())</_CisText>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CisAuthenticationReason Include="@(CisAuthenticationReason)"
+                                TextXml="$(_CisText.Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;').Replace(';', '%3B'))"
+                                SaidXml="$(_CisText.TrimEnd('.').Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;').Replace(';', '%3B'))" />
     </ItemGroup>
   </Target>
 
@@ -496,6 +554,163 @@
     <RemoveDir Directories="$(_CisAppFolder)" />
     <Copy SourceFiles="@(_CisAppFile)" DestinationFiles="@(_CisAppFile->'%(Destination)')" />
     <WriteLinesToFile File="$(_CisAppFolder)/cis-app.json" Lines="$(_CisAppDescription)" Overwrite="true" WriteOnlyWhenDifferent="false" />
+    <Message Importance="high" Text="$(MSBuildProjectName) -&gt; $(_CisAppFolder)" />
+  </Target>
+
+  <!--
+    Published for Linux (a linux-* runtime identifier), an app that sets CisAppBundle gets its folder beside the
+    published files: <CisAppName>/, holding what was published (not the debug symbols) and a share folder laid out as
+    /usr/share and ~/.local/share are, for a package to install:
+
+      share/applications/<id>.desktop       the desktop entry: the app's name, icon and command, and the MIME types of
+                                            its documents and its URL schemes (x-scheme-handler/<scheme>), which the
+                                            desktop finds the app by, opens its documents and links with, and matches
+                                            its windows (whose app id is CisBundleIdentifier) to
+      share/mime/packages/<id>.xml          the file name patterns of its imported types' MIME types, and the
+                                            description of an imported type of its own (see CisDocumentTypesOption)
+      share/icons/hicolor/scalable/apps/<id>.svg or share/pixmaps/<id>.png   the icon, from
+
+      <CisLinuxIcon>Assets/AppIcon.png</CisLinuxIcon>      optional: an SVG, or a PNG of any size
+
+      share/polkit-1/actions/<id>.policy    polkit's actions for asking the user to authenticate
+                                            (Application.AuthenticateUserAsync), written when the app declares why it
+                                            asks:
+
+      <CisAuthenticationReason Include="reset-settings" Text="reset all settings" />
+
+    polkit shows its own dialog, where the user gives their password (or a fingerprint, where the PAM stack takes one),
+    and lets an app say nothing of its own there: the dialog says the action's message, which comes from the policy.
+    So each reason the app passes is declared, by a name of letters, digits and '-' and its Text exactly as the app
+    passes it, completing "… wants to"; its action <id>.authenticate.<name> says "<CisAppName> wants to <Text>." A
+    general action, <id>.authenticate, saying "<CisAppName> wants to confirm it's you.", is asked for a reason not
+    declared. Each lets the user authenticate as themselves (auth_self), every time. Only root writes polkit's actions
+    folders, so the app run from its folder without its package installed can't ask (Application.CanAuthenticateUser
+    is false).
+
+      cis-app.json                          the app's description, as on Windows: its identifier (CisBundleIdentifier),
+                                            name, version (CisAppVersion, its numbers) and executable; what makes the
+                                            folder the app's own, which its updates replace (IPlatform.Updates)
+
+    The entry's command runs the executable by its name, as a package installs it on the PATH (/usr/bin). A package
+    installs share into /usr/share, then runs update-desktop-database and update-mime-database there, as packages do.
+    The folder copied anywhere and run as it is needs none of that: the app writes its desktop entry and MIME package
+    for the user as it starts, with the executable's full path, and the icon beside it (unless an installed entry is
+    there, or CIS_NO_SHELL_REGISTRATION=1).
+  -->
+  <Target Name="CisLinuxAppFolder" AfterTargets="Publish" DependsOnTargets="_CisImportedTypeTexts;_CisAuthenticationReasonTexts"
+          Condition="'$(CisAppBundle)' == 'true' and $(RuntimeIdentifier.StartsWith('linux'))">
+    <Error Condition="'$(CisBundleIdentifier)' == ''"
+           Text="An app's folder needs an identifier: set CisBundleIdentifier, a reverse-DNS name such as org.example.books, which its desktop entry is named by." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(CisBundleIdentifier)', '^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$')) or $(CisBundleIdentifier.Length) &gt; 128"
+           Text="CisBundleIdentifier '$(CisBundleIdentifier)' is not an identifier: letters, digits and hyphens, in parts joined by dots, at most 128 characters." />
+    <Error Condition="$([System.Text.RegularExpressions.Regex]::IsMatch($(CisAppName), '[\x00-\x1F/;\\]|^\.\.?$'))"
+           Text="CisAppName '$(CisAppName)' can't name the app's folder: it has a '/', ';', '\' or a control character, or is '.' or '..'." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(AssemblyName)', '^[A-Za-z0-9._+-]+$'))"
+           Text="The executable's name '$(AssemblyName)' needs quoting in a desktop entry's command: letters, digits and . _ + - only." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(CisAppVersion)', '^\d+(\.\d+){0,2}$'))"
+           Text="CisAppVersion '$(CisAppVersion)' isn't a version's numbers: one to three numbers joined by dots." />
+    <Error Condition="'$(CisLinuxIcon)' != '' and !Exists('$(CisLinuxIcon)')" Text="CisLinuxIcon names '$(CisLinuxIcon)', which doesn't exist." />
+    <Error Condition="'$(CisLinuxIcon)' != '' and !$(CisLinuxIcon.ToLowerInvariant().EndsWith('.svg')) and !$(CisLinuxIcon.ToLowerInvariant().EndsWith('.png'))"
+           Text="CisLinuxIcon names '$(CisLinuxIcon)': an icon is an SVG or a PNG file." />
+    <Error Condition="'@(CisImportedType)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(CisImportedType.Identity)', '^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$'))"
+           Text="CisImportedType '%(CisImportedType.Identity)' isn't a uniform type identifier." />
+    <Error Condition="'@(CisImportedType)' != '' and '%(CisImportedType.Extensions)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(CisImportedType.Extensions)', '^\s*[A-Za-z0-9_+-]+\s*(;\s*[A-Za-z0-9_+-]+\s*)*;?\s*$'))"
+           Text="CisImportedType '%(CisImportedType.Identity)' has Extensions '%(CisImportedType.Extensions)': extensions without their dot, separated by semicolons." />
+    <Error Condition="'@(CisImportedType)' != '' and '%(CisImportedType.MimeTypes)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(CisImportedType.MimeTypes)', '^\s*[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+\s*(;\s*[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+\s*)*;?\s*$'))"
+           Text="CisImportedType '%(CisImportedType.Identity)' has MimeTypes '%(CisImportedType.MimeTypes)', which aren't MIME types separated by semicolons." />
+    <Error Condition="'@(_CisAuthenticationReason)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(_CisAuthenticationReason.Identity)', '^[A-Za-z0-9-]+$'))"
+           Text="CisAuthenticationReason '%(_CisAuthenticationReason.Identity)' isn't a name for polkit's action: letters, digits and '-'." />
+    <Error Condition="'@(_CisAuthenticationReason)' != '' and '%(_CisAuthenticationReason.SaidXml)' == ''"
+           Text="CisAuthenticationReason '%(_CisAuthenticationReason.Identity)' has no Text: the reason as the app passes it to Application.AuthenticateUserAsync." />
+    <Error Condition="'@(CisAuthenticationReason->Count())' != '@(CisAuthenticationReason->Distinct()->Count())'"
+           Text="A CisAuthenticationReason is named more than once (@(CisAuthenticationReason)): give each its own name." />
+
+    <PropertyGroup>
+      <_CisPublishDir>$([MSBuild]::NormalizeDirectory('$(PublishDir)'))</_CisPublishDir>
+      <_CisAppFolder>$(_CisPublishDir)$(CisAppName)</_CisAppFolder>
+      <_CisLinuxIconExtension Condition="'$(CisLinuxIcon)' != ''">$([System.IO.Path]::GetExtension('$(CisLinuxIcon)').ToLowerInvariant())</_CisLinuxIconExtension>
+      <_CisLinuxIconPath Condition="'$(_CisLinuxIconExtension)' == '.svg'">share/icons/hicolor/scalable/apps/$(CisBundleIdentifier).svg</_CisLinuxIconPath>
+      <_CisLinuxIconPath Condition="'$(_CisLinuxIconExtension)' == '.png'">share/pixmaps/$(CisBundleIdentifier).png</_CisLinuxIconPath>
+      <!-- The identifier, version and executable are checked to need no escaping in JSON; the name may hold a quotation
+           mark (not a backslash or a control character), which is escaped. -->
+      <_CisLinuxAppDescription>{"identifier":"$(CisBundleIdentifier)","name":"$(CisAppName.Replace('&quot;', '\&quot;'))","version":"$(CisAppVersion)","executable":"$(AssemblyName)"}</_CisLinuxAppDescription>
+    </PropertyGroup>
+    <ItemGroup>
+      <!-- The document types the desktop is told of (their role and rank aren't None), and the imported types among their content types. -->
+      <_CisLinuxDocumentType Include="@(CisDocumentType)" Condition="'%(CisDocumentType.Role)' != 'None' and '%(CisDocumentType.Rank)' != 'None'" />
+      <_CisLinuxContentType Include="%(_CisLinuxDocumentType.ContentTypes)" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_CisLinuxContentTypes>;@(_CisLinuxContentType);</_CisLinuxContentTypes>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CisLinuxImported Include="@(_CisImportedType)" Condition="$(_CisLinuxContentTypes.Contains(';%(_CisImportedType.Identity);'))">
+        <OwnMimeType Condition="'%(_CisImportedType.MimeTypes)' == '' and '%(_CisImportedType.Extensions)' != ''">application/x-$([System.String]::Copy('%(_CisImportedType.Identity)').ToLowerInvariant())</OwnMimeType>
+        <GlobsXml Condition="'%(_CisImportedType.Extensions)' != ''">$([System.Text.RegularExpressions.Regex]::Replace($([System.Text.RegularExpressions.Regex]::Replace('%(_CisImportedType.Extensions)', '\s*;\s*', ' ').Trim()), '(\S+)', '&lt;glob pattern=&quot;%2A.$1&quot;/&gt;'))</GlobsXml>
+      </_CisLinuxImported>
+      <_CisLinuxMimeType Include="%(_CisLinuxDocumentType.MimeTypes)" />
+      <_CisLinuxMimeType Include="%(_CisLinuxImported.MimeTypes)" />
+      <_CisLinuxMimeType Include="%(_CisLinuxImported.OwnMimeType)" />
+      <_CisLinuxMimeType Include="@(CisUrlScheme->'x-scheme-handler/%(Identity)'->ToLowerInvariant())" />
+      <!-- Each imported type's MIME types with its extensions, and the type's own one with its description too. -->
+      <_CisLinuxDefinition Include="%(_CisLinuxImported.MimeTypes)" Condition="'%(_CisLinuxImported.GlobsXml)' != ''">
+        <Xml>%(_CisLinuxImported.GlobsXml)</Xml>
+      </_CisLinuxDefinition>
+      <_CisLinuxDefinition Include="%(_CisLinuxImported.OwnMimeType)">
+        <Xml>&lt;comment&gt;%(_CisLinuxImported.DescriptionXml)&lt;/comment&gt;%(_CisLinuxImported.GlobsXml)</Xml>
+      </_CisLinuxDefinition>
+    </ItemGroup>
+    <PropertyGroup>
+      <!-- A ';' is escaped for MSBuild (%3B), as the entry is written as lines, which are split at each ';'. -->
+      <_CisLinuxMimeTypes>@(_CisLinuxMimeType->Distinct()->'%(Identity)%3B', '')</_CisLinuxMimeTypes>
+
+      <_CisLinuxEntry>[Desktop Entry]
+Type=Application
+Version=1.5
+Name=$(CisAppName)
+TryExec=$(AssemblyName)
+Exec=$(AssemblyName) --cis-open %25U
+Terminal=false
+StartupNotify=true
+StartupWMClass=$(CisBundleIdentifier)</_CisLinuxEntry>
+      <_CisLinuxEntry Condition="'$(_CisLinuxIconPath)' != ''">$(_CisLinuxEntry)
+Icon=$(CisBundleIdentifier)</_CisLinuxEntry>
+      <_CisLinuxEntry Condition="'$(_CisLinuxMimeTypes)' != ''">$(_CisLinuxEntry)
+MimeType=$(_CisLinuxMimeTypes)</_CisLinuxEntry>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CisAppFile Include="$(_CisPublishDir)**/*" Exclude="$(_CisAppFolder)/**;$(_CisPublishDir)**/*.pdb;$(_CisPublishDir)**/*.dbg" />
+      <_CisAppFile>
+        <Destination>$(_CisAppFolder)/%(_CisAppFile.RecursiveDir)%(_CisAppFile.Filename)%(_CisAppFile.Extension)</Destination>
+      </_CisAppFile>
+      <_CisLinuxPackageLine Include="&lt;%3Fxml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;%3F&gt;" />
+      <_CisLinuxPackageLine Include="&lt;mime-info xmlns=&quot;http://www.freedesktop.org/standards/shared-mime-info&quot;&gt;" />
+      <_CisLinuxPackageLine Include="@(_CisLinuxDefinition->'  &lt;mime-type type=&quot;%(Identity)&quot;&gt;%(Xml)&lt;/mime-type&gt;')" />
+      <_CisLinuxPackageLine Include="&lt;/mime-info&gt;" />
+    </ItemGroup>
+    <PropertyGroup Condition="'@(_CisAuthenticationReason)' != ''">
+      <_CisText>$(CisAppName)</_CisText>
+      <_CisAppNameXml>$(_CisText.Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;'))</_CisAppNameXml>
+      <_CisPolkitDefaults>&lt;defaults&gt;&lt;allow_any&gt;auth_self&lt;/allow_any&gt;&lt;allow_inactive&gt;auth_self&lt;/allow_inactive&gt;&lt;allow_active&gt;auth_self&lt;/allow_active&gt;&lt;/defaults&gt;</_CisPolkitDefaults>
+    </PropertyGroup>
+    <ItemGroup Condition="'@(_CisAuthenticationReason)' != ''">
+      <_CisPolkitLine Include="&lt;%3Fxml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;%3F&gt;" />
+      <_CisPolkitLine Include="&lt;!DOCTYPE policyconfig PUBLIC &quot;-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN&quot; &quot;http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd&quot;&gt;" />
+      <_CisPolkitLine Include="&lt;policyconfig&gt;" />
+      <_CisPolkitLine Include="  &lt;vendor&gt;$(_CisAppNameXml)&lt;/vendor&gt;" />
+      <_CisPolkitLine Condition="'$(_CisLinuxIconPath)' != ''" Include="  &lt;icon_name&gt;$(CisBundleIdentifier)&lt;/icon_name&gt;" />
+      <_CisPolkitLine Include="  &lt;action id=&quot;$(CisBundleIdentifier).authenticate&quot;&gt;&lt;description&gt;Confirm it's you&lt;/description&gt;&lt;message&gt;$(_CisAppNameXml) wants to confirm it's you.&lt;/message&gt;$(_CisPolkitDefaults)&lt;/action&gt;" />
+      <_CisPolkitLine Include="@(_CisAuthenticationReason->'  &lt;action id=&quot;$(CisBundleIdentifier).authenticate.%(Identity)&quot;&gt;&lt;description&gt;%(SaidXml)&lt;/description&gt;&lt;message&gt;$(_CisAppNameXml) wants to %(SaidXml).&lt;/message&gt;$(_CisPolkitDefaults)&lt;annotate key=&quot;dev.cis.reason&quot;&gt;%(TextXml)&lt;/annotate&gt;&lt;/action&gt;')" />
+      <_CisPolkitLine Include="&lt;/policyconfig&gt;" />
+    </ItemGroup>
+
+    <RemoveDir Directories="$(_CisAppFolder)" />
+    <Copy SourceFiles="@(_CisAppFile)" DestinationFiles="@(_CisAppFile->'%(Destination)')" />
+    <WriteLinesToFile File="$(_CisAppFolder)/cis-app.json" Lines="$(_CisLinuxAppDescription)" Overwrite="true" WriteOnlyWhenDifferent="false" />
+    <WriteLinesToFile File="$(_CisAppFolder)/share/applications/$(CisBundleIdentifier).desktop" Lines="$(_CisLinuxEntry)" Overwrite="true" WriteOnlyWhenDifferent="false" />
+    <WriteLinesToFile Condition="'@(_CisLinuxDefinition)' != ''" File="$(_CisAppFolder)/share/mime/packages/$(CisBundleIdentifier).xml" Lines="@(_CisLinuxPackageLine)" Overwrite="true" WriteOnlyWhenDifferent="false" />
+    <Copy Condition="'$(_CisLinuxIconPath)' != ''" SourceFiles="$(CisLinuxIcon)" DestinationFiles="$(_CisAppFolder)/$(_CisLinuxIconPath)" />
+    <WriteLinesToFile Condition="'@(_CisPolkitLine)' != ''" File="$(_CisAppFolder)/share/polkit-1/actions/$(CisBundleIdentifier).policy" Lines="@(_CisPolkitLine)" Overwrite="true" WriteOnlyWhenDifferent="false" />
     <Message Importance="high" Text="$(MSBuildProjectName) -&gt; $(_CisAppFolder)" />
   </Target>
 

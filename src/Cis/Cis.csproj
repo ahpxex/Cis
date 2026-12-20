@@ -29,11 +29,14 @@
     <ProjectReference Include="../Cis.UI/Cis.UI.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Cis.Interop.ObjC/Cis.Interop.ObjC.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Cis.Interop.Windows/Cis.Interop.Windows.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Cis.Interop.Linux/Cis.Interop.Linux.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Cis.Rendering.Software/Cis.Rendering.Software.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Cis.Rendering.Gpu/Cis.Rendering.Gpu.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Cis.Rendering.Metal/Cis.Rendering.Metal.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Cis.Rendering.OpenGL/Cis.Rendering.OpenGL.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Cis.Platform.MacOS/Cis.Platform.MacOS.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Cis.Platform.Windows/Cis.Platform.Windows.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Cis.Platform.Linux/Cis.Platform.Linux.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Cis.Platform.Headless/Cis.Platform.Headless.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Cis.Desktop/Cis.Desktop.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Cis.UI.Testing/Cis.UI.Testing.csproj" PrivateAssets="all" />

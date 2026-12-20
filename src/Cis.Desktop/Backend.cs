@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using Cis.Platform;
+using Cis.Platform.Linux;
 using Cis.Platform.MacOS;
 using Cis.Platform.Windows;
 
@@ -15,6 +16,7 @@ internal abstract class Backend
     public static Backend? Current { get; } =
         OperatingSystem.IsMacOS() ? new MacBackend()
         : OperatingSystem.IsWindows() ? new WindowsBackend()
+        : OperatingSystem.IsLinux() ? new LinuxBackend()
         : null;
 
     /// <summary><see cref="Current"/>, or the exception that says there is none.</summary>
@@ -69,6 +71,20 @@ internal abstract class Backend
         return false;
     }
 
+    /// <summary>
+    /// Claims <paramref name="id"/> for this run the system's own way, where the backend has one: true when it decided,
+    /// with this run's hold (<paramref name="held"/>), or null once <paramref name="arguments"/> and
+    /// <paramref name="workingDirectory"/> were handed over to the run that holds it; false where the backend has no way
+    /// of its own, or can't use it now, and the lock file and socket every system has decide.
+    /// </summary>
+    /// <exception cref="ArgumentException">More arguments, or longer ones, than a run hands over.</exception>
+    /// <exception cref="InvalidOperationException">Another run holds the id but doesn't answer within <paramref name="wait"/>.</exception>
+    public virtual bool TryClaimInstance(string id, IReadOnlyList<string> arguments, string workingDirectory, TimeSpan wait, out IInstanceHold? held)
+    {
+        held = null;
+        return false;
+    }
+
     [SupportedOSPlatform("macos")]
     private sealed class MacBackend : Backend
     {
@@ -93,5 +109,37 @@ internal abstract class Backend
         public override bool HandleSystemRun() => WinPlatform.HandOverToRunningApp() || WinPlatform.UninstallIfAsked();
         public override bool OpenedBySystem(IReadOnlyList<string> arguments, out IReadOnlyList<PickedFile> files, out IReadOnlyList<Uri> links) =>
             WinPlatform.OpenedBySystem(arguments, out files, out links);
+    }
+
+    [SupportedOSPlatform("linux")]
+    private sealed class LinuxBackend : Backend
+    {
+        public override void Run(IApplication application) => LinuxPlatform.Run(application);
+
+        public override ISystemFonts InstalledFonts => LinuxPlatform.InstalledFonts;
+        public override bool ActivateProcess(int processId) => LinuxPlatform.ActivateProcess(processId);
+        public override AppIdentity Identity => LinuxPlatform.Identity;
+        public override string LogsFolder(string appName) => LinuxPlatform.LogsFolder(appName);
+        public override string? FindCrashLog(string executable, DateTimeOffset started) => LinuxPlatform.FindCrashLog(executable, started);
+        public override IReadOnlyList<string>? SystemRunArguments => LinuxPlatform.SystemRunArguments;
+        public override bool OpenedBySystem(IReadOnlyList<string> arguments, out IReadOnlyList<PickedFile> files, out IReadOnlyList<Uri> links) =>
+            LinuxPlatform.OpenedBySystem(arguments, out files, out links);
+
+        /// <summary>On the session bus (<see cref="LinuxInstance"/>), where there is one, as the desktop's own apps do.</summary>
+        public override bool TryClaimInstance(string id, IReadOnlyList<string> arguments, string workingDirectory, TimeSpan wait, out IInstanceHold? held)
+        {
+            var instance = LinuxInstance.Claim(id, arguments, workingDirectory, wait, out var handedOver);
+            held = instance is null ? null : new LinuxInstanceHold(instance);
+            return instance is not null || handedOver;
+        }
+    }
+
+    /// <summary>A Linux run's hold on its id, on the session bus.</summary>
+    [SupportedOSPlatform("linux")]
+    private sealed class LinuxInstanceHold(LinuxInstance instance) : IInstanceHold
+    {
+        public void Deliver(Action<SecondInstance> deliver) => instance.Deliver(deliver);
+
+        public void Dispose() => instance.Dispose();
     }
 }

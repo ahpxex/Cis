@@ -99,6 +99,12 @@ public enum Biometry
 
     /// <summary>A fingerprint, with Windows Hello (whose prompt offers the user's Windows Hello PIN beside it).</summary>
     WindowsHelloFingerprint,
+
+    /// <summary>
+    /// A fingerprint, with a reader of the system's that has no name of its own: on Linux fprintd's, which the
+    /// authentication agent's dialog offers beside the user's password.
+    /// </summary>
+    Fingerprint,
 }
 
 /// <summary>How asking the user to authenticate went (<see cref="IUserAuthentication.AuthenticateAsync"/>).</summary>
@@ -122,8 +128,8 @@ public enum AuthenticationResult
 
 /// <summary>
 /// Asking the user to prove they are the device's owner before the app does something sensitive (<see cref="IPlatform.UserAuthentication"/>):
-/// with the biometric sensor (Touch ID; Windows Hello's face or fingerprint) or the device's password (the Windows Hello
-/// PIN), in the system's own prompt, which names the reason.
+/// with the biometric sensor (Touch ID; Windows Hello's face or fingerprint; a fingerprint reader on Linux) or the
+/// device's password (the Windows Hello PIN; on Linux the user's own), in the system's own prompt, which names the reason.
 /// </summary>
 public interface IUserAuthentication
 {
@@ -140,7 +146,7 @@ public interface IUserAuthentication
     /// <param name="reason">Why, as the prompt shows it: "unlock your journal".</param>
     /// <param name="biometricsOnly">
     /// Whether only the biometric sensor will do (no password instead): unavailable where none is enrolled, and on
-    /// Windows, whose Windows Hello prompt offers the PIN beside the biometry and doesn't say which the user gave.
+    /// Windows and Linux, whose prompts offer the PIN or password beside the biometry and don't say which the user gave.
     /// </param>
     /// <exception cref="ArgumentException"><paramref name="reason"/> is empty.</exception>
     Task<AuthenticationResult> AuthenticateAsync(string reason, bool biometricsOnly = false);

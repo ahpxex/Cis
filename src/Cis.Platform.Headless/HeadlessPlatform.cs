@@ -160,8 +160,20 @@ public sealed record HeadlessOptions
     /// <summary>Whether the platform has the system's color and font panels (<see cref="IPlatform.ColorPanel"/>, <see cref="IPlatform.FontPanel"/>).</summary>
     public bool HasSystemPanels { get; init; } = true;
 
+    /// <summary>
+    /// Whether the platform has the system's message box (<see cref="IPlatform.HasAlerts"/>); without it, as on Linux,
+    /// its alerts throw <see cref="NotSupportedException"/> and the UI draws its own.
+    /// </summary>
+    public bool HasAlerts { get; init; } = true;
+
     /// <summary>Whether views can start drags that leave them (<see cref="IPlatformView.SupportsDragOut"/>).</summary>
     public bool SupportsDragOut { get; init; } = true;
+
+    /// <summary>
+    /// Whether the platform has a primary selection (<see cref="IPlatform.PrimarySelection"/>), as a Linux desktop has;
+    /// by default it hasn't, as macOS and Windows haven't.
+    /// </summary>
+    public bool HasPrimarySelection { get; init; }
 
     /// <summary>Device pixels per logical unit of every new view.</summary>
     public float Scale { get; init; } = 1;
@@ -237,6 +249,14 @@ public sealed record HeadlessOptions
     /// as on macOS. Ignored where views are screens.
     /// </summary>
     public bool HandlerDrawsWindowButtons { get; init; }
+
+    /// <summary>
+    /// Whether views' handlers draw their title bars, as the system draws none (<see cref="IPlatformView.HandlerDrawsTitleBar"/>),
+    /// as on Linux compositors that leave frames to apps (GNOME's): a standard title bar is a strip
+    /// <see cref="OverlayTitleBarHeight"/> high at the top of the view's safe area, the title and the window's buttons
+    /// in it; an overlaid one's buttons are the handler's too. Ignored where views are screens.
+    /// </summary>
+    public bool HandlerDrawsTitleBars { get; init; }
 
     /// <summary>
     /// Whether to check every frame's damage: the frame is also drawn in full by a second renderer, and a pixel that
@@ -390,6 +410,7 @@ public sealed partial class HeadlessPlatform : IPlatform
             throw new ArgumentException("Give the fonts as SystemFonts or as Fonts, InterfaceFont and FallbackFonts, not both.", nameof(options));
         Fonts = Options.SystemFonts ?? new HeadlessFonts([.. Options.Fonts], Options.InterfaceFont, [.. Options.FallbackFonts]);
         _clock = new HeadlessClock(Options.StartTime);
+        if (Options.HasPrimarySelection) PrimarySelection = new HeadlessClipboard();
         // Posted work runs when the test moves the platform on (RunPending, AdvanceTime, RenderFrames); a post wakes
         // only a test waiting for work from other threads (RunUntil).
         Dispatcher = new Dispatcher(WakeUp, _clock);
@@ -517,6 +538,15 @@ public sealed partial class HeadlessPlatform : IPlatform
     public HeadlessClipboard Clipboard { get; } = new();
 
     IClipboard IPlatform.Clipboard => Clipboard;
+
+    /// <summary>
+    /// The primary selection, in memory, where <see cref="HeadlessOptions.HasPrimarySelection"/> gives the platform one
+    /// (as a Linux desktop has); null otherwise, as on macOS and Windows. A test sets it as another app's selection would,
+    /// and reads what the app's text boxes selected.
+    /// </summary>
+    public HeadlessClipboard? PrimarySelection { get; }
+
+    IClipboard? IPlatform.PrimarySelection => PrimarySelection;
 
     private readonly HashSet<string> _dataTypes = new(StringComparer.Ordinal);
 
@@ -687,11 +717,14 @@ public sealed partial class HeadlessPlatform : IPlatform
         return view;
     }
 
-    /// <summary>A view's safe area: the options', with the strip an overlaid title bar's buttons sit in outside full screen.</summary>
+    /// <summary>
+    /// A view's safe area: the options', with the strip an overlaid title bar's buttons sit in outside full screen, or
+    /// the title bar the handler draws (<see cref="HeadlessOptions.HandlerDrawsTitleBars"/>).
+    /// </summary>
     internal Thickness SafeAreaOf(TitleBarStyle titleBar, bool fullScreen)
     {
         var safeArea = Options.SafeArea;
-        if (titleBar == TitleBarStyle.Overlay && SupportsMultipleViews && !fullScreen)
+        if ((titleBar == TitleBarStyle.Overlay || (titleBar == TitleBarStyle.Standard && Options.HandlerDrawsTitleBars)) && SupportsMultipleViews && !fullScreen)
         {
             safeArea = safeArea with { Top = MathF.Max(safeArea.Top, Options.OverlayTitleBarHeight) };
         }

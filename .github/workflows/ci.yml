@@ -298,3 +298,214 @@ jobs:
             tests/**/*.actual.png
             tests/**/*.diff.png
           if-no-files-found: ignore
+
+  # Everything but the timing budgets on Linux (x64), as the macOS and Windows jobs test them. There is no Linux
+  # platform to open windows on yet (roadmap 2.3, item 4), so the platform's tests here are the installed fonts';
+  # macOS' and Windows' own test projects build and say they aren't run.
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CIS_WAIT_SCALE: "3"
+      # The runner is a machine of its own, but a run of an app's executable writes nothing to its shell all the same
+      # (no desktop entry, URL schemes or document types in ~/.local/share), as tests never register anything with the
+      # system.
+      CIS_NO_SHELL_REGISTRATION: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The fonts the fontconfig tests read, each for what it shows: CJK collections ordered by language, a variable
+      # font's named instances, Chinese family names, a legacy family for one style, a bitmap-only color font and Type 1
+      # fonts (which aren't listed).
+      - name: Install fonts
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends fontconfig fonts-dejavu-core fonts-noto-cjk fonts-inter-variable \
+            fonts-wqy-microhei fonts-dejavu-extra fonts-noto-color-emoji fonts-urw-base35
+
+      # What the window tests and the OpenGL renderer's run in: a headless sway the window tests start themselves (with
+      # its virtual keyboard, pointer and input method), wl-clipboard as the other client of the clipboard and the primary
+      # selection, grim to read a drag's image back from the screen, and Mesa's llvmpipe for OpenGL 4.5 through EGL, so
+      # neither skips here (CIS_REQUIRE_SWAY, CIS_REQUIRE_OPENGL).
+      - name: Install a compositor and OpenGL
+        run: |
+          sudo apt-get install -y -q --no-install-recommends sway wl-clipboard grim libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 \
+            libegl1 libegl-mesa0 libgl1-mesa-dri libgl1
+
+      # GStreamer for the media tests (CIS_REQUIRE_GSTREAMER), as a desktop has it: its pipelines, appsink, the test
+      # sources and level (base), MP4's demuxer and muxer (good), and FFmpeg's H.264 decoder and AAC encoder (libav).
+      - name: Install GStreamer
+        run: |
+          sudo apt-get install -y -q --no-install-recommends libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-good gstreamer1.0-libav
+
+      # Enchant and Hunspell's American English for the spell checking tests (CIS_REQUIRE_ENCHANT), as a desktop has
+      # them.
+      - name: Install Enchant
+        run: sudo apt-get install -y -q --no-install-recommends libenchant-2-2 hunspell-en-us
+
+      - name: Build
+        run: dotnet build Cis.slnx -c Release
+
+      - name: Check code style
+        run: dotnet format Cis.slnx --verify-no-changes --severity warn --no-restore
+
+      - name: Test
+        env:
+          CIS_REQUIRE_SWAY: "1"
+          CIS_REQUIRE_OPENGL: "1"
+          CIS_REQUIRE_GSTREAMER: "1"
+          CIS_REQUIRE_ENCHANT: "1"
+        run: dotnet test Cis.slnx -c Release --no-build -- --filter-not-trait "Category=Timed"
+
+      - name: Keep the test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-test-results
+          path: |
+            artifacts/bin/**/TestResults/**
+            tests/**/*.actual.png
+            tests/**/*.diff.png
+          if-no-files-found: ignore
+
+  # The Gallery on Linux as on Windows: a smoke run in a real window, then NativeAOT-published and run again on both
+  # renderers.
+  linux-gallery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # The runner is a machine of its own, but a run of an app's executable writes nothing to its shell all the same
+      # (no desktop entry, URL schemes or document types in ~/.local/share), as tests never register anything with the
+      # system.
+      CIS_NO_SHELL_REGISTRATION: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # A compositor and Mesa's llvmpipe for the window and its OpenGL renderer, fonts for its text, GStreamer for its
+      # Video page (which plays its clip in the smoke and soak runs, and in the native build, which loads it as it runs),
+      # and what NativeAOT links with (clang, zlib).
+      - name: Install a compositor, OpenGL, fonts, GStreamer and the native toolchain
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends sway libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 \
+            libegl1 libegl-mesa0 libgl1-mesa-dri libgl1 fontconfig fonts-dejavu-core fonts-noto-color-emoji clang zlib1g-dev \
+            libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
+
+      # A headless sway of the job's own, in a runtime folder of its own, for the later steps (the smoke run's watchdog
+      # needs its window shown). Its windows float, as on a stacking desktop, so they keep the sizes the runs give them
+      # rather than being tiled to the output. Without a session bus the app runs with the desktop's defaults, as it
+      # does anywhere.
+      - name: Start a compositor
+        run: |
+          runtime="$RUNNER_TEMP/xdg"
+          mkdir -p "$runtime"
+          chmod 700 "$runtime"
+          printf 'output HEADLESS-1 resolution 1280x800\nfor_window [all] floating enable\n' > "$runtime/sway.config"
+          XDG_RUNTIME_DIR="$runtime" WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
+            nohup sway -c "$runtime/sway.config" > "$RUNNER_TEMP/sway.log" 2>&1 &
+          for _ in $(seq 50); do
+            socket=$(find "$runtime" -maxdepth 1 -type s -name 'wayland-[0-9]*' -printf '%f\n' | head -n 1)
+            [ -n "$socket" ] && break
+            sleep 0.2
+          done
+          if [ -z "$socket" ]; then
+            cat "$RUNNER_TEMP/sway.log" >&2
+            exit 1
+          fi
+          echo "XDG_RUNTIME_DIR=$runtime" >> "$GITHUB_ENV"
+          echo "WAYLAND_DISPLAY=$socket" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: dotnet build samples/Cis.Gallery -c Release
+
+      # TEMPORARY until the renderer's GLSL compiles faster on llvmpipe (roadmap 2.3, item 11): on a fresh machine Mesa's
+      # llvmpipe optimizes the renderer's one program with LLVM as the first window draws, 3 to 4.6 s on this runner
+      # (1.2 s in an arm64 VM; little once in Mesa's disk cache), which alone takes the first run to the 5 s start budget
+      # the smoke run checks (4.3 and 5.7 s seen; the next run started in 1.1 s). This run fills that cache, so the smoke
+      # run's budget measures the app starting rather than llvmpipe's one compile. It passes on any outcome but the start
+      # budget (exit code 9); everything else it checks, the smoke run checks again.
+      - name: Fill Mesa's shader cache
+        timeout-minutes: 3
+        run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke || [ $? -eq 9 ]
+
+      # Opens a real window, renders frames while resizing it, and exits; non-zero on any failure or if it hangs (the
+      # app's own watchdog, then this step's timeout). The log says which renderer drew.
+      - name: Smoke run
+        timeout-minutes: 3
+        run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke
+
+      # The short soak: the same cycle three times, the managed heap, resident memory, GPU memory and threads bounded
+      # (on the OpenGL renderer, with the contexts handed from window to window).
+      - name: Soak run
+        timeout-minutes: 15
+        run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --soak 3
+
+      - name: Publish native
+        run: dotnet publish samples/Cis.Gallery -c Release -r linux-x64
+
+      # The app's folder, as it ships: the executable, its description (cis-app.json, which its updates check), its
+      # desktop entry and icon (share/), and no library beside it (the system's it loads from where they are installed).
+      - name: Native smoke run
+        timeout-minutes: 3
+        run: |
+          app="artifacts/publish/Cis.Gallery/release_linux-x64/Cis Gallery"
+          if find "$app" -name '*.so*' -o -name '*.dll' | grep .; then
+            echo "The native Gallery's folder holds libraries." >&2
+            exit 1
+          fi
+          test -f "$app/share/applications/io.github.ahpxex.cis.gallery.desktop"
+          grep -F '"identifier":"io.github.ahpxex.cis.gallery"' "$app/cis-app.json"
+          grep -F '"executable":"Cis.Gallery"' "$app/cis-app.json"
+          "$app/Cis.Gallery" --smoke
+
+      - name: Native smoke run on the CPU renderer
+        timeout-minutes: 3
+        env:
+          CIS_RENDERER: software
+        run: '"artifacts/publish/Cis.Gallery/release_linux-x64/Cis Gallery/Cis.Gallery" --smoke'
+
+      - name: Keep the compositor's log
+        if: failure()
+        run: cat "$RUNNER_TEMP/sway.log"
+
+  # The timing budgets on a Linux machine, as the macOS and Windows jobs run them (one assembly at a time with nothing
+  # beside them), in a job of its own so no other test shares its machine; what each test measured is printed from
+  # the reports, failing or not.
+  linux-timed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # The runner is a machine of its own, but a run of an app's executable writes nothing to its shell all the same
+      # (no desktop entry, URL schemes or document types in ~/.local/share), as tests never register anything with the
+      # system.
+      CIS_NO_SHELL_REGISTRATION: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build Cis.slnx -c Release
+
+      - name: Timed tests
+        run: dotnet test Cis.slnx -c Release --no-build --max-parallel-test-modules 1 --results-directory TestResults/timed --report-xunit-trx -- --filter-trait "Category=Timed" --ignore-exit-code 8
+
+      - name: Show what the tests measured
+        if: ${{ !cancelled() }}
+        run: |
+          # An assembly without timed tests leaves a report with nothing to show: grep finds nothing, which is fine.
+          for report in $(find TestResults/timed -name '*.trx'); do
+            { grep -o '<UnitTestResult testName="[^"]*"\|<Message>[^<]*</Message>' "$report" || true; } \
+              | sed -e 's/^<UnitTestResult testName="\(.*\)"$/\1/' -e 's/^<Message>\(.*\)<\/Message>$/    \1/'
+          done

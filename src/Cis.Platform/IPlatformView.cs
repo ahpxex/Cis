@@ -111,6 +111,22 @@ public interface IPlatformView : IDisposable
     bool HandlerDrawsWindowButtons { get; }
 
     /// <summary>
+    /// Whether the handler draws the window's whole title bar, as the system draws none at all: on Linux, where the
+    /// compositor leaves windows' frames to their apps (GNOME's). The title bar of a
+    /// <see cref="TitleBarStyle.Standard"/> view is then the strip its top safe-area inset covers, which the handler
+    /// fills with the title bar's background, the window's title and its buttons
+    /// (<see cref="HandlerDrawsWindowButtons"/> is true too), content kept inside the safe area laid out below it; an
+    /// overlaid one (<see cref="TitleBarStyle.Overlay"/>) is as on Windows, only the buttons drawn over the content. A
+    /// press where the handler says is the title bar (<see cref="IViewHandler.HitTestWindow"/>) moves the window, a
+    /// double press maximizes or restores it, and the secondary button shows the system's window menu. The bar is in the
+    /// view: the view's sizes (<see cref="ViewOptions.Size"/>, its limits, <see cref="TryResize"/>) include it, so a
+    /// handler that gives its content a size grows them by it. False where the
+    /// system draws the title bar (macOS, Windows, Linux compositors that draw frames). It doesn't change while the
+    /// view is open.
+    /// </summary>
+    bool HandlerDrawsTitleBar { get; }
+
+    /// <summary>
     /// Whether the user asked for less motion (on macOS, Reduce motion in the Accessibility settings): what moves across
     /// the screen (pages sliding in, a part flying to its place) goes straight to where it ends; a fade may stay.
     /// Changes arrive through <see cref="IViewHandler.OnReducesMotionChanged"/>.
@@ -451,6 +467,7 @@ public interface IPlatformView : IDisposable
     /// <exception cref="ArgumentException">The options aren't an alert (<see cref="AlertOptions.Validate"/>).</exception>
     /// <exception cref="InvalidOperationException">A dialog of this view (a file dialog or an alert) is up already.</exception>
     /// <exception cref="ObjectDisposedException">The view is closed.</exception>
+    /// <exception cref="NotSupportedException">The system has no message box (<see cref="IPlatform.HasAlerts"/> is false).</exception>
     Task<AlertResult> ShowAlertAsync(AlertOptions options);
 
     /// <summary>

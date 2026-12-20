@@ -281,6 +281,8 @@ internal sealed partial class MacView : IPlatformView
     /// <summary>AppKit draws the window's buttons over an overlaid title bar too.</summary>
     public bool HandlerDrawsWindowButtons => false;
 
+    public bool HandlerDrawsTitleBar => false;
+
     public bool ReducesMotion => _platform.ReducesMotion;
 
     /// <summary>More contrast while Increase contrast is on; macOS has no theme of colors to give (see <see cref="MacPlatform.Contrast"/>).</summary>

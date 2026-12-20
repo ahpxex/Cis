@@ -155,15 +155,15 @@ public sealed class Typeface : IGlyphTypeface
     }
 
     /// <summary>
-    /// Whether the glyph has a color form, which renderers draw instead of its outline: a COLR glyph, or else an sbix
-    /// bitmap.
+    /// Whether the glyph has a color form, which renderers draw instead of its outline: a COLR glyph, or else a bitmap
+    /// (CBDT's, or sbix's).
     /// </summary>
     public bool IsColorGlyph(ushort glyphId) => Face.IsColorGlyph(glyphId);
 
     /// <summary>
-    /// Writes the glyph's color form: a COLR glyph in palette 0 at this instance, or else the sbix bitmap from the
-    /// strike that suits <paramref name="pixelsPerEm"/>, with the outline over it when the table asks for that, or
-    /// the outline alone when no image decodes. False when the glyph has no color form.
+    /// Writes the glyph's color form: a COLR glyph in palette 0 at this instance, or else the bitmap (CBDT's or sbix's)
+    /// from the strike that suits <paramref name="pixelsPerEm"/>, with the outline over it when the table asks for
+    /// that, or the outline alone when no image decodes. False when the glyph has no color form.
     /// </summary>
     public bool TryGetColorGlyph(ushort glyphId, float pixelsPerEm, IColorGlyphSink sink)
     {
@@ -173,10 +173,10 @@ public sealed class Typeface : IGlyphTypeface
             Face.Colr!.Emit(glyphId, sink, new ColorInstance(0, _colrScalars));
             return true;
         }
-        if (Face.Sbix is not { } sbix || !sbix.HasBitmap(glyphId)) return false;
+        if (Face.BitmapsOf(glyphId) is not { } bitmaps) return false;
         var outlined = TryGetOutlineBounds(glyphId, out var outline);
-        var drawn = sbix.Emit(glyphId, pixelsPerEm, UnitsPerEm, Corner(outlined, outline), sink);
-        if (outlined && (!drawn || sbix.DrawsOutlines))
+        var drawn = bitmaps.Emit(glyphId, pixelsPerEm, UnitsPerEm, ImageOrigin(bitmaps, outlined, outline), sink);
+        if (outlined && (!drawn || bitmaps.DrawsOutlines))
         {
             // The outline in the foreground color, as a glyph without a color form draws.
             sink.PushClipGlyph(glyphId);
@@ -239,7 +239,7 @@ public sealed class Typeface : IGlyphTypeface
                 (advance, bounds) = (float.NaN, Rect.Empty);
             }
             if (IsColrGlyph(glyphId)) bounds = ColorBounds(glyphId);
-            else if (Face.Sbix is { } sbix && sbix.HasBitmap(glyphId)) bounds = BitmapBounds(sbix, glyphId, outlined, bounds);
+            else if (Face.BitmapsOf(glyphId) is { } bitmaps) bounds = BitmapBounds(bitmaps, glyphId, outlined, bounds);
             entry.Bounds = bounds;
             entry.Advance = Sane(advance) ? MathF.Max(0, advance) : Face.HorizontalMetrics.Advance(glyphId);
             Interlocked.Or(ref entry.Flags, BoundsKnown | AdvanceKnown);
@@ -262,13 +262,13 @@ public sealed class Typeface : IGlyphTypeface
     }
 
     /// <summary>
-    /// An sbix glyph's bounds at every size: where its images lie in all strikes, and its outline
+    /// A bitmap glyph's bounds at every size: where its images lie in all strikes, and its outline
     /// (<paramref name="outline"/>), which draws over them or in their place.
     /// </summary>
-    private Rect BitmapBounds(ColorBitmaps sbix, ushort glyphId, bool outlined, Rect outline)
+    private Rect BitmapBounds(IBitmapGlyphs bitmaps, ushort glyphId, bool outlined, Rect outline)
     {
-        // An image's size comes from its header, which can claim far more than the glyph range.
-        var images = Limit(sbix.Bounds(glyphId, UnitsPerEm, Corner(outlined, outline)));
+        // An image's size comes from its header or metrics, which can claim far more than the glyph range.
+        var images = Limit(bitmaps.Bounds(glyphId, UnitsPerEm, ImageOrigin(bitmaps, outlined, outline)));
         return images.IsEmpty ? outline : outline.IsEmpty ? images : images.Union(outline);
     }
 
@@ -307,8 +307,12 @@ public sealed class Typeface : IGlyphTypeface
         }
     }
 
-    /// <summary>Where an sbix glyph's images are placed from: its outline's bottom-left corner (xMin, yMin), or the origin.</summary>
-    private static Point Corner(bool outlined, Rect outline) => outlined ? new Point(outline.Left, outline.Top) : default;
+    /// <summary>
+    /// Where a bitmap glyph's images are placed from: its outline's bottom-left corner (xMin, yMin) for a table that
+    /// places them so (sbix) and a glyph with an outline, else the origin.
+    /// </summary>
+    private static Point ImageOrigin(IBitmapGlyphs bitmaps, bool outlined, Rect outline) =>
+        bitmaps.PlacesFromOutline && outlined ? new Point(outline.Left, outline.Top) : default;
 
     /// <summary>Whether a varied value is usable: finite and within the range glyph coordinates may take.</summary>
     private static bool Sane(float value) => MathF.Abs(value) <= GlyphPoints.MaxCoordinate;

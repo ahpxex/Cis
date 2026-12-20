@@ -30,6 +30,9 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     // Whether the handler is asked where presses move the window (an overlaid title bar's strip, or anywhere in a window
     // with none), and whether the primary button went down there and is still held.
     private readonly bool _overlaidTitleBar;
+    // Whether the handler draws the title bar, as the system draws none (HeadlessOptions.HandlerDrawsTitleBars): the
+    // whole of a standard one, an overlaid one's buttons.
+    private readonly bool _drawsTitleBar;
     private readonly bool _movesFromAnywhere;
     // The views this one owns (ViewOptions.Owner), which close before it does.
     private readonly List<HeadlessView> _owned = new();
@@ -50,6 +53,8 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         TitleBar = options.TitleBar;
         Appearance = options.Appearance;
         _overlaidTitleBar = options.TitleBar == TitleBarStyle.Overlay && !options.Borderless && platform.SupportsMultipleViews;
+        _drawsTitleBar = options.TitleBar != TitleBarStyle.None && !options.Borderless && options.Kind != WindowKind.Popup
+            && platform.SupportsMultipleViews && platform.Options.HandlerDrawsTitleBars;
         // A popup window is never moved by a press: it goes where the app puts it.
         _movesFromAnywhere = (options.TitleBar == TitleBarStyle.None || options.Borderless) && options.Kind != WindowKind.Popup && platform.SupportsMultipleViews;
         _handler = handler;
@@ -516,7 +521,9 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
 
     public ScrollBarStyle ScrollBarStyle { get; private set; }
 
-    public bool HandlerDrawsWindowButtons => _overlaidTitleBar && _platform.Options.HandlerDrawsWindowButtons;
+    public bool HandlerDrawsWindowButtons => (_overlaidTitleBar && _platform.Options.HandlerDrawsWindowButtons) || _drawsTitleBar;
+
+    public bool HandlerDrawsTitleBar => _drawsTitleBar;
 
     /// <summary>Switches how the system shows scroll bars, as the user does in the system's settings, and tells the handler.</summary>
     public void SetScrollBarStyle(ScrollBarStyle style)
@@ -796,7 +803,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         {
             throw new ArgumentException($"A {e.Kind} event has a click count of {(press ? "at least 1" : "0")}, not {e.ClickCount}.", nameof(e));
         }
-        if ((_overlaidTitleBar || _movesFromAnywhere) && e.ChangedButton == PointerButtons.Primary && e.Kind == PointerEventKind.Down)
+        if ((_overlaidTitleBar || _drawsTitleBar || _movesFromAnywhere) && e.ChangedButton == PointerButtons.Primary && e.Kind == PointerEventKind.Down)
         {
             var region = _handler.HitTestWindow(e.Position);
             if (region is WindowRegion.MinimizeButton or WindowRegion.MaximizeButton or WindowRegion.CloseButton && !HandlerDrawsWindowButtons)
@@ -1344,6 +1351,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     {
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
+        if (!_platform.Options.HasAlerts) throw new NotSupportedException("The platform has no message box (HeadlessOptions.HasAlerts is false).");
         var result = BeginDialog(new AlertResult(-1, false), () => AlertRequest = options);
         _alert = result;
         return result.Task;

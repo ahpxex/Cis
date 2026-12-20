@@ -143,6 +143,13 @@ public sealed class FontFace
             Colr = new ColorGlyphs(colr, GlyphCount, palettes, Variations?.AxisCount ?? 0);
         }
         if (_tables.TryGetValue(Tags.Make("sbix"), out var sbix)) Sbix = ColorBitmaps.Read(sbix, GlyphCount);
+        if (_tables.TryGetValue(Tags.Make("CBLC"), out var cblc) && _tables.TryGetValue(Tags.Make("CBDT"), out var cbdt)) Cbdt = CbdtBitmaps.Read(cblc, cbdt, GlyphCount);
+        // A face with no outlines that draws from embedded bitmap strikes the reader doesn't draw, monochrome ones
+        // (EBDT) or color ones it can't read (CBDT without CBLC, or in another version), is rejected as Apple's
+        // bitmap-only fonts are: loaded, it would map characters to glyphs that draw nothing, where layout could fall
+        // back on a face that draws them.
+        if (!HasOutlines && Sbix is null && Cbdt is null && FirstTable("CBDT", "EBDT") is { } bitmaps)
+            InvalidFontException.Throw($"The font has only embedded bitmaps ({bitmaps}), which are not supported.");
         _default = new Lazy<Typeface>(() => new Typeface(this));
     }
 
@@ -217,11 +224,24 @@ public sealed class FontFace
     /// <summary>The sbix bitmap glyphs, or null.</summary>
     internal ColorBitmaps? Sbix { get; }
 
-    /// <summary>Whether the face has color glyphs at all (a COLR or sbix table): an emoji font, or another color font.</summary>
-    internal bool HasColorGlyphs => Colr is not null || Sbix is not null;
+    /// <summary>The CBLC and CBDT bitmap glyphs, or null.</summary>
+    internal CbdtBitmaps? Cbdt { get; }
 
-    /// <summary>Whether the glyph has a color form: COLR layers or an sbix bitmap.</summary>
-    internal bool IsColorGlyph(ushort glyph) => Colr?.IsColorGlyph(glyph) == true || Sbix?.HasBitmap(glyph) == true;
+    /// <summary>
+    /// Whether the face has color glyphs at all (a COLR, sbix, or CBLC and CBDT table): an emoji font, or another
+    /// color font.
+    /// </summary>
+    internal bool HasColorGlyphs => Colr is not null || Sbix is not null || Cbdt is not null;
+
+    /// <summary>Whether the glyph has a color form: COLR layers, or a bitmap (CBDT's or sbix's).</summary>
+    internal bool IsColorGlyph(ushort glyph) => Colr?.IsColorGlyph(glyph) == true || BitmapsOf(glyph) is not null;
+
+    /// <summary>
+    /// The table that has a bitmap for the glyph, or null: CBDT's before sbix's, in the order HarfBuzz paints them,
+    /// when a face has both.
+    /// </summary>
+    internal IBitmapGlyphs? BitmapsOf(ushort glyph) =>
+        Cbdt is { } cbdt && cbdt.HasBitmap(glyph) ? cbdt : Sbix is { } sbix && sbix.HasBitmap(glyph) ? sbix : null;
 
     /// <summary>
     /// Maps a Unicode code point to its glyph. Returns false (and glyph 0) when the face has no glyph for it.
@@ -269,6 +289,16 @@ public sealed class FontFace
 
     /// <summary>The table with <paramref name="tag"/>, or empty bytes when the face has none.</summary>
     internal FontBytes Table(string tag) => _tables.TryGetValue(Tags.Make(tag), out var table) ? table : default;
+
+    /// <summary>The first of <paramref name="tags"/> the face has a table with; null for none.</summary>
+    private string? FirstTable(params ReadOnlySpan<string> tags)
+    {
+        foreach (var tag in tags)
+        {
+            if (_tables.ContainsKey(Tags.Make(tag))) return tag;
+        }
+        return null;
+    }
 
     /// <summary>The tables of the face whose directory is at <paramref name="offset"/>, read from the file.</summary>
     internal static Dictionary<uint, FontBytes> ReadTables(FontData file, long offset)

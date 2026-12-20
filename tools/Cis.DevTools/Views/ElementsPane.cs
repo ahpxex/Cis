@@ -88,23 +88,34 @@ public static class ElementsPane
     /// a text color of its own (a high contrast theme's), its words are in that; there, dimmed is the theme's disabled
     /// text color rather than translucent, as nothing else is.
     /// </summary>
+    /// <remarks>
+    /// A deep row has little room beside its indent, and how little depends on the fonts (a wide monospace face leaves
+    /// less): the name gives way first, then the type and the flags share what is still too long, each ending in an
+    /// ellipsis, and a row too deep for even those clips them at its edge rather than drawing over the details.
+    /// </remarks>
+    /// <summary>
+    /// How much more than the type and the flags a row's name gives up when the row is too long: far more, so the name
+    /// is cut to its ellipsis before the others lose a letter.
+    /// </summary>
+    private const float NameShrink = 1000;
+
     private static void Row(Inspector inspector, ViewState view, IReadOnlySignal<int> index)
     {
         var node = Bind(() => NodeAt(inspector.Rows, index.Value));
         var matches = Bind(() => node.Value is { } n && view.ElementMatches.Value.Contains(n));
         var selected = Bind(() => node.Value is { } n && n.Id == inspector.Selected.Value);
         var dimmed = Bind(() => node.Value is { } n && (n.Has("hidden") || n.Has("disabled")));
-        Flex(alignItems: Alignment.Center, spacing: 6, padding: new Thickness(0, 0, 8, 0),
+        Flex(alignItems: Alignment.Center, spacing: 6, padding: new Thickness(0, 0, 8, 0), clipToBounds: true,
             opacity: Themed(t => dimmed.Value && !Palette.IsHighContrast(t) ? 0.5f : 1f),
             content: () =>
             {
                 Label(() => node.Value?.Type ?? "", font: Palette.Code, fontSize: Palette.SmallSize, foreground: Themed(t => Words(t, Palette.TypeName(t))),
-                    maxLines: 1, shrink: 0, fontWeight: Bind(() => matches.Value ? 700f : 400f));
+                    maxLines: 1, shrink: 1, fontWeight: Bind(() => matches.Value ? 700f : 400f));
                 Label(() => node.Value?.Name is { } name ? $"\"{name}\"" : "", font: Palette.Code, fontSize: Palette.SmallSize,
-                    foreground: Themed(t => Words(t, Palette.NameText(t))), maxLines: 1, shrink: 1, minWidth: 0,
+                    foreground: Themed(t => Words(t, Palette.NameText(t))), maxLines: 1, shrink: NameShrink, minWidth: 0,
                     fontWeight: Bind(() => matches.Value ? 700f : 400f),
                     visible: Bind(() => node.Value?.Name is not null));
-                For(() => node.Value?.Flags ?? [], flag => Badge(flag, shrink: 0), key: flag => flag);
+                For(() => node.Value?.Flags ?? [], flag => Badge(flag, shrink: 1), key: flag => flag);
             });
 
         Color Words(Theme theme, Color own) =>

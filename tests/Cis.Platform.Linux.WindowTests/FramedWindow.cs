@@ -1,0 +1,93 @@
+using Cis.Graphics;
+
+namespace Cis.Platform.Linux.WindowTests;
+
+/// <summary>
+/// The handler of a window that draws its own frame (an overlaid title bar, which a compositor's frame has no room
+/// for): the strip its top safe-area inset covers is its title bar, the rest content; it fills itself and records the
+/// presses that reach it.
+/// </summary>
+internal sealed class FramedWindow : IViewHandler
+{
+    private readonly DrawingContext _context = new();
+
+    public LinuxView? View { get; set; }
+
+    /// <summary>The pointer's events that reached the content.</summary>
+    public List<PointerEvent> Pointers { get; } = [];
+
+    public bool Visible { get; private set; }
+
+    public int Frames { get; private set; }
+
+    public WindowRegion HitTestWindow(Point position) =>
+        View is { } view && position.Y < view.Metrics.SafeArea.Top ? WindowRegion.TitleBar : WindowRegion.Content;
+
+    public Rect? OnFrame(Scene target, in FrameTiming timing)
+    {
+        Frames++;
+        var metrics = View!.Metrics;
+        _context.FillRectangle(new Rect(0, 0, metrics.Size.Width, metrics.Size.Height), Color.FromRgba(230, 230, 230, 255));
+        _context.FillRectangle(new Rect(0, 0, metrics.Size.Width, metrics.SafeArea.Top), Color.FromRgba(60, 60, 60, 255));
+        _context.FinishScene(target, Colors.White);
+        return null;
+    }
+
+    public void OnPointer(in PointerEvent e) => Pointers.Add(e);
+
+    public void OnVisibilityChanged(bool visible) => Visible = visible;
+
+    public bool OnCloseRequested() => true;
+
+    public void OnClosed()
+    {
+    }
+
+    public void OnMetricsChanged(in ViewMetrics metrics)
+    {
+    }
+
+    public void OnColorSchemeChanged(ColorScheme scheme)
+    {
+    }
+
+    public void OnScrollBarStyleChanged(ScrollBarStyle style)
+    {
+    }
+
+    public void OnReducesMotionChanged(bool reduces)
+    {
+    }
+
+    public void OnContrastChanged(in ContrastPreference contrast)
+    {
+    }
+
+    public void OnTextScaleChanged(float scale)
+    {
+    }
+
+    public void OnPlacementChanged(in WindowPlacement placement)
+    {
+    }
+
+    public void OnScroll(in ScrollEvent e)
+    {
+    }
+
+    public void OnGesture(in GestureEvent e)
+    {
+    }
+
+    public DropEffects OnDrag(in DragEvent e) => DropEffects.None;
+
+    public bool OnKey(in KeyEvent e) => false;
+
+    public bool OnEditCommand(EditCommand command, bool perform) => false;
+
+    public void OnFocusChanged(bool focused)
+    {
+    }
+
+    public IAccessibilityTree? Accessibility => null;
+}

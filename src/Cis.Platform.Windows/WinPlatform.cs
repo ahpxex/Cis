@@ -499,6 +499,9 @@ public sealed partial class WinPlatform : IPlatform
 
     public IClipboard Clipboard => _clipboard ??= new WinClipboard(_sink.Handle);
 
+    /// <summary>Windows has no primary selection.</summary>
+    public IClipboard? PrimarySelection => null;
+
     public ISystemFonts Fonts => InstalledFonts;
 
     public Dispatcher Dispatcher => _dispatcher ?? throw new InvalidOperationException("The platform is not running.");
@@ -815,6 +818,8 @@ public sealed partial class WinPlatform : IPlatform
 
     /// <summary>The app's message box while it is up, for the window tests.</summary>
     internal WinDialog? AlertDialog => _alert;
+
+    public bool HasAlerts => true;
 
     /// <inheritdoc/>
     /// <remarks>

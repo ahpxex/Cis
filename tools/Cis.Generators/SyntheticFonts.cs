@@ -6,7 +6,8 @@ namespace Cis.Generators;
 /// Builds the small synthetic fonts in <c>tests/Cis.Text.Tests/Synthetic</c> that reach what the real test fonts never
 /// use: outlines, character maps, variations, color glyphs, bitmaps and names in each form the reader takes, fonts
 /// malformed one way each, and families for font matching. Each is built as fontTools 4.63 first built it, so the files
-/// come out unchanged (but for sbix.ttf's PNG images, written by <see cref="StablePng"/> to the same pixels);
+/// come out unchanged (but for sbix.ttf's PNG images, written by <see cref="StablePng"/> to the same pixels; cbdt.ttf,
+/// made here first, is laid out as fontTools would write it, which reads it and saves it back byte for byte);
 /// Cis.Generators.Tests checks they do, and that every font in the directory is built here or listed in
 /// <see cref="Frozen"/>.
 /// </summary>
@@ -61,6 +62,7 @@ internal static partial class SyntheticFonts
         ("gvar-long.ttf", GvarLong),
         ("gvar-work.ttf", GvarWork),
         ("sbix.ttf", Sbix),
+        ("cbdt.ttf", Cbdt),
         .. ColrFonts(),
         .. CffFonts(),
     ];

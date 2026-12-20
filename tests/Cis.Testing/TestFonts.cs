@@ -18,6 +18,8 @@ namespace Cis.Testing;
 /// <item><see cref="NotoSansCjkVariable"/>: Noto Sans CJK SC VF OTF (CFF2), the same characters.</item>
 /// <item><see cref="NotoColorEmoji"/>: Noto Color Emoji COLRv1 (googlefonts/noto-emoji), <see cref="EmojiSample"/>
 /// with the variation selector and skin tone modifier they use.</item>
+/// <item><see cref="NotoColorEmojiBitmaps"/>: Noto Color Emoji with CBDT bitmaps and no outlines, as Linux
+/// distributions install it (2.047, from Ubuntu 24.04's <c>fonts-noto-color-emoji</c>), the same characters.</item>
 /// </list>
 /// The shaping tests (<c>tests/Cis.Text.Tests/Shaping</c>) use static Regular instances (fontTools' <c>varLib.instancer</c>
 /// at the default weight and width, then <c>pyftsubset</c>) of the variable fonts in google/fonts:
@@ -96,9 +98,12 @@ public static class TestFonts
     /// <summary>COLRv1 color glyphs with CPAL palettes.</summary>
     public static string NotoColorEmoji => Font("NotoColorEmoji-Subset.ttf");
 
+    /// <summary>CBLC and CBDT color bitmap glyphs (PNG images in one strike, 109 pixels per em), and no outlines.</summary>
+    public static string NotoColorEmojiBitmaps => Font("NotoColorEmojiCbdt-Subset.ttf");
+
     /// <summary>Every font file, for tests that run over all of them.</summary>
     public static IReadOnlyList<string> All { get; } =
-        [NotoSansVariable, SourceSans, NotoSansCjk, NotoSansCjkVariable, NotoColorEmoji];
+        [NotoSansVariable, SourceSans, NotoSansCjk, NotoSansCjkVariable, NotoColorEmoji, NotoColorEmojiBitmaps];
 
     public static string Font(string fileName) => System.IO.Path.Combine(Directory, fileName);
 

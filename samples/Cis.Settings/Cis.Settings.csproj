@@ -22,12 +22,19 @@
     <CisAppIcon>Assets/AppIcon.icns</CisAppIcon>
     <!-- Built for Windows, the executable's icon (Cis.targets). -->
     <CisWindowsIcon>Assets/AppIcon.ico</CisWindowsIcon>
+    <!-- Published for Linux, the icon in the app folder's share folder (Cis.targets). -->
+    <CisLinuxIcon>Assets/AppIcon.png</CisLinuxIcon>
   </PropertyGroup>
   <!-- Why the app asks for the camera and microphone, which the system shows in its prompt (the Privacy page asks for
        them to show how asking goes). -->
   <ItemGroup>
     <CisUsageDescription Include="Camera" Text="Cis Settings asks only to show how asking works &amp; where your answer is kept; it doesn't turn the camera on." />
     <CisUsageDescription Include="Microphone" Text="Cis Settings asks only to show how asking works &amp; where your answer is kept; it doesn't listen." />
+  </ItemGroup>
+  <!-- Why the app asks the user to confirm it's them (resetting the settings, where they chose so), which polkit's dialog
+       says on Linux, declared in the app's polkit policy (Cis.targets). -->
+  <ItemGroup>
+    <CisAuthenticationReason Include="reset-settings" Text="reset all settings" />
   </ItemGroup>
   <!-- A build that isn't published opens the repository's DevTools with the developer tools' shortcut (Option-Command-I
        on the Mac), built with the sample (Cis.targets). -->

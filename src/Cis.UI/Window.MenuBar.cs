@@ -7,6 +7,9 @@ public partial class Window
 {
     // The height of the menu bar's row of its own, where it has one (see MenuBarBand): 0 otherwise.
     private float _menuBarBand;
+    // The height of the title bar the window draws itself, as it opened (MakeRoomForTitleBar): the sizes asked of the
+    // platform include it, as they do the menu bar's row.
+    private float _titleBarStrip;
     private readonly Signal<MenuBarVisibility> _menuBarVisibility = new(MenuBarVisibility.Automatic);
     // The app whose menu bar the window may draw, while it is open in it and may draw one (see MayShowMenuBar); null otherwise.
     private readonly Signal<Application?> _menuBarApplication = new(null, ReferenceEqualityComparer.Instance);
@@ -158,8 +161,8 @@ public partial class Window
         var band = CurrentMenuBarBand();
         if (band == _menuBarBand) return;
         _menuBarBand = band;
-        _ = _view?.TrySetMinSize(WithMenuBar(_minSize));
-        _ = _view?.TrySetMaxSize(WithMenuBar(_maxSize));
+        _ = _view?.TrySetMinSize(WithChrome(_minSize));
+        _ = _view?.TrySetMaxSize(WithChrome(_maxSize));
         InvalidateRootsArrange();
         Ask("its menu bar's row changed");
     }
@@ -173,7 +176,28 @@ public partial class Window
         Ask("its menu bar changed");
     }
 
-    /// <summary>A size of the content's, as the platform sizes the view: with the menu bar's row (where there is a size across it).</summary>
-    private Size WithMenuBar(Size size) =>
-        _menuBarBand > 0 && size.Height > 0 ? new Size(size.Width, size.Height + _menuBarBand) : size;
+    /// <summary>
+    /// A size of the content's, as the platform sizes the view: with the menu bar's row and the title bar the window
+    /// draws itself (where there is a size across them).
+    /// </summary>
+    private Size WithChrome(Size size)
+    {
+        var chrome = _menuBarBand + _titleBarStrip;
+        return chrome > 0 && size.Height > 0 ? new Size(size.Width, size.Height + chrome) : size;
+    }
+
+    /// <summary>
+    /// As the window opens, where it draws its title bar itself (<see cref="DrawsTitleBar"/>): the bar is in the view,
+    /// which was made at the content's size before either knew of it, so the view grows by it (unless it opens where
+    /// the user left it, whose size had the bar), and its limits with it, so the content has the size the app gave.
+    /// </summary>
+    private void MakeRoomForTitleBar()
+    {
+        if (!DrawsTitleBar || _metrics.SafeArea.Top <= 0) return;
+        _titleBarStrip = _metrics.SafeArea.Top;
+        // The largest first, so the least is never above it.
+        _ = _view!.TrySetMaxSize(WithChrome(_maxSize));
+        _ = _view.TrySetMinSize(WithChrome(_minSize));
+        if (InitialPlacement is null) _ = _view.TryResize(WithChrome(InitialSize));
+    }
 }

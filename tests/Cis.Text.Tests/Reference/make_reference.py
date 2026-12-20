@@ -8,7 +8,8 @@ For each font and variation location it writes `<font>@<location>.txt.gz`: the f
 glyph's advance, control bounds and outline. Outlines use M/L/Q/C/Z commands in font units, y up; quadratic
 TrueType contours are split at their implied on-curve points, and a closing line back to the contour's start is
 left to Z. The text is gzipped (deterministically, so regenerating unchanged data changes no bytes) because it runs
-to megabytes; `gzcat` shows it.
+to megabytes; `gzcat` shows it. COLR fonts also get `<font>@<location>.colr.txt`, their color glyphs' paint, and
+CBLC/CBDT fonts `<font>-fonttools.txt`, their bitmap glyphs' images at several sizes (with Pillow decoding them).
 """
 
 import gzip
@@ -460,6 +461,111 @@ def write_colr(font_name, location):
     print(f"{path}: {len(names)} color glyphs")
 
 
+# Color bitmap glyphs (CBLC and CBDT): for each glyph with a PNG record in some strike, the bounds of its images in
+# every strike and its outline, then the image drawn at each size, the way Cis.Text emits them to a sink (see CbdtTests). fontTools
+# decodes the tables and Pillow the images; the strike choice below is Cis.Text's (StrikeOrder), and a glyph's index
+# subtable in a strike is the first whose range holds it, as FreeType and HarfBuzz look it up.
+CBDT_CASES = {
+    "cbdt.ttf": [10, 20, 21, 40, 64, 200, 0],
+    "NotoColorEmojiCbdt-Subset.ttf": [20, 109, 200],
+}
+
+
+def cbdt_record(subtable, strike_data, name):
+    """The metrics and PNG data of the glyph's record in its index subtable, or None when it has none that holds an image."""
+    if not (subtable.imageFormat in (17, 18) or (subtable.imageFormat == 19 and subtable.indexFormat in (2, 5))):
+        return None
+    if name not in subtable.names:
+        return None
+    start, end = subtable.locations[subtable.names.index(name)]
+    if end <= start:
+        return None
+    glyph = strike_data[name]
+    metrics = glyph.metrics if subtable.imageFormat in (17, 18) else subtable.metrics
+    width, height = metrics.width, metrics.height
+    bearing_x = metrics.BearingX if subtable.imageFormat == 17 else metrics.horiBearingX
+    bearing_y = metrics.BearingY if subtable.imageFormat == 17 else metrics.horiBearingY
+    return (width, height, bearing_x, bearing_y, glyph.imageData)
+
+
+def write_cbdt(font_name, sizes):
+    from io import BytesIO
+    import PIL
+    from PIL import Image
+
+    font = TTFont(font_path(font_name))
+    units = font["head"].unitsPerEm
+    strikes = []
+    for strike, data in zip(font["CBLC"].strikes, font["CBDT"].strikeData):
+        size = strike.bitmapSizeTable
+        if size.ppemX > 0 and size.ppemY > 0:
+            strikes.append((size.ppemX, size.ppemY, strike.indexSubTables, data))
+    strikes.sort(key=lambda s: s[1])
+
+    def locate(strike, gid):
+        for subtable in strike[2]:
+            if subtable.firstGlyphIndex <= gid <= subtable.lastGlyphIndex:
+                return subtable
+        return None
+
+    def place(strike, record):
+        width, height, bearing_x, bearing_y, _ = record
+        left = bearing_x * units / strike[0]
+        top = bearing_y * units / strike[1]
+        return (left, top - height * units / strike[1], left + width * units / strike[0], top)
+
+    def decodes(png):
+        try:
+            with Image.open(BytesIO(png)) as image:
+                image.load()
+                return image.size
+        except Exception:
+            return None
+
+    lines = [f"# {font_name} CBLC and CBDT, from fontTools {__import__('fontTools').version} and Pillow {PIL.__version__}"]
+    for gid, name in enumerate(font.getGlyphOrder()):
+        records = []
+        for strike in strikes:
+            subtable = locate(strike, gid)
+            records.append(None if subtable is None else cbdt_record(subtable, strike[3], name))
+        # A glyph has a bitmap when some strike locates a non-empty record of a PNG format for it.
+        if all(record is None for record in records):
+            continue
+        bounds = None
+        for strike, record in zip(strikes, records):
+            if record is None or record[0] == 0 or record[1] == 0 or len(record[4]) == 0:
+                continue
+            box = place(strike, record)
+            bounds = box if bounds is None else (min(bounds[0], box[0]), min(bounds[1], box[1]), max(bounds[2], box[2]), max(bounds[3], box[3]))
+        # A bitmap glyph's bounds take in its outline, which draws in place of an image that can't be drawn.
+        outline = font["glyf"][name] if "glyf" in font else None
+        if outline is not None and outline.numberOfContours != 0:
+            box = (outline.xMin, outline.yMin, outline.xMax, outline.yMax)
+            bounds = box if bounds is None else (min(bounds[0], box[0]), min(bounds[1], box[1]), max(bounds[2], box[2]), max(bounds[3], box[3]))
+        lines.append(f"glyph {gid} " + (" ".join(number(v) for v in bounds) if bounds is not None else "empty"))
+        for size in sizes:
+            # The smallest strike at least the size, else the largest; then larger ones, then smaller ones.
+            ppems = [s[1] for s in strikes]
+            first = next((i for i, p in enumerate(ppems) if size > 0 and p >= size), len(ppems) - 1)
+            order = list(range(first, len(ppems))) + list(range(first - 1, -1, -1))
+            drawn = "none"
+            for i in order:
+                record = records[i]
+                if record is None or record[0] == 0 or record[1] == 0 or len(record[4]) == 0:
+                    continue
+                decoded = decodes(record[4])
+                if decoded is None:
+                    continue
+                box = place(strikes[i], record)
+                drawn = f"image {decoded[0]} {decoded[1]} " + " ".join(number(v) for v in box)
+                break
+            lines.append(f"size {size} {drawn}")
+    path = os.path.join(HERE, f"{os.path.splitext(font_name)[0]}-fonttools.txt")
+    with open(path, "w", encoding="utf-8", newline="\n") as file:
+        file.write("\n".join(lines) + "\n")
+    print(f"{path}: {sum(1 for line in lines if line.startswith('glyph'))} bitmap glyphs")
+
+
 def main():
     for font_name, locations in CASES.items():
         for location in locations:
@@ -470,6 +576,8 @@ def main():
     for font_name, locations in COLR_CASES.items():
         for location in locations:
             write_colr(font_name, location)
+    for font_name, sizes in CBDT_CASES.items():
+        write_cbdt(font_name, sizes)
     return 0
 
 

@@ -9,6 +9,11 @@ namespace Cis.Testing;
 /// data would fail on the other, so <see cref="In"/> runs a test in a copy of the culture whose date and time names
 /// and patterns are written here, from CLDR, the same on every system.
 /// </summary>
+/// <remarks>
+/// Nor is the culture a test starts in the same everywhere: a Linux process started with LANG=C or C.UTF-8 (as CI's
+/// runner is) has the invariant culture, which writes a percent as "100 %" and dates in patterns of its own. A test
+/// whose expectations are written as en-US writes numbers or dates runs in en-US with <see cref="In"/>.
+/// </remarks>
 public static class TestCultures
 {
     /// <summary>
