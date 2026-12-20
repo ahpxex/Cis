@@ -339,6 +339,7 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
         _repeatRate = Math.Max(0, rate);
         _repeatDelay = TimeSpan.FromMilliseconds(Math.Max(0, delay));
         if (_repeatRate == 0) StopRepeat();
+        _wayland.Platform.UpdateInputSettings();
     }
 
     private KeyEvent KeyEventOf(KeyEventKind kind, uint code, bool repeat, TimeSpan timestamp)
@@ -347,6 +348,10 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
         var logical = _xkb?.Logical(code, physical) ?? physical;
         return new KeyEvent(kind, logical, physical, Modifiers, repeat, timestamp);
     }
+
+    /// <summary>How held keys repeat, as the compositor said (<c>repeat_info</c>): the delay, and the interval, null when they don't.</summary>
+    public (TimeSpan Delay, TimeSpan? Interval) KeyRepeat =>
+        (_repeatDelay, _repeatRate > 0 ? TimeSpan.FromSeconds(1.0 / _repeatRate) : null);
 
     private DispatcherTimer RepeatTimer => _repeatTimer ??= _wayland.Platform.Dispatcher.CreateTimer(Repeat);
 
@@ -381,6 +386,9 @@ internal sealed unsafe class WaylandSeat : IDisposable, WlSeat.IEvents, WlPointe
 
     /// <summary>Whether the seat's keyboard is on one of the app's windows.</summary>
     public bool HasKeyboard => _keyboardView is not null;
+
+    /// <summary>Whether the seat has a keyboard at all, on a view of the app's or not.</summary>
+    public bool HasKeyboardDevice => _keyboard != 0;
 
     /// <summary>Whether the seat has the keyboard on <paramref name="view"/>.</summary>
     public bool HasKeyboardOn(LinuxView view) => _keyboardView == view;

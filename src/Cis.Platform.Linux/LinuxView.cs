@@ -477,16 +477,31 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     {
     }
 
-    public ScrollBarStyle ScrollBarStyle => ScrollBarStyle.Overlay;
+    public ScrollBarStyle ScrollBarStyle => _platform.Settings.ScrollBarStyle;
 
     /// <summary>Whether the handler draws the window's buttons: where the compositor draws no decorations of its own.</summary>
     public bool HandlerDrawsWindowButtons => !_serverDecorations;
 
-    public bool ReducesMotion => false;
+    public bool ReducesMotion => _platform.Settings.ReducesMotion;
 
-    public ContrastPreference Contrast => default;
+    public ContrastPreference Contrast => _platform.Settings.Contrast;
 
-    public float TextScale => 1;
+    public float TextScale => _platform.Settings.TextScale;
+
+    /// <summary>The user's settings changed from <paramref name="old"/> to <paramref name="now"/>: the handler hears what the view reports differently.</summary>
+    internal void OnSettingsChanged(LinuxSettings old, LinuxSettings now)
+    {
+        if (_closed || _platform.Failed) return;
+        if (now.ColorScheme != old.ColorScheme) _handler.OnColorSchemeChanged(now.ColorScheme);
+        if (_closed || _platform.Failed) return;
+        if (now.Contrast != old.Contrast) _handler.OnContrastChanged(now.Contrast);
+        if (_closed || _platform.Failed) return;
+        if (now.ReducesMotion != old.ReducesMotion) _handler.OnReducesMotionChanged(now.ReducesMotion);
+        if (_closed || _platform.Failed) return;
+        if (now.TextScale != old.TextScale) _handler.OnTextScaleChanged(now.TextScale);
+        if (_closed || _platform.Failed) return;
+        if (now.ScrollBarStyle != old.ScrollBarStyle) _handler.OnScrollBarStyleChanged(now.ScrollBarStyle);
+    }
 
     public WindowPlacement? Placement =>
         _mapped && _configured ? new WindowPlacement(new Rect(Point.Zero, _size), _fullScreen, _maximized) : null;

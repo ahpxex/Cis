@@ -102,6 +102,19 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
 
     private WaylandClipboard? _clipboard;
 
+    /// <summary>How held keys repeat on the first seat with a keyboard (<see cref="WaylandSeat.KeyRepeat"/>); null without one.</summary>
+    public (TimeSpan Delay, TimeSpan? Interval)? KeyRepeat
+    {
+        get
+        {
+            foreach (var seat in _seats)
+            {
+                if (seat.HasKeyboardDevice) return seat.KeyRepeat;
+            }
+            return null;
+        }
+    }
+
     /// <summary>
     /// The seat the clipboard is read and set through: the one with the keyboard on one of the app's windows, else the
     /// first that has a data device.

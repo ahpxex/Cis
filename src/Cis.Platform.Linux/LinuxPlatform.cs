@@ -99,7 +99,7 @@ public sealed partial class LinuxPlatform : IPlatform
             _dispatcher = new Dispatcher(Wake);
             Dispatcher.InitializeUIThread(_dispatcher);
             _wayland.Start(this);
-            _dispatcher.Post(OnLaunched);
+            _dispatcher.Post(() => _dispatcher.Observe(StartSessionAsync()));
             try
             {
                 Loop();
@@ -112,6 +112,7 @@ public sealed partial class LinuxPlatform : IPlatform
                 // Views still open here only if the application failed, and it is told before they close.
                 TellFailure();
                 foreach (var view in _views.ToArray()) view.Dispose();
+                StopSession();
                 Dispatcher.ResetUIThread();
             }
         }
@@ -414,16 +415,6 @@ public sealed partial class LinuxPlatform : IPlatform
     public IReadOnlyList<Screen> Screens => _wayland?.Screens ?? [];
 
     public Point? PointerPosition => null;
-
-    public SystemColors? GetSystemColors(ColorScheme scheme) => null;
-
-    /// <summary>
-    /// The user's light or dark appearance, which the views report: the desktop portal's <c>color-scheme</c> setting
-    /// (roadmap 2.3 item 8); light until it is read.
-    /// </summary>
-    internal ColorScheme ColorScheme { get; private set; } = ColorScheme.Light;
-
-    public InputSettings InputSettings => InputSettings.Default;
 
     public bool IsActive
     {
