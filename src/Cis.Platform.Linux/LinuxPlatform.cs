@@ -486,7 +486,26 @@ public sealed partial class LinuxPlatform : IPlatform
         }
     }
 
-    public IUpdateInstaller? Updates => null;
+    /// <summary>
+    /// The running app's updater (<see cref="LinuxUpdateInstaller"/>), read once: its folder's, where the process is run
+    /// from its app's folder (<see cref="LinuxAppFolder"/>); one that only says why for an AppImage, a Flatpak or a Snap,
+    /// which their own tools update; null otherwise (run by the <c>dotnet</c> host, say).
+    /// </summary>
+    public IUpdateInstaller? Updates
+    {
+        get
+        {
+            if (!_updatesRead)
+            {
+                _updates = LinuxUpdateInstaller.Create();
+                _updatesRead = true;
+            }
+            return _updates;
+        }
+    }
+
+    private IUpdateInstaller? _updates;
+    private bool _updatesRead;
 
     /// <summary>False: Linux's desktops offer apps no message box (see <see cref="IPlatform.HasAlerts"/>), so the UI draws its alerts.</summary>
     public bool HasAlerts => false;
