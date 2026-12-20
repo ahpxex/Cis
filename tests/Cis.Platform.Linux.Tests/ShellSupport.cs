@@ -116,21 +116,24 @@ internal sealed class RecordingApp : IApplication
 }
 
 /// <summary>
-/// A platform running only what it does over D-Bus (<see cref="LinuxPlatform.ForShell"/>) on a private session bus,
-/// on a UI thread of the test's own.
+/// A platform running only what it does over D-Bus (<see cref="LinuxPlatform.ForShell"/>) on a private session bus
+/// (and a private system bus), on a UI thread of the test's own.
 /// </summary>
 internal sealed class ShellSession : IAsyncDisposable
 {
     private bool _stopped;
 
-    private ShellSession(PrivateBus bus)
+    private ShellSession(PrivateBus bus, PrivateBus? systemBus)
     {
         Bus = bus;
+        SystemBus = systemBus;
         Ui = new UiThread();
-        Platform = LinuxPlatform.ForShell(App, Ui.Dispatcher, bus.Address);
+        Platform = LinuxPlatform.ForShell(App, Ui.Dispatcher, bus.Address, systemBus?.Address);
     }
 
     public PrivateBus Bus { get; }
+
+    public PrivateBus? SystemBus { get; }
 
     public UiThread Ui { get; }
 
@@ -139,9 +142,9 @@ internal sealed class ShellSession : IAsyncDisposable
     public LinuxPlatform Platform { get; }
 
     /// <summary>Starts the platform's shell on <paramref name="bus"/>, before the launch; a test that wants it launched calls <see cref="LaunchAsync"/>.</summary>
-    public static async Task<ShellSession> StartAsync(PrivateBus bus)
+    public static async Task<ShellSession> StartAsync(PrivateBus bus, PrivateBus? systemBus = null)
     {
-        var session = new ShellSession(bus);
+        var session = new ShellSession(bus, systemBus);
         await session.Ui.Run(session.Platform.StartShellOnlyAsync);
         return session;
     }

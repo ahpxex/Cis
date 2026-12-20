@@ -422,10 +422,6 @@ public sealed partial class LinuxPlatform : IPlatform
         }
     }
 
-    public bool IsSessionLocked => false;
-
-    public PowerState Power => default;
-
     public IDisposable? PreventSleep(SleepPrevention what, string reason) => null;
 
     public void Beep()

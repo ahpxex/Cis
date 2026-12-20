@@ -22,6 +22,7 @@ public sealed partial class LinuxPlatform
     private LinuxGlobalShortcuts? _globalShortcuts;
     // The buses to connect to, for the tests; null for the user's (see ForShell).
     private string? _sessionBusAddress;
+    private string? _systemBusAddress;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -49,6 +50,13 @@ public sealed partial class LinuxPlatform
         return _sessionBusAddress is { } address ? DBusConnection.ConnectAsync(address, options) : DBusConnection.ConnectSessionBusAsync(options);
     }
 
+    /// <summary>A connection to the system bus, delivering on the UI thread.</summary>
+    internal Task<DBusConnection> ConnectSystemBusAsync()
+    {
+        var options = new DBusConnectionOptions { Context = new DispatcherSynchronizationContext(Dispatcher) };
+        return _systemBusAddress is { } address ? DBusConnection.ConnectAsync(address, options) : DBusConnection.ConnectSystemBusAsync(options);
+    }
+
     /// <inheritdoc/>
     /// <remarks>
     /// Through the desktop portal's GlobalShortcuts (<see cref="LinuxGlobalShortcuts"/>), where the portal has it; null
@@ -67,9 +75,14 @@ public sealed partial class LinuxPlatform
     private async Task ConnectSessionAndShellAsync()
     {
         KeepLaunchToken();
+        var system = StartSystemAsync();
         await ConnectSessionAsync().ConfigureAwait(true);
-        if (_stopping || Failed || _sessionBus is not { IsConnected: true } bus) return;
-        await StartShellAsync(bus).ConfigureAwait(true);
+        if (_stopping || Failed || _sessionBus is not { IsConnected: true } bus)
+        {
+            await system.ConfigureAwait(true);
+            return;
+        }
+        await Task.WhenAll(StartShellAsync(bus), system).ConfigureAwait(true);
     }
 
     private async Task StartShellAsync(DBusConnection bus)
@@ -116,21 +129,24 @@ public sealed partial class LinuxPlatform
         _appTile?.Dispose();
         _globalShortcuts?.Dispose();
         _globalShortcuts = null;
+        StopSystem();
         StopActivation();
     }
 
     // ---- the shell without a compositor, for the tests --------------------------------------------------------------
 
     /// <summary>
-    /// A platform whose UI thread is <paramref name="dispatcher"/>'s and whose session bus is at the address given, to
-    /// run what it does over D-Bus without a compositor: <see cref="StartShellOnlyAsync"/>,
+    /// A platform whose UI thread is <paramref name="dispatcher"/>'s and whose session (and system) bus is at the
+    /// address given (without a system bus address, the system bus isn't used), to run what it does over D-Bus without
+    /// a compositor: <see cref="StartShellOnlyAsync"/>,
     /// <see cref="LaunchShellOnly"/>, <see cref="StopShellOnly"/>, each on the dispatcher's thread.
     /// </summary>
-    internal static LinuxPlatform ForShell(IApplication application, Dispatcher dispatcher, string sessionBusAddress) =>
+    internal static LinuxPlatform ForShell(IApplication application, Dispatcher dispatcher, string sessionBusAddress, string? systemBusAddress = null) =>
         new(application)
         {
             _dispatcher = dispatcher,
             _sessionBusAddress = sessionBusAddress,
+            _systemBusAddress = systemBusAddress,
             _quitsWithLastView = false,
         };
 
@@ -138,9 +154,10 @@ public sealed partial class LinuxPlatform
     internal async Task StartShellOnlyAsync()
     {
         KeepLaunchToken();
+        var system = _systemBusAddress is null ? Task.CompletedTask : StartSystemAsync();
         var bus = await ConnectSessionBusAsync().ConfigureAwait(true);
         _sessionBus = bus;
-        await StartShellAsync(bus).ConfigureAwait(true);
+        await Task.WhenAll(StartShellAsync(bus), system).ConfigureAwait(true);
     }
 
     /// <summary>Launches the application, as the run does once the session started.</summary>
