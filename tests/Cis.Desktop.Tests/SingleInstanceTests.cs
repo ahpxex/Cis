@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using Cis.Platform;
 using Cis.Platform.Headless;
 using Cis.Testing;
@@ -146,7 +147,7 @@ public sealed class SingleInstanceTests : IDisposable
             if (junk.Length == 0) continue;
             channel.Write(junk);
             channel.Flush();
-            Assert.Equal(0, channel.Read(new byte[4]));
+            Assert.Equal(0, ReadAnswer(channel));
         }
         Assert.Null(Claim("app", out _, "real"));
         SpinWait.SpinUntil(() =>
@@ -154,6 +155,23 @@ public sealed class SingleInstanceTests : IDisposable
             lock (heard) return heard.Count == 1;
         }, s_wait);
         lock (heard) Assert.Equal("real", Assert.Single(heard).Arguments[0]);
+    }
+
+    /// <summary>
+    /// The bytes of an answer read from <paramref name="channel"/>: none when the other end closed it without one. Linux
+    /// tells the close of a Unix socket that left bytes it was sent unread (the junk's tail past its header) as a reset
+    /// rather than the stream's end: that too is a close without an answer.
+    /// </summary>
+    private static int ReadAnswer(Stream channel)
+    {
+        try
+        {
+            return channel.Read(new byte[4]);
+        }
+        catch (IOException e) when (OperatingSystem.IsLinux() && e.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionReset })
+        {
+            return 0;
+        }
     }
 
     [Fact]
