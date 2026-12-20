@@ -324,11 +324,12 @@ jobs:
             fonts-wqy-microhei fonts-dejavu-extra fonts-noto-color-emoji fonts-urw-base35
 
       # What the window tests and the OpenGL renderer's run in: a headless sway the window tests start themselves (with
-      # its virtual keyboard, pointer and input method), wl-clipboard as the other client of the clipboard, and Mesa's
-      # llvmpipe for OpenGL 4.5 through EGL, so neither skips here (CIS_REQUIRE_SWAY, CIS_REQUIRE_OPENGL).
+      # its virtual keyboard, pointer and input method), wl-clipboard as the other client of the clipboard and the primary
+      # selection, grim to read a drag's image back from the screen, and Mesa's llvmpipe for OpenGL 4.5 through EGL, so
+      # neither skips here (CIS_REQUIRE_SWAY, CIS_REQUIRE_OPENGL).
       - name: Install a compositor and OpenGL
         run: |
-          sudo apt-get install -y -q --no-install-recommends sway wl-clipboard libwayland-client0 libwayland-egl1 libxkbcommon0 \
+          sudo apt-get install -y -q --no-install-recommends sway wl-clipboard grim libwayland-client0 libwayland-egl1 libxkbcommon0 \
             libegl1 libegl-mesa0 libgl1-mesa-dri libgl1
 
       - name: Build
