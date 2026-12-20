@@ -100,8 +100,7 @@ internal abstract class Backend
     [SupportedOSPlatform("linux")]
     private sealed class LinuxBackend : Backend
     {
-        public override void Run(IApplication application) =>
-            throw new PlatformNotSupportedException("Cis can't run apps on Linux yet: the Wayland platform isn't wired up (roadmap 2.3, item 4).");
+        public override void Run(IApplication application) => LinuxPlatform.Run(application);
 
         public override ISystemFonts InstalledFonts => LinuxPlatform.InstalledFonts;
         public override bool ActivateProcess(int processId) => LinuxPlatform.ActivateProcess(processId);

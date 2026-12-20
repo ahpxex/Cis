@@ -27,6 +27,9 @@ internal static unsafe partial class WaylandClient
     public static partial int wl_display_dispatch_pending(nint display);
 
     [LibraryImport(Library)]
+    public static partial int wl_display_dispatch_queue(nint display, nint queue);
+
+    [LibraryImport(Library)]
     public static partial int wl_display_dispatch_queue_pending(nint display, nint queue);
 
     [LibraryImport(Library)]
