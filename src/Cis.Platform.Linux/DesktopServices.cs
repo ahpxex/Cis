@@ -31,6 +31,14 @@ internal sealed record DesktopServices
 
     public uint? Print { get; init; }
 
+    public uint? Camera { get; init; }
+
+    /// <summary>
+    /// Whether the portal's Camera says the system has a camera (<c>IsCameraPresent</c>), which a sandboxed app reaches
+    /// only through it; false without the interface.
+    /// </summary>
+    public bool IsCameraPresent { get; init; }
+
     /// <summary>Whether a notification server (<c>org.freedesktop.Notifications</c>) is there.</summary>
     public bool HasNotificationServer { get; init; }
 
@@ -76,6 +84,7 @@ internal sealed record DesktopServices
         var inhibit = Version(PortalInterfaces.Inhibit);
         var background = Version(PortalInterfaces.Background);
         var print = Version(PortalInterfaces.Print);
+        var camera = Version(PortalInterfaces.Camera);
         return new DesktopServices
         {
             FileChooser = await fileChooser.ConfigureAwait(true),
@@ -85,11 +94,26 @@ internal sealed record DesktopServices
             Inhibit = await inhibit.ConfigureAwait(true),
             Background = await background.ConfigureAwait(true),
             Print = await print.ConfigureAwait(true),
+            Camera = await camera.ConfigureAwait(true),
+            IsCameraPresent = await camera.ConfigureAwait(true) is not null && await CameraPresent().ConfigureAwait(true),
             HasNotificationServer = names.Contains(FreedesktopNotifications.ServerName),
             HasSecretService = names.Contains(SecretService.ServiceName),
             HasFileManager = names.Contains(FreedesktopNames.FileManager),
             HasScreenSaver = names.Contains(FreedesktopNames.ScreenSaver),
         };
+
+        async Task<bool> CameraPresent()
+        {
+            try
+            {
+                return await CameraPortal.IsCameraPresentAsync(bus, cancellationToken).ConfigureAwait(true);
+            }
+            catch (DBusException e)
+            {
+                log("The desktop portal's camera can't be read", e);
+                return false;
+            }
+        }
 
         async Task<uint?> Version(string @interface)
         {

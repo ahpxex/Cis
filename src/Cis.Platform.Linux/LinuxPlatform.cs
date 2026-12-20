@@ -48,6 +48,8 @@ public sealed partial class LinuxPlatform : IPlatform
     private bool _exited;
     private bool _launched;
     private bool _quitsWithLastView = true;
+    private LinuxMedia? _media;
+    private bool _mediaLoaded;
 
     private LinuxPlatform(IApplication application)
     {
@@ -464,7 +466,25 @@ public sealed partial class LinuxPlatform : IPlatform
 
     public IUserAuthentication? UserAuthentication => null;
 
-    public IMedia? Media => null;
+    /// <summary>
+    /// Playing, the cameras and recording through GStreamer 1.x (<see cref="LinuxMedia"/>), loaded the first time they
+    /// are asked for; null where GStreamer (<c>libgstreamer-1.0.so.0</c>, with its <c>libgstapp</c>) isn't installed or
+    /// doesn't start, which is written to the standard error once. What a player can open depends on the plugins
+    /// installed: <c>gst-plugins-base</c> and <c>-good</c> for the pipelines and MP4, <c>gst-libav</c> for H.264 and AAC.
+    /// </summary>
+    public IMedia? Media
+    {
+        get
+        {
+            if (!_mediaLoaded)
+            {
+                _media = LinuxMedia.TryCreate(() => Dispatcher, () => LinuxSandbox.IsSandboxed && KnownServices.IsCameraPresent, out var why);
+                _mediaLoaded = true;
+                if (_media is null) Console.Error.WriteLine($"cis: The platform plays no media: {why}");
+            }
+            return _media;
+        }
+    }
 
     public IUpdateInstaller? Updates => null;
 

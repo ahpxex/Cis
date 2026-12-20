@@ -5,7 +5,8 @@ namespace Cis.Platform;
 /// <summary>
 /// Playing audio and video, recording the microphone and showing the cameras (<see cref="IPlatform.Media"/>), with the
 /// system's own media frameworks: on macOS AVFoundation, on Windows Media Foundation (<c>IMFMediaEngine</c>,
-/// <c>IMFSourceReader</c> and <c>IMFSinkWriter</c>), on Linux GStreamer (<c>playbin</c>, a PipeWire source).
+/// <c>IMFSourceReader</c> and <c>IMFSinkWriter</c>), on Linux GStreamer (<c>playbin</c>, a camera's source and the
+/// default audio source into <c>appsink</c> and <c>mp4mux</c>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,7 +25,8 @@ public interface IMedia
 
     /// <summary>
     /// The cameras the system has now, the built-in one first; reading them asks nothing (on macOS an
-    /// <c>AVCaptureDeviceDiscoverySession</c>, on Windows <c>MFEnumDeviceSources</c>, on Linux PipeWire's video sources).
+    /// <c>AVCaptureDeviceDiscoverySession</c>, on Windows <c>MFEnumDeviceSources</c>, on Linux GStreamer's device monitor:
+    /// PipeWire's video sources, else Video4Linux's).
     /// </summary>
     IReadOnlyList<CameraDevice> Cameras { get; }
 
