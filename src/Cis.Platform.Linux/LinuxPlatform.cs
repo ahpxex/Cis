@@ -408,10 +408,6 @@ public sealed partial class LinuxPlatform : IPlatform
 
     public bool SupportsWindowTabs => false;
 
-    public bool SupportsStatusItems => false;
-
-    public IStatusItem CreateStatusItem(Action? pressed) => throw new NotSupportedException("There is no status area on this platform yet.");
-
     public IReadOnlyList<Screen> Screens => _wayland?.Screens ?? [];
 
     public Point? PointerPosition => null;
