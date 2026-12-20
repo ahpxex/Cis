@@ -268,6 +268,7 @@ public sealed partial class LinuxPlatform : IPlatform
         if (Failed) return;
         _launched = true;
         _application.OnLaunched(this);
+        TellSystemRun();
         if (!Failed && _views.Count == 0 && _quitsWithLastView) Stop();
     }
 
@@ -464,8 +465,6 @@ public sealed partial class LinuxPlatform : IPlatform
     public Task<string?> MoveToTrashAsync(string path) => Task.FromException<string?>(new IOException("Moving to the trash isn't there yet on Linux (roadmap 2.3 item 10)."));
 
     public IRecentDocuments? RecentDocuments => null;
-
-    public IReadOnlyList<string> UrlSchemes => [];
 
     public ILaunchAtLogin? LaunchAtLogin => null;
 

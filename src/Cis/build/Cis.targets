@@ -148,16 +148,47 @@
   </Target>
 
   <!--
+    The imported types for Cis.ImportedMimeTypes, one item at a time (see _CisDocumentTypeTexts below): the identifier,
+    the MIME types separated by commas, and the description with its '%', ';' and '|' percent-encoded, which the app
+    decodes; '%' and ';' are written escaped for MSBuild, so they reach the option as they are.
+  -->
+  <Target Name="_CisImportedTypeOptionTexts" Outputs="%(CisImportedType.Identity)">
+    <PropertyGroup>
+      <_CisText>%(CisImportedType.Description)</_CisText>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CisImportedMimeTypeOption Include="@(CisImportedType)" Condition="'%(CisImportedType.MimeTypes)' != '' or '%(CisImportedType.Extensions)' != ''">
+        <Value>%(CisImportedType.Identity)|$([System.Text.RegularExpressions.Regex]::Replace('%(CisImportedType.MimeTypes)', '\s*;\s*', ',').Trim().Trim(','))|$(_CisText.Trim().Replace('%25', '%2525').Replace(';', '%253B').Replace('|', '%257C'))</Value>
+      </_CisImportedMimeTypeOption>
+    </ItemGroup>
+  </Target>
+
+  <!--
     The document types the app declares, as the runtime options Cis.DocumentTypes and Cis.ImportedTypes, for a platform
     that reads them as the app runs: Windows has no bundle and knows files by their extensions, so the app writes a
     program id for each type with extensions (its own Extensions, and those of the CisImportedType items of its content
     types) into the user's classes as it starts, in each extension's Open with list, and as the extension's own where it
     has none and the type's rank is Owner or Default.
+
+    Linux knows files by their MIME types, so a type's are its own MimeTypes (for a type the system declares, which the
+    app doesn't import: MimeTypes="text/plain") and those of its imported types; an imported type with Extensions but
+    no MimeTypes is the app's own, and is application/x- and its identifier in lower case. They go into the runtime
+    options Cis.DocumentMimeTypes and Cis.ImportedMimeTypes (with the imported types' descriptions, percent-encoded),
+    which the app's desktop entry lists as the app writes it for the user (see CisLinuxAppFolder below for a package's).
   -->
-  <Target Name="CisDocumentTypesOption" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" Condition="'@(CisDocumentType)' != ''">
+  <Target Name="CisDocumentTypesOption" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" Condition="'@(CisDocumentType)' != ''"
+          DependsOnTargets="_CisImportedTypeOptionTexts">
     <Error Condition="'%(CisDocumentType.Extensions)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(CisDocumentType.Extensions)', '^\s*[A-Za-z0-9_-]+\s*(;\s*[A-Za-z0-9_-]+\s*)*;?\s*$'))"
            Text="CisDocumentType '%(CisDocumentType.Identity)' has Extensions '%(CisDocumentType.Extensions)': extensions without their dot, separated by semicolons." />
+    <Error Condition="'%(CisDocumentType.MimeTypes)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(CisDocumentType.MimeTypes)', '^\s*[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+\s*(;\s*[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+\s*)*;?\s*$'))"
+           Text="CisDocumentType '%(CisDocumentType.Identity)' has MimeTypes '%(CisDocumentType.MimeTypes)', which aren't MIME types separated by semicolons." />
     <ItemGroup>
+      <_CisDocumentMimeTypeOption Include="@(CisDocumentType)" Condition="'%(CisDocumentType.MimeTypes)' != ''" />
+      <_CisDocumentMimeTypeOption>
+        <Value>%(_CisDocumentMimeTypeOption.Identity)|$([System.Text.RegularExpressions.Regex]::Replace('%(_CisDocumentMimeTypeOption.MimeTypes)', '\s*;\s*', ',').Trim().Trim(','))</Value>
+      </_CisDocumentMimeTypeOption>
+      <RuntimeHostConfigurationOption Include="Cis.DocumentMimeTypes" Value="@(_CisDocumentMimeTypeOption->'%(Value)')" Condition="'@(_CisDocumentMimeTypeOption)' != ''" />
+      <RuntimeHostConfigurationOption Include="Cis.ImportedMimeTypes" Value="@(_CisImportedMimeTypeOption->'%(Value)')" Condition="'@(_CisImportedMimeTypeOption)' != ''" />
       <_CisDocumentTypeOption Include="@(CisDocumentType)" />
       <_CisDocumentTypeOption>
         <Value>$([System.Text.RegularExpressions.Regex]::Replace('%(_CisDocumentTypeOption.ContentTypes)', '\s*;\s*', ',').Trim().Trim(','))|$([System.Text.RegularExpressions.Regex]::Replace('%(_CisDocumentTypeOption.Extensions)', '\s*;\s*', ',').Trim().Trim(','))|%(_CisDocumentTypeOption.Role)|%(_CisDocumentTypeOption.Rank)|%(_CisDocumentTypeOption.Identity)</Value>
@@ -197,6 +228,16 @@
            Text="CisBundleIdentifier '$(CisBundleIdentifier)' is not an identifier: letters, digits and hyphens, in parts joined by dots, at most 128 characters." />
     <ItemGroup>
       <RuntimeHostConfigurationOption Include="Cis.AppId" Value="$(CisBundleIdentifier)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    The app's name (CisAppName) as the runtime option Cis.AppName, for a platform that reads it as the app runs: on
+    Linux it is the name of the desktop entry the app writes for the user, and of its status items.
+  -->
+  <Target Name="CisAppNameOption" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" Condition="'$(CisAppName)' != ''">
+    <ItemGroup>
+      <RuntimeHostConfigurationOption Include="Cis.AppName" Value="$(CisAppName)" />
     </ItemGroup>
   </Target>
 

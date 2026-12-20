@@ -121,6 +121,9 @@ internal abstract class Backend
         public override AppIdentity Identity => LinuxPlatform.Identity;
         public override string LogsFolder(string appName) => LinuxPlatform.LogsFolder(appName);
         public override string? FindCrashLog(string executable, DateTimeOffset started) => LinuxPlatform.FindCrashLog(executable, started);
+        public override IReadOnlyList<string>? SystemRunArguments => LinuxPlatform.SystemRunArguments;
+        public override bool OpenedBySystem(IReadOnlyList<string> arguments, out IReadOnlyList<PickedFile> files, out IReadOnlyList<Uri> links) =>
+            LinuxPlatform.OpenedBySystem(arguments, out files, out links);
 
         /// <summary>On the session bus (<see cref="LinuxInstance"/>), where there is one, as the desktop's own apps do.</summary>
         public override bool TryClaimInstance(string id, IReadOnlyList<string> arguments, string workingDirectory, TimeSpan wait, out IInstanceHold? held)

@@ -71,9 +71,13 @@ public sealed partial class LinuxPlatform
         }
     }
 
-    /// <summary>Connects the session bus and reads the settings, then starts what the app shows and hears on it.</summary>
+    /// <summary>
+    /// Registers the app's links and reads what the desktop started the run to open (<see cref="StartSystemRuns"/>),
+    /// connects the session bus and reads the settings, then starts what the app shows and hears on it.
+    /// </summary>
     private async Task ConnectSessionAndShellAsync()
     {
+        StartSystemRuns();
         KeepLaunchToken();
         var system = StartSystemAsync();
         await ConnectSessionAsync().ConfigureAwait(true);
