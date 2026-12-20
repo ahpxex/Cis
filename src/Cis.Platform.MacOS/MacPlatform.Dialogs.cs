@@ -9,6 +9,9 @@ public sealed partial class MacPlatform
     private MacFontPanel? _fontPanel;
 
     /// <inheritdoc/>
+    public bool HasAlerts => true;
+
+    /// <inheritdoc/>
     /// <remarks>An <c>NSAlert</c> run modally (<c>runModal</c>) from posted work, so that this returns first.</remarks>
     public Task<AlertResult> ShowAlertAsync(AlertOptions options)
     {

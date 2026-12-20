@@ -69,7 +69,7 @@ internal sealed partial class LinuxView
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
         ObjectDisposedException.ThrowIf(_closed, this);
-        return Task.FromException<AlertResult>(new NotSupportedException("Linux desktops offer apps no message box to show (IPlatform.HasAlerts is false): Cis.UI draws the alert in the window."));
+        throw new NotSupportedException("Linux's desktops have no message box for apps (IPlatform.HasAlerts is false): the UI draws its alerts in the window.");
     }
 
     public Task<string?> ShareAsync(ShareContent content, Rect anchor)

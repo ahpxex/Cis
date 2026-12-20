@@ -477,8 +477,15 @@ public sealed partial class LinuxPlatform : IPlatform
 
     public IUpdateInstaller? Updates => null;
 
-    public Task<AlertResult> ShowAlertAsync(AlertOptions options) =>
-        throw new NotSupportedException("The system's message box isn't there yet on Linux (roadmap 2.3 item 10).");
+    /// <summary>False: Linux's desktops offer apps no message box (see <see cref="IPlatform.HasAlerts"/>), so the UI draws its alerts.</summary>
+    public bool HasAlerts => false;
+
+    public Task<AlertResult> ShowAlertAsync(AlertOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
+        throw new NotSupportedException("Linux's desktops have no message box for apps (IPlatform.HasAlerts is false): the UI draws its alerts.");
+    }
 
     public IColorPanel? ColorPanel => null;
 

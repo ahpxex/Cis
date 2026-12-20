@@ -1344,6 +1344,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     {
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
+        if (!_platform.Options.HasAlerts) throw new NotSupportedException("The platform has no message box (HeadlessOptions.HasAlerts is false).");
         var result = BeginDialog(new AlertResult(-1, false), () => AlertRequest = options);
         _alert = result;
         return result.Task;
