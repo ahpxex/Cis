@@ -89,12 +89,7 @@ internal static class LinuxLinks
     {
         if (program is null) return false;
         if (Path.IsPathFullyQualified(program)) return program == executable;
-        foreach (var folder in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var path = Path.Combine(folder, program);
-            if (File.Exists(path)) return Path.GetFullPath(path) == executable || ResolvesTo(path, executable);
-        }
-        return false;
+        return LinuxPrograms.Find(program) is { } path && (Path.GetFullPath(path) == executable || ResolvesTo(path, executable));
     }
 
     private static bool ResolvesTo(string path, string executable)
