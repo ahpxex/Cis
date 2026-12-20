@@ -60,9 +60,7 @@ internal sealed class LinuxLaunchAtLogin : ILaunchAtLogin
     {
         var path = Environment.ProcessPath;
         if (path is null || Path.GetFileNameWithoutExtension(path) == "dotnet") return null;
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var config = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } set && Path.IsPathFullyQualified(set) ? set : Path.Join(home, ".config");
-        return new LinuxLaunchAtLogin(host, path, Path.Join(config, "autostart"), LinuxApp.Id, LinuxPlatform.Identity.Name, opener);
+        return new LinuxLaunchAtLogin(host, path, Path.Join(XdgDirectories.Current.ConfigHome, "autostart"), LinuxApp.Id, LinuxPlatform.Identity.Name, opener);
     }
 
     /// <summary>The entry's file.</summary>

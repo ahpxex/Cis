@@ -34,20 +34,14 @@ internal sealed class DesktopEntries
         _associationFiles = associationFiles;
     }
 
-    /// <summary>The user's and the system's, as the environment names them.</summary>
-    public static DesktopEntries ForUser()
+    /// <summary>The user's and the system's, in <paramref name="dirs"/>.</summary>
+    public static DesktopEntries ForUser(XdgDirectories dirs)
     {
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var dataHome = Absolute(Environment.GetEnvironmentVariable("XDG_DATA_HOME")) ?? Path.Join(home, ".local", "share");
-        var configHome = Absolute(Environment.GetEnvironmentVariable("XDG_CONFIG_HOME")) ?? Path.Join(home, ".config");
-        var dataDirs = Folders(Environment.GetEnvironmentVariable("XDG_DATA_DIRS"), ["/usr/local/share", "/usr/share"]);
-        var configDirs = Folders(Environment.GetEnvironmentVariable("XDG_CONFIG_DIRS"), ["/etc/xdg"]);
-        var applications = new List<string> { Path.Join(dataHome, "applications") };
-        applications.AddRange(dataDirs.Select(dir => Path.Join(dir, "applications")));
+        var applications = dirs.DataSearchPath.Select(dir => Path.Join(dir, "applications")).ToList();
         var lists = new List<string>();
-        foreach (var dir in new[] { configHome }.Concat(configDirs).Concat(applications))
+        foreach (var dir in new[] { dirs.ConfigHome }.Concat(dirs.ConfigDirs).Concat(applications))
         {
-            foreach (var desktop in LinuxDesktop.Current) lists.Add(Path.Join(dir, desktop.ToLowerInvariant() + "-mimeapps.list"));
+            foreach (var desktop in dirs.CurrentDesktops) lists.Add(Path.Join(dir, desktop.ToLowerInvariant() + "-mimeapps.list"));
             lists.Add(Path.Join(dir, "mimeapps.list"));
         }
         return new DesktopEntries(applications, lists);
@@ -188,14 +182,6 @@ internal sealed class DesktopEntries
             lines = [];
             return false;
         }
-    }
-
-    private static string? Absolute(string? path) => path is { Length: > 0 } && Path.IsPathFullyQualified(path) ? path : null;
-
-    private static List<string> Folders(string? list, string[] defaults)
-    {
-        var folders = (list ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries).Where(Path.IsPathFullyQualified).ToList();
-        return folders.Count > 0 ? folders : [.. defaults];
     }
 
     private sealed record Entry(bool Usable, HashSet<string> MimeTypes);

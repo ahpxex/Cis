@@ -221,7 +221,7 @@ public sealed class RealDesktopTests
         File.WriteAllText(Path.Join(config, "mimeapps.list"), "[Default Applications]\nx-scheme-handler/cis-test=cis-test-handler.desktop\n");
 
         using var desktop = await RealDesktop.StartAsync();
-        var opener = new DesktopOpener(desktop.Host(sandboxed: false), DesktopEntries.ForUser());
+        var opener = new DesktopOpener(desktop.Host(sandboxed: false), DesktopEntries.ForUser(XdgDirectories.Current));
         Assert.True(await desktop.Ui.Run(() => opener.OpenUrl(new Uri("cis-test://open/this?x=1"))));
         var deadline = DateTime.UtcNow + Waits.Timeout * 2;
         while (!File.Exists(opened) || new FileInfo(opened).Length == 0)

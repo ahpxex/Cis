@@ -351,13 +351,20 @@ public sealed class LinksTests
             "XDG_DATA_HOME" => "relative/data",
             "XDG_DATA_DIRS" => "relative:/a::/b:/a",
             "XDG_CONFIG_DIRS" => "",
+            "XDG_STATE_HOME" => "~/state",
+            "XDG_CURRENT_DESKTOP" => "ubuntu: :GNOME",
             _ => null,
         }, "/home/me");
         Assert.Equal("/home/me/.local/share", dirs.DataHome);
         Assert.Equal(["/a", "/b"], dirs.DataDirs);
         Assert.Equal("/home/me/.config", dirs.ConfigHome);
         Assert.Equal(["/etc/xdg"], dirs.ConfigDirs);
+        Assert.Equal("/home/me/.local/state", dirs.StateHome);
+        Assert.Equal(["ubuntu", "GNOME"], dirs.CurrentDesktops);
         Assert.Equal(["/home/me/.local/share", "/a", "/b"], dirs.DataSearchPath);
-        Assert.Equal(["/usr/local/share", "/usr/share"], new XdgDirectories(_ => null, "/home/me").DataDirs);
+        var defaults = new XdgDirectories(_ => null, "/home/me");
+        Assert.Equal(["/usr/local/share", "/usr/share"], defaults.DataDirs);
+        Assert.Empty(defaults.CurrentDesktops);
+        Assert.Equal("/var/state", new XdgDirectories(name => name == "XDG_STATE_HOME" ? "/var/state" : null, "/home/me").StateHome);
     }
 }

@@ -29,16 +29,11 @@ public sealed partial class LinuxPlatform
     public static string LogsFolder(string appName)
     {
         ArgumentException.ThrowIfNullOrEmpty(appName);
-        return LogsFolder(appName, Environment.GetEnvironmentVariable("XDG_STATE_HOME"), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        return LogsFolder(appName, XdgDirectories.Current);
     }
 
-    /// <summary>As the other overload, with the variable's value and the user's home given.</summary>
-    internal static string LogsFolder(string appName, string? stateHome, string home)
-    {
-        // The specification ignores a relative path.
-        var state = stateHome is { Length: > 0 } && Path.IsPathFullyQualified(stateHome) ? stateHome : Path.Combine(home, ".local", "state");
-        return Path.Combine(state, FolderName(appName), "logs");
-    }
+    /// <summary>As the other overload, in <paramref name="dirs"/>' state folder.</summary>
+    internal static string LogsFolder(string appName, XdgDirectories dirs) => Path.Combine(dirs.StateHome, FolderName(appName), "logs");
 
     /// <summary><paramref name="appName"/> as one folder's name: '/' (which would make it a path) and the NUL byte are '-'.</summary>
     internal static string FolderName(string appName)
