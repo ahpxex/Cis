@@ -50,6 +50,13 @@ public sealed partial class LinuxPlatform
         return _sessionBusAddress is { } address ? DBusConnection.ConnectAsync(address, options) : DBusConnection.ConnectSessionBusAsync(options);
     }
 
+    /// <summary>
+    /// A connection of its own to the system bus for polkit's authority, delivering on its reader thread, so that what
+    /// the authority says can be waited for on the UI thread (<see cref="LinuxUserAuthentication"/>).
+    /// </summary>
+    private Task<DBusConnection> ConnectAuthorityBusAsync() =>
+        _systemBusAddress is { } address ? DBusConnection.ConnectAsync(address) : DBusConnection.ConnectSystemBusAsync();
+
     /// <summary>A connection to the system bus, delivering on the UI thread.</summary>
     internal Task<DBusConnection> ConnectSystemBusAsync()
     {

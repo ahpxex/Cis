@@ -119,6 +119,9 @@ public sealed partial class LinuxPlatform
     private void StopSystem()
     {
         _systemBusStarted.TrySetResult(null);
+        // A check under way is cancelled, its dialog closed.
+        _userAuthentication?.Dispose();
+        _userAuthentication = null;
         foreach (var match in _systemMatches) match.Dispose();
         _systemMatches.Clear();
         _sleepDelay?.Dispose();

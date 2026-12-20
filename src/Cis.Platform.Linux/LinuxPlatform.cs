@@ -52,6 +52,7 @@ public sealed partial class LinuxPlatform : IPlatform
     private bool _mediaLoaded;
     private LinuxSpellChecker? _spellChecker;
     private bool _spellCheckerLoaded;
+    private LinuxUserAuthentication? _userAuthentication;
 
     private LinuxPlatform(IApplication application)
     {
@@ -483,7 +484,20 @@ public sealed partial class LinuxPlatform : IPlatform
 
     public IPermissions? Permissions => null;
 
-    public IUserAuthentication? UserAuthentication => null;
+    /// <summary>
+    /// Asking the user to authenticate through polkit and the desktop's authentication agent
+    /// (<see cref="LinuxUserAuthentication"/>), with the actions the app's package installs; null before the run starts
+    /// and once it ends.
+    /// </summary>
+    public IUserAuthentication? UserAuthentication
+    {
+        get
+        {
+            if (_dispatcher is null || _stopping) return null;
+            _dispatcher.VerifyAccess();
+            return _userAuthentication ??= new LinuxUserAuthentication(_dispatcher, LinuxApp.Id, ConnectAuthorityBusAsync, PamStack.System);
+        }
+    }
 
     /// <summary>
     /// Playing, the cameras and recording through GStreamer 1.x (<see cref="LinuxMedia"/>), loaded the first time they

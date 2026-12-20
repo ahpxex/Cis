@@ -17,9 +17,9 @@ public partial class Application
 
     /// <summary>
     /// The biometric sensor the user can authenticate with (<see cref="AuthenticateUserAsync"/>): Touch ID on a Mac
-    /// that has it and a finger enrolled, a face or fingerprint the user set up Windows Hello with on Windows;
-    /// <see cref="Platform.Biometry.None"/> before launch, where only the device's password (Windows Hello PIN) will
-    /// do, or where the platform can't ask.
+    /// that has it and a finger enrolled, a face or fingerprint the user set up Windows Hello with on Windows, a
+    /// fingerprint enrolled with fprintd that polkit's PAM stack verifies on Linux; <see cref="Platform.Biometry.None"/>
+    /// before launch, where only the device's password (Windows Hello PIN) will do, or where the platform can't ask.
     /// </summary>
     public Biometry Biometry => _platform?.UserAuthentication?.Biometry ?? Biometry.None;
 
@@ -29,8 +29,10 @@ public partial class Application
     /// <summary>
     /// Asks the user to prove they are the device's owner, in the system's prompt saying <paramref name="reason"/>
     /// (completing "… wants to": "reset all settings"), with Touch ID or the device's password (Windows Hello and its
-    /// PIN on Windows), or the biometry only (<paramref name="biometricsOnly"/>; unavailable on Windows, as Windows
-    /// Hello offers the PIN regardless). Completes on the UI thread; unavailable where the user can't be asked.
+    /// PIN on Windows; on Linux polkit's dialog and the user's password, the reason declared with the app as a
+    /// <c>CisAuthenticationReason</c>, which its package installs), or the biometry only (<paramref name="biometricsOnly"/>;
+    /// unavailable on Windows and Linux, whose prompts offer the PIN or password regardless). Completes on the UI
+    /// thread; unavailable where the user can't be asked.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="reason"/> is empty.</exception>
     public Task<AuthenticationResult> AuthenticateUserAsync(string reason, bool biometricsOnly = false)
