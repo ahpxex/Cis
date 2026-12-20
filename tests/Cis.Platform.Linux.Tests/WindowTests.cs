@@ -23,8 +23,14 @@ public class WindowTests
     private static double WaitScale =>
         double.TryParse(Environment.GetEnvironmentVariable("CIS_WAIT_SCALE"), out var scale) && scale > 0 ? scale : 1;
 
-    [Fact]
-    public async Task A_real_window_draws_takes_input_resizes_and_closes()
+    /// <param name="renderer">
+    /// <c>OpenGL</c>, the default, which falls back on the CPU renderer where no OpenGL 4.5 context can be made (so the
+    /// run checks OpenGL only with <c>CIS_REQUIRE_OPENGL=1</c>); or <c>Software</c>, as <c>CIS_RENDERER=software</c> asks.
+    /// </param>
+    [Theory]
+    [InlineData("OpenGL")]
+    [InlineData("Software")]
+    public async Task A_real_window_draws_takes_input_resizes_and_closes(string renderer)
     {
         // The host is built next to this assembly: artifacts/bin/<project>/<configuration>/.
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Name;
@@ -48,6 +54,8 @@ public class WindowTests
             UseShellExecute = false,
         };
         compositor.SetEnvironment(start);
+        if (renderer == "Software") start.Environment["CIS_RENDERER"] = "software";
+        else start.Environment.Remove("CIS_RENDERER");
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
         var errors = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
@@ -63,6 +71,15 @@ public class WindowTests
             Assert.Fail($"The window test host did not exit within {s_patience.TotalSeconds} s.\n{await output}\n{await errors}\n{compositor.Log}");
         }
         Assert.True(process.ExitCode == 0, $"The window test host exited with {process.ExitCode}.\n{await output}\n{await errors}\n{compositor.Log}");
+        var drew = (await output).Split('\n').FirstOrDefault(line => line.StartsWith("renderer: ", StringComparison.Ordinal))?["renderer: ".Length..].Trim();
+        if (renderer == "Software" || Environment.GetEnvironmentVariable("CIS_REQUIRE_OPENGL") == "1")
+        {
+            Assert.True(drew == renderer, $"The window drew with {drew ?? "no renderer said"}, not {renderer}.\n{await output}");
+        }
+        else if (drew != renderer)
+        {
+            Assert.Skip($"Every check passed, but with the {drew} renderer: no OpenGL 4.5 context could be made here.");
+        }
         var notChecked = (await output).Split('\n').Where(line => line.StartsWith("NOT CHECKED: ", StringComparison.Ordinal)).ToList();
         if (notChecked.Count > 0) Assert.Skip($"Every other check passed, but some could not be made here:\n{string.Join('\n', notChecked)}");
     }

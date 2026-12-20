@@ -86,6 +86,7 @@ internal sealed class WindowScript(InputDevices devices) : IApplication, IViewHa
         Step("first frames");
         await Frames(3);
         Check(view.Statistics.Renderer is "Software" or "OpenGL", $"the window draws with a renderer of Linux's: {view.Statistics.Renderer}");
+        Console.WriteLine($"renderer: {view.Statistics.Renderer}");
         Check(view.Metrics.Size == new Size(400, 300), $"the view opened at the size asked: {view.Metrics.Size}");
         Check(view.Metrics.Scale == 1, $"the view's scale is the output's, 1: {view.Metrics.Scale}");
         Check(!view.IsHidden && view.Placement is { IsFullScreen: false }, $"the view is shown, not full screen: {view.Placement}");
