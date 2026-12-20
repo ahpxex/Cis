@@ -10,6 +10,21 @@ public class GeneratedFileTests
     public void The_markup_functions_are_what_the_generator_writes() =>
         AssertUpToDate(MarkupFunctions.OutputPath, MarkupFunctions.Generate(), "markup-functions");
 
+    [Fact]
+    public void The_wayland_bindings_are_what_the_generator_writes()
+    {
+        var generated = WaylandProtocols.Generate();
+        foreach (var (path, text) in generated) AssertUpToDate(path, text, "wayland-protocols");
+        foreach (var directory in new[] { WaylandProtocols.LibraryOutput, WaylandProtocols.TestOutput })
+        {
+            var stale = Directory.GetFiles(Sources.InRepository(directory), "*.g.cs")
+                .Select(f => $"{directory}/{Path.GetFileName(f)}")
+                .Where(f => !generated.ContainsKey(f))
+                .ToArray();
+            Assert.True(stale.Length == 0, $"generated files of no protocol: {string.Join(", ", stale)}; run the generator again: dotnet run -c Release --project tools/Cis.Generators -- wayland-protocols");
+        }
+    }
+
     private static void AssertUpToDate(string path, string generated, string generator)
     {
         var file = File.ReadAllText(Sources.InRepository(path));

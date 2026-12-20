@@ -42,6 +42,7 @@ internal static class Program
         new("shaping-reference", "<hb-shape> [<cases.json> <output.txt.gz>]", ShapingReference.Run),
         new("jpeg-suite", "[<cjpeg> <djpeg>]", JpegSuite.Run),
         new("markup-functions", "", MarkupFunctions.Run),
+        new("wayland-protocols", "", WaylandProtocols.Run),
         new("xhtml-entities", "<directory of xhtml-lat1.ent, xhtml-symbol.ent, xhtml-special.ent>", XhtmlEntities.Run),
         new("hyphenation-patterns", "<directory of hyph-en-us.tex>", HyphenationPatterns.Run),
         new("walk-book", "", WalkBook.Run),
