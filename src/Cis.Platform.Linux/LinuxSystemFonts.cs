@@ -26,7 +26,7 @@ namespace Cis.Platform.Linux;
 /// </para>
 /// <para>
 /// A face's <see cref="SystemFont.FamilyName"/> is the first of the family names fontconfig gives in English (the
-/// typographic family, before the legacy one a style is split off in: "Cantarell" for Cantarell Extra Bold), else its
+/// typographic family, before the legacy one a style is split off in: "DejaVu Sans" for DejaVu Sans Light), else its
 /// first. <see cref="GetFamily"/> finds a family by any of its names, in any language the font gives one in, compared
 /// as fontconfig compares them, without case.
 /// </para>
