@@ -324,9 +324,11 @@ internal sealed partial class WindowScript
             // The image's corners, from the pointer: its top left is the hotspot up and left of it.
             var (left, top) = (Margin - (int)hotspot.X, Margin - (int)hotspot.Y);
             bool Red(int px, int py) => shot.GetPixel(px, py) is var c && c.R > 0.7f && c.G < 0.35f && c.B < 0.35f;
-            Check(Red(left + 1, top + 1) && Red(left + 30, top + 30) && Red(Margin, Margin),
-                $"the image is drawn with the pointer {hotspot} into it: {shot.GetPixel(left + 1, top + 1)}, {shot.GetPixel(left + 30, top + 30)}");
-            Check(!Red(left - 2, top - 2) && !Red(left + 34, top + 34), $"and no further: {shot.GetPixel(left - 2, top - 2)}, {shot.GetPixel(left + 34, top + 34)}");
+            // Its corners away from the pointer's own image, which the compositor may draw over it below and right of the tip.
+            Check(Red(left + 1, top + 1) && Red(left + 30, top + 1) && Red(left + 1, top + 30),
+                $"the image is drawn with the pointer {hotspot} into it: {shot.GetPixel(left + 1, top + 1)}, {shot.GetPixel(left + 30, top + 1)}, {shot.GetPixel(left + 1, top + 30)}");
+            Check(!Red(left - 2, top - 2) && !Red(left + 34, top + 1) && !Red(left + 1, top + 34),
+                $"and no further: {shot.GetPixel(left - 2, top - 2)}, {shot.GetPixel(left + 34, top + 1)}, {shot.GetPixel(left + 1, top + 34)}");
         }
         finally
         {
