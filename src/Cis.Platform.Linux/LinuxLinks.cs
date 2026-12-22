@@ -42,9 +42,10 @@ internal static class LinuxLinks
     /// <paramref name="types"/> and <paramref name="schemes"/>, in <paramref name="dirs"/>. True if a file changed, after
     /// which the caches were brought up to date.
     /// </summary>
+    /// <param name="written">Called once the files are as they should be, before the caches are brought up to date, which may take a while.</param>
     /// <exception cref="IOException">A file couldn't be written.</exception>
     /// <exception cref="UnauthorizedAccessException">A file couldn't be written.</exception>
-    public static bool Register(string name, string appId, string executable, LinuxDocumentTypes types, IReadOnlyList<string> schemes, XdgDirectories dirs)
+    public static bool Register(string name, string appId, string executable, LinuxDocumentTypes types, IReadOnlyList<string> schemes, XdgDirectories dirs, Action? written = null)
     {
         var desktopFileId = appId + ".desktop";
         var applications = Path.Combine(dirs.DataHome, "applications");
@@ -63,6 +64,7 @@ internal static class LinuxLinks
 
         var entryChanged = Update(entryPath, entry, IsEntryOwned);
         var packageChanged = Update(packagePath, package, IsPackageOwned);
+        written?.Invoke();
         if (packageChanged) LinuxSystemRun.RunTool("update-mime-database", mime);
         if (entryChanged) LinuxSystemRun.RunTool("update-desktop-database", "-q", applications);
         return entryChanged || packageChanged;

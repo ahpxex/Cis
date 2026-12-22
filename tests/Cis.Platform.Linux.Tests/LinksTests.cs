@@ -200,7 +200,13 @@ public sealed class LinksTests
 
         // As it should be: nothing changes. Moved: its own entry follows.
         Assert.False(LinuxLinks.Register("Notes", "org.example.notes", "/opt/notes/notes", types, ["notes"], xdg.Dirs));
-        Assert.True(LinuxLinks.Register("Notes", "org.example.notes", "/home/me/notes/notes", types, ["notes"], xdg.Dirs));
+        var written = 0;
+        Assert.True(LinuxLinks.Register("Notes", "org.example.notes", "/home/me/notes/notes", types, ["notes"], xdg.Dirs, () =>
+        {
+            written++;
+            Assert.Contains("/home/me/notes/notes", File.ReadAllText(entryPath), StringComparison.Ordinal);
+        }));
+        Assert.Equal(1, written);
         Assert.Equal("/home/me/notes/notes", LinuxDesktopEntry.ProgramOf(LinuxDesktopEntry.Read(File.ReadAllText(entryPath))["Exec"]));
 
         // No types of its own any more: its package goes.

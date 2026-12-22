@@ -82,6 +82,8 @@ public sealed partial class LinuxPlatform
             }
             _sessionBus = bus;
             StartAccessibility(bus);
+            await RegisterWithPortalAsync(bus).ConfigureAwait(true);
+            if (_stopping) return;
             ProbeServices(bus);
             var settings = await PortalSettings.OpenAsync(bus, LinuxSettings.Namespaces).ConfigureAwait(true);
             if (_stopping)
