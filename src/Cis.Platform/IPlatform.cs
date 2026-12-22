@@ -599,7 +599,9 @@ public sealed record ViewOptions
     /// The view this desktop window belongs to (a palette of a document's window, a floating tool of the main window), as
     /// the system's child windows do: it stays above its owner, moves with it, hides and minimizes with it, and closes
     /// before it does (its handler told <see cref="IViewHandler.OnClosed"/> as for any close, without being asked).
-    /// Null, as at first, for a window of its own. Ignored where views are screens.
+    /// Null, as at first, for a window of its own. Ignored where views are screens. On Linux the toplevel is the owner's
+    /// child (<c>xdg_toplevel.set_parent</c>): the compositor keeps it above the owner and moves it where it does (clients
+    /// can't place windows on Wayland).
     /// </summary>
     /// <remarks>The owner is a view of the same platform, open; a window of another kind may own or be owned.</remarks>
     public IPlatformView? Owner { get; init; }
@@ -650,7 +652,8 @@ public enum WindowKind : byte
     /// A tool panel of the app (an inspector, a palette): it floats above the app's standard windows, hides while the
     /// app is in the background and comes back with it, and is never the main window. It doesn't keep the app running:
     /// the app ends as its last standard window closes, closing the panel. On macOS an <c>NSPanel</c> with the utility
-    /// style; on Windows an owned tool window.
+    /// style; on Windows an owned tool window; on Linux a toplevel that is its owner's child, which stays while the app
+    /// is in the background (showing it again would map a new toplevel, which Wayland compositors give the keyboard).
     /// </summary>
     Utility,
 

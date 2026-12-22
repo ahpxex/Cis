@@ -48,6 +48,9 @@ public static class TextBoxPage
                 "reads and moves through the text, and its selection. A password box reads its length, not its text.",
                 windows: "A one-line box reads as an edit field of its name, a box of several lines as a document " +
                     "to edit; Narrator reads and moves through the text, and its selection. A password box never " +
+                    "gives its text away.",
+                linux: "A one-line box reads as a text entry of its name, a box of several lines as multi-line text; Orca " +
+                    "reads and moves through the text, and its selection. A password box reads as password text and never " +
                     "gives its text away.");
         });
 

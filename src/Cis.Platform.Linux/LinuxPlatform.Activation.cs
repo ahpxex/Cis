@@ -109,6 +109,25 @@ public sealed partial class LinuxPlatform
         XdgActivationTokenV1.Commit(proxy);
     }
 
+    /// <summary>
+    /// Brings <paramref name="view"/> forward as the app asks (<see cref="IPlatformView.TryActivate"/>,
+    /// <see cref="TryActivate"/>): with a token made for the user's latest input and the app's active window, which
+    /// compositors honour while the user is in the app (the app asking right after a press or a key), and take as a
+    /// request for attention otherwise, as for any app that isn't the one in use.
+    /// </summary>
+    internal void ActivateForApp(LinuxView view)
+    {
+        if (_wayland is not { Activation: not 0 } wayland) return;
+        _ = Dispatcher.Observe(ActivateAsync(wayland, view));
+    }
+
+    private async Task ActivateAsync(WaylandConnection wayland, LinuxView view)
+    {
+        var token = await ActivationToken.RequestAsync(wayland, _views).ConfigureAwait(true);
+        if (token is null || _stopping || view.IsClosed || !_views.Contains(view)) return;
+        Activate(view, token);
+    }
+
     private (string Token, long Expires)? TakeActivationToken()
     {
         var token = _activationToken;

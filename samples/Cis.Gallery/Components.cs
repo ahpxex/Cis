@@ -79,12 +79,18 @@ public static class Components
         });
 
     /// <summary>
-    /// How assistive technology reads the page's controls, and what it can do with them: VoiceOver on a Mac, and Narrator
-    /// as <paramref name="windows"/> says where it differs (control types and commands have other names there).
+    /// How assistive technology reads the page's controls, and what it can do with them: VoiceOver on a Mac, Narrator as
+    /// <paramref name="windows"/> says and Orca as <paramref name="linux"/> says where they differ (control types and
+    /// commands have other names there).
     /// </summary>
-    public static void ScreenReader(string text, string? windows = null)
+    public static void ScreenReader(string text, string? windows = null, string? linux = null)
     {
-        var said = windows is not null && DescribesWindows() ? windows : text;
+        var said = Described() switch
+        {
+            DescribedSystem.Windows when windows is not null => windows,
+            DescribedSystem.Linux when linux is not null => linux,
+            _ => text,
+        };
         StackPanel(spacing: 10, content: () =>
         {
             SectionTitle("Screen readers");
@@ -93,10 +99,16 @@ public static class Components
     }
 
     /// <summary>
-    /// Whether the page describes Windows, where the gallery runs there; else a Mac (built before the window opens,
-    /// outside an app, too).
+    /// The system the page describes: the one the gallery runs on; a Mac where it isn't known yet (built before the
+    /// window opens, outside an app).
     /// </summary>
-    public static bool DescribesWindows() => UseWindow().Application?.Platform?.SystemNames == SystemNames.Windows;
+    public static DescribedSystem Described() => UseWindow().Application?.Platform?.SystemNames switch
+    {
+        null => DescribedSystem.Mac,
+        { System: "Linux" } => DescribedSystem.Linux,
+        var names when names == SystemNames.Windows => DescribedSystem.Windows,
+        _ => DescribedSystem.Mac,
+    };
 
     /// <summary>Whether shortcuts take Ctrl where the gallery runs (a PC's key bindings), else ⌘.</summary>
     public static bool UsesCtrl() => UseWindow().Application?.Platform?.KeyBindings == KeyBindingStyle.Pc;
@@ -120,4 +132,12 @@ public static class Components
             {
                 Label(text, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center);
             });
+}
+
+/// <summary>The system a page's notes describe (<see cref="Components.Described"/>).</summary>
+public enum DescribedSystem
+{
+    Mac,
+    Windows,
+    Linux,
 }

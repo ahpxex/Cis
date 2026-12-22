@@ -40,6 +40,8 @@ public static class ExpanderPage
             ScreenReader("The heading reads as a disclosure triangle named by its words, open or closed, which VoiceOver can " +
                 "open and close. What it shows lines up with the heading's words.",
                 windows: "The heading reads as a button named by its words, expanded or collapsed, which Narrator " +
-                    "can expand and collapse. What it shows lines up with the heading's words.");
+                    "can expand and collapse. What it shows lines up with the heading's words.",
+                linux: "The heading reads as a push button named by its words, expanded or collapsed, which its expand and " +
+                    "collapse actions open and close. What it shows lines up with the heading's words.");
         });
 }

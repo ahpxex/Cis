@@ -349,30 +349,52 @@ public class GalleryTests
     }
 
     /// <summary>
-    /// Every page tells of the system it runs on: on Windows Narrator and Ctrl, on a Mac VoiceOver and ⌘, never the
-    /// other's.
+    /// Every page tells of the system it runs on: on Windows Narrator and Ctrl, on Linux Orca and Ctrl, on a Mac
+    /// VoiceOver and ⌘, never another's.
     /// </summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Every_page_names_the_screen_reader_and_keys_of_the_system_it_runs_on(bool windows)
+    [InlineData(DescribedSystem.Mac)]
+    [InlineData(DescribedSystem.Windows)]
+    [InlineData(DescribedSystem.Linux)]
+    public void Every_page_names_the_screen_reader_and_keys_of_the_system_it_runs_on(DescribedSystem system)
     {
+        var mac = system == DescribedSystem.Mac;
         using var ui = AppSession.Launch(new GalleryApp(null), new AppSessionOptions
         {
             Platform = TestSystemFonts.With(new HeadlessOptions
             {
-                SystemNames = windows ? SystemNames.Windows : SystemNames.MacOS,
-                KeyBindings = windows ? KeyBindingStyle.Pc : KeyBindingStyle.Apple,
+                SystemNames = system switch
+                {
+                    DescribedSystem.Windows => SystemNames.Windows,
+                    DescribedSystem.Linux => SystemNames.Gnome,
+                    _ => SystemNames.MacOS,
+                },
+                KeyBindings = mac ? KeyBindingStyle.Apple : KeyBindingStyle.Pc,
+                // The menu bar is the app's, in its windows, on Windows and Linux.
+                HasMenuBar = mac,
+                MenuBarInWindows = !mac,
             }),
         });
-        string[] others = windows ? ["VoiceOver", "VO-", "⌘", "Command-", "Control-click", "Option "] : ["Narrator", "Ctrl with", "Ctrl+A", "Alt+Tab", "Alt with"];
+        string[] macs = ["VoiceOver", "VO-", "⌘", "Command-", "Control-click", "Option "];
+        string[] others = system switch
+        {
+            DescribedSystem.Windows => [.. macs, "Orca", "AT-SPI"],
+            DescribedSystem.Linux => [.. macs, "Narrator", "UI Automation", "Caps Lock+"],
+            _ => ["Narrator", "Orca", "Ctrl with", "Ctrl+A", "Alt+Tab", "Alt with"],
+        };
+        var reader = system switch
+        {
+            DescribedSystem.Windows => "Narrator",
+            DescribedSystem.Linux => "Orca",
+            _ => "VoiceOver",
+        };
         var named = false;
         foreach (var page in Catalog.Pages)
         {
             ui.GetByRole(AccessibilityRole.ListItem, page.Title).Click();
             var layout = ui.Window.DescribeLayout();
             foreach (var other in others) Assert.False(layout.Contains(other, StringComparison.Ordinal), $"{page.Title} tells of {other}:\n{layout}");
-            named |= layout.Contains(windows ? "Narrator" : "VoiceOver", StringComparison.Ordinal);
+            named |= layout.Contains(reader, StringComparison.Ordinal);
         }
         Assert.True(named, "some page names the screen reader");
     }

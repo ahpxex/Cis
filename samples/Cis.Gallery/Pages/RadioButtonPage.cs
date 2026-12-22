@@ -43,6 +43,8 @@ public static class RadioButtonPage
                 "chooses it. The buttons bound to one value are a set: choosing one clears the others.",
                 windows: "A radio button reads as a radio button, named by its words, selected or not; Narrator's " +
                     "primary action selects it. The buttons bound to one value are a set: choosing one clears the " +
-                    "others.");
+                    "others.",
+                linux: "A radio button reads as a radio button, named by its words, selected or not; its click action " +
+                    "chooses it. The buttons bound to one value are a set: choosing one clears the others.");
         });
 }

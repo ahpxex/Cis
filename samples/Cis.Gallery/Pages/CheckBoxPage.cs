@@ -54,6 +54,8 @@ public static class CheckBoxPage
                 "on or off. VoiceOver's press changes either. A disabled one reads as dimmed.",
                 windows: "A check box reads as a check box, named by its words, checked or not; a switch reads as " +
                     "a toggle switch, on or off. Narrator's primary action changes either. A disabled one reads as " +
-                    "unavailable.");
+                    "unavailable.",
+                linux: "A check box reads as a check box, named by its words, checked or not; a switch reads as a toggle " +
+                    "button, pressed or not. The toggle action changes either. A disabled one reads as grayed.");
         });
 }

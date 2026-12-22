@@ -73,6 +73,8 @@ public static class PopoverPage
             ScreenReader("A pop-over reads as a group of its name, in front of the window's content while it is open; closing it " +
                 "puts VoiceOver back on the button that opened it.",
                 windows: "A pop-over reads as a group of its name, in front of the window's content while it is " +
-                    "open; closing it puts Narrator back on the button that opened it.");
+                    "open; closing it puts Narrator back on the button that opened it.",
+                linux: "A pop-over reads as a panel of its name, in front of the window's content while it is open; closing " +
+                    "it puts Orca back on the button that opened it.");
         });
 }

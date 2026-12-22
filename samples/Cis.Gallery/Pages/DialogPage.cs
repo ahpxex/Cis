@@ -61,6 +61,8 @@ public static class DialogPage
                 "and buttons follow in order. Answering it closes it before the app hears the answer.",
                 windows: "A dialog reads as a dialog named by its title, and Narrator reads only it while it is " +
                     "open; its message and buttons follow in order. Answering it closes it before the app hears " +
-                    "the answer.");
+                    "the answer.",
+                linux: "A dialog reads as a dialog named by its title, and Orca reads only it while it is open; its message " +
+                    "and buttons follow in order. Answering it closes it before the app hears the answer.");
         });
 }

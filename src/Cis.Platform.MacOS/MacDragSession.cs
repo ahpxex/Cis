@@ -28,6 +28,7 @@ internal sealed unsafe class MacDragSession : IDragSession
     private readonly Dispatcher _dispatcher;
     private readonly TaskCompletionSource<DropEffects> _completion = new();
     private nint _session;
+    private MacPromisedImage? _image;
 
     /// <param name="dispatcher">The UI thread's, which the app hears the drag ended on.</param>
     /// <param name="start">What the app started.</param>
@@ -56,9 +57,10 @@ internal sealed unsafe class MacDragSession : IDragSession
     /// The dragging items, an autoreleased <c>NSMutableArray</c>: one to each pasteboard item, all at the start's image
     /// bounds (in the flipped view's coordinates), the first showing its image.
     /// </summary>
+    /// <remarks>An image it carries is promised (<see cref="MacPromisedImage"/>); <see cref="Abandon"/> ends that if the drag doesn't start.</remarks>
     public nint CreateItems()
     {
-        var writers = Start.Content is { } content ? MacClipboard.Items(content) : Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("array"));
+        var writers = Start.Content is { } content ? MacClipboard.Items(content, out _image) : Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("array"));
         var first = Msg.Send(writers, Sel.Get("count")) > 0 ? Msg.Send(writers, Sel.Get("objectAtIndex:"), 0) : MacClipboard.NewItem(writers);
         MacClipboard.SetData(first, NSData.Create(Mark), MacDragging.LocalType);
         var items = Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("array"));
@@ -82,6 +84,13 @@ internal sealed unsafe class MacDragSession : IDragSession
         var contents = image is null ? 0 : Images.CreateNSImage(image, image.Width / bounds.Width);
         Msg.SendVoid(item, Sel.Get("setDraggingFrame:contents:"), frame, contents);
         if (contents != 0) ObjCRuntime.objc_release(contents);
+    }
+
+    /// <summary>The drag didn't start: what its items promised is no longer owed.</summary>
+    public void Abandon()
+    {
+        _image?.Abandon();
+        _image = null;
     }
 
     /// <summary>The drag began as AppKit's <paramref name="session"/>.</summary>

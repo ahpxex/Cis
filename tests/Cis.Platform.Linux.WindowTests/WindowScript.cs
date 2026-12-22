@@ -114,6 +114,8 @@ internal sealed partial class WindowScript(InputDevices devices) : IApplication,
         Console.WriteLine($"renderer: {view.Statistics.Renderer}");
         Check(view.Metrics.Size == new Size(400, 300), $"the view opened at the size asked: {view.Metrics.Size}");
         Check(view.Metrics.Scale == 1, $"the view's scale is the output's, 1: {view.Metrics.Scale}");
+        Check(view.Screen is { Id: "HEADLESS-1", Scale: 1 } screen && screen.Bounds.Size == new Size(1280, 800) && _platform!.Screens.Contains(screen),
+            $"the view is on sway's one output, one of the platform's screens: {view.Screen}");
         Check(!view.IsHidden && view.Placement is { IsFullScreen: false }, $"the view is shown, not full screen: {view.Placement}");
 
         await Capture(view, 400, 300, 1);
@@ -127,6 +129,7 @@ internal sealed partial class WindowScript(InputDevices devices) : IApplication,
         await Resizing(view);
         await OutputScale(view);
         await OwnFrame();
+        await OwnedWindows();
         await Media();
         await Closing(view);
     }

@@ -46,7 +46,10 @@ public static class ToolTipPage
                 "repeats the control's name. The tip itself isn't read and doesn't take the pointer: what is under it stays where it is.",
                 windows: "A tip is read as the help text of the control it belongs to (Narrator reads it after the " +
                     "control), unless it only repeats the control's name. The tip itself isn't read and doesn't " +
-                    "take the pointer: what is under it stays where it is.");
+                    "take the pointer: what is under it stays where it is.",
+                linux: "A tip is read as the description of the control it belongs to (Orca speaks it after the control), " +
+                    "unless it only repeats the control's name. The tip itself isn't read and doesn't take the pointer: " +
+                    "what is under it stays where it is.");
         });
 
     private static void TipButton(string name, VectorIcon icon, string tip, Signal<string> last) =>

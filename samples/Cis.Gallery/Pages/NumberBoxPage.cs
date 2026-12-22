@@ -59,6 +59,8 @@ public static class NumberBoxPage
             ScreenReader("A number box reads as a text field of its name with the number as it shows it, written as the region " +
                 "writes numbers; VoiceOver's increment and decrement step it.",
                 windows: "A number box reads as an edit field of its name with the number as it shows it, written " +
-                    "as the region writes numbers; tools that set a range value through UI Automation step it.");
+                    "as the region writes numbers; tools that set a range value through UI Automation step it.",
+                linux: "A number box reads as a text entry of its name with the number as it shows it, written as the region " +
+                    "writes numbers; its increment and decrement actions step it.");
         });
 }

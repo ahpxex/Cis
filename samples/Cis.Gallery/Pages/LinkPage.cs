@@ -42,6 +42,8 @@ public static class LinkPage
             Keyboard(("Tab", "Moves to the next link."), ("Space or Enter", "Follows the link."));
             ScreenReader("A link reads as a link, named by its words; VoiceOver's press follows it. The pointer turns to the pointing hand over it.",
                 windows: "A link reads as a link, named by its words; Narrator's primary action follows it. The " +
-                    "pointer turns to the pointing hand over it.");
+                    "pointer turns to the pointing hand over it.",
+                linux: "A link reads as a link, named by its words; its jump action follows it, as Enter does. The pointer " +
+                    "turns to the pointing hand over it.");
         });
 }

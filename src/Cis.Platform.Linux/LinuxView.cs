@@ -101,6 +101,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _minSize = options.MinSize;
         _maxSize = options.MaxSize;
         _hidden = options.Hidden;
+        _owner = OwnerOf(platform, options);
         _clientSide = IsClientSide(options, _wayland.DecorationManager != 0);
         _drawsTitleBar = DrawsTitleBar(options, _clientSide);
         _movesFromAnywhere = (options.TitleBar == TitleBarStyle.None || options.Borderless) && options.Kind != WindowKind.Popup;
@@ -117,7 +118,10 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         }
         _loop = new RenderLoop(CreateSurface, OnSkipped, LinuxPlatform.ReportFailure, $"Cis render: {_title}");
         platform.OnViewOpened(this);
-        if (!_hidden) Map(options.Placement);
+        _owner?._owned.Add(this);
+        // A window shown while its owner is hidden waits for the owner, as it would have hidden with it.
+        if (!_hidden && _owner is { HidesOwned: true }) _hiddenWithOwner = true;
+        else if (!_hidden) Map(options.Placement);
         // A new view requests its first frame itself; the handler hears nothing until CreateView returned.
         _frameRequested = true;
     }
@@ -149,6 +153,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         XdgToplevel.Listen(_toplevel, this);
         XdgToplevel.SetTitle(_toplevel, _title);
         XdgToplevel.SetAppId(_toplevel, LinuxApp.Id);
+        ParentToplevels();
         ApplyLimits();
         // Without a decoration object, the compositor draws none: the protocol's default is the client's own.
         if (_wayland.DecorationManager != 0 && !_clientSide)
@@ -543,7 +548,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     /// <summary>Wayland doesn't tell a window where it is on the desktop.</summary>
     public Rect? DesktopBounds => null;
 
-    public Screen? Screen => null;
+    /// <summary>The screen of the first output the surface is on (see <see cref="WaylandConnection.ScreenOf(IReadOnlyCollection{nint})"/>), while mapped.</summary>
+    public Screen? Screen => _mapped ? _wayland.ScreenOf(_outputs) : null;
 
     public bool TryResize(Size size)
     {
@@ -659,7 +665,19 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _hidden = hidden;
         if (hidden)
         {
+            if (_hiddenWithOwner)
+            {
+                // Hidden now as asked, it no longer waits for its owner.
+                _hiddenWithOwner = false;
+                return true;
+            }
+            HideOwned();
             Unmap();
+        }
+        else if (_owner is { HidesOwned: true })
+        {
+            _hiddenWithOwner = true;
+            return true;
         }
         else
         {
@@ -667,10 +685,19 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
             _frameRequested = true;
         }
         ReportVisibility();
+        if (!hidden) ShowOwned();
         return true;
     }
 
-    public bool TryActivate() => false;
+    public bool TryActivate()
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (Kind == WindowKind.Popup || _wayland.Activation == 0) return false;
+        // Shown first: a window mapped anew is activated as it maps, by the token made below.
+        if (_hidden && !TrySetHidden(false)) return false;
+        _platform.ActivateForApp(this);
+        return true;
+    }
 
     public bool TrySetRepresentedFile(string? path) => false;
 
@@ -744,7 +771,10 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     public void Dispose()
     {
         if (_closed) return;
+        // The windows it owns close first, each told as for any close.
+        CloseOwned();
         _closed = true;
+        LeaveOwner();
         _frameTimer?.Dispose();
         _momentum.Stop();
         // The render thread stops before the surface it draws into goes.

@@ -32,26 +32,16 @@ public sealed class ClipboardBudgetTests : IDisposable
     }
 
     /// <summary>
-    /// A window's worth at twice the density, what a screenshot copy puts there, is encoded as PNG and written as TIFF
-    /// on the UI thread (the copy has to be on the pasteboard when the command returns): about 60 ms on the machine this
-    /// was written on, most of it the PNG (the encoder took 101 ms alone before its filters ran a loop each). The
-    /// budget, two and a half times that, leaves room for slower CI runners.
+    /// A window's worth at twice the density, what a screenshot copy puts there. The copy has to be on the pasteboard
+    /// when the command returns, but its PNG and TIFF are only promised there (<see cref="MacPromisedImage"/>) and
+    /// encoded on other threads: the UI thread makes the item alone. Encoded on it, the copy took about 60 ms on the
+    /// machine this was written on and over 230 ms on a busy CI runner; promised, 0.3 to 5.5 ms there (the encodings of the copies before it running alongside). The budget is a
+    /// frame at 60 Hz, far over that yet far under what encoding takes, so an eager copy fails it.
     /// </summary>
     [Fact]
-    public void A_large_image_is_put_on_the_clipboard_within_a_few_frames()
+    public void A_large_image_is_put_on_the_clipboard_within_a_frame()
     {
-        var large = Bitmap.Create(2400, 1600, 0, static (pixels, _) =>
-        {
-            for (var i = 0; i < pixels.Length; i += 4)
-            {
-                pixels[i] = (byte)(i / 4 % 2400 / 10);
-                pixels[i + 1] = (byte)(i / 4 / 2400 / 7);
-                pixels[i + 2] = 90;
-                pixels[i + 3] = 255;
-            }
-        });
-        var content = new ClipboardContent { Image = large };
-        // Until the JIT has optimized the encoder's loops (it takes a few calls; a copy in an app is the first).
+        var content = new ClipboardContent { Image = Large() };
         for (var i = 0; i < 8; i++) _clipboard.Set(content);
         var best = TimeSpan.MaxValue;
         for (var i = 0; i < 5; i++)
@@ -62,8 +52,54 @@ public sealed class ClipboardBudgetTests : IDisposable
             if (took < best) best = took;
         }
         _output.WriteLine($"Putting a 2400×1600 image on the clipboard: {best.TotalMilliseconds:F1} ms at best of five");
+        // What was promised is there for a reader right after, the same pixels.
+        Assert.Equal(2400, ImageWidthOnPasteboard());
         SkipUnlessOptimized();
-        Assert.True(best < TimeSpan.FromMilliseconds(150), $"Putting a 2400×1600 image on the clipboard took {best.TotalMilliseconds:F1} ms, over 150 ms.");
+        Assert.True(best < TimeSpan.FromMilliseconds(16), $"Putting a 2400×1600 image on the clipboard took {best.TotalMilliseconds:F1} ms, over 16 ms.");
+    }
+
+    /// <summary>
+    /// An app that ends hands over what it only promised (the platform calls <see cref="MacPromisedImage.ProvideAll"/>
+    /// as its run ends), so the copy stays for other apps; once both kinds are there, the pasteboard is done with the
+    /// promise and lets it go, the image with it. A copy that replaces another lets the other's go too.
+    /// </summary>
+    [Fact]
+    public void Promised_images_are_handed_over_as_the_app_ends_and_let_go()
+    {
+        var before = MacPromisedImage.OpenCount;
+        _clipboard.Set(new ClipboardContent { Image = Large() });
+        _clipboard.Set(new ClipboardContent { Image = Large(), Text = "A picture" });
+        Assert.Equal(before + 1, MacPromisedImage.OpenCount);
+        MacPromisedImage.ProvideAll();
+        Assert.Equal(before, MacPromisedImage.OpenCount);
+        using var pool = AutoreleasePool.Push();
+        foreach (var type in new[] { "public.png", "public.tiff" })
+        {
+            var data = Msg.Send(_pasteboard, Sel.Get("dataForType:"), NSString.Create(type));
+            Assert.True(data != 0 && Msg.Send(data, Sel.Get("length")) > 0, $"No {type} on the pasteboard once the promise was kept.");
+        }
+        Assert.Equal(2400, ImageWidthOnPasteboard());
+    }
+
+    private static Bitmap Large() => Bitmap.Create(2400, 1600, 0, static (pixels, _) =>
+    {
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i] = (byte)(i / 4 % 2400 / 10);
+            pixels[i + 1] = (byte)(i / 4 / 2400 / 7);
+            pixels[i + 2] = 90;
+            pixels[i + 3] = 255;
+        }
+    });
+
+    /// <summary>The width of the PNG on the pasteboard, read as another app would: a promise is kept to answer it.</summary>
+    private int ImageWidthOnPasteboard()
+    {
+        using var pool = AutoreleasePool.Push();
+        var data = Msg.Send(_pasteboard, Sel.Get("dataForType:"), NSString.Create("public.png"));
+        Assert.NotEqual(0, data);
+        var rep = Msg.Send(ObjCRuntime.GetClass("NSBitmapImageRep"), Sel.Get("imageRepWithData:"), data);
+        return (int)Msg.Send(rep, Sel.Get("pixelsWide"));
     }
 
     private static void SkipUnlessOptimized()

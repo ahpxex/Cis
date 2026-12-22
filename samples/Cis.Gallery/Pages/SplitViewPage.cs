@@ -41,7 +41,10 @@ public static class SplitViewPage
                 "which VoiceOver's increment and decrement move. The pointer turns to the resizing arrows over it.",
                 windows: "The divider reads as a thumb of its name, its value the first pane's length (or the " +
                     "second's), which the arrow keys move as it has the keyboard. The pointer turns to the " +
-                    "resizing arrows over it.");
+                    "resizing arrows over it.",
+                linux: "The divider reads as a separator of its name, its value the first pane's length (or the second's), " +
+                    "which its increment and decrement actions move, as the arrow keys do while it has the keyboard. The " +
+                    "pointer turns to the resizing arrows over it.");
         });
 
     private static void Pane(string text) =>

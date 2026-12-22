@@ -492,6 +492,8 @@ public sealed partial class MacPlatform : IPlatform
             // Quit closes them all first), and it is told before they close.
             TellFailure();
             foreach (var view in _views.ToArray()) view.Dispose();
+            // What the app put on the pasteboard and only promised is handed over, so it outlives the app (failed or not).
+            MacPromisedImage.ProvideAll();
             // A drag automation's mouse had is given up with the app.
             InAppDrag?.Cancel();
             InAppDrag = null;
@@ -823,6 +825,8 @@ public sealed partial class MacPlatform : IPlatform
         // through Run) if it throws; then AppKit exits the process.
         TellExiting();
         if (Failed) return NS.TerminateCancel;
+        // What the app put on the pasteboard and only promised is handed over before the process goes.
+        MacPromisedImage.ProvideAll();
         Dispatcher.ResetUIThread();
         return NS.TerminateNow;
     }
