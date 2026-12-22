@@ -14,7 +14,9 @@ namespace Cis.Platform.Windows;
 /// While the window changes size (the user dragging its edge, or the app), the frame for the new size is produced
 /// right away from the size message, synchronously: the UI thread waits for the render thread and shows the frame
 /// before the message returns, so the content keeps up with the window's edge. Windows runs the drag in a modal loop
-/// of its own, which still delivers the ticks and posted work, as they are messages to windows.
+/// of its own, which still delivers the ticks and posted work, as they are messages to windows. While the UI thread
+/// waits for the render thread (a synchronous frame, a paint, the view closing) it answers only the messages other
+/// threads send it (<see cref="SentMessageWait"/>): the window procedure isn't run again in the middle of a frame.
 /// </para>
 /// <para>
 /// Sizes and positions are kept in physical pixels, as Windows gives them; the handler hears logical units, at the
@@ -119,7 +121,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         ApplyIcon();
         _metrics = ReadMetrics();
         _restoreBounds = ContentBounds();
-        _loop = new RenderLoop(CreateSurface, OnSkipped, WinPlatform.ReportFailure, $"Cis render: {_title}");
+        _loop = new RenderLoop(CreateSurface, OnSkipped, WinPlatform.ReportFailure, $"Cis render: {_title}", SentMessageWait.Wait);
         RegisterDropTarget();
         StartTextServices();
         ApplyAppearance(_appearance ?? _platform.ColorScheme);

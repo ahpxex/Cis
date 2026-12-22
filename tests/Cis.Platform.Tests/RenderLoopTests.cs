@@ -258,4 +258,37 @@ public class RenderLoopTests
         Assert.Single(harness.Failures);
         Assert.Equal(4, harness.Loop.DeviceLosses);
     }
+
+    [Fact]
+    public void A_backends_wait_is_used_and_a_close_inside_it_keeps_its_events_until_it_returns()
+    {
+        using var gate = new ManualResetEventSlim();
+        var surface = new FakeSurface(gate: gate);
+        RenderLoop? loop = null;
+        var waits = 0;
+        // What the backend handles while it waits for the frame closes the view: a wait for the thread's end inside it.
+        loop = new RenderLoop(() => surface, () => { }, _ => { }, "test render", handle =>
+        {
+            if (++waits == 1)
+            {
+                gate.Set();
+                loop!.Dispose();
+            }
+            // Throws if the loop released the handle it is still being waited on with.
+            Assert.True(handle.WaitOne(s_patience));
+        });
+        loop.WaitIdle();
+        Assert.Equal(0, waits);
+        Assert.True(loop.TryGetFreeScene(out var scene));
+        loop.Submit(scene, new Size(10, 10), 1, null, synchronous: true);
+        loop.WaitIdle();
+        Assert.Equal(2, waits);
+        Assert.Single(surface.Frames);
+        Assert.NotEqual(-1, surface.DisposedOnThread);
+        Assert.False(loop.TryGetFreeScene(out _));
+        // Waiting and closing again return at once.
+        loop.WaitIdle();
+        loop.Dispose();
+        Assert.Equal(2, waits);
+    }
 }

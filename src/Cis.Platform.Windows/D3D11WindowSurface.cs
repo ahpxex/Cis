@@ -10,8 +10,9 @@ namespace Cis.Platform.Windows;
 /// Every frame is presented by the render thread, synchronous ones too: Windows has no transaction for a frame to
 /// join, as Core Animation has on macOS. What keeps a resized window's content with its edge is that the UI thread
 /// waits, inside the size message, until the render thread has presented the frame of the new size
-/// (<see cref="RenderLoop.WaitIdle"/>); <see cref="ShowScheduled"/> has nothing left to do. The swap chain never sends
-/// the window a message (see <see cref="SwapChainPresenter"/>), so that wait can't deadlock.
+/// (<see cref="RenderLoop.WaitIdle"/>); <see cref="ShowScheduled"/> has nothing left to do. That wait answers the
+/// messages other threads send the UI thread (<see cref="SentMessageWait"/>), so whatever the swap chain or the driver
+/// sends the window while the render thread makes or presents it can't deadlock.
 /// </para>
 /// <para>
 /// The swap chain is made with the surface, at the window's size, so a window that can't have one (in a session
