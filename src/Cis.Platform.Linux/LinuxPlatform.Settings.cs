@@ -48,7 +48,7 @@ public sealed partial class LinuxPlatform
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The caret's blink as the desktop says (<see cref="LinuxSettings.CaretBlink"/>) and key repeat as the compositor
+    /// The caret's blink and whether the middle button pastes as the desktop says (<see cref="LinuxSettings"/>), key repeat as the compositor
     /// gives it to the keyboard; the rest is <see cref="InputSettings.Default"/>.
     /// </remarks>
     public InputSettings InputSettings
@@ -147,7 +147,7 @@ public sealed partial class LinuxPlatform
     /// <summary>The input settings from the desktop's and the keyboard's: the application is told when they changed.</summary>
     internal void UpdateInputSettings()
     {
-        var input = InputSettings.Default with { CaretBlink = _settings.CaretBlink };
+        var input = InputSettings.Default with { CaretBlink = _settings.CaretBlink, PastesPrimarySelection = _settings.PastesPrimarySelection };
         if (_wayland?.KeyRepeat is { } repeat)
         {
             input = repeat.Interval is { } interval

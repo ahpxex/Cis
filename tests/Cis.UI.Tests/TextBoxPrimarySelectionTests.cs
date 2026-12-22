@@ -163,6 +163,17 @@ public class TextBoxPrimarySelectionTests
         Assert.Equal("alpha", box.Text);
         ui.Dispose();
 
+        // The user turned it off (GNOME's default): the press does nothing, and selecting still publishes.
+        (ui, box) = Open(new TextBox("alpha"));
+        ui.Platform.SetInputSettings(InputSettings.Default with { PastesPrimarySelection = false });
+        ui.Platform.PrimarySelection!.Text = "pasted";
+        Middle(ui, Middle(box));
+        Assert.Equal("alpha", box.Text);
+        Assert.True(box.Focus());
+        ui.Press(Key.A, KeyModifiers.Control);
+        Assert.Equal("alpha", ui.Platform.PrimarySelection!.Text);
+        ui.Dispose();
+
         // As on macOS and Windows: the press does nothing to the text, and selecting publishes nowhere.
         (ui, box) = Open(new TextBox("alpha"), hasPrimarySelection: false);
         Assert.Null(ui.Window.PrimarySelection);

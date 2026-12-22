@@ -27,7 +27,8 @@ namespace Cis.Platform.Linux;
 /// <para>
 /// The caret blinks as GNOME says: <c>cursor-blink</c> on or off, <c>cursor-blink-time</c> the whole cycle in
 /// milliseconds, half shown and half hidden. Key repeat is the compositor's (<c>wl_keyboard.repeat_info</c>), not a
-/// setting read here. The pointer's theme and size are GNOME's <c>cursor-theme</c> and <c>cursor-size</c>, used where
+/// setting read here. The middle button pastes the primary selection unless GNOME says not
+/// (<c>gtk-enable-primary-paste</c>, which GTK's own fields follow). The pointer's theme and size are GNOME's <c>cursor-theme</c> and <c>cursor-size</c>, used where
 /// the compositor can't show a shape by name (<see cref="WaylandCursorTheme"/>).
 /// </para>
 /// </remarks>
@@ -66,6 +67,9 @@ internal sealed record LinuxSettings
 
     /// <summary>How the caret blinks: <see cref="InputSettings.Default"/>'s when the desktop doesn't say, null when it doesn't blink.</summary>
     public CaretBlink? CaretBlink { get; init; } = InputSettings.Default.CaretBlink;
+
+    /// <summary>Whether the middle button pastes the primary selection (<see cref="InputSettings.PastesPrimarySelection"/>).</summary>
+    public bool PastesPrimarySelection { get; init; } = InputSettings.Default.PastesPrimarySelection;
 
     /// <summary>The colors <see cref="IPlatform.GetSystemColors"/> gives for <paramref name="scheme"/>; null without an accent color.</summary>
     public SystemColors? GetSystemColors(ColorScheme scheme)
@@ -126,6 +130,10 @@ internal sealed record LinuxSettings
         {
             var half = TimeSpan.FromMilliseconds(Math.Min(cycle, 10_000) / 2);
             settings = settings with { CaretBlink = new CaretBlink(half, half) };
+        }
+        if (Boolean(lookup, PortalSettings.GnomeInterfaceNamespace, PortalSettings.PrimaryPasteKey) == false)
+        {
+            settings = settings with { PastesPrimarySelection = false };
         }
         return settings;
     }
