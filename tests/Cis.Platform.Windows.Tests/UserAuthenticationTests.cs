@@ -11,7 +11,8 @@ namespace Cis.Platform.Windows.Tests;
 /// results, the prompt's message names the app, and the availability check answers on this machine (without asking
 /// anything: the prompt itself waits for a person, and for Windows Hello set up). What the properties say is read off
 /// the UI thread, here by a stand-in the test answers, on a dispatcher of the test's thread: nothing is known (and the
-/// user can't be asked) until the read answers, asking waits for a read, and a read under way is followed by another.
+/// user can't be asked) until the read answers, each read that changes what is known is told, asking waits for a read,
+/// and a read under way is followed by another.
 /// </summary>
 public sealed class UserAuthenticationTests
 {
@@ -46,10 +47,14 @@ public sealed class UserAuthenticationTests
         public void Dispose() => SynchronizationContext.SetSynchronizationContext(_previous);
     }
 
-    /// <summary>Reads the test answers, in the order they were asked for.</summary>
+    /// <summary>Reads the test answers, in the order they were asked for, and how many times a change was told.</summary>
     private sealed class StandIn
     {
         public List<TaskCompletionSource<Reading>> Asked { get; } = [];
+
+        public int Told { get; private set; }
+
+        public void Changed() => Told++;
 
         public Task<Reading> Read()
         {
@@ -67,21 +72,41 @@ public sealed class UserAuthenticationTests
     }
 
     [Fact]
-    public void Nothing_is_known_until_the_first_read_answers_and_the_launch_waits_for_it()
+    public void Nothing_is_known_until_the_first_read_answers_and_what_it_found_is_told()
     {
         using var ui = new UiThread();
         var reads = new StandIn();
-        var authentication = WinUserAuthentication.Start(ui.Dispatcher, () => null, reads.Read);
+        var authentication = WinUserAuthentication.Start(ui.Dispatcher, () => null, reads.Changed, reads.Read);
         Assert.Single(reads.Asked);
         Assert.False(authentication.Started.IsCompleted);
         Assert.False(authentication.CanAuthenticate);
         Assert.Equal(Biometry.None, authentication.Biometry);
+        Assert.Equal(0, reads.Told);
 
         reads.Asked[0].SetResult(new Reading(UserConsent.Available, UserConsent.WINBIO_TYPE_FINGERPRINT));
         ui.Until(() => authentication.Started.IsCompleted, "the first read");
         Assert.True(authentication.CanAuthenticate);
         Assert.Equal(Biometry.WindowsHelloFingerprint, authentication.Biometry);
         Assert.Equal(1, authentication.Reads);
+        Assert.Equal(1, reads.Told);
+
+        // Read again, the same: nothing to tell.
+        var again = authentication.Refresh();
+        reads.Asked[1].SetResult(new Reading(UserConsent.Available, UserConsent.WINBIO_TYPE_FINGERPRINT));
+        ui.Until(() => again.IsCompleted, "the second read");
+        Assert.Equal(1, reads.Told);
+    }
+
+    [Fact]
+    public void Where_windows_hello_isnt_set_up_the_first_read_changes_nothing_and_tells_nothing()
+    {
+        using var ui = new UiThread();
+        var reads = new StandIn();
+        var authentication = WinUserAuthentication.Start(ui.Dispatcher, () => null, reads.Changed, reads.Read);
+        reads.Asked[0].SetResult(new Reading(UserConsent.NotConfiguredForUser, 0));
+        ui.Until(() => authentication.Started.IsCompleted, "the first read");
+        Assert.False(authentication.CanAuthenticate);
+        Assert.Equal(0, reads.Told);
     }
 
     [Fact]
@@ -89,7 +114,7 @@ public sealed class UserAuthenticationTests
     {
         using var ui = new UiThread();
         var reads = new StandIn();
-        var authentication = WinUserAuthentication.Start(ui.Dispatcher, () => null, reads.Read);
+        var authentication = WinUserAuthentication.Start(ui.Dispatcher, () => null, reads.Changed, reads.Read);
         reads.Asked[0].SetResult(new Reading(UserConsent.Available, UserConsent.WINBIO_TYPE_FACIAL_FEATURES));
         ui.Until(() => authentication.Started.IsCompleted, "the first read");
         Assert.Equal(Biometry.WindowsHelloFace, authentication.Biometry);
@@ -107,6 +132,8 @@ public sealed class UserAuthenticationTests
         Assert.False(authentication.CanAuthenticate);
         Assert.Equal(Biometry.None, authentication.Biometry);
         Assert.Equal(3, authentication.Reads);
+        // Told as the first read found the face, and as the last found it gone; the second changed nothing.
+        Assert.Equal(2, reads.Told);
     }
 
     [Fact]
@@ -114,7 +141,7 @@ public sealed class UserAuthenticationTests
     {
         using var ui = new UiThread();
         var reads = new StandIn();
-        var authentication = WinUserAuthentication.Start(ui.Dispatcher, () => null, reads.Read);
+        var authentication = WinUserAuthentication.Start(ui.Dispatcher, () => null, reads.Changed, reads.Read);
         reads.Asked[0].SetResult(new Reading(null, 0));
         ui.Until(() => authentication.Started.IsCompleted, "the first read");
         Assert.False(authentication.CanAuthenticate);
@@ -137,7 +164,7 @@ public sealed class UserAuthenticationTests
         {
             owners++;
             return null;
-        }, reads.Read);
+        }, reads.Changed, reads.Read);
 
         // Biometry only: unavailable at once, nothing read.
         var biometryOnly = authentication.AuthenticateAsync("unlock your journal", biometricsOnly: true);
@@ -169,7 +196,7 @@ public sealed class UserAuthenticationTests
     {
         using var ui = new UiThread();
         var reads = new StandIn();
-        var authentication = WinUserAuthentication.Start(ui.Dispatcher, () => null, reads.Read);
+        var authentication = WinUserAuthentication.Start(ui.Dispatcher, () => null, reads.Changed, reads.Read);
         reads.Asked[0].SetResult(new Reading(UserConsent.Available, UserConsent.WINBIO_TYPE_FINGERPRINT));
         ui.Until(() => authentication.Started.IsCompleted, "the first read");
         _ = authentication.Refresh();
@@ -179,6 +206,7 @@ public sealed class UserAuthenticationTests
         // The read under way answers after the end: it changes nothing, and none follows.
         reads.Asked[1].SetResult(new Reading(UserConsent.Available, UserConsent.WINBIO_TYPE_FINGERPRINT));
         _ = ui.Dispatcher.RunPending();
+        Assert.Equal(1, reads.Told);
         Assert.True(authentication.Refresh().IsCompleted);
         Assert.Equal(2, reads.Asked.Count);
         Assert.False(authentication.CanAuthenticate);
