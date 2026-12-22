@@ -375,9 +375,14 @@ public sealed partial class LinuxPlatform : IPlatform
         {
             text = exception.GetType().FullName ?? "an exception";
         }
+        Log($"{what}: {text}");
+    }
+
+    private static void Log(string text)
+    {
         try
         {
-            Console.Error.WriteLine($"cis: {what}: {text}");
+            Console.Error.WriteLine($"cis: {text}");
         }
         catch (Exception)
         {
