@@ -425,7 +425,9 @@ internal sealed partial class WindowScript(InputDevices devices) : IApplication,
             && momentum.Skip(1).SkipLast(1).All(s => s.Phase == GesturePhase.Changed) && momentum.All(s => s.Position == gesture[^1].Position),
             $"the momentum follows as a gesture of its own where the fingers lifted: {DescribeScrolls()}");
         var thrown = momentum.Sum(s => s.Delta.Y);
-        Check(thrown is > 450 and <= 500 && momentum.All(s => s.Delta.Y >= 0 && s.Delta.X == 0) && !view.HasMomentum,
+        // The speed thrown at is measured from the events' times, which a busy machine puts a little off 10 ms either
+        // way (500.3 seen once), so the distance is held to a tenth of the nominal on both sides.
+        Check(thrown is > 450 and < 550 && momentum.All(s => s.Delta.Y >= 0 && s.Delta.X == 0) && !view.HasMomentum,
             $"it coasts on about {2000 * KineticScroll.TimeConstant} the way the fingers went, then stops: {thrown}");
 
         Step("a press stops the momentum");
