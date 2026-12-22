@@ -141,7 +141,8 @@ public sealed partial class LinuxPlatform
     {
         for (var i = _views.Count - 1; i >= 0; i--)
         {
-            if (_views[i].IsMapped) return _views[i];
+            // A popup window is never activated: it takes no keyboard.
+            if (_views[i] is { IsMapped: true, Kind: not WindowKind.Popup } view) return view;
         }
         return null;
     }

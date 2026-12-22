@@ -29,7 +29,7 @@ public sealed partial class LinuxPlatform
     {
         public string Name { get; } = LinuxApp.Name;
 
-        public IReadOnlyList<IAtspiWindow> Windows => platform._views;
+        public IReadOnlyList<IAtspiWindow> Windows => platform._windows;
 
         public IClipboard? Clipboard => platform._wayland?.Clipboard;
 

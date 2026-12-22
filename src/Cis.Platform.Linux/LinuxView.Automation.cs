@@ -37,6 +37,7 @@ internal sealed partial class LinuxView : IViewInput
     public InputFocus TakeFocus()
     {
         ObjectDisposedException.ThrowIf(_closed, this);
+        if (Kind == WindowKind.Popup) throw new InvalidOperationException("A popup window never takes the keyboard: its owner keeps it.");
         if (_keyboard) return InputFocus.Platform;
         _platform.ReleaseHeldFocus(this);
         _heldFocus = true;
