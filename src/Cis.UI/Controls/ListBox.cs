@@ -47,6 +47,9 @@ public class ListBox<T> : VirtualList<T>
     // Kept between uses, for finding the items still there after some went.
     private HashSet<object?>? _present;
     private List<T>? _kept;
+    // The item to scroll to at the next layout (ScrollItemIntoView).
+    private T _toShow = default!;
+    private bool _showsItem;
 
     /// <param name="items">The items, followed until the list is disposed.</param>
     /// <param name="createContent">Makes what a row shows for the item the signal holds.</param>
@@ -213,6 +216,27 @@ public class ListBox<T> : VirtualList<T>
         _version.Value++;
         if (tellLater) _wentWithItems.Value++;
         else SelectionChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Scrolls as little as needed to show <paramref name="item"/> when the rows are next arranged, so that it can be
+    /// asked for before the list has been laid out (or right after its items changed); nothing for an item that isn't
+    /// among the items then. A later call takes its place.
+    /// </summary>
+    public void ScrollItemIntoView(T item)
+    {
+        _toShow = item;
+        _showsItem = true;
+        InvalidateArrange();
+    }
+
+    private protected override int IndexToShow()
+    {
+        if (!_showsItem) return -1;
+        var index = IndexOfItem(_toShow);
+        _toShow = default!;
+        _showsItem = false;
+        return index;
     }
 
     /// <summary>The index of <paramref name="item"/> among the items, by its key; -1 if it isn't one of them.</summary>

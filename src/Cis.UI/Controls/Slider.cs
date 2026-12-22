@@ -237,7 +237,7 @@ public class Slider : Element
         new(float.IsFinite(available.Width) ? available.Width : DefaultWidth, DefaultHeight);
 
     /// <summary>Where the thumb's center travels, in the slider's coordinates: from <c>Start</c> to <c>Start + Length</c>.</summary>
-    private (float Start, float Length, float CenterY) Track()
+    private protected (float Start, float Length, float CenterY) Track()
     {
         var content = ContentBounds;
         var start = content.X + (ThumbSize / 2);
@@ -250,7 +250,7 @@ public class Slider : Element
         return range <= 0 ? 0 : (float)Math.Clamp((_value - _minimum) / range, 0, 1);
     }
 
-    private float ThumbCenterX()
+    private protected float ThumbCenterX()
     {
         var (start, length, _) = Track();
         return start + (Fraction() * length);
