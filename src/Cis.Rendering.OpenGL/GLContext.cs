@@ -6,8 +6,8 @@ using Cis.Interop.Linux;
 namespace Cis.Rendering.OpenGL;
 
 /// <summary>
-/// An OpenGL 4.5 core context on an EGL display, with what is made on it once: the program, the vertex array that
-/// feeds it and the fixed-function state. A renderer has one to itself while it lives (<see cref="GLDevice"/>); when
+/// An OpenGL 4.5 core context on an EGL display, with what is made on it once: the programs, the vertex array that
+/// feeds them and the fixed-function state. A renderer has one to itself while it lives (<see cref="GLDevice"/>); when
 /// the renderer is disposed, the context goes back to its display for the next renderer there
 /// (<see cref="EglDisplay.KeepIdleContext"/>) rather than being destroyed.
 /// </summary>
@@ -30,8 +30,8 @@ namespace Cis.Rendering.OpenGL;
 /// A display keeps its idle contexts until the last renderer on it lets go of it, when they are destroyed before the
 /// display is terminated (a Wayland display must be before its connection closes). A context comes back only as it
 /// was made: not lost, with no error or complaint pending, every GL object the renderer made deleted (by its backend),
-/// the program and vertex array still bound, and the fixed-function state the backend sets for each pass left to the
-/// next renderer to set again. Every context on a display is made with the same config for its kind (window or
+/// the vertex array still bound, and the program in use and the fixed-function state the backend sets for each pass
+/// left to the next renderer to set again. Every context on a display is made with the same config for its kind (window or
 /// offscreen) and debugging, which are what an idle context is matched on.
 /// </para>
 /// <para>
@@ -67,6 +67,7 @@ internal sealed unsafe class GLContext
     // A 1 x 1 pbuffer made current with the context where the display can't make a context current without a surface.
     private nint _idleSurface;
     private uint _program;
+    private uint _replacingProgram;
     private uint _vertexArray;
     private GCHandle _self;
     private readonly List<string>? _complaints;
@@ -98,10 +99,13 @@ internal sealed unsafe class GLContext
     /// <summary>Whether the context was asked to be a debug context (for tests), whether or not the driver made one.</summary>
     public bool IsDebug { get; }
 
-    /// <summary>The program that draws every instance (<see cref="Shaders"/>), bound for good.</summary>
+    /// <summary>The program that draws the instances that blend (<see cref="Shaders.FragmentStage"/>).</summary>
     public uint Program => _program;
 
-    /// <summary>The vertex array that feeds it the instances' bounds and offsets, bound for good.</summary>
+    /// <summary>The program that draws the instances that replace (<see cref="Shaders.ReplacingStage"/>).</summary>
+    public uint ReplacingProgram => _replacingProgram;
+
+    /// <summary>The vertex array that feeds both the instances' bounds and offsets, bound for good.</summary>
     public uint VertexArray => _vertexArray;
 
     /// <summary>The alignment of a storage block's range in a buffer (<c>GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT</c>).</summary>
@@ -128,7 +132,7 @@ internal sealed unsafe class GLContext
     /// </summary>
     public bool IsCurrent => s_current == this;
 
-    /// <summary>How long the process's first context took to compile and link the program.</summary>
+    /// <summary>How long the process's first context took to compile and link the programs.</summary>
     public static TimeSpan CompileTime
     {
         get
@@ -138,10 +142,10 @@ internal sealed unsafe class GLContext
     }
 
     /// <summary>
-    /// Makes a context on <paramref name="display"/> with <paramref name="config"/>, sets it up and makes its program
+    /// Makes a context on <paramref name="display"/> with <paramref name="config"/>, sets it up and makes its programs
     /// (with the OpenGL API bound on this thread); null when the driver makes no OpenGL 4.5 core context with it. A
     /// display without <c>EGL_KHR_surfaceless_context</c> (<paramref name="surfaceless"/>) needs a pbuffer for the
-    /// context to be current on, which the config then makes. Throws if the program doesn't compile, which is a bug in
+    /// context to be current on, which the config then makes. Throws if a program doesn't compile, which is a bug in
     /// <see cref="Shaders.Source"/>.
     /// </summary>
     public static GLContext? TryCreate(EglDisplay display, nint config, bool surfaceless, bool debug)
@@ -215,7 +219,7 @@ internal sealed unsafe class GLContext
     }
 
     /// <summary>
-    /// With the context current: checks that it is 4.5 core, gets the functions, and makes the program, the vertex array
+    /// With the context current: checks that it is 4.5 core, gets the functions, and makes the programs, the vertex array
     /// and the state. False when the context is older than 4.5 or not core.
     /// </summary>
     private bool Initialize()
@@ -261,7 +265,8 @@ internal sealed unsafe class GLContext
         GL.glPixelStorei(GL.GL_PACK_ALIGNMENT, 1);
 
         var started = Stopwatch.GetTimestamp();
-        _program = BuildProgram(out _);
+        _program = BuildProgram(Shaders.FragmentStage, out _);
+        _replacingProgram = BuildProgram(Shaders.ReplacingStage, out _);
         lock (s_compileLock) s_compileTime ??= Stopwatch.GetElapsedTime(started);
         GL.glUseProgram(_program);
 
@@ -287,17 +292,19 @@ internal sealed unsafe class GLContext
     }
 
     /// <summary>
-    /// Compiles both stages of <see cref="Shaders.Source"/> and links them, with the context current; the info logs of
-    /// the compiler and linker are given in <paramref name="log"/> (empty when they had nothing to say). Throws with
-    /// the log when either fails, which is a bug in the source.
+    /// Compiles the vertex stage of <see cref="Shaders.Source"/> and the fragment stage defined by
+    /// <paramref name="fragmentStage"/> (<see cref="Shaders.FragmentStage"/> or <see cref="Shaders.ReplacingStage"/>)
+    /// and links them, with the context current; the info logs of the compiler and linker are given in
+    /// <paramref name="log"/> (empty when they had nothing to say). Throws with the log when either fails, which is a
+    /// bug in the source.
     /// </summary>
-    internal static uint BuildProgram(out string log)
+    internal static uint BuildProgram(string fragmentStage, out string log)
     {
         var vertex = Compile(GL.GL_VERTEX_SHADER, Shaders.VertexStage, out var vertexLog);
         uint fragment;
         try
         {
-            fragment = Compile(GL.GL_FRAGMENT_SHADER, Shaders.FragmentStage, out var fragmentLog);
+            fragment = Compile(GL.GL_FRAGMENT_SHADER, fragmentStage, out var fragmentLog);
             vertexLog += fragmentLog;
         }
         catch
@@ -321,7 +328,7 @@ internal sealed unsafe class GLContext
         if (linked == 0)
         {
             GL.glDeleteProgram(program);
-            throw new InvalidOperationException($"The renderer's GLSL program doesn't link:\n{linkLog}");
+            throw new InvalidOperationException($"The renderer's GLSL program ({fragmentStage.Trim()}) doesn't link:\n{linkLog}");
         }
         return program;
     }
@@ -345,7 +352,7 @@ internal sealed unsafe class GLContext
         if (compiled == 0)
         {
             GL.glDeleteShader(shader);
-            throw new InvalidOperationException($"The renderer's GLSL ({(stage == GL.GL_VERTEX_SHADER ? "vertex" : "fragment")} stage) doesn't compile:\n{log}");
+            throw new InvalidOperationException($"The renderer's GLSL ({define.Trim()}) doesn't compile:\n{log}");
         }
         return shader;
     }
@@ -550,7 +557,7 @@ internal sealed unsafe class GLContext
         _idleSurface = 0;
         if (_context != 0) _ = Egl.eglDestroyContext(_display.Handle, _context);
         _context = 0;
-        _program = _vertexArray = 0;
+        _program = _replacingProgram = _vertexArray = 0;
         if (_self.IsAllocated) _self.Free();
     }
 }

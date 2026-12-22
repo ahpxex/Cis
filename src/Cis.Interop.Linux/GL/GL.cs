@@ -291,9 +291,9 @@ internal static unsafe partial class GL
     private static delegate* unmanaged<uint, int, int*, byte*, void> s_glGetProgramInfoLog;
     private static delegate* unmanaged<uint, void> s_glDeleteProgram;
     private static delegate* unmanaged<uint, void> s_glUseProgram;
-    private static delegate* unmanaged<int, float, float, void> s_glUniform2f;
-    private static delegate* unmanaged<int, uint, void> s_glUniform1ui;
-    private static delegate* unmanaged<int, int, void> s_glUniform1i;
+    private static delegate* unmanaged<uint, int, float, float, void> s_glProgramUniform2f;
+    private static delegate* unmanaged<uint, int, uint, void> s_glProgramUniform1ui;
+    private static delegate* unmanaged<uint, int, int, void> s_glProgramUniform1i;
     private static delegate* unmanaged<uint, uint, byte*, uint> s_glGetProgramResourceIndex;
     private static delegate* unmanaged<uint, uint, uint, int, uint*, int, int*, int*, void> s_glGetProgramResourceiv;
     private static delegate* unmanaged<uint, uint, byte*, int> s_glGetProgramResourceLocation;
@@ -375,9 +375,9 @@ internal static unsafe partial class GL
         s_glGetProgramInfoLog = (delegate* unmanaged<uint, int, int*, byte*, void>)get("glGetProgramInfoLog");
         s_glDeleteProgram = (delegate* unmanaged<uint, void>)get("glDeleteProgram");
         s_glUseProgram = (delegate* unmanaged<uint, void>)get("glUseProgram");
-        s_glUniform2f = (delegate* unmanaged<int, float, float, void>)get("glUniform2f");
-        s_glUniform1ui = (delegate* unmanaged<int, uint, void>)get("glUniform1ui");
-        s_glUniform1i = (delegate* unmanaged<int, int, void>)get("glUniform1i");
+        s_glProgramUniform2f = (delegate* unmanaged<uint, int, float, float, void>)get("glProgramUniform2f");
+        s_glProgramUniform1ui = (delegate* unmanaged<uint, int, uint, void>)get("glProgramUniform1ui");
+        s_glProgramUniform1i = (delegate* unmanaged<uint, int, int, void>)get("glProgramUniform1i");
         s_glGetProgramResourceIndex = (delegate* unmanaged<uint, uint, byte*, uint>)get("glGetProgramResourceIndex");
         s_glGetProgramResourceiv = (delegate* unmanaged<uint, uint, uint, int, uint*, int, int*, int*, void>)get("glGetProgramResourceiv");
         s_glGetProgramResourceLocation = (delegate* unmanaged<uint, uint, byte*, int>)get("glGetProgramResourceLocation");
@@ -467,9 +467,9 @@ internal static unsafe partial class GL
     [MethodImpl(MethodImplOptions.AggressiveInlining)] public static void glGetProgramInfoLog(uint program, int size, int* length, byte* log) => s_glGetProgramInfoLog(program, size, length, log);
     [MethodImpl(MethodImplOptions.AggressiveInlining)] public static void glDeleteProgram(uint program) => s_glDeleteProgram(program);
     [MethodImpl(MethodImplOptions.AggressiveInlining)] public static void glUseProgram(uint program) => s_glUseProgram(program);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] public static void glUniform2f(int location, float x, float y) => s_glUniform2f(location, x, y);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] public static void glUniform1ui(int location, uint value) => s_glUniform1ui(location, value);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] public static void glUniform1i(int location, int value) => s_glUniform1i(location, value);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] public static void glProgramUniform2f(uint program, int location, float x, float y) => s_glProgramUniform2f(program, location, x, y);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] public static void glProgramUniform1ui(uint program, int location, uint value) => s_glProgramUniform1ui(program, location, value);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] public static void glProgramUniform1i(uint program, int location, int value) => s_glProgramUniform1i(program, location, value);
     [MethodImpl(MethodImplOptions.AggressiveInlining)] public static uint glGetProgramResourceIndex(uint program, uint programInterface, byte* name) => s_glGetProgramResourceIndex(program, programInterface, name);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

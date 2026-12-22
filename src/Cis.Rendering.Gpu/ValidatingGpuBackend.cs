@@ -10,18 +10,26 @@ namespace Cis.Rendering;
 /// <remarks>
 /// It checks that handles are live (made and not yet released), that a frame is begun before it encodes and passes
 /// are begun before they draw and never nest, that each pass binds a pipeline and a texture before its first draw,
-/// that no pass reads the texture it draws into, that draws stay within the flush's instances, and that uploads and
-/// draw data come between passes. The sets of live handles stop growing once the renderer has made the most it keeps,
-/// so steady-state frames allocate nothing here either.
+/// that no pass reads the texture it draws into, that draws stay within the flush's instances, that the instances
+/// drawn replacing are of the kinds <see cref="IGpuBackend.SetPipeline"/> allows, and that uploads and draw data come
+/// between passes. The sets of live handles, and what is kept of each flush's instances, stop growing once the renderer
+/// has made the most it keeps, so steady-state frames allocate nothing here either.
 /// </remarks>
 internal sealed class ValidatingGpuBackend(IGpuBackend inner) : IGpuBackend
 {
+    // The kinds of the instances that may be drawn replacing.
+    private const uint FullSolid = (uint)CoverageKind.Full | ((uint)PaintKind.Solid << 8);
+    private const uint FullTexture = (uint)CoverageKind.Full | ((uint)PaintKind.Texture << 8);
+
     private readonly HashSet<nint> _textures = new();
     private readonly HashSet<nint> _uploadBuffers = new();
     private bool _inFrame;
     private bool _inPass;
     private nint _target;
     private bool _pipelineSet;
+    private bool _replacing;
+    // Whether each instance of the flush may be drawn replacing.
+    private bool[] _replaceable = [];
     private nint _texture;
     private int _instanceCount = -1;
     // The display's image for this frame, live until the frame is submitted.
@@ -138,6 +146,13 @@ internal sealed class ValidatingGpuBackend(IGpuBackend inner) : IGpuBackend
         if (_inPass) Fail("draw data was set inside a pass");
         if (clips.Length == 0) Fail("draw data was set with no clip node, which the shader reads even when no instance does");
         _instanceCount = instances.Length;
+        if (_replaceable.Length < instances.Length) Array.Resize(ref _replaceable, Math.Max(instances.Length, _replaceable.Length * 2));
+        for (var i = 0; i < instances.Length; i++)
+        {
+            ref readonly var instance = ref instances[i];
+            _replaceable[i] = instance.Clip < 0
+                && instance.Kind is FullSolid or FullTexture;
+        }
         inner.SetDrawData(instances, clips);
     }
 
@@ -159,6 +174,7 @@ internal sealed class ValidatingGpuBackend(IGpuBackend inner) : IGpuBackend
     {
         if (!_inPass) Fail("a pipeline was set outside a pass");
         _pipelineSet = true;
+        _replacing = replace;
         inner.SetPipeline(replace);
     }
 
@@ -178,6 +194,13 @@ internal sealed class ValidatingGpuBackend(IGpuBackend inner) : IGpuBackend
         if (_texture == 0) Fail("a pass drew before it bound a texture");
         if (count <= 0 || start < 0 || start + count > _instanceCount)
             Fail($"a draw of instances {start} to {start + count} is outside the flush's {_instanceCount}");
+        if (_replacing)
+        {
+            for (var i = start; i < start + count; i++)
+            {
+                if (!_replaceable[i]) Fail($"instance {i}, drawn replacing, isn't an unclipped full-coverage solid or texture paint");
+            }
+        }
         inner.Draw(start, count);
     }
 

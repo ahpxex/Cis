@@ -5,16 +5,18 @@ using Cis.Interop.Linux;
 namespace Cis.Rendering.OpenGL.Tests;
 
 /// <summary>
-/// The GLSL compiles and links on the driver without a word from the compiler, and the C# mirrors of its structs, and
-/// the locations the backend binds by number, match what the linker chose, read back through the program's interface
-/// queries (<c>glGetProgramResourceiv</c>).
+/// Both programs of the GLSL compile and link on the driver without a word from the compiler, and the C# mirrors of its
+/// structs, and the locations the backend binds by number, match what the linker chose, read back through the programs'
+/// interface queries (<c>glGetProgramResourceiv</c>).
 /// </summary>
 public sealed unsafe class ShaderTests
 {
-    [Fact]
-    public void Both_stages_compile_and_link_without_a_word_from_the_compiler()
+    [Theory]
+    [InlineData(Shaders.FragmentStage)]
+    [InlineData(Shaders.ReplacingStage)]
+    public void Each_program_compiles_and_links_without_a_word_from_the_compiler(string fragmentStage)
     {
-        UsingProgram((program, log, time) =>
+        UsingProgram(fragmentStage, (program, log, time) =>
         {
             // Counted in the first frame's budget (roadmap 2.1): told, to decide whether linked programs are kept.
             TestContext.Current.TestOutputHelper?.WriteLine($"Compiling and linking took {time.TotalMilliseconds:F1} ms.");
@@ -47,7 +49,7 @@ public sealed unsafe class ShaderTests
             new("pad", At(&i.Opacity, &i) + 4, GL.GL_UNSIGNED_INT),
             new("offset", At(&i.Offset, &i), GL.GL_INT_VEC2),
         };
-        UsingProgram((program, _, _) =>
+        UsingProgram(Shaders.FragmentStage, (program, _, _) =>
         {
             Assert.Equal(expected, expected.Select(m => Read(program, "instances[0]." + m.Name, out _) with { Name = m.Name }).ToArray());
             Assert.Equal(GpuInstance.Size, Stride(program, "instances[0].bounds"));
@@ -67,20 +69,24 @@ public sealed unsafe class ShaderTests
             new("rect", At(&c.Rect, &c), GL.GL_FLOAT_VEC4),
             new("radii", At(&c.Radii, &c), GL.GL_FLOAT_VEC4),
         };
-        UsingProgram((program, _, _) =>
+        UsingProgram(Shaders.FragmentStage, (program, _, _) =>
         {
             Assert.Equal(expected, expected.Select(m => Read(program, "clips[0]." + m.Name, out _) with { Name = m.Name }).ToArray());
             Assert.Equal(GpuClip.Size, Stride(program, "clips[0].inv"));
         });
     }
 
-    [Fact]
-    public void The_storage_blocks_uniforms_and_attributes_are_where_the_backend_binds_them()
+    [Theory]
+    [InlineData(Shaders.FragmentStage)]
+    [InlineData(Shaders.ReplacingStage)]
+    public void The_storage_blocks_uniforms_and_attributes_are_where_the_backend_binds_them(string fragmentStage)
     {
-        UsingProgram((program, _, _) =>
+        var replacing = fragmentStage == Shaders.ReplacingStage;
+        UsingProgram(fragmentStage, (program, _, _) =>
         {
             Assert.Equal((int)Shaders.InstanceBinding, Property(program, GL.GL_SHADER_STORAGE_BLOCK, "Instances", GL.GL_BUFFER_BINDING));
-            Assert.Equal((int)Shaders.ClipBinding, Property(program, GL.GL_SHADER_STORAGE_BLOCK, "Clips", GL.GL_BUFFER_BINDING));
+            // The replacing program reads no clip node and no mask: they aren't in it.
+            if (!replacing) Assert.Equal((int)Shaders.ClipBinding, Property(program, GL.GL_SHADER_STORAGE_BLOCK, "Clips", GL.GL_BUFFER_BINDING));
             Assert.Equal(Shaders.TargetSizeUniform, Location(program, GL.GL_UNIFORM, "targetSize"));
             Assert.Equal(Shaders.BaseInstanceUniform, Location(program, GL.GL_UNIFORM, "baseInstance"));
             Assert.Equal(Shaders.FlipRowsUniform, Location(program, GL.GL_UNIFORM, "flipRows"));
@@ -88,7 +94,8 @@ public sealed unsafe class ShaderTests
             Assert.Equal((int)Shaders.OffsetAttribute, Location(program, GL.GL_PROGRAM_INPUT, "offset"));
             Assert.Equal(GL.GL_INT_VEC4, (uint)Property(program, GL.GL_PROGRAM_INPUT, "bounds", GL.GL_TYPE));
             Assert.Equal(GL.GL_INT_VEC2, (uint)Property(program, GL.GL_PROGRAM_INPUT, "offset", GL.GL_TYPE));
-            Assert.Equal(GL.GL_SAMPLER_2D, (uint)Property(program, GL.GL_UNIFORM, "tex", GL.GL_TYPE));
+            if (!replacing) Assert.Equal(GL.GL_SAMPLER_2D, (uint)Property(program, GL.GL_UNIFORM, "masks", GL.GL_TYPE));
+            Assert.Equal(GL.GL_SAMPLER_2D, (uint)Property(program, GL.GL_UNIFORM, "images", GL.GL_TYPE));
         });
     }
 
@@ -97,14 +104,17 @@ public sealed unsafe class ShaderTests
     /// <summary>Where <paramref name="field"/> is in the struct at <paramref name="start"/>.</summary>
     private static int At(void* field, void* start) => (int)((byte*)field - (byte*)start);
 
-    /// <summary>Compiles and links the program on a context of its own and hands it, its logs and the time it took to <paramref name="test"/>.</summary>
-    private static void UsingProgram(Action<uint, string, TimeSpan> test)
+    /// <summary>
+    /// Compiles and links the program with <paramref name="fragmentStage"/> on a context of its own and hands it, its
+    /// logs and the time it took to <paramref name="test"/>.
+    /// </summary>
+    private static void UsingProgram(string fragmentStage, Action<uint, string, TimeSpan> test)
     {
         Gpu.Require();
         using var device = GLDevice.TryCreate(null, debug: true) ?? throw new InvalidOperationException("EGL made no context this time.");
         using var current = device.Use();
         var started = Stopwatch.GetTimestamp();
-        var program = GLContext.BuildProgram(out var log);
+        var program = GLContext.BuildProgram(fragmentStage, out var log);
         var time = Stopwatch.GetElapsedTime(started);
         try
         {

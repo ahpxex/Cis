@@ -2,9 +2,9 @@ namespace Cis.Rendering.OpenGL;
 
 /// <summary>
 /// The renderer's GLSL 4.50 source, compiled at run time by the driver: the same program as the Metal renderer's
-/// <c>Shaders.Source</c> and the Direct3D 11 renderer's HLSL, section for section and computing the same values (the
-/// calls are arranged differently for Mesa's llvmpipe, see the remarks), so a change to one is made to the others, and
-/// all three are held to the same reference snapshots.
+/// <c>Shaders.Source</c> and the Direct3D 11 renderer's HLSL, section for section and computing the same values (laid
+/// out differently for Mesa's llvmpipe, with a small second program for the draws that replace, see the remarks), so a
+/// change to one is made to the others, and all three are held to the same reference snapshots.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -14,11 +14,12 @@ namespace Cis.Rendering.OpenGL;
 /// however the quad around it is cut by damage, layers or clip windows.
 /// </para>
 /// <para>
-/// Where the languages differ: one source holds both stages, compiled twice with <see cref="VertexStage"/> or
-/// <see cref="FragmentStage"/> defined after the <c>#version</c> line. GL 4.5 core guarantees shader storage blocks only
-/// in the fragment stage (the vertex stage's minimum is 0), so the vertex shader reads the two members it needs,
-/// <c>bounds</c> and <c>offset</c>, as per-instance integer attributes from the same buffer (<see cref="BoundsAttribute"/>,
-/// <see cref="OffsetAttribute"/>), and the fragment shader reads the whole instance from the storage block.
+/// Where the languages differ: one source holds both stages, each compiled with <see cref="VertexStage"/> or
+/// <see cref="FragmentStage"/> (or <see cref="ReplacingStage"/>, see below) defined after the <c>#version</c> line. GL
+/// 4.5 core guarantees shader storage blocks only in the fragment stage (the vertex stage's minimum is 0), so the vertex
+/// shader reads the two members it needs, <c>bounds</c> and <c>offset</c>, as per-instance integer attributes from the
+/// same buffer (<see cref="BoundsAttribute"/>, <see cref="OffsetAttribute"/>), and the fragment shader reads the whole
+/// instance from the storage block.
 /// <c>gl_InstanceID</c> counts from 0 whatever instance a draw starts at (the draw's base instance moves only the
 /// attributes), so the draw's first instance comes in a uniform, as HLSL's comes in its constant buffer. Textures are
 /// read with <c>texelFetch</c>, by texel, as Metal's <c>read</c> and HLSL's <c>Load</c> are.
@@ -32,20 +33,37 @@ namespace Cis.Rendering.OpenGL;
 /// it (<see cref="FlipRowsUniform"/>) both are turned over.
 /// </para>
 /// <para>
-/// The calls are arranged for llvmpipe, Mesa's software driver (CI, virtual machines, machines without a GPU). It
-/// compiles the fragment shader with LLVM at the first draw with each combination of pipeline state (blending or
-/// replacing, the target's and the bound texture's formats; twice for replacing), so on a machine whose Mesa disk
-/// cache doesn't have them yet the first frame waits for several such compiles. Each inlines every call and runs both
-/// sides of every branch under a mask, so what it costs is the code at each call site. The arithmetic is MSL's, but:
-/// the cases made of rounded rectangles and box shadows evaluate them first, in one loop, and then combine them as
-/// MSL's cases do (MSL's main calls <c>rounded_rect</c> at six places and <c>box_shadow</c> at two), so
-/// <c>rounded_rect</c> is reached from two call sites (that loop and the clip nodes'); the corners of a rounded
-/// rectangle and the caps of an arc go one at a time through one call of <c>corner</c> and <c>arc_cap</c>, in loops
-/// over a bit set of what is left, which the compiler can't unroll back into four or two copies; <c>arc_cap</c> is
-/// two slabs for either kind of cap; and <c>half_plane</c>, <c>slab</c>, <c>corner</c> and <c>below</c> pick their
-/// result by selection rather than early returns. That took the fragment shader from about 12100 to 5200 machine
-/// instructions per compile (Mesa 25.2, arm64), and the compiles before the first frame to well under half (roadmap
-/// 2.3, item 11). Each function's comment says where it differs from MSL's and why that gives the same values.
+/// The source is laid out for llvmpipe, Mesa's software driver (CI, virtual machines, machines without a GPU). It
+/// compiles the fragment shader with LLVM at the first draw with each combination of pipeline state it hasn't compiled
+/// yet: whether the draw blends, the target's format, and the format of each texture the shader reads and whether its
+/// sides are powers of two (twice for a draw that doesn't blend, once for the pixels a triangle covers wholly). Each
+/// compile inlines every call and runs both sides of every branch under a mask, so it costs what the code at every call
+/// site comes to, and the first frame waits for every state it draws with. Its disk cache doesn't save that: it is
+/// empty on a machine's first run, and on later runs Mesa 25.2 and 26.2 often missed variants in it, the blending ones
+/// most (roadmap 2.3, item 11). So the backend keeps the states few, and the code each one compiles small.
+/// </para>
+/// <para>
+/// The states: the instances drawn replacing are only the frame's background and the finished frame copied to the
+/// window, which the core draws with full coverage, no clip and a solid or texture paint
+/// (<see cref="IGpuBackend.SetPipeline"/>), so the replacing pipeline is a program of its own (<see cref="ReplacingStage"/>)
+/// whose fragment shader is the few lines of <c>main</c> those instances reach, the same values for them. And the
+/// textures are read from two units, <c>masks</c> for R8 and <c>images</c> for the rest (all RGBA8 to GL), the one a
+/// draw doesn't read holding that unit's empty texture: as one unit, the mask atlas and the color atlas made two states
+/// of every pipeline that reads either; as two, every draw of atlas pages or of no texture is one state. The first frame
+/// so compiles the uber-shader once, blending, and the small replacing shader for the frame and for the window, where
+/// it compiled the uber-shader six times.
+/// </para>
+/// <para>
+/// The code: the arithmetic is MSL's, but the cases made of rounded rectangles and box shadows evaluate them first, in
+/// one loop, and then combine them as MSL's cases do (MSL's main calls <c>rounded_rect</c> at six places and
+/// <c>box_shadow</c> at two), so <c>rounded_rect</c> is reached from two call sites (that loop and the clip nodes');
+/// the corners of a rounded rectangle and the caps of an arc go one at a time through one call of <c>corner</c> and
+/// <c>arc_cap</c>, in loops over a bit set of what is left, which the compiler can't unroll back into four or two
+/// copies; <c>arc_cap</c> is two slabs for either kind of cap; and <c>half_plane</c>, <c>slab</c>, <c>corner</c> and
+/// <c>below</c> pick their result by selection rather than early returns. That took the fragment shader from about
+/// 12100 to 5200 machine instructions per compile (Mesa 25.2, arm64; 14600 to 7100 on x86-64 with AVX2), and each
+/// compile to under half the time. Each function's comment says where it differs from MSL's and why that gives the
+/// same values.
 /// </para>
 /// <para>
 /// <see cref="GpuInstance"/> and <see cref="GpuClip"/> mirror the structs here byte for byte under the <c>std430</c>
@@ -64,6 +82,9 @@ internal static class Shaders
     /// <summary>Defined for the fragment stage's compilation.</summary>
     public const string FragmentStage = "#define CIS_FRAGMENT 1\n";
 
+    /// <summary>Defined for the replacing pipeline's fragment stage (see the remarks).</summary>
+    public const string ReplacingStage = "#define CIS_REPLACING 1\n";
+
     /// <summary>The vertex attribute that is the instance's <c>bounds</c>.</summary>
     public const uint BoundsAttribute = 0;
 
@@ -76,8 +97,11 @@ internal static class Shaders
     /// <summary>The storage block binding of the clip nodes.</summary>
     public const uint ClipBinding = 1;
 
-    /// <summary>The texture unit of <c>tex</c>.</summary>
-    public const uint TextureUnit = 0;
+    /// <summary>The texture unit of <c>masks</c>: where an R8 texture is bound.</summary>
+    public const uint MaskUnit = 0;
+
+    /// <summary>The texture unit of <c>images</c>: where an RGBA or BGRA texture is bound (as GL's RGBA8).</summary>
+    public const uint ImageUnit = 1;
 
     /// <summary>The location of <c>targetSize</c>: the render target's size in pixels.</summary>
     public const int TargetSizeUniform = 0;
@@ -110,7 +134,7 @@ internal static class Shaders
 
         #endif
 
-        #ifdef CIS_FRAGMENT
+        #if defined(CIS_FRAGMENT) || defined(CIS_REPLACING)
 
         struct Instance {
             ivec4 bounds;    // quad, device pixels: x0, y0, x1, y1
@@ -143,7 +167,9 @@ internal static class Shaders
 
         layout(std430, binding = 0) readonly buffer Instances { Instance instances[]; };
         layout(std430, binding = 1) readonly buffer Clips { ClipNode clips[]; };
-        layout(binding = 0) uniform sampler2D tex;
+        // The texture an instance reads is on the unit for its format, and the other unit holds that one's empty texture.
+        layout(binding = 0) uniform sampler2D masks;    // one byte of coverage a texel: glyph and path masks
+        layout(binding = 1) uniform sampler2D images;   // premultiplied RGBA: bitmaps, color glyphs, layers, the frame
 
         flat in uint instanceIndex;
         layout(location = 0) out vec4 fragColor;
@@ -162,6 +188,26 @@ internal static class Shaders
         #define PAINT_RADIAL 2u
         #define PAINT_BITMAP 3u
         #define PAINT_TEXTURE 4u
+
+        #endif
+
+        #ifdef CIS_REPLACING
+
+        // The replacing pipeline's fragment shader (see the remarks): what main below computes for the only instances
+        // drawn replacing, full coverage with no clip, painted with a solid color (the frame's background) or a texture
+        // (the finished frame copied to the window).
+        void main() {
+            Instance i = instances[instanceIndex];
+            ivec2 row = ivec2(floor(gl_FragCoord.xy));
+            if (flipRows) row.y = int(targetSize.y) - 1 - row.y;
+            ivec2 pixel = row - i.offset;
+            vec4 color = (i.kind >> 8u) == PAINT_TEXTURE ? texelFetch(images, pixel - i.tex.xy, 0) : i.color0;
+            fragColor = color * i.opacity;
+        }
+
+        #endif
+
+        #ifdef CIS_FRAGMENT
 
         const float PI = 3.14159265358979;
         const float PI_2 = 1.57079632679490;
@@ -347,8 +393,8 @@ internal static class Shaders
             int x0 = int(x0f), y0 = int(y0f);
             int xa = clamp(x0, limits.x, limits.y), xb = clamp(x0 + 1, limits.x, limits.y);
             int ya = clamp(y0, limits.z, limits.w), yb = clamp(y0 + 1, limits.z, limits.w);
-            vec4 top = texelFetch(tex, ivec2(xa, ya), 0) * (1 - tx) + texelFetch(tex, ivec2(xb, ya), 0) * tx;
-            vec4 bottom = texelFetch(tex, ivec2(xa, yb), 0) * (1 - tx) + texelFetch(tex, ivec2(xb, yb), 0) * tx;
+            vec4 top = texelFetch(images, ivec2(xa, ya), 0) * (1 - tx) + texelFetch(images, ivec2(xb, ya), 0) * tx;
+            vec4 bottom = texelFetch(images, ivec2(xa, yb), 0) * (1 - tx) + texelFetch(images, ivec2(xb, yb), 0) * tx;
             return top * (1 - ty) + bottom * ty;
         }
 
@@ -402,7 +448,7 @@ internal static class Shaders
                     coverage = quantize(arc(q, gx, gy, i.shape0, i.shape1));
                     break;
                 case COVER_MASK:
-                    coverage = texelFetch(tex, pixel - i.tex.xy + i.tex.zw, 0).r;
+                    coverage = texelFetch(masks, pixel - i.tex.xy + i.tex.zw, 0).r;
                     break;
                 case COVER_SHADOW_OUTSIDE:
                     // Each quantized on its own, as the reference keeps the shadow's and the box's coverage in bytes.
@@ -426,7 +472,7 @@ internal static class Shaders
                     color = sample_bitmap(q, i.paint0, i.paint1, i.tex);
                     break;
                 case PAINT_TEXTURE:
-                    color = texelFetch(tex, pixel - i.tex.xy, 0);
+                    color = texelFetch(images, pixel - i.tex.xy, 0);
                     break;
                 default:
                     color = i.color0;
