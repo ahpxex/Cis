@@ -145,6 +145,27 @@ public class FontLibraryTests
         Assert.Null(new FontLibrary(new TestFontSource()).GetTypeface(FontDescription.Default, 12));
     }
 
+    [Fact]
+    public void Family_names_are_asked_of_the_source_once_sorted_and_a_family_gives_the_faces_that_load()
+    {
+        var source = Source();
+        source.Add("broken", [new FontLocation("/nonexistent/font.ttf", "Missing", "broken")]);
+        var library = new FontLibrary(source);
+        Assert.Null(library.KnownFamilyNames);
+
+        // In order ignoring case, the same whatever the culture.
+        Assert.Equal(["broken", "Cis Match", "Cis Match Variable", "Noto Sans"], library.GetFamilyNames());
+        Assert.Same(library.GetFamilyNames(), library.KnownFamilyNames);
+        Assert.Single(source.Calls, "family names");
+
+        // A family's faces, found without case, each once (the bold instance is the variable face the regular one is);
+        // a family whose faces don't load, or that isn't there, has none.
+        Assert.Equal(["CisMatchVariable-Regular", "CisMatchVariable-Italic"],
+            library.GetFamily("cis match variable").Select(static face => face.PostScriptName));
+        Assert.Empty(library.GetFamily("broken"));
+        Assert.Empty(library.GetFamily("Nothing"));
+    }
+
     [Theory]
     // Emoji by default: color first, though a plain face comes before it.
     [InlineData("Cis Symbols", "😀", 1)]
