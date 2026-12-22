@@ -570,15 +570,44 @@ public sealed class MediaTests
     }
 
     [Fact]
-    public async Task A_camera_that_cant_be_opened_throws_with_gstreamers_reason()
+    public async Task A_camera_that_cant_be_opened_stops_its_session_with_gstreamers_reason()
     {
         RequireGStreamer("filesrc", "decodebin");
         using var ui = new UiThread();
         var media = CreateMedia(ui);
-        media.CameraSource = _ => $"filesrc location=\"/nonexistent/cis-media-tests-{Guid.NewGuid():N}\"";
+        using var asked = new ManualResetEventSlim();
+        media.CameraSource = _ =>
+        {
+            // As long as the system takes to open it: the UI thread goes on.
+            asked.Wait(TestContext.Current.CancellationToken);
+            return $"filesrc location=\"/nonexistent/cis-media-tests-{Guid.NewGuid():N}\"";
+        };
         var surface = new VideoSurface();
-        var refused = await ui.Run(() => Assert.Throws<InvalidOperationException>(() => media.StartCamera(surface, new CameraDevice("gone", "Gone", true))));
-        Assert.False(string.IsNullOrWhiteSpace(refused.Message));
+        var camera = new CameraDevice("gone", "Gone", true);
+        var stopped = 0;
+        var session = await ui.Run(() =>
+        {
+            var started = media.StartCamera(surface, camera);
+            started.Stopped += () => stopped++;
+            return started;
+        });
+        await ui.Run(() =>
+        {
+            Assert.True(session.IsRunning && session.Error is null, "it is on its way");
+            var dropped = media.StartCamera(surface, camera);
+            dropped.Stopped += () => stopped += 100;
+            dropped.Dispose();
+            Assert.False(dropped.IsRunning);
+        });
+        asked.Set();
+        await Until(ui, () => stopped > 0);
+        await ui.Run(() =>
+        {
+            Assert.False(session.IsRunning);
+            Assert.Contains("\"Gone\" can't be opened", session.Error, StringComparison.Ordinal);
+            session.Dispose();
+        });
+        Assert.Equal(1, await ui.Run(() => stopped));
         Assert.False(surface.HasFrame);
         ui.ThrowIfFailed();
     }
@@ -619,6 +648,10 @@ public sealed class MediaTests
     [Fact]
     public async Task A_recording_is_written_as_aac_in_mpeg4_and_reads_back_as_recorded()
     {
+    /// <summary>
+    /// A camera that can't be opened stops its session with GStreamer's reason, the UI thread never waiting on it; and
+    /// one disposed before its turn to open tells nothing.
+    /// </summary>
         RequireRecording();
         using var ui = new UiThread();
         var media = CreateMedia(ui);
