@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Text;
 using Cis.Graphics;
 using Cis.Interop.ObjC;
@@ -14,7 +13,8 @@ namespace Cis.Platform.MacOS;
 /// <para>
 /// Images: PNG and JPEG are decoded by Cis's own decoders. Other bitmap formats the system reads (TIFF, which AppKit
 /// writes for an <c>NSImage</c>, HEIC and the rest) are turned into PNG by <c>NSBitmapImageRep</c> first, off the UI
-/// thread. An image put on the pasteboard is offered as PNG and as TIFF, which older apps read alone.
+/// thread. An image put on the pasteboard is offered as PNG and as TIFF, which older apps read alone, both promised and
+/// encoded on other threads (<see cref="MacPromisedImage"/>), so a large one doesn't hold the UI thread.
 /// </para>
 /// <para>
 /// Files are the items' file URLs (<c>public.file-url</c>), file reference URLs resolved to paths, so several copied
@@ -34,9 +34,8 @@ namespace Cis.Platform.MacOS;
 /// </remarks>
 internal sealed class MacClipboard : IClipboard, IDisposable
 {
-    private const string PngType = "public.png";
+    private const string PngType = MacPromisedImage.PngType;
     private const string JpegType = "public.jpeg";
-    private const string TiffType = "public.tiff";
     private const string TextType = "public.utf8-plain-text";
     internal const string FileUrlType = "public.file-url";
     internal const string HtmlType = "public.html";
@@ -275,10 +274,13 @@ internal sealed class MacClipboard : IClipboard, IDisposable
         content.Validate();
         using var pool = AutoreleasePool.Push();
         // Everything is made before the pasteboard is cleared, so a failure leaves what was there.
-        var items = Items(content);
+        var items = Items(content, out var image);
         Msg.Send(_pasteboard, Sel.Get("clearContents"));
         if (!Msg.SendBool(_pasteboard, Sel.Get("writeObjects:"), items))
+        {
+            image?.Abandon();
             throw new InvalidOperationException("The pasteboard refused the content.");
+        }
     }
 
     /// <summary>
@@ -286,16 +288,34 @@ internal sealed class MacClipboard : IClipboard, IDisposable
     /// the first has every kind but files after the first, each of which has an item of its own, as AppKit writes
     /// <c>NSURL</c>s.
     /// </summary>
-    internal static nint Items(ClipboardContent content)
+    /// <param name="content">What to write.</param>
+    /// <param name="image">
+    /// The image's promise (<see cref="MacPromisedImage"/>), if it has one: the pasteboard ends it once the items are
+    /// written; the caller abandons it if they never are.
+    /// </param>
+    internal static nint Items(ClipboardContent content, out MacPromisedImage? image)
     {
         var items = Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("array"));
         var first = NewItem(items);
-        if (content.Text is { } text) SetString(first, text, TextType);
-        if (content.Image is { } image)
+        image = null;
+        try
         {
-            SetData(first, NSData.Create(PngEncoder.Encode(image, CompressionLevel.Fastest)), PngType);
-            SetData(first, Images.CreateTiff(image), TiffType);
+            if (content.Text is { } text) SetString(first, text, TextType);
+            // Promised, encoded on other threads: a large image would hold the UI thread for tens of milliseconds.
+            if (content.Image is { } bitmap) image = MacPromisedImage.Promise(first, bitmap);
+            AddKinds(items, first, content);
         }
+        catch
+        {
+            image?.Abandon();
+            image = null;
+            throw;
+        }
+        return items;
+    }
+
+    private static void AddKinds(nint items, nint first, ClipboardContent content)
+    {
         if (content.Html is { } html) SetData(first, NSData.Create(Encoding.UTF8.GetBytes(html)), HtmlType);
         if (content.Rtf is { } rtf) SetData(first, NSData.Create(Encoding.Latin1.GetBytes(rtf)), RtfType);
         if (content.Url is { } url) SetString(first, url.AbsoluteUri, UrlType);
@@ -305,7 +325,6 @@ internal sealed class MacClipboard : IClipboard, IDisposable
             var file = Msg.Send(ObjCRuntime.GetClass("NSURL"), Sel.Get("fileURLWithPath:"), NSString.Create(content.Files[i]));
             SetString(i == 0 ? first : NewItem(items), NSString.ToManaged(Msg.Send(file, Sel.Get("absoluteString"))), FileUrlType);
         }
-        return items;
     }
 
     /// <summary>A new pasteboard item, added to <paramref name="items"/> (which keeps it).</summary>

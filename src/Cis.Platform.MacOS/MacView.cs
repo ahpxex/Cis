@@ -1575,7 +1575,11 @@ internal sealed partial class MacView : IPlatformView
         using var pool = AutoreleasePool.Push();
         var session = new MacDragSession(_platform.Dispatcher, drag);
         var native = Msg.Send(_view, Sel.Get("beginDraggingSessionWithItems:event:source:"), session.CreateItems(), _dragFrom, _view);
-        if (native == 0) throw new InvalidOperationException("AppKit didn't start the drag.");
+        if (native == 0)
+        {
+            session.Abandon();
+            throw new InvalidOperationException("AppKit didn't start the drag.");
+        }
         session.Began(native);
         _dragStarted = true;
         return session;
