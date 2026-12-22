@@ -77,19 +77,7 @@ internal sealed class LinuxMedia : IMedia, IDisposable
     public IReadOnlyList<CameraDevice> Cameras => ListCameras(out _);
 
     // The cameras, and why the portal's couldn't be read.
-    private IReadOnlyList<CameraDevice> ListCameras(out string? why)
-    {
-        why = null;
-        var remote = _hasPortalCameras() ? _portalCameras.Acquire(out why) : null;
-        try
-        {
-            return LinuxCameras.Discover(remote);
-        }
-        finally
-        {
-            remote?.Release();
-        }
-    }
+    private IReadOnlyList<CameraDevice> ListCameras(out string? why) => LinuxCameras.Discover(_hasPortalCameras() ? _portalCameras : null, out why);
 
     /// <inheritdoc/>
     public ICameraSession StartCamera(VideoSurface target, CameraDevice? camera = null)

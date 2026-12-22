@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Cis.Graphics;
 using Cis.Interop.Linux;
 using Cis.Threading;
+using Microsoft.Win32.SafeHandles;
 
 namespace Cis.Platform.Linux;
 
@@ -56,8 +57,9 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
     private nint _pipeline;
     private nint _sink;
     private GstBusWatch? _watch;
-    // Where a sandboxed app's camera is read (null for one the device monitor lists): held while the pipeline is.
-    private PortalCameraRemote? _remote;
+    // Where a sandboxed app's camera is read (null for one the device monitor lists). Open for as long as the pipeline
+    // is: GStreamer's PipeWire plugin knows its connection by the descriptor's number, which another would be given.
+    private SafeFileHandle? _connection;
     // Under the gate.
     private bool _stopped;
     private bool _disposed;
@@ -93,7 +95,7 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
     /// <summary>
     /// Starts showing <paramref name="camera"/> in <paramref name="target"/>; its source is the camera's unless
     /// <paramref name="source"/> gives another (a test's description of a file's, as a machine without a camera can't
-    /// check the session otherwise); a sandboxed app's camera is read on <paramref name="portal"/>'s connection. The app's permission is checked before (<see cref="LinuxMedia.StartCamera"/>).
+    /// check the session otherwise); a sandboxed app's camera is read on a connection of <paramref name="portal"/>'s. The app's permission is checked before (<see cref="LinuxMedia.StartCamera"/>).
     /// </summary>
     internal static LinuxCameraSession Start(Dispatcher dispatcher, VideoSurface target, CameraDevice camera, PortalCameras? portal, Func<CameraDevice, string>? source)
     {
@@ -127,9 +129,7 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
         }
         else
         {
-            string? why = null;
-            _remote = portal?.Acquire(out why);
-            var source = LinuxCameras.CreateSource(Camera, _remote);
+            var source = LinuxCameras.CreateSource(Camera, portal, out _connection, out var why);
             if (source == 0) throw new InvalidOperationException($"The camera \"{Camera.Name}\" isn't connected{(why is null ? "" : $" ({why})")}.");
             try
             {
@@ -186,8 +186,8 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
         if (_sink != 0) GStreamer.gst_object_unref(_sink);
         if (_pipeline != 0) GStreamer.gst_object_unref(_pipeline);
         _sink = _pipeline = 0;
-        _remote?.Release();
-        _remote = null;
+        _connection?.Dispose();
+        _connection = null;
     }
 
     // A picture came (on the streaming thread): copied into the surface, unless the session stopped.

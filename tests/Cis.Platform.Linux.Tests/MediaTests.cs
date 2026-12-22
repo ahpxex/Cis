@@ -266,7 +266,7 @@ public sealed class MediaTests
     public void Cameras_are_listed_once_each_built_in_first()
     {
         RequireGStreamer();
-        var cameras = LinuxCameras.Discover();
+        var cameras = LinuxCameras.Discover(portal: null, out _);
         Assert.Equal(cameras.Count, cameras.Select(camera => camera.Id).Distinct().Count());
         Assert.All(cameras, camera => Assert.False(string.IsNullOrWhiteSpace(camera.Name)));
         Assert.Equal(cameras.OrderBy(camera => camera.IsExternal), cameras);

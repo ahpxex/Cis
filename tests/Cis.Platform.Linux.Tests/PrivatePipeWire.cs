@@ -22,7 +22,7 @@ internal sealed class PrivatePipeWire(string directory, PrivateBus bus) : IDispo
 
     /// <summary>What it needs that isn't installed; null when all is.</summary>
     public static string? Missing() =>
-        Array.Find(["pipewire", "wireplumber", "pw-dump", "gst-launch-1.0"], program => LinuxPrograms.Find(program) is null) is { } program ? program + " isn't installed"
+        Array.Find(["pipewire", "wireplumber", "pw-dump", "pw-cli", "gst-launch-1.0"], program => LinuxPrograms.Find(program) is null) is { } program ? program + " isn't installed"
         : !GStreamer.TryInitialize(out var why) ? why
         : !Gst.HasElement("pipewiresrc") || !Gst.HasElement("pipewiresink") ? "GStreamer's PipeWire elements (pipewiresrc, pipewiresink) aren't installed"
         : null;
@@ -46,12 +46,12 @@ internal sealed class PrivatePipeWire(string directory, PrivateBus bus) : IDispo
         File.Delete(Socket);
     }
 
-    /// <summary>Shares a source of one color (<paramref name="argb"/>), 320 × 200 at 30 pictures a second, as a node named <paramref name="name"/>.</summary>
-    public void StartSource(string name, uint argb) => _sources.Add(name, KeptProcess.Start("gst-launch-1.0",
+    /// <summary>Shares a source of one color (<paramref name="argb"/>), 320 × 200 at 30 pictures a second, as a node named <paramref name="name"/>, a camera's or, like a shared screen's, without a role.</summary>
+    public void StartSource(string name, uint argb, bool isCamera = false) => _sources.Add(name, KeptProcess.Start("gst-launch-1.0",
     [
         "-q", "videotestsrc", "is-live=true", "pattern=solid-color", string.Create(CultureInfo.InvariantCulture, $"foreground-color=0x{argb:x8}"), "!",
         "video/x-raw,format=BGRx,width=320,height=200,framerate=30/1", "!",
-        "pipewiresink", "mode=provide", $"stream-properties=p,media.class=Video/Source,node.name={name}",
+        "pipewiresink", "mode=provide", $"stream-properties=p,media.class=Video/Source,node.name={name}{(isCamera ? ",media.role=Camera" : "")}",
     ], Variables()));
 
     /// <summary>Stops a source: its node goes away.</summary>
@@ -72,37 +72,62 @@ internal sealed class PrivatePipeWire(string directory, PrivateBus bus) : IDispo
     };
 
     /// <summary>The id of the node named <paramref name="name"/>, once PipeWire lists it (<c>pw-dump</c>).</summary>
-    public async Task<uint> FindNodeAsync(string name)
+    public Task<uint> FindNodeAsync(string name) => FindAsync("PipeWire:Interface:Node",
+        props => props.TryGetProperty("node.name", out var nodeName) && nodeName.GetString() == name, $"PipeWire's node {name}");
+
+    /// <summary>The id of the test process's own client, once PipeWire lists it: it must have one connection.</summary>
+    public Task<uint> FindOwnClientAsync() => FindAsync("PipeWire:Interface:Client",
+        props => props.TryGetProperty("pipewire.sec.pid", out var pid) && pid.ToString() == Environment.ProcessId.ToString(CultureInfo.InvariantCulture), "PipeWire's client of the test");
+
+    /// <summary>Lets a client see an object or not, as the session manager does for a sandboxed app (<c>pw-cli permissions</c>).</summary>
+    public async Task SetPermissionAsync(uint client, uint node, bool visible)
+    {
+        // All of read, write, execute and link, or nothing.
+        var (exitCode, output) = await RunAsync("pw-cli", "permissions", $"{client}", $"{node}", visible ? "456" : "0");
+        Assert.True(exitCode == 0, output);
+    }
+
+    private async Task<uint> FindAsync(string objectType, Func<JsonElement, bool> matches, string what)
     {
         uint? found = null;
-        await Until(() =>
+        await Until(async () =>
         {
-            var start = new ProcessStartInfo("pw-dump") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-            foreach (var (key, value) in Variables()) start.Environment[key] = value;
-            using var dump = Process.Start(start)!;
-            var json = dump.StandardOutput.ReadToEnd();
-            dump.WaitForExit();
-            if (dump.ExitCode != 0 || json.Length == 0) return false;
+            var (exitCode, json) = await RunAsync("pw-dump");
+            if (exitCode != 0 || json.Length == 0) return false;
             using var objects = JsonDocument.Parse(json);
             foreach (var item in objects.RootElement.EnumerateArray())
             {
-                if (item.TryGetProperty("type", out var type) && type.GetString() == "PipeWire:Interface:Node"
-                    && item.TryGetProperty("info", out var info) && info.TryGetProperty("props", out var props)
-                    && props.TryGetProperty("node.name", out var nodeName) && nodeName.GetString() == name)
+                if (item.TryGetProperty("type", out var type) && type.GetString() == objectType
+                    && item.TryGetProperty("info", out var info) && info.TryGetProperty("props", out var props) && matches(props))
                 {
                     found = item.GetProperty("id").GetUInt32();
                     return true;
                 }
             }
             return false;
-        }, $"PipeWire's node {name}");
+        }, what);
         return found!.Value;
     }
 
-    public static async Task Until(Func<bool> condition, string what)
+    private async Task<(int ExitCode, string Output)> RunAsync(string program, params string[] arguments)
+    {
+        var start = new ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        foreach (var (key, value) in Variables()) start.Environment[key] = value;
+        using var process = Process.Start(start)!;
+        var errors = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var output = await process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        _ = await errors;
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        return (process.ExitCode, output);
+    }
+
+    public static Task Until(Func<bool> condition, string what) => Until(() => Task.FromResult(condition()), what);
+
+    private static async Task Until(Func<Task<bool>> condition, string what)
     {
         var deadline = DateTime.UtcNow + Waits.Timeout;
-        while (!condition())
+        while (!await condition())
         {
             if (DateTime.UtcNow > deadline) Assert.Fail($"Waited {Waits.Timeout.TotalSeconds:0} seconds for {what}.");
             await Task.Delay(50, TestContext.Current.CancellationToken);

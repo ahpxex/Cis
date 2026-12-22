@@ -74,13 +74,6 @@ internal static unsafe partial class GLib
     [LibraryImport(GObjectLibrary)]
     public static partial void g_object_get_property(nint instance, byte* name, GValue* value);
 
-    /// <summary>A new object of <paramref name="type"/> with the properties given (none for a count of 0).</summary>
-    [LibraryImport(GObjectLibrary)]
-    public static partial nint g_object_new_with_properties(nuint type, uint count, byte** names, GValue* values);
-
-    [LibraryImport(GObjectLibrary)]
-    private static partial nint g_object_class_find_property(nint objectClass, byte* name);
-
     /// <summary>Whether <paramref name="type"/> is <paramref name="ancestor"/> or derives from it.</summary>
     [LibraryImport(GObjectLibrary)]
     public static partial int g_type_is_a(nuint type, nuint ancestor);
@@ -95,16 +88,6 @@ internal static unsafe partial class GLib
         g_value_init(&v, TypeBoolean);
         g_value_set_boolean(&v, value ? 1 : 0);
         Set(instance, name, &v);
-    }
-
-    /// <summary>Whether a GObject's class has a property named <paramref name="name"/>.</summary>
-    public static bool HasProperty(nint instance, ReadOnlySpan<byte> name)
-    {
-        fixed (byte* property = name)
-        {
-            // An instance starts with its class (GTypeInstance.g_class).
-            return g_object_class_find_property(*(nint*)instance, property) != 0;
-        }
     }
 
     /// <summary>Sets a <c>gint</c> property of a GObject.</summary>

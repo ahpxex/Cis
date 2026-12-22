@@ -1,4 +1,5 @@
 using Cis.Interop.Linux;
+using Microsoft.Win32.SafeHandles;
 
 namespace Cis.Platform.Linux;
 
@@ -19,30 +20,54 @@ namespace Cis.Platform.Linux;
 /// <para>
 /// Listing probes the providers (PipeWire answers what it has; Video4Linux opens each device node to read what it is),
 /// which asks the user nothing. In a sandbox, that lists only the devices the sandbox shows the app; the cameras are
-/// those on the connection the desktop portal gives it (<see cref="PortalCameras"/>), and these only where it has none.
+/// those the desktop portal shows it (<see cref="PortalCameras"/>), and these only where it shows none.
 /// </para>
 /// </remarks>
 internal static unsafe class LinuxCameras
 {
-    private static ReadOnlySpan<byte> VideoSource => "Video/Source"u8;
-
-    /// <summary>The cameras connected now, built in first: those on <paramref name="portal"/>'s connection where it is given and has any. Any thread.</summary>
-    public static IReadOnlyList<CameraDevice> Discover(PortalCameraRemote? portal = null)
+    /// <summary>
+    /// The cameras connected now, built in first: those <paramref name="portal"/> shows where it is given and has any,
+    /// <paramref name="why"/> saying where it can't be read. Any thread.
+    /// </summary>
+    public static IReadOnlyList<CameraDevice> Discover(PortalCameras? portal, out string? why)
     {
+        why = null;
         var cameras = new List<CameraDevice>();
-        Enumerate(portal, (_, camera) =>
+        foreach (var node in portal?.List(out why) ?? [])
+        {
+            if (Describe(node) is { } camera) Add(camera);
+        }
+        if (cameras.Count == 0)
+        {
+            Enumerate((_, camera) =>
+            {
+                Add(camera);
+                return false;
+            });
+        }
+        return BuiltInFirst(cameras);
+
+        void Add(CameraDevice camera)
         {
             if (!cameras.Exists(known => known.Id == camera.Id)) cameras.Add(camera);
-            return false;
-        });
-        return BuiltInFirst(cameras);
+        }
     }
 
-    /// <summary>A source element (a reference of the caller's) that reads <paramref name="camera"/>, or 0 where it isn't connected.</summary>
-    public static nint CreateSource(CameraDevice camera, PortalCameraRemote? portal = null)
+    /// <summary>
+    /// A source element (a reference of the caller's) that reads <paramref name="camera"/>, or 0 where it isn't
+    /// connected or can't be read, <paramref name="why"/> saying more where there is more to say. One of the portal's
+    /// is read on <paramref name="connection"/>, which must stay open until the element is gone.
+    /// </summary>
+    public static nint CreateSource(CameraDevice camera, PortalCameras? portal, out SafeFileHandle? connection, out string? why)
     {
+        connection = null;
+        why = null;
+        foreach (var node in portal?.List(out why) ?? [])
+        {
+            if (Describe(node)?.Id == camera.Id) return portal!.CreateSource(node, out connection, out why);
+        }
         nint source = 0;
-        Enumerate(portal, (device, found) =>
+        Enumerate((device, found) =>
         {
             if (found.Id != camera.Id) return false;
             var element = GStreamer.gst_device_create_element(device, null);
@@ -56,47 +81,28 @@ internal static unsafe class LinuxCameras
     internal static IReadOnlyList<CameraDevice> BuiltInFirst(IEnumerable<CameraDevice> cameras) =>
         [.. cameras.Where(camera => !camera.IsExternal), .. cameras.Where(camera => camera.IsExternal)];
 
-    // Calls visit with each video source the portal's connection has, or without any there the monitor lists, and what
-    // it is, until visit says it is done.
-    private static void Enumerate(PortalCameraRemote? portal, Func<nint, CameraDevice, bool> visit)
+    // Calls visit with each video source the device monitor lists, and what it is, until visit says it is done.
+    private static void Enumerate(Func<nint, CameraDevice, bool> visit)
     {
-        if (portal is not null && Visit(portal.GetDevices(), visit)) return;
         var monitor = GStreamer.gst_device_monitor_new();
+        GLib.List* devices = null;
         try
         {
-            fixed (byte* classes = VideoSource)
+            fixed (byte* classes = "Video/Source"u8)
             {
                 _ = GStreamer.gst_device_monitor_add_filter(monitor, classes, 0);
             }
-            _ = Visit(GStreamer.gst_device_monitor_get_devices(monitor), visit);
-        }
-        finally
-        {
-            GStreamer.gst_object_unref(monitor);
-        }
-    }
-
-    // Visits the video sources among the devices, letting go of the list; whether there was any.
-    private static bool Visit(GLib.List* devices, Func<nint, CameraDevice, bool> visit)
-    {
-        var any = false;
-        try
-        {
-            fixed (byte* classes = VideoSource)
+            devices = GStreamer.gst_device_monitor_get_devices(monitor);
+            for (var node = devices; node is not null; node = node->Next)
             {
-                for (var node = devices; node is not null; node = node->Next)
-                {
-                    if (GStreamer.gst_device_has_classes(node->Data, classes) == 0 || Describe(node->Data) is not { } camera) continue;
-                    any = true;
-                    if (visit(node->Data, camera)) break;
-                }
+                if (Describe(node->Data) is { } camera && visit(node->Data, camera)) break;
             }
-            return any;
         }
         finally
         {
             for (var node = devices; node is not null; node = node->Next) GStreamer.gst_object_unref(node->Data);
             if (devices is not null) GLib.g_list_free(devices);
+            GStreamer.gst_object_unref(monitor);
         }
     }
 
@@ -108,14 +114,21 @@ internal static unsafe class LinuxCameras
         try
         {
             var read = properties == 0 ? (Func<string, string?>)(_ => null) : field => Gst.String(properties, GLib.Utf8Z(field));
-            var id = Id(read) ?? name;
-            if (string.IsNullOrEmpty(id)) return null;
-            return new CameraDevice(id, string.IsNullOrWhiteSpace(name) ? "Camera" : name, IsExternal(read, "/sys"));
+            return Describe(name, read);
         }
         finally
         {
             if (properties != 0) GStreamer.gst_structure_free(properties);
         }
+    }
+
+    // A node of PipeWire's, named as GStreamer's provider names its device.
+    private static CameraDevice? Describe(PipeWireNode node) => Describe(node["node.description"] ?? node["node.nick"] ?? node["node.name"], property => node[property]);
+
+    private static CameraDevice? Describe(string? name, Func<string, string?> property)
+    {
+        var id = Id(property) ?? name;
+        return string.IsNullOrEmpty(id) ? null : new CameraDevice(id, string.IsNullOrWhiteSpace(name) ? "Camera" : name, IsExternal(property, "/sys"));
     }
 
     /// <summary>The id a camera's provider names it by: PipeWire's node name, or the device's path.</summary>

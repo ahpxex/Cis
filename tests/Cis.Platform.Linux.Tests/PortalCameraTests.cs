@@ -39,9 +39,12 @@ public sealed class PortalCameraTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_portals_camera_is_listed_and_shown_on_one_connection_and_told_when_it_goes()
+    public async Task The_portals_camera_is_listed_and_shown_and_told_when_it_goes()
     {
         await StartCameraAsync("cis-test-camera", 0xFF3366CC);
+        // A screen another app shares is a video source too, and none of the camera permission's.
+        _pipeWire.StartSource("cis-shared-screen", 0xFF000000);
+        _ = await _pipeWire.FindNodeAsync("cis-shared-screen");
         using var portal = await StartPortalAsync(call => Connect(call));
         using var media = CreateMedia();
         var ui = _desktop.Ui;
@@ -64,7 +67,34 @@ public sealed class PortalCameraTests : IAsyncLifetime
             await ui.Run(session.Dispose);
         }
         await BusChecks.Until(() => ui.Run(() => media.Cameras is [{ Id: "cis-other-camera" }]), "the camera to leave the list");
-        Assert.Single(portal.Calls);
+        // One connection to follow the cameras, and the session's own.
+        Assert.Equal(2, portal.Calls.Count);
+    }
+
+    [Fact]
+    public async Task A_camera_hidden_and_allowed_again_on_the_connection_is_listed_so_and_can_be_shown()
+    {
+        await StartCameraAsync("cis-test-camera", 0xFF3366CC);
+        await StartCameraAsync("cis-other-camera", 0xFFCC6633);
+        using var portal = await StartPortalAsync(call => Connect(call));
+        using var media = CreateMedia();
+        var ui = _desktop.Ui;
+        Assert.Equal(2, await ui.Run(() => media.Cameras.Count));
+
+        // The session manager says what the app may see once it is connected, and may change it.
+        var client = await _pipeWire.FindOwnClientAsync();
+        var node = await _pipeWire.FindNodeAsync("cis-test-camera");
+        for (var i = 0; i < 3; i++)
+        {
+            await _pipeWire.SetPermissionAsync(client, node, visible: false);
+            await BusChecks.Until(() => ui.Run(() => media.Cameras is [{ Id: "cis-other-camera" }]), "the camera to be hidden");
+            await _pipeWire.SetPermissionAsync(client, node, visible: true);
+            await BusChecks.Until(() => ui.Run(() => media.Cameras.Count == 2), "the camera to be back");
+        }
+        var surface = new VideoSurface();
+        using var session = await ui.Run(() => media.StartCamera(surface, media.Cameras.Single(camera => camera.Id == "cis-test-camera")));
+        await BusChecks.Until(() => Shows(surface, 0x33, 0x66, 0xCC), "the camera's pictures");
+        await ui.Run(session.Dispose);
     }
 
     [Fact]
@@ -90,7 +120,7 @@ public sealed class PortalCameraTests : IAsyncLifetime
             session.Dispose();
             second.Dispose();
         });
-        Assert.Equal(2, portal.Calls.Count);
+        Assert.Equal(4, portal.Calls.Count);
     }
 
     [Fact]
@@ -112,7 +142,7 @@ public sealed class PortalCameraTests : IAsyncLifetime
 
     private async Task StartCameraAsync(string name, uint argb)
     {
-        _pipeWire.StartSource(name, argb);
+        _pipeWire.StartSource(name, argb, isCamera: true);
         _ = await _pipeWire.FindNodeAsync(name);
     }
 
