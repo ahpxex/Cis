@@ -40,8 +40,10 @@ internal sealed partial class WindowScript
                 // Apart, at known places: sway centers both, the panel over the owner, wherever the output has room.
                 _ = await RunTool("swaymsg", $"[title=\"{Title}: owner\"] move position 40 300");
                 _ = await RunTool("swaymsg", $"[title=\"{Title}: panel\"] move position 400 300");
-                var at = await SwayRect(Title + ": owner", r => r.X == 40 && r.Y == 300);
-                Check(at is { X: 40, Y: 300 }, $"sway put the owner at (40, 300): {at}");
+                // The window's own rectangle: below its title bar where sway draws one (CI's sway does, 25 points).
+                static bool Placed(Rect r) => r.X is >= 40 and < 50 && r.Y is >= 300 and < 340;
+                var at = await SwayRect(Title + ": owner", Placed);
+                Check(at is { } placed && Placed(placed), $"sway put the owner at (40, 300): {at}");
                 if (at is { } rect)
                 {
                     // A press on the owner's content, as a user's: the token the app makes is for that input. The hand
