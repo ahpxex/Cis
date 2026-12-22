@@ -2,8 +2,9 @@ namespace Cis.Rendering.OpenGL;
 
 /// <summary>
 /// The renderer's GLSL 4.50 source, compiled at run time by the driver: the same program as the Metal renderer's
-/// <c>Shaders.Source</c> and the Direct3D 11 renderer's HLSL, section for section, so a change to one is made to the
-/// others, and all three are held to the same reference snapshots.
+/// <c>Shaders.Source</c> and the Direct3D 11 renderer's HLSL, section for section and computing the same values (the
+/// calls are arranged differently for Mesa's llvmpipe, see the remarks), so a change to one is made to the others, and
+/// all three are held to the same reference snapshots.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -29,6 +30,22 @@ namespace Cis.Rendering.OpenGL;
 /// which lands in framebuffer row 0, and the fragment's device row is its framebuffer row; images read back top row
 /// first, as the other backends'. The window's own framebuffer is shown with row 0 at the bottom, so when drawing into
 /// it (<see cref="FlipRowsUniform"/>) both are turned over.
+/// </para>
+/// <para>
+/// The calls are arranged for llvmpipe, Mesa's software driver (CI, virtual machines, machines without a GPU). It
+/// compiles the fragment shader with LLVM at the first draw with each combination of pipeline state (blending or
+/// replacing, the target's and the bound texture's formats; twice for replacing), so on a machine whose Mesa disk
+/// cache doesn't have them yet the first frame waits for several such compiles. Each inlines every call and runs both
+/// sides of every branch under a mask, so what it costs is the code at each call site. The arithmetic is MSL's, but:
+/// the cases made of rounded rectangles and box shadows evaluate them first, in one loop, and then combine them as
+/// MSL's cases do (MSL's main calls <c>rounded_rect</c> at six places and <c>box_shadow</c> at two), so
+/// <c>rounded_rect</c> is reached from two call sites (that loop and the clip nodes'); the corners of a rounded
+/// rectangle and the caps of an arc go one at a time through one call of <c>corner</c> and <c>arc_cap</c>, in loops
+/// over a bit set of what is left, which the compiler can't unroll back into four or two copies; <c>arc_cap</c> is
+/// two slabs for either kind of cap; and <c>half_plane</c>, <c>slab</c>, <c>corner</c> and <c>below</c> pick their
+/// result by selection rather than early returns. That took the fragment shader from about 12100 to 5200 machine
+/// instructions per compile (Mesa 25.2, arm64), and the compiles before the first frame to well under half (roadmap
+/// 2.3, item 11). Each function's comment says where it differs from MSL's and why that gives the same values.
 /// </para>
 /// <para>
 /// <see cref="GpuInstance"/> and <see cref="GpuClip"/> mirror the structs here byte for byte under the <c>std430</c>
@@ -151,16 +168,14 @@ internal static class Shaders
         const float SQRT1_2 = 0.70710678118655;
 
         // Area of the pixel square (centered on the origin) where dot(n, x) <= u, for a unit normal with
-        // a = max(|n.x|, |n.y|) and b = min(|n.x|, |n.y|).
+        // a = max(|n.x|, |n.y|) and b = min(|n.x|, |n.y|). The pieces are picked by selection rather than by early
+        // returns, and the two tails share one division (see the remarks): the same values as MSL's half_plane.
         float half_plane(float u, float a, float b) {
-            float h = 0.5 * (a + b);
-            if (u <= -h) return 0;
-            if (u >= h) return 1;
-            float k = 0.5 * (a - b);
-            if (u < -k) { float t = u + h; return t * t / (2 * a * b); }
-            if (u <= k) return 0.5 + u / a;
-            float t = h - u;
-            return 1 - t * t / (2 * a * b);
+            float h = 0.5 * (a + b), k = 0.5 * (a - b);
+            float t = h - abs(u);
+            float tail = t * t / (2 * a * b);
+            float ramp = u < -k ? tail : u <= k ? 0.5 + u / a : 1 - tail;
+            return u <= -h ? 0 : u >= h ? 1 : ramp;
         }
 
         float half_plane(float u, vec2 g) {
@@ -171,56 +186,61 @@ internal static class Shaders
         // Area of the pixel where lo <= q <= hi, for a coordinate q with device-space gradient g at the pixel center.
         float slab(float q, float lo, float hi, vec2 g) {
             float len = length(g);
-            if (!(len > 0)) return 0;
-            return clamp(half_plane((hi - q) / len, g) - half_plane((lo - q) / len, g), 0.0, 1.0);
+            float c = clamp(half_plane((hi - q) / len, g) - half_plane((lo - q) / len, g), 0.0, 1.0);
+            return len > 0 ? c : 0;
         }
 
+        // The coverage c of a rectangle cut by one rounded corner, whose radius r is above 0.
         float corner(vec2 q, vec2 gx, vec2 gy, vec2 c, float r, vec2 side, float coverage) {
             vec2 d = q - c;
-            if (!(r > 0) || d.x * side.x <= 0 || d.y * side.y <= 0) return coverage;
             float dist = length(d);
             vec2 n = d / max(dist, 1e-6);
             vec2 g = n.x * gx + n.y * gy;   // device-space gradient of the distance to the corner's center
             float len = length(g);
-            if (!(len > 0)) return coverage;
-            return min(coverage, half_plane((r - dist) / len, g));
+            bool within = d.x * side.x > 0 && d.y * side.y > 0 && len > 0;
+            return within ? min(coverage, half_plane((r - dist) / len, g)) : coverage;
         }
 
-        // Coverage of a rounded rectangle in the space of q, whose coordinates have device gradients gx and gy.
+        // Coverage of a rounded rectangle in the space of q, whose coordinates have device gradients gx and gy. The
+        // corners with a radius are taken one at a time through one copy of corner (MSL calls it for each of the four;
+        // one without a radius leaves the coverage as it is, and the minimum is the same in any order).
         float rounded_rect(vec2 q, vec2 gx, vec2 gy, vec4 r, vec4 radii) {
             float c = slab(q.x, r.x, r.z, gx) * slab(q.y, r.y, r.w, gy);
-            if (all(equal(radii, vec4(0))) || c == 0) return c;
-            c = corner(q, gx, gy, vec2(r.x + radii.x, r.y + radii.x), radii.x, vec2(-1, -1), c);
-            c = corner(q, gx, gy, vec2(r.z - radii.y, r.y + radii.y), radii.y, vec2(1, -1), c);
-            c = corner(q, gx, gy, vec2(r.z - radii.z, r.w - radii.z), radii.z, vec2(1, 1), c);
-            c = corner(q, gx, gy, vec2(r.x + radii.w, r.w - radii.w), radii.w, vec2(-1, 1), c);
+            uint corners = uint(radii.x > 0) | uint(radii.y > 0) << 1 | uint(radii.z > 0) << 2 | uint(radii.w > 0) << 3;
+            for (; corners != 0u && c > 0; corners &= corners - 1u) {
+                // 0 top-left, 1 top-right, 2 bottom-right, 3 bottom-left
+                uint k = uint(findLSB(corners));
+                float radius = radii[k];
+                vec2 side = vec2(k == 0u || k == 3u ? -1 : 1, k < 2u ? -1 : 1);
+                vec2 center = vec2(side.x < 0 ? r.x + radius : r.z - radius, side.y < 0 ? r.y + radius : r.w - radius);
+                c = corner(q, gx, gy, center, radius, side, c);
+            }
             return c;
         }
 
         // Area of the pixel where x <= limit, for a coordinate x with device-space gradient g at the pixel center.
         float below(float x, float limit, vec2 g) {
             float len = length(g);
-            if (!(len > 0)) return x <= limit ? 1 : 0;
-            return half_plane((limit - x) / len, g);
+            return len > 0 ? half_plane((limit - x) / len, g) : (x <= limit ? 1 : 0);
         }
 
         // Coverage of the cap past one end of an arc, whose middle ends at e: u points across the stroke (out from the
         // circle's center), t along the circle out of the arc. Only the part past the end, which the band leaves out.
+        // Both kinds are the product of two slabs: a square cap is the square across the stroke out to half its width
+        // past the end; a round cap is the disc of half the width around the end (a slab of the distance from it, open
+        // below) past the line across the stroke there (a slab of the distance along, open above). With the open sides
+        // far away each slab is MSL's half_plane and 1 - below, and where MSL returns 0 early for a pixel well outside
+        // the disc the disc's slab is 0 too. MSL's disc and below fall back to a step where the gradient is zero,
+        // which needs a singular transform: those draw nothing (GpuRenderer checks the transform inverts).
         float arc_cap(vec2 q, vec2 gx, vec2 gy, vec2 e, vec2 u, vec2 t, float h, uint cap) {
+            const float far = 1e30;
             vec2 de = q - e;
-            float along = dot(de, t);
-            vec2 ga = t.x * gx + t.y * gy;
-            if (cap == 2u) {
-                vec2 gr = u.x * gx + u.y * gy;
-                return slab(dot(de, u), -h, h, gr) * slab(along, 0, h, ga);
-            }
+            bool square = cap == 2u;
             float dist = length(de);
-            if (dist > h + 2 * max(length(gx), length(gy))) return 0;
-            vec2 n = dist > 1e-6 ? de / dist : u;
-            vec2 g = n.x * gx + n.y * gy;
-            float len = length(g);
-            float disc = len > 0 ? half_plane((h - dist) / len, g) : (dist <= h ? 1 : 0);
-            return disc * (1 - below(along, 0, ga));
+            vec2 n = square || !(dist > 1e-6) ? u : de / dist;
+            vec2 g = n.x * gx + n.y * gy, ga = t.x * gx + t.y * gy;
+            float across = slab(square ? dot(de, u) : dist, square ? -h : -far, h, g);
+            return across * slab(dot(de, t), 0, square ? h : far, ga);
         }
 
         // Coverage of a stretch of a circle's edge (see Outlines.AddArc): shape0 = center, radius to the middle of the
@@ -244,18 +264,14 @@ internal static class Shaders
             vec2 u0 = vec2(cos(start), sin(start));
             vec2 u1 = vec2(cos(start + sweep), sin(start + sweep));
             vec2 t0 = vec2(u0.y, -u0.x), t1 = vec2(-u1.y, u1.x);
-            float inside;
-            if (past > PI_2) inside = 0;
-            else if (past < -PI_2) inside = 1;
-            else {
-                vec2 u = phi > 0 ? u1 : u0, t = phi > 0 ? t1 : t0;
-                vec2 ga = t.x * gx + t.y * gy;
-                inside = below(dot(q - (c + r * u), t), 0, ga);
-            }
+            vec2 u = phi > 0 ? u1 : u0, t = phi > 0 ? t1 : t0;
+            float inside = past > PI_2 ? 0 : past < -PI_2 ? 1 : below(dot(q - (c + r * u), t), 0, t.x * gx + t.y * gy);
             float coverage = sweep > 0 ? band * inside : 0;
-            if (cap != 0u) {
-                coverage += arc_cap(q, gx, gy, c + r * u0, u0, t0, h, cap);
-                coverage += arc_cap(q, gx, gy, c + r * u1, u1, t1, h, cap);
+            // The caps, the ends one at a time through one copy of arc_cap (bit 0 the start, bit 1 the end).
+            for (uint ends = cap != 0u ? 3u : 0u; ends != 0u; ends &= ends - 1u) {
+                bool first = (ends & 1u) != 0u;
+                vec2 ue = first ? u0 : u1, te = first ? t0 : t1;
+                coverage += arc_cap(q, gx, gy, c + r * ue, ue, te, h, cap);
             }
             return clamp(coverage, 0.0, 1.0);
         }
@@ -350,27 +366,37 @@ internal static class Shaders
             vec2 gx = vec2(i.inv.x, i.inv.z), gy = vec2(i.inv.y, i.inv.w);
             vec2 q = vec2(dot(p, gx), dot(p, gy)) + i.invT;
 
+            // The kinds made of rounded rectangles and box shadows evaluate theirs first, each through one copy of
+            // rounded_rect and box_shadow, into shapes: [0] the shape, the border's outer edge, the line, the shadow;
+            // [1] the border's inner edge or the box an outside shadow leaves out. MSL calls them in each case.
+            uint cover = i.kind & 0xffu;
+            vec2 sq = q, sgx = gx, sgy = gy;   // where shape0 and shape1 are
+            if (cover == COVER_LINE) {
+                // shape2 = (start, unit direction): measure along and across the line.
+                vec2 d = q - i.shape2.xy, u = i.shape2.zw, n = vec2(-u.y, u.x);
+                sq = vec2(dot(d, u), dot(d, n));
+                sgx = u.x * gx + u.y * gy;
+                sgy = n.x * gx + n.y * gy;
+            }
+            bool blurred = cover == COVER_SHADOW || (cover == COVER_SHADOW_OUTSIDE && i.shape2.x > 0);
+            float s = i.shape2.w;
+            vec4 inner = cover == COVER_BORDER ? i.shape2 : i.shape0 - i.shape2.yzyz + vec4(s, s, -s, -s);
+            int count = cover == COVER_SHAPE || cover == COVER_LINE || cover == COVER_SHADOW ? 1
+                : cover == COVER_BORDER ? (inner.z > inner.x && inner.w > inner.y ? 2 : 1)
+                : cover == COVER_SHADOW_OUTSIDE ? 2 : 0;
+            float shapes[2] = float[2](blurred ? box_shadow(q, i.shape0, i.shape1, i.shape2.x) : 0.0, 0.0);
+            for (int k = blurred ? 1 : 0; k < count; k++)
+                shapes[k] = rounded_rect(sq, sgx, sgy, k == 0 ? i.shape0 : inner, k == 0 ? i.shape1 : i.shape3);
+
             float coverage;
-            switch (i.kind & 0xffu) {
+            switch (cover) {
                 case COVER_SHAPE:
-                    coverage = quantize(rounded_rect(q, gx, gy, i.shape0, i.shape1));
-                    break;
-                case COVER_BORDER: {
-                    float outer = rounded_rect(q, gx, gy, i.shape0, i.shape1);
-                    float inner = i.shape2.z > i.shape2.x && i.shape2.w > i.shape2.y ? rounded_rect(q, gx, gy, i.shape2, i.shape3) : 0;
-                    coverage = quantize(outer - inner);
-                    break;
-                }
-                case COVER_LINE: {
-                    // shape2 = (start, unit direction): measure along and across the line.
-                    vec2 d = q - i.shape2.xy, u = i.shape2.zw, n = vec2(-u.y, u.x);
-                    vec2 lq = vec2(dot(d, u), dot(d, n));
-                    vec2 lgx = u.x * gx + u.y * gy, lgy = n.x * gx + n.y * gy;
-                    coverage = quantize(rounded_rect(lq, lgx, lgy, i.shape0, i.shape1));
-                    break;
-                }
+                case COVER_LINE:
                 case COVER_SHADOW:
-                    coverage = quantize(box_shadow(q, i.shape0, i.shape1, i.shape2.x));
+                    coverage = quantize(shapes[0]);
+                    break;
+                case COVER_BORDER:
+                    coverage = quantize(shapes[0] - shapes[1]);
                     break;
                 case COVER_ARC:
                     coverage = quantize(arc(q, gx, gy, i.shape0, i.shape1));
@@ -378,14 +404,10 @@ internal static class Shaders
                 case COVER_MASK:
                     coverage = texelFetch(tex, pixel - i.tex.xy + i.tex.zw, 0).r;
                     break;
-                case COVER_SHADOW_OUTSIDE: {
+                case COVER_SHADOW_OUTSIDE:
                     // Each quantized on its own, as the reference keeps the shadow's and the box's coverage in bytes.
-                    float shadow = i.shape2.x > 0 ? box_shadow(q, i.shape0, i.shape1, i.shape2.x) : rounded_rect(q, gx, gy, i.shape0, i.shape1);
-                    float s = i.shape2.w;
-                    vec4 box = i.shape0 - i.shape2.yzyz + vec4(s, s, -s, -s);
-                    coverage = quantize(quantize(shadow) * (1 - quantize(rounded_rect(q, gx, gy, box, i.shape3))));
+                    coverage = quantize(quantize(shapes[0]) * (1 - quantize(shapes[1])));
                     break;
-                }
                 default:
                     coverage = 1;
                     break;

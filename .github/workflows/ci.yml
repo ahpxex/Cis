@@ -432,18 +432,10 @@ jobs:
       - name: Build
         run: dotnet build samples/Cis.Gallery -c Release
 
-      # TEMPORARY until the renderer's GLSL compiles faster on llvmpipe (roadmap 2.3, item 11): on a fresh machine Mesa's
-      # llvmpipe optimizes the renderer's one program with LLVM as the first window draws, 3 to 4.6 s on this runner
-      # (1.2 s in an arm64 VM; little once in Mesa's disk cache), which alone takes the first run to the 5 s start budget
-      # the smoke run checks (4.3 and 5.7 s seen; the next run started in 1.1 s). This run fills that cache, so the smoke
-      # run's budget measures the app starting rather than llvmpipe's one compile. It passes on any outcome but the start
-      # budget (exit code 9); everything else it checks, the smoke run checks again.
-      - name: Fill Mesa's shader cache
-        timeout-minutes: 3
-        run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke || [ $? -eq 9 ]
-
       # Opens a real window, renders frames while resizing it, and exits; non-zero on any failure or if it hangs (the
-      # app's own watchdog, then this step's timeout). The log says which renderer drew.
+      # app's own watchdog, then this step's timeout). The log says which renderer drew. This is the runner's first run,
+      # so its start budget includes llvmpipe compiling the renderer's shader with LLVM, as on any machine whose Mesa disk
+      # cache doesn't have it yet (roadmap 2.3, item 11).
       - name: Smoke run
         timeout-minutes: 3
         run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke
