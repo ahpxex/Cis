@@ -167,6 +167,8 @@ public class AtspiBridgeTests
         var attributes = Attributes(await client.CallAsync(row, Accessible, "GetAttributes"));
         Assert.Equal("2", attributes["posinset"]);
         Assert.Equal("3", attributes["setsize"]);
+        // So does the list itself, of which only one item is made.
+        Assert.Equal("3", Attributes(await client.CallAsync(recent, Accessible, "GetAttributes"))["setsize"]);
         Assert.Equal(1, (await client.GetAsync(recent, Atspi.SelectionInterface, "NSelectedChildren")).AsInt32());
         Assert.Equal(row, AtRef.Read(await client.CallAsync(recent, Atspi.SelectionInterface, "GetSelectedChild", "i", call => call.WriteInt32(0))));
         Assert.True(AtRef.Read(await client.CallAsync(recent, Atspi.SelectionInterface, "GetSelectedChild", "i", call => call.WriteInt32(1))).IsNull);

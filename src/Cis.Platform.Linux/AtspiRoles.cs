@@ -378,3 +378,9 @@ internal static class AtspiRoles
         }
     }
 }
+        // The list says it of itself too: Orca reads "List with 20 items" from there, and without it counts the items it
+        // finds, which in a virtual list are only the rows on screen.
+        if (role is AccessibilityRole.List or AccessibilityRole.Tree && node.ItemCount is >= 0 and var items)
+        {
+            attributes.Add(new("setsize", items.ToString(CultureInfo.InvariantCulture)));
+        }
