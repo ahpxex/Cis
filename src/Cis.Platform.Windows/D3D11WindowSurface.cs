@@ -71,6 +71,8 @@ internal sealed class D3D11WindowSurface : IRenderSurface
 
     public long GpuMemory => _renderer.DeviceAllocatedSize;
 
+    public RendererCaches Caches => _renderer.Caches;
+
     public RenderResult Render(Scene scene, Size size, float scale, Rect? damage, bool synchronous) => _renderer.Render(scene, size, scale, damage);
 
     /// <summary>Synchronous frames were presented by the render thread already (see the remarks).</summary>

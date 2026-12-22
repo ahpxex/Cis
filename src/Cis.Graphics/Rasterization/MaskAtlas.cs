@@ -71,6 +71,15 @@ public sealed class MaskAtlas
     public int MaxPages { get; }
     public int PageCount => _pages.Count;
 
+    /// <summary>Bytes of pixel storage the pages hold: a page's is made when the pages before it are full, and kept.</summary>
+    public long Bytes => (long)_pages.Count * PageBytes;
+
+    /// <summary>The most bytes of pixel storage the pages hold: <see cref="MaxPages"/> pages.</summary>
+    public long MaxBytes => (long)MaxPages * PageBytes;
+
+    /// <summary>Bytes of pixel storage of one page: <see cref="PageSize"/> rows of <see cref="Stride"/> bytes.</summary>
+    public long PageBytes => (long)PageSize * Stride;
+
     /// <summary>How many times a page has been evicted.</summary>
     public int Evictions { get; private set; }
 

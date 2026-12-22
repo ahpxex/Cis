@@ -37,6 +37,8 @@ internal sealed partial class GpuRenderer
     // By Bitmap.TextureKey: a pool buffer's frames share one texture, written again with each frame's pixels.
     private readonly LruCache<int, CachedBitmap> _bitmaps;
     private readonly LruCache<int, VideoTexture> _videoTextures;
+    // Bytes on the device of the video textures the cache holds, with their upload buffers where the device counts them.
+    private long _videoGpuBytes;
     private readonly List<nint> _retired = [];
     private readonly List<nint> _atlasTextures = [];
     private readonly List<nint> _colorAtlasTextures = [];
@@ -1058,6 +1060,11 @@ internal sealed partial class GpuRenderer
             // Over budget on its own: used for this frame only, and given up, with the upload buffer made for it, once
             // its upload is recorded.
             kept = _videoTextures.Add(id, video, (long)frame.Stride * frame.Height * (_backend.FramesInFlight + 1));
+            if (kept)
+            {
+                video.Kept = true;
+                _videoGpuBytes += video.GpuBytes;
+            }
         }
         video.LastFrame = _frameIndex;
         if (frame.Sequence > video.Sequence) UploadVideo(video, frame);
@@ -1070,7 +1077,16 @@ internal sealed partial class GpuRenderer
     {
         video.Sequence = frame.Sequence;
         ref var staging = ref video.Staging[_slotIndex];
-        if (staging == 0) staging = _backend.CreateUploadBuffer((long)frame.Stride * frame.Height);
+        if (staging == 0)
+        {
+            var size = (long)frame.Stride * frame.Height;
+            staging = _backend.CreateUploadBuffer(size);
+            if (_backend.CountsUploadBuffers)
+            {
+                video.GpuBytes += size;
+                if (video.Kept) _videoGpuBytes += size;
+            }
+        }
         frame.Pixels.CopyTo(_backend.UploadBufferContents(staging));
         // The buffer stays the video's: given up with it, after the upload is encoded (see RetireVideo).
         _uploads.Add(new GpuUpload(video.Texture, new PixelRect(0, 0, frame.Width, frame.Height), 0, frame.Stride, staging));
@@ -1094,11 +1110,34 @@ internal sealed partial class GpuRenderer
     internal int VideoTextureCount => _videoTextures.Count;
 
     /// <summary>
+    /// What the caches hold after the latest frame (see <see cref="RendererCaches"/>): the mask and color atlases'
+    /// pages in the managed heap, with a texture mirroring each page on the device; on the device only, the masks of
+    /// paths too large for the atlas (within <see cref="LargeMaskBudget"/>), the bitmaps' textures (within
+    /// <see cref="BitmapBudget"/>) and the video surfaces' (within <see cref="VideoBudget"/>), each as its cache counts
+    /// it against its budget, but video, counted as made: its budget counts an upload buffer for each frame in flight,
+    /// made as frames use them, and on a device that doesn't count upload buffers (Direct3D 11's are the process's own
+    /// memory) none.
+    /// </summary>
+    internal RendererCaches Caches => new(
+        Masks: AtlasMemory(_masks.Atlas, _atlasTextures.Count),
+        ColorGlyphs: AtlasMemory(_colors.Atlas, _colorAtlasTextures.Count),
+        LargeMasks: new CacheMemory(0, 0, _largeMasks.TotalCost, _largeMasks.Budget),
+        Shadows: default,
+        Bitmaps: new CacheMemory(0, 0, _bitmaps.TotalCost, _bitmaps.Budget),
+        Video: new CacheMemory(0, 0, _videoGpuBytes, _videoTextures.Budget));
+
+    /// <summary>An atlas's pages and the <paramref name="textures"/> mirroring them, a page's bytes each.</summary>
+    private static CacheMemory AtlasMemory(MaskAtlas atlas, int textures) =>
+        new(atlas.Bytes, atlas.MaxBytes, textures * atlas.PageBytes, atlas.MaxBytes);
+
+    /// <summary>
     /// Gives up a video texture dropped from the cache, and its upload buffers, once no unencoded instance or upload can
     /// refer to them.
     /// </summary>
     private void RetireVideo(VideoTexture video)
     {
+        if (video.Kept) _videoGpuBytes -= video.GpuBytes;
+        video.Kept = false;
         _retired.Add(video.Texture);
         foreach (var buffer in video.Staging)
         {
@@ -1120,6 +1159,12 @@ internal sealed partial class GpuRenderer
         // The renderer's frame that last drew it.
         public int LastFrame { get; set; }
         public nint[] Staging { get; } = new nint[framesInFlight];
+
+        /// <summary>Whether the cache holds it, so that its bytes count in what the cache holds.</summary>
+        public bool Kept { get; set; }
+
+        /// <summary>Bytes of it on the device: the texture's, and the upload buffers' where the device counts them.</summary>
+        public long GpuBytes { get; set; } = (long)width * height * 4;
     }
 
     /// <summary>The smallest upload given a buffer of its own.</summary>

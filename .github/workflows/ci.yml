@@ -66,8 +66,9 @@ jobs:
         run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke
 
       # A short soak: the gallery's cycle of scrolling, resizing, theme and text changes and a second window opened and
-      # closed, three times over, failing if the managed heap, resident or GPU memory, or threads grew. Local
-      # acceptance runs the full twenty cycles (--soak).
+      # closed, three times over, failing if the managed heap or GPU memory outside the renderer's caches, resident
+      # memory or threads grew, or a cache held more than its limits. Local acceptance runs the full twenty cycles
+      # (--soak).
       - name: Soak run
         timeout-minutes: 8
         run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --soak 3
@@ -173,8 +174,8 @@ jobs:
           CIS_WINDOWS_EXECUTABLES: ${{ github.workspace }}\artifacts\publish\Cis.Counter\release_win-x64\Cis.Counter.exe;${{ github.workspace }}\artifacts\publish\Cis.Counter\release_win-arm64\Cis.Counter.exe
         run: dotnet test tests/Cis.Counter.Tests -c Release -- --filter-method '*Windows_executables*' --minimum-expected-tests 1
 
-  # The gallery's smoke run on Windows (Direct3D 11 on WARP), then its smoke run published with NativeAOT, once on
-  # Direct3D 11 and once on the CPU renderer, as the macOS job runs them: a job of its own, for the soak to join it with
+  # The gallery's smoke run and short soak on Windows (Direct3D 11 on WARP), then its smoke run published with NativeAOT,
+  # once on Direct3D 11 and once on the CPU renderer, as the macOS job runs them: a job of its own, so the soak runs with
   # no tests beside it.
   windows-gallery:
     runs-on: windows-latest
@@ -200,9 +201,13 @@ jobs:
         timeout-minutes: 3
         run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke
 
-      # The short soak (--soak 3) waits for the memory work (roadmap 2.2, item 10): here its managed heap grew 1.02 MB
-      # (tolerance 1.00) as the GPU memory grew by a page of the mask atlas, the bounded growth roadmap 1.9 describes,
-      # which three cycles can't tell from a leak. It passes on the VM; it comes back here once the soak can.
+      # The short soak: the same cycle three times, the managed heap and GPU memory outside the renderer's caches,
+      # resident memory and threads bounded, and each cache within its limits (on Direct3D 11 on WARP). The caches are
+      # taken out because an atlas page that fills late moves the heap by a megabyte at once, which three cycles can't
+      # tell from a leak (it once failed here so, before the soak measured around the caches).
+      - name: Soak run
+        timeout-minutes: 15
+        run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --soak 3
 
       - name: Publish native
         run: dotnet publish samples/Cis.Gallery -c Release -r win-x64
@@ -443,8 +448,9 @@ jobs:
         timeout-minutes: 3
         run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke
 
-      # The short soak: the same cycle three times, the managed heap, resident memory, GPU memory and threads bounded
-      # (on the OpenGL renderer, with the contexts handed from window to window).
+      # The short soak: the same cycle three times, the managed heap and GPU memory outside the renderer's caches,
+      # resident memory and threads bounded, and each cache within its limits (on the OpenGL renderer, with the contexts
+      # handed from window to window).
       - name: Soak run
         timeout-minutes: 15
         run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --soak 3

@@ -90,6 +90,20 @@ public sealed partial class SoftwareRenderer : IRenderer
     /// <summary>The blurred shadow masks kept between frames.</summary>
     internal ShadowMasks ShadowMasks => _shadowMasks;
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// All in the managed heap: the pages of the mask and color atlases, the masks of paths too large for them (within
+    /// <see cref="LargeMaskBudget"/>) and the blurred shadows (within <see cref="ShadowMasks.Budget"/>). Bitmaps and
+    /// video frames are read where they are, so nothing is cached for them.
+    /// </remarks>
+    public RendererCaches Caches => new(
+        Masks: new CacheMemory(_masks.Atlas.Bytes, _masks.Atlas.MaxBytes, 0, 0),
+        ColorGlyphs: new CacheMemory(_colors.Atlas.Bytes, _colors.Atlas.MaxBytes, 0, 0),
+        LargeMasks: new CacheMemory(_largeMasks.TotalCost, _largeMasks.Budget, 0, 0),
+        Shadows: new CacheMemory(_shadowMasks.Bytes, ShadowMasks.Budget, 0, 0),
+        Bitmaps: default,
+        Video: default);
+
     /// <summary>Width of the rendered image in device pixels.</summary>
     public int PixelWidth => _width;
 

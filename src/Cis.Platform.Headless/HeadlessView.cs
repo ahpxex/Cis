@@ -119,8 +119,15 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     public int FrameCount { get; private set; }
 
     /// <inheritdoc/>
-    /// <remarks>Rendering is synchronous and always presents, so every produced frame counts as presented.</remarks>
-    public ViewStatistics Statistics => new(FrameCount, FrameCount, 0, 0, "Software", 0);
+    /// <remarks>
+    /// Rendering is synchronous and always presents, so every produced frame counts as presented. The caches are those of
+    /// every CPU renderer the view draws its frames with: its own, and those its checks redraw them with (see
+    /// <see cref="HeadlessOptions.CheckDamage"/> and <see cref="HeadlessOptions.CheckSceneLifetime"/>).
+    /// </remarks>
+    public ViewStatistics Statistics => new(FrameCount, FrameCount, 0, 0, "Software", 0, Caches);
+
+    private RendererCaches Caches =>
+        _renderer.Caches + (_fullRenderer?.Caches ?? default) + (_lifetimeRenderer?.Caches ?? default);
 
     /// <summary>Whether the view has keyboard focus. A new view starts without it; give it with <see cref="SetFocus"/>.</summary>
     public bool IsFocused { get; private set; }

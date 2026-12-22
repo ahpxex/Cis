@@ -1,5 +1,6 @@
 using System.Numerics;
 using Cis.Graphics;
+using Cis.Graphics.Rasterization;
 using Cis.Testing;
 using static Cis.Testing.TestScenes;
 
@@ -113,6 +114,85 @@ public abstract class GpuFrameTests : GpuRendererTests
                 Nest(ctx, depth - 1);
             }
         }
+    }
+
+    /// <summary>
+    /// What the caches report holding: each page of an atlas in the managed heap and a texture mirroring it on the
+    /// device, and on the device a path's mask too large for the atlas, a bitmap's texture and a video surface's, each
+    /// within its cache's limits even as an atlas overflows; the device's memory holds at least what they report, and
+    /// what they give up they no longer report.
+    /// </summary>
+    [Fact]
+    public void The_caches_report_what_they_hold_within_their_limits()
+    {
+        var atlas = new MaskAtlas(pageSize: 256, maxPages: 2);
+        var colorAtlas = new MaskAtlas(pageSize: 128, maxPages: 2, bytesPerPixel: 4);
+        using var renderer = CreateRenderer(atlas, colorAtlas);
+        var nothing = new RendererCaches(
+            Masks: new CacheMemory(0, 2 * 256 * 256, 0, 2 * 256 * 256),
+            ColorGlyphs: new CacheMemory(0, 2 * 128 * 128 * 4, 0, 2 * 128 * 128 * 4),
+            LargeMasks: new CacheMemory(0, 0, 0, 64L << 20),
+            Shadows: default,
+            Bitmaps: new CacheMemory(0, 0, 0, 256L << 20),
+            Video: new CacheMemory(0, 0, 0, 256L << 20));
+        Assert.Equal(nothing, renderer.Caches);
+
+        // A small path and a color glyph (kept in the atlases from their second frame), a path too large for an atlas
+        // page (kept as a texture of its own from its second frame) and a bitmap.
+        var star = Path.Parse("M40 10 L48 34 L72 34 L52 48 L60 72 L40 58 L20 72 L28 48 L8 34 L32 34 Z");
+        var large = Path.Circle(new Point(300, 200), 180);
+        var bitmap = Bitmap.Create(64, 48, (byte)90, static (pixels, gray) => pixels.Fill(gray));
+        var scene = Record(ctx =>
+        {
+            ctx.FillPath(star, Colors.Teal);
+            ctx.FillPath(large, Color.FromRgba(0, 0, 255, 40));
+            ctx.DrawGlyphRun(Face.CreateRun(24, TestTypeface.Badge), new Point(100, 40), Colors.Black);
+            ctx.DrawBitmap(bitmap, new Rect(400, 20, 64, 48));
+        }, Colors.White);
+        var size = new Size(600, 400);
+        renderer.Render(scene, size, 1, null);
+        Assert.True(renderer.Core.FinishFrames());
+        var before = GpuMemory.Settled(renderer);
+        var once = renderer.Caches;
+        Assert.Equal((0, 0), (once.LargeMasks.Gpu, once.Masks.Managed));
+        renderer.Render(scene, size, 1, null);
+        renderer.Render(scene, size, 1, null);
+
+        var kept = renderer.Caches;
+        Assert.Equal(nothing with
+        {
+            Masks = nothing.Masks with { Managed = 256 * 256, Gpu = 256 * 256 },
+            ColorGlyphs = nothing.ColorGlyphs with { Managed = 128 * 128 * 4, Gpu = 128 * 128 * 4 },
+            LargeMasks = nothing.LargeMasks with { Gpu = kept.LargeMasks.Gpu },
+            Bitmaps = nothing.Bitmaps with { Gpu = 64 * 48 * 4 },
+        }, kept);
+        // The circle's mask, give or take its anti-aliased edge and the pixel its position falls in.
+        Assert.InRange(kept.LargeMasks.Gpu, 360 * 360, 364 * 364);
+        Assert.True(kept.IsWithinLimits);
+        Assert.Equal(kept.Masks.Managed + kept.ColorGlyphs.Managed, kept.Managed);
+        Assert.True(renderer.Core.FinishFrames());
+        Assert.True(GpuMemory.Settled(renderer) - before >= kept.Gpu - once.Gpu,
+            "The device holds less than the caches say they hold.");
+
+        // A video picture after picture: its texture and, where the device counts them, an upload buffer for each frame
+        // in flight; given up once the surface has gone undrawn for a while.
+        var stream = new VideoPlayback();
+        for (var i = 0; i < 8; i++) renderer.Render(stream.Next().Scene, VideoPlayback.Size, 1, null);
+        var picture = 80 * 60 * 4;
+        var buffers = renderer.Backend.CountsUploadBuffers ? renderer.Backend.FramesInFlight : 0;
+        Assert.Equal(nothing.Video with { Gpu = picture * (1 + buffers) }, renderer.Caches.Video);
+        for (var i = 0; i < GpuRenderer.VideoIdleFrames + 2; i++) renderer.Render(scene, size, 1, new Rect(0, 0, 1, 1));
+        Assert.Equal(nothing.Video, renderer.Caches.Video);
+
+        // Many paths, each kept, overflow the mask atlas again and again: it holds its two pages, and no more.
+        var many = Record(ctx =>
+        {
+            for (var i = 0; i < 60; i++) ctx.FillPath(Path.Circle(new Point(40 + ((i % 10) * 50), 40 + ((i / 10) * 50)), 20 + (i % 7)), Colors.Black);
+        }, Colors.White);
+        for (var i = 0; i < 3; i++) renderer.Render(many, size, 1, null);
+        Assert.True(atlas.Evictions > 0, "The atlas should have overflowed.");
+        Assert.Equal(nothing.Masks with { Managed = 2 * 256 * 256, Gpu = 2 * 256 * 256 }, renderer.Caches.Masks);
+        Assert.True(renderer.Caches.IsWithinLimits);
     }
 
     [Fact]

@@ -33,6 +33,9 @@ public sealed class GpuTestRenderer : IRenderHarness
 
     public RenderResult Render(Scene scene, Size size, float scale, Rect? damage) => _renderer.Render(scene, size, scale, damage);
 
+    /// <summary>What the renderer's caches hold, as an app's platform reads it (<see cref="IRenderer.Caches"/>).</summary>
+    public RendererCaches Caches => _renderer.Caches;
+
     public bool TryReadPixels(Span<byte> destination) => _read(destination);
 
     public RenderedImage Read()

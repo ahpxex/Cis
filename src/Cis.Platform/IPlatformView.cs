@@ -30,7 +30,14 @@ public readonly record struct FrameTiming(TimeSpan TargetTime, TimeSpan RefreshI
 /// pipelines of every view and renderer sharing the device, so it also counts what other views hold. 0 when the view
 /// renders without a GPU. For long runs that check memory stays bounded.
 /// </param>
-public readonly record struct ViewStatistics(long Produced, long Presented, long Skipped, int DeviceLosses, string Renderer, long GpuMemory);
+/// <param name="Caches">
+/// What the caches of the renderer drawing the view held as of its latest rendered frame, in the managed heap and in
+/// <paramref name="GpuMemory"/> (taken with it), and the most each may hold. For long runs that check memory stays
+/// bounded: a cache grows until it is full, in steps that can come late (see <see cref="RendererCaches"/>), so they take
+/// its bytes from the memory they measure and check the caches within their limits instead. A view whose frames are
+/// drawn by more than one renderer (the headless backend's checks redraw them) reports all of theirs.
+/// </param>
+public readonly record struct ViewStatistics(long Produced, long Presented, long Skipped, int DeviceLosses, string Renderer, long GpuMemory, RendererCaches Caches);
 
 /// <summary>Whether the system shows things light or dark: the user's appearance setting.</summary>
 public enum ColorScheme : byte

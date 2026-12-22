@@ -42,6 +42,8 @@ internal sealed unsafe class SoftwareWindowSurface(nint hwnd, bool composed) : I
 
     public long GpuMemory => 0;
 
+    public RendererCaches Caches => _renderer.Caches;
+
     public RenderResult Render(Scene scene, Size size, float scale, Rect? damage, bool synchronous)
     {
         var result = _renderer.Render(scene, size, scale, damage);

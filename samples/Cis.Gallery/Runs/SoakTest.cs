@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Cis.Graphics;
 using Cis.Platform;
 using Cis.UI;
 
@@ -21,13 +22,18 @@ namespace Cis.Gallery;
 /// <remarks>
 /// <para>
 /// At the end of each cycle, when the run is in the same state as at the end of the one before (same size and theme,
-/// the list's page shown with the list at the top, the second window closed), it collects garbage and samples the
-/// managed heap, the process's resident memory and threads, and the GPU memory of the device the window renders with.
-/// What only caches hold can grow until they are full, so the first quarter of the cycles warms up and is not
-/// checked; the rest are split into an early and a late half, and the run fails with exit code 6 if a measure's median
-/// grew from the early half to the late one by more than its tolerance. A leak grows every sample, so the medians move
-/// by about half the checked cycles times what leaks each cycle, while noise in single samples doesn't move them.
-/// Every page is made anew each cycle and disposed when the next shows, so what a page leaks shows up the same way.
+/// the list's page shown with the list at the top, the second window closed), it waits for the render thread to draw
+/// the frames before, collects garbage and samples the managed heap, the process's resident memory and threads, the
+/// GPU memory of the device the window renders with, and what the window's renderer's caches hold
+/// (<see cref="ViewStatistics.Caches"/>). Those caches grow until they are full, in steps that come when they come: a
+/// page of the mask atlas is a megabyte of the heap and another of the device, taken at once when a frame needs room
+/// the pages before it don't have, which may be in any cycle. So the run measures the heap and the GPU memory without
+/// what the caches hold, and checks each cache within its own limits instead. The first quarter of the cycles warms up
+/// (buffers growing to their size) and is not checked; the rest are split into an early and a late half, and the run
+/// fails with exit code 6 if a measure's median grew from the early half to the late one by more than its tolerance,
+/// or a cache held more than its limits in any sample. A leak grows every sample, so the medians move by about half
+/// the checked cycles times what leaks each cycle, while noise in single samples doesn't move them. Every page is made
+/// anew each cycle and disposed when the next shows, so what a page leaks shows up the same way.
 /// </para>
 /// <para>
 /// The cycles are counted in frames, not time: a hidden window produces none, so a run covered for a while still ends
@@ -104,20 +110,39 @@ public sealed class SoakTest : GalleryRun
     /// </summary>
     private static readonly double[] s_levels = [0, 100, 37, 62.4, -5, 140, 99.6, 50];
 
+    /// <summary>How long a sample waits for the render thread to draw the frames produced before it.</summary>
+    private static readonly TimeSpan s_renderWait = TimeSpan.FromSeconds(2);
+
     private static readonly Measure[] s_measures =
     [
-        // The heap right after a full collection: exact but for the runtime's own bookkeeping.
-        new("managed heap", s => s.Managed, Megabytes, 1 << 20),
+        // The heap right after a full collection, but for the pages and masks the renderer's caches hold: exact but for
+        // the runtime's own bookkeeping. Measured on an M5 Pro with Metal over five runs of three cycles: the mask
+        // atlas took its pages in the second or third cycle, so the whole heap's medians grew by 0.92 to 0.94 MB in
+        // three of them and fell by 0.07 MB in two, while without the caches they fell by 0.06 to 0.08 MB in all.
+        new("managed heap outside the renderer's caches", s => s.Managed - s.Caches.Managed, Megabytes, 1 << 20),
         // The process's pages in memory, from every allocator (native included), the GC's regions, which it keeps or
         // gives back as it sees fit, and what the system maps into the process for its windows. Measured over twenty
         // cycles: steps of 2 to 8 MB between samples, while the managed heap and GPU memory stayed flat.
         new("resident memory", s => s.Resident, Megabytes, 32 << 20),
-        // Textures, buffers and pipelines on the device, shared with every view on it (the second window's are gone).
-        // A layer page the size of the window is kept while the last 120 frames used it, which depends on where the
-        // animation's time put the sample: one or two such pages come and go (measured: 7 MB, either way).
-        new("GPU memory", s => s.Gpu, Megabytes, 16 << 20),
+        // Textures, buffers and pipelines on the device, shared with every view on it (the second window's are gone),
+        // but for the textures mirroring the atlases' pages and those the renderer's other caches hold. A layer page the
+        // size of the window is kept while the last 120 frames used it, which depends on where the animation's time put
+        // the sample: one or two such pages come and go (measured: 7 MB, either way). Layer pages have no limit of their
+        // own, only their idle frames, so they stay in this measure, where one that leaked would show.
+        new("GPU memory outside the renderer's caches", s => s.Gpu - s.Caches.Gpu, Megabytes, 16 << 20),
         // The thread pool starts and retires threads of its own; a leaked render thread is one more per window opened.
         new("threads", s => s.Threads, n => $"{n}", 4),
+    ];
+
+    /// <summary>The renderer's caches, each checked within its limits.</summary>
+    private static readonly (string Name, Func<RendererCaches, CacheMemory> Read)[] s_caches =
+    [
+        ("mask atlas", c => c.Masks),
+        ("color glyph atlas", c => c.ColorGlyphs),
+        ("large path masks", c => c.LargeMasks),
+        ("shadow masks", c => c.Shadows),
+        ("bitmap textures", c => c.Bitmaps),
+        ("video textures", c => c.Video),
     ];
 
     private readonly List<Sample> _samples = new();
@@ -357,15 +382,46 @@ public sealed class SoakTest : GalleryRun
 
     private void TakeSample(Window window)
     {
+        var view = window.View;
+        // The render thread may still be drawing the frame before this one, and a frame can add a page to an atlas,
+        // which its caches report only once drawn: the heap would hold the page before the report counts it.
+        if (view is not null && !RendererCaughtUp(view))
+        {
+            PrintError($"the render thread didn't draw the frames before cycle {_samples.Count + 1}'s sample within " +
+                $"{s_renderWait.TotalSeconds:F0} s; the caches it reports may lag.");
+        }
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
+        var managed = GC.GetTotalMemory(false);
+        var stats = view?.Statistics ?? default;
         using var process = Process.GetCurrentProcess();
-        var sample = new Sample(GC.GetTotalMemory(false), process.WorkingSet64, window.View?.Statistics.GpuMemory ?? 0, process.Threads.Count);
+        var sample = new Sample(managed, process.WorkingSet64, stats.GpuMemory, process.Threads.Count, stats.Caches);
         _samples.Add(sample);
         var seconds = Stopwatch.GetElapsedTime(_cycleStart).TotalSeconds;
         _cycleStart = Stopwatch.GetTimestamp();
-        Print($"cycle {_samples.Count}/{Cycles} in {seconds:F0} s: " + string.Join(", ", s_measures.Select(m => $"{m.Name} {m.Format(m.Read(sample))}")));
+        Print($"cycle {_samples.Count}/{Cycles} in {seconds:F0} s: " + string.Join(", ", s_measures.Select(m => $"{m.Name} {m.Format(m.Read(sample))}")) +
+            $"; the caches hold {Megabytes(sample.Caches.Managed)} of the heap's {Megabytes(sample.Managed)} and " +
+            $"{Megabytes(sample.Caches.Gpu)} of the GPU's {Megabytes(sample.Gpu)}");
+    }
+
+    /// <summary>
+    /// Waits, up to <see cref="s_renderWait"/>, until the render thread has drawn every frame produced before the one
+    /// being produced now, which it does without this thread; a backend that draws on this thread has already. The
+    /// render thread then draws nothing until this frame is submitted, after the sample.
+    /// </summary>
+    private static bool RendererCaughtUp(IPlatformView view)
+    {
+        var start = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            // The frame being produced counts in Produced already where a render thread draws the frames, and not yet
+            // where they are drawn as they are produced.
+            var stats = view.Statistics;
+            if (stats.Presented + stats.Skipped >= stats.Produced - 1) return true;
+            if (Stopwatch.GetElapsedTime(start) > s_renderWait) return false;
+            Thread.Sleep(1);
+        }
     }
 
     protected override int Check(Window window, ViewStatistics stats)
@@ -400,6 +456,19 @@ public sealed class SoakTest : GalleryRun
                 $"(tolerance {measure.Format(measure.Tolerance)}): {verdict}");
             if (late - early > measure.Tolerance) exitCode = 6;
         }
+        foreach (var cache in s_caches)
+        {
+            // Its most in any sample (warm-up included: a cache is never over its limits), against its limits.
+            var held = _samples.Select(s => cache.Read(s.Caches)).ToArray();
+            var limits = held.Length > 0 ? held[^1] : default;
+            var (managed, gpu) = held.Length > 0 ? (held.Max(c => c.Managed), held.Max(c => c.Gpu)) : (0, 0);
+            var over = Array.FindIndex(held, c => !c.IsWithinLimits);
+            Print($"{cache.Name}: at most {Megabytes(managed)} of the heap (limit {Megabytes(limits.ManagedLimit)}) and " +
+                $"{Megabytes(gpu)} on the GPU (limit {Megabytes(limits.GpuLimit)}): " + (over < 0 ? "within its limits" : "OVER THEM"));
+            if (over < 0) continue;
+            PrintError($"in cycle {over + 1} the {cache.Name} held {Megabytes(held[over].Managed)} of the heap and {Megabytes(held[over].Gpu)} on the GPU, over its limits.");
+            exitCode = 6;
+        }
         return exitCode;
     }
 
@@ -426,7 +495,8 @@ public sealed class SoakTest : GalleryRun
     /// <param name="Resident">Bytes of the process in physical memory.</param>
     /// <param name="Gpu">Bytes allocated on the window's GPU device; 0 for the CPU renderer.</param>
     /// <param name="Threads">The process's threads.</param>
-    public readonly record struct Sample(long Managed, long Resident, long Gpu, long Threads);
+    /// <param name="Caches">What the window's renderer's caches held, part of <paramref name="Managed"/> and <paramref name="Gpu"/>.</param>
+    public readonly record struct Sample(long Managed, long Resident, long Gpu, long Threads, RendererCaches Caches);
 
     /// <summary>A measure the run checks, and how much its median may grow from the early cycles to the late ones.</summary>
     private sealed record Measure(string Name, Func<Sample, long> Read, Func<long, string> Format, long Tolerance);
