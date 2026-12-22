@@ -45,7 +45,7 @@ internal sealed unsafe class LinuxMediaPlayer : IMediaPlayer
 
     /// <summary>The messages of the pipeline's bus the player follows.</summary>
     internal const uint FollowedMessages = GStreamer.MessageError | GStreamer.MessageEos | GStreamer.MessageAsyncDone
-        | GStreamer.MessageDurationChanged | GStreamer.MessageBuffering;
+        | GStreamer.MessageDurationChanged | GStreamer.MessageBuffering | GStreamer.MessageElement;
 
     private readonly Dispatcher _dispatcher;
     private nint _pipeline;
@@ -209,7 +209,8 @@ internal sealed unsafe class LinuxMediaPlayer : IMediaPlayer
         GLib.SetBoolean(_pipeline, "mute"u8, _muted);
         _appliedRate = 1;
         var generation = _generation;
-        _watch = GstBusWatch.Start(_pipeline, FollowedMessages, message => Told(generation, message), "Cis media player");
+        var missing = new List<string>();
+        _watch = GstBusWatch.Start(_pipeline, FollowedMessages, message => Told(generation, missing, message), "Cis media player");
         _pipelineState = GStreamer.StatePaused;
         // Prerolls: an error (no such file, not media) comes on the bus, as everything else it tells.
         _ = GStreamer.gst_element_set_state(_pipeline, GStreamer.StatePaused);
@@ -394,17 +395,23 @@ internal sealed unsafe class LinuxMediaPlayer : IMediaPlayer
     }
 
     // A message of the pipeline's bus, on the watch's thread: what is needed of it read now, the rest done on the UI thread.
-    private void Told(int generation, nint message)
+    // What the pipeline said is missing is kept, on that thread, for the error that comes of it, which doesn't name it.
+    private void Told(int generation, List<string> missing, nint message)
     {
         var type = GStreamer.MessageType(message);
         switch (type)
         {
             case GStreamer.MessageError:
-                var reason = Gst.ErrorText(message);
+                var reason = missing.Count > 0 && Gst.IsMissingPlugin(message)
+                    ? $"GStreamer has nothing installed here to play it with. Missing: {string.Join(", ", missing)}."
+                    : Gst.ErrorText(message);
                 _dispatcher.Post(() =>
                 {
                     if (IsCurrent(generation)) Fail(reason);
                 });
+                break;
+            case GStreamer.MessageElement:
+                if (Gst.MissingPlugin(message) is { Length: > 0 } name && !missing.Contains(name)) missing.Add(name);
                 break;
             case GStreamer.MessageBuffering:
                 int parsed;

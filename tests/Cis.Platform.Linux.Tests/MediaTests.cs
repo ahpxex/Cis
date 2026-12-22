@@ -446,6 +446,56 @@ public sealed class MediaTests
     }
 
     [Fact]
+    public async Task A_file_with_no_decoder_for_it_fails_naming_the_decoder()
+    {
+        RequireGStreamer("playbin", "wavparse");
+        using var ui = new UiThread();
+        var media = CreateMedia(ui);
+        var player = await ui.Run(media.CreatePlayer);
+        var file = Path.Combine(Path.GetTempPath(), $"cis-media-tests-{Environment.ProcessId}-{Guid.NewGuid():N}.wav");
+        try
+        {
+            await File.WriteAllBytesAsync(file, VoxwareWave(), TestContext.Current.CancellationToken);
+            await ui.Run(() => player.Open(new Uri(file)));
+            await Until(ui, () => player.State is not MediaState.Loading);
+            await ui.Run(() =>
+            {
+                Assert.True(player.State == MediaState.Failed, Describe(player));
+                Assert.Contains("Voxware", player.Error, StringComparison.Ordinal);
+            });
+        }
+        finally
+        {
+            File.Delete(file);
+            await ui.Run(player.Dispose);
+        }
+        ui.ThrowIfFailed();
+    }
+
+    // Half a second said to be Voxware AC8, which GStreamer knows by name and has no decoder for, in any of its plug-ins.
+    private static byte[] VoxwareWave()
+    {
+        const int Samples = 500;
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write("RIFF"u8);
+        writer.Write(4 + 8 + 16 + 8 + Samples);
+        writer.Write("WAVEfmt "u8);
+        writer.Write(16);
+        writer.Write((ushort)0x70);
+        writer.Write((ushort)1);
+        writer.Write(8000);
+        writer.Write(1000);
+        writer.Write((ushort)20);
+        writer.Write((ushort)1);
+        writer.Write("data"u8);
+        writer.Write(Samples);
+        writer.Write(new byte[Samples]);
+        writer.Flush();
+        return stream.ToArray();
+    }
+
+    [Fact]
     public async Task A_file_that_isnt_media_fails_with_gstreamers_reason_and_one_not_there_says_so()
     {
         RequireGStreamer("playbin");
@@ -569,6 +619,10 @@ public sealed class MediaTests
         ui.ThrowIfFailed();
     }
 
+    /// <summary>
+    /// A camera that can't be opened stops its session with GStreamer's reason, the UI thread never waiting on it; and
+    /// one disposed before its turn to open tells nothing.
+    /// </summary>
     [Fact]
     public async Task A_camera_that_cant_be_opened_stops_its_session_with_gstreamers_reason()
     {
@@ -648,10 +702,6 @@ public sealed class MediaTests
     [Fact]
     public async Task A_recording_is_written_as_aac_in_mpeg4_and_reads_back_as_recorded()
     {
-    /// <summary>
-    /// A camera that can't be opened stops its session with GStreamer's reason, the UI thread never waiting on it; and
-    /// one disposed before its turn to open tells nothing.
-    /// </summary>
         RequireRecording();
         using var ui = new UiThread();
         var media = CreateMedia(ui);

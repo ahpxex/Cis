@@ -102,6 +102,24 @@ internal static unsafe class Gst
     }
 
     /// <summary>
+    /// Whether an error message says that a plug-in is missing. What is missing, a <c>missing-plugin</c> message before
+    /// it told (<see cref="MissingPlugin"/>): the error itself only says that something is.
+    /// </summary>
+    public static bool IsMissingPlugin(nint message)
+    {
+        nint error = 0;
+        GStreamer.gst_message_parse_error(message, &error, null);
+        return GLib.TakeErrorCode(error) is var (domain, code) && domain == GStreamer.gst_core_error_quark() && code == GStreamer.CoreErrorMissingPlugin;
+    }
+
+    /// <summary>What an element's message says is missing to play a stream, in GStreamer's words ("H.264 decoder"), or null when it says something else.</summary>
+    public static string? MissingPlugin(nint message)
+    {
+        var structure = GStreamer.gst_message_get_structure(message);
+        return HasName(structure, "missing-plugin"u8) ? String(structure, "name"u8) : null;
+    }
+
+    /// <summary>
     /// The error a pipeline's bus has queued (after a state change that failed at once), or null; the error is taken
     /// off the bus, other messages before it dropped. Only while nothing else watches the bus.
     /// </summary>
