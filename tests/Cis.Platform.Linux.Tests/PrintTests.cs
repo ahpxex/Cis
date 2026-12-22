@@ -49,6 +49,56 @@ public class PrintTests
     }
 
     [Fact]
+    public async Task The_document_is_made_for_the_paper_chosen_in_the_dialog()
+    {
+        using var desktop = await DesktopFixture.StartAsync();
+        using var portal = await FakeDesktopPortal.StartAsync(desktop.Bus, PrintPortal());
+        var host = await desktop.HostAsync();
+        var again = Encoding.ASCII.GetBytes("%PDF-1.7\n% on its side\n%%EOF\n");
+        Size? asked = null;
+        var request = new PrintRequest
+        {
+            Document = s_document,
+            DocumentFor = paper =>
+            {
+                desktop.Ui.Dispatcher.VerifyAccess();
+                asked = paper;
+                return Task.FromResult<ReadOnlyMemory<byte>>(again);
+            },
+        };
+        var printing = desktop.Ui.Run(() => PortalPrint.PrintAsync(host, "", request, "Doc", CancellationToken.None));
+        portal.Respond(await portal.NextCallAsync(), 0, KeyValuePair.Create("page-setup", DBusValue.Dictionary(
+            KeyValuePair.Create("Width", DBusValue.Double(210)), KeyValuePair.Create("Height", DBusValue.Double(297)),
+            KeyValuePair.Create("Orientation", DBusValue.String("landscape")))), KeyValuePair.Create("token", DBusValue.UInt32(1)));
+        var print = await portal.NextCallAsync();
+        Assert.Equal((842, 595), (MathF.Round(asked!.Value.Width), MathF.Round(asked.Value.Height)));
+        using (var document = print.Arguments[2].AsUnixFd())
+        {
+            var read = new byte[again.Length + 16];
+            Assert.Equal(again, read[..RandomAccess.Read(document, read, 0)]);
+        }
+        portal.Respond(print, 0);
+        Assert.Equal(PrintResult.Printed, await printing);
+
+        // Paper it has no room on: nothing is printed, saying why.
+        request = request with { DocumentFor = _ => throw new ArgumentException("no room") };
+        var cramped = desktop.Ui.Run(() => PortalPrint.PrintAsync(host, "", request, "Doc", CancellationToken.None));
+        portal.Respond(await portal.NextCallAsync(), 0, KeyValuePair.Create("page-setup", DBusValue.Dictionary(
+            KeyValuePair.Create("Width", DBusValue.Double(50)), KeyValuePair.Create("Height", DBusValue.Double(80)))), KeyValuePair.Create("token", DBusValue.UInt32(2)));
+        var failed = await cramped;
+        Assert.Equal(PrintOutcome.Failed, failed.Outcome);
+        Assert.Contains("no room", failed.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_page_setup_without_a_size_is_no_paper()
+    {
+        Assert.Null(PortalPrint.PaperOf(DBusValue.Dictionary()));
+        Assert.Null(PortalPrint.PaperOf(DBusValue.Dictionary(KeyValuePair.Create("Width", DBusValue.Double(0)), KeyValuePair.Create("Height", DBusValue.Double(297)))));
+        Assert.Null(PortalPrint.PaperOf(DBusValue.Dictionary(KeyValuePair.Create("Width", DBusValue.String("210")), KeyValuePair.Create("Height", DBusValue.Double(double.NaN)))));
+    }
+
+    [Fact]
     public async Task A_dialog_cancelled_closed_or_ended_prints_nothing()
     {
         using var desktop = await DesktopFixture.StartAsync();

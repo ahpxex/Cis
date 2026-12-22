@@ -36,13 +36,17 @@ internal sealed class PrintPages
     /// <summary>The pages, drawn.</summary>
     public IReadOnlyList<Scene> Scenes => _scenes;
 
-    /// <summary>Lays out and draws the pages of <paramref name="document"/>, for <paramref name="window"/>.</summary>
+    /// <summary>
+    /// Lays out and draws the pages of <paramref name="document"/>, for <paramref name="window"/>, on
+    /// <paramref name="paper"/> (the document's own when null).
+    /// </summary>
     /// <exception cref="ArgumentException">The document has no room on its paper.</exception>
     /// <exception cref="InvalidOperationException">The window isn't open, or a painter drew more than <see cref="MaxPages"/> pages.</exception>
-    public static PrintPages Make(Window window, PrintDocument document)
+    public static PrintPages Make(Window window, PrintDocument document, Size? paper = null)
     {
-        document.Validate();
-        var pages = new PrintPages(document.PaperSize, new PdfDocumentInfo
+        var size = paper ?? document.PaperSize;
+        document.Validate(size);
+        var pages = new PrintPages(size, new PdfDocumentInfo
         {
             Title = document.Title ?? (window.Title.Length > 0 ? window.Title : null),
             Author = document.Author,

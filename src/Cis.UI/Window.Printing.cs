@@ -61,7 +61,7 @@ public partial class Window
     /// <summary>
     /// Prints <paramref name="document"/> with the system's print panel, attached to the window: its pages are made into
     /// a PDF (as <see cref="ExportPdfAsync"/> makes them), which the panel shows and prints, each page scaled to the
-    /// paper the user picks. Nothing is printed unless the user prints in the panel. Call it in answer to the user.
+    /// paper the user picks, or the document made again for it (<see cref="PrintDocument.PaperSize"/>). Nothing is printed unless the user prints in the panel. Call it in answer to the user.
     /// </summary>
     /// <returns>
     /// What came of it, on the UI thread: printed, cancelled (the user cancelled, or the window closed before the panel
@@ -80,21 +80,16 @@ public partial class Window
         if (_preparingPrint) throw new InvalidOperationException("The window is printing already: its panel is about to come up.");
         if (!SupportsPrinting) return Task.FromResult(PrintResult.Failed("This system can't print."));
         var title = document.Title ?? Title;
-        return PrintPagesAsync(dispatcher, PrintPages.Make(this, document), title.Length > 0 ? title : null, document.Orientation);
+        return PrintPagesAsync(dispatcher, document, PrintPages.Make(this, document), title.Length > 0 ? title : null);
     }
 
-    private async Task<PrintResult> PrintPagesAsync(Dispatcher dispatcher, PrintPages pages, string? title, PrintOrientation orientation)
+    private async Task<PrintResult> PrintPagesAsync(Dispatcher dispatcher, PrintDocument document, PrintPages pages, string? title)
     {
         byte[] pdf;
         _preparingPrint = true;
         try
         {
-            pdf = await dispatcher.Complete(Task.Run(() =>
-            {
-                using var memory = new MemoryStream();
-                pages.Write(memory);
-                return memory.ToArray();
-            }));
+            pdf = await PdfAsync(dispatcher, pages);
         }
         finally
         {
@@ -102,8 +97,23 @@ public partial class Window
         }
         // The window closed while the PDF was written: there is no one to ask any more.
         if (_view is not { } view) return PrintResult.Cancelled;
-        return await view.PrintAsync(new PrintRequest { Document = pdf, Title = title, Orientation = orientation });
+        return await view.PrintAsync(new PrintRequest { Document = pdf, Title = title, Orientation = document.Orientation, DocumentFor = MadeForAsync });
+
+        async Task<ReadOnlyMemory<byte>> MadeForAsync(Size paper)
+        {
+            // A desktop says the paper in millimeters, so the same paper is within a point; closed meanwhile, the window
+            // makes no pages, and the job the user asked for goes on with those made.
+            var same = MathF.Abs(paper.Width - document.PaperSize.Width) < 1 && MathF.Abs(paper.Height - document.PaperSize.Height) < 1;
+            return same || _view is null ? pdf : await PdfAsync(dispatcher, PrintPages.Make(this, document, paper));
+        }
     }
+
+    private static Task<byte[]> PdfAsync(Dispatcher dispatcher, PrintPages pages) => dispatcher.Complete(Task.Run(() =>
+    {
+        using var memory = new MemoryStream();
+        pages.Write(memory);
+        return memory.ToArray();
+    }));
 
     private Dispatcher OpenDispatcher() =>
         _view is null || _dispatcher is not { } dispatcher

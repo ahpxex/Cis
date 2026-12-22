@@ -11,7 +11,9 @@ namespace Cis.Platform.Linux;
 /// <para>
 /// <c>PreparePrint</c> shows the dialog, starting with the request's orientation (the page setup's <c>Orientation</c>;
 /// <see cref="PrintOrientation.Automatic"/> leaves it to the dialog); the user's choices come back with a token, and
-/// <c>Print</c> with that token sends the document without asking again. The document goes as a descriptor of a
+/// <c>Print</c> with that token sends the document without asking again. The desktop prints the pages as they come,
+/// neither turned nor scaled, so the document is made for the paper chosen in between, as GTK's own apps draw theirs
+/// after the dialog (<see cref="PrintRequest.DocumentFor"/>). The document goes as a descriptor of a
 /// memory file holding the PDF (<c>memfd</c>), reopened read-only from its start: the portal and its backend read it
 /// from there, never from a file on disk.
 /// </para>
@@ -33,6 +35,7 @@ internal static class PortalPrint
             if (request.Orientation != PrintOrientation.Automatic)
                 pageSetup.Add(KeyValuePair.Create("Orientation", DBusValue.String(request.Orientation == PrintOrientation.Landscape ? "landscape" : "portrait")));
             uint token;
+            Size? paper;
             using (var prepare = await PortalRequest.StartAsync(bus, PortalInterfaces.Print, "PreparePrint", "ssa{sv}a{sv}a{sv}", writer =>
             {
                 writer.WriteString(parentWindow);
@@ -47,8 +50,21 @@ internal static class PortalPrint
                 if (prepared.Code == PortalResponseCode.Ended) return PrintResult.Failed("The print dialog ended without an answer.");
                 if (!prepared.TryGet("token", "u", out var given)) return PrintResult.Failed("The print dialog gave no token to print with.");
                 token = given.AsUInt32();
+                paper = prepared.TryGet("page-setup", "a{sv}", out var chosen) ? PaperOf(chosen) : null;
             }
-            using var document = Document(request.Document.Span);
+            var pdf = request.Document;
+            if (paper is { } size && request.DocumentFor is { } documentFor)
+            {
+                try
+                {
+                    pdf = await documentFor(size).ConfigureAwait(true);
+                }
+                catch (ArgumentException e)
+                {
+                    return PrintResult.Failed($"The document doesn't fit the paper: {e.Message}");
+                }
+            }
+            using var document = Document(pdf.Span);
             using var print = await PortalRequest.StartAsync(bus, PortalInterfaces.Print, "Print", "ssha{sv}", writer =>
             {
                 writer.WriteString(parentWindow);
@@ -70,6 +86,27 @@ internal static class PortalPrint
         catch (IOException e)
         {
             return PrintResult.Failed($"The document can't be handed to the desktop: {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The paper a page setup of the portal's says, in points as the pages lie on it: its <c>Width</c> and <c>Height</c>
+    /// are the upright paper's in millimeters, its <c>Orientation</c> how the pages lie. Null when it says no size.
+    /// </summary>
+    internal static Size? PaperOf(DBusValue pageSetup)
+    {
+        if (Points("Width") is not { } width || Points("Height") is not { } height) return null;
+        var liesOnItsSide = pageSetup.TryGetValue("Orientation", out var orientation) && orientation.WithoutVariants() is { Type: DBusType.String } way
+            && way.AsString() is "landscape" or "reverse_landscape";
+        return liesOnItsSide ? new Size(height, width) : new Size(width, height);
+
+        float? Points(string name)
+        {
+            const double PointsPerMillimeter = 72 / 25.4;
+            if (!pageSetup.TryGetValue(name, out var value) || value.WithoutVariants() is not { Type: DBusType.Double } length) return null;
+            var points = length.AsDouble() * PointsPerMillimeter;
+            // From a label's to more than any sheet's.
+            return points is >= 36 and <= 14_400 ? (float)points : null;
         }
     }
 
