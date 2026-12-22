@@ -365,6 +365,54 @@ public sealed partial class FlowDocumentReaderTests
         Assert.Equal(new TextRange(0, 0), reader.Selection);
     }
 
+    /// <summary>Moves a finger on a touch screen from one point to another in steps 10 ms apart, then lifts it at once.</summary>
+    private static void TouchDrag(UIHarness ui, Point from, Point to, int steps = 6, TimeSpan? holdFirst = null)
+    {
+        const long Finger = 0x10000;
+        ui.Pointer(PointerEventKind.Down, from.X, from.Y, PointerButtons.Primary, PointerButtons.Primary, Finger, PointerType.Touch);
+        if (holdFirst is { } hold)
+        {
+            ui.Platform.AdvanceTime(hold);
+            ui.Frames();
+        }
+        for (var i = 1; i <= steps; i++)
+        {
+            ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(10));
+            var at = from + ((to - from) * i / steps);
+            ui.Pointer(PointerEventKind.Move, at.X, at.Y, PointerButtons.Primary, PointerButtons.None, Finger, PointerType.Touch);
+        }
+        ui.Pointer(PointerEventKind.Up, to.X, to.Y, PointerButtons.None, PointerButtons.Primary, Finger, PointerType.Touch);
+    }
+
+    [Fact]
+    public void A_finger_swiping_turns_the_pages_or_scrolls_the_column_and_after_a_hold_selects()
+    {
+        var (ui, reader) = Open(new Size(400, 300));
+        using var _ = ui;
+        // A swipe to the left turns to the next page; one to the right back.
+        TouchDrag(ui, new Point(300, 150), new Point(150, 150));
+        ui.Settle();
+        Assert.Equal(1, reader.Page.Value);
+        TouchDrag(ui, new Point(150, 150), new Point(300, 150));
+        ui.Settle();
+        Assert.Equal(0, reader.Page.Value);
+        Assert.True(reader.Selection.IsEmpty);
+        // Held still first, the same drag selects, and the page stays.
+        TouchDrag(ui, new Point(60, 40), new Point(300, 40), holdFirst: Window.TouchHoldTime);
+        ui.Settle();
+        Assert.Equal(0, reader.Page.Value);
+        Assert.False(reader.Selection.IsEmpty);
+        // Scrolled, a drag up moves the column with the finger, and it coasts on after a quick one.
+        reader.Mode = ReadingMode.Scroll;
+        reader.Select(new TextRange(0, 0));
+        ui.Settle();
+        Assert.Equal(0, reader.Position);
+        TouchDrag(ui, new Point(200, 250), new Point(200, 100));
+        ui.Settle(1000 / 60.0);
+        Assert.True(reader.Position > 0);
+        Assert.True(reader.Selection.IsEmpty);
+    }
+
     [Fact]
     public void In_a_scrolled_column_extending_down_scrolls_the_moving_end_into_view()
     {
