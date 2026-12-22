@@ -63,6 +63,9 @@ public sealed class AutomationClient : IDisposable
     /// Connects to the server at <paramref name="socketPath"/>, trying again for up to <paramref name="wait"/> while
     /// nothing serves there yet (the app may still be starting); null if nothing did.
     /// </summary>
+    /// <exception cref="UnauthorizedAccessException">
+    /// On Windows: what serves there isn't this user's, or runs as an administrator while this process doesn't.
+    /// </exception>
     public static async Task<AutomationClient?> ConnectAsync(string socketPath, TimeSpan wait, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(socketPath);
