@@ -285,6 +285,7 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
         }
 
         var heaps = new List<long>();
+        var caches = new List<Cis.Graphics.RendererCaches>();
         const int Reads = 8;
         for (var read = 0; read < Reads; read++)
         {
@@ -295,8 +296,10 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
             GC.WaitForPendingFinalizers();
             GC.Collect();
             heaps.Add(GC.GetTotalMemory(forceFullCollection: true));
+            caches.Add(ui.View.Statistics.Caches);
         }
         output.WriteLine($"{pages} pages turned over {Reads} reads; managed heap after each: {string.Join(", ", heaps.Select(h => $"{h / 1024} KB"))}");
+        output.WriteLine($"of which the renderer's caches: {string.Join(", ", caches.Select(c => $"{c.Managed / 1024} KB (masks {c.Masks.Managed / 1024}, color {c.ColorGlyphs.Managed / 1024}, large {c.LargeMasks.Managed / 1024}, shadows {c.Shadows.Managed / 1024})"))}");
 
         // The first reads warm up (the JIT, buffers growing to their size); after them the heap holds steady.
         AssertBounded(heaps, warmUp: 2, "reads of the book");
@@ -385,6 +388,7 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
 
         var heaps = new List<long>();
         var sessions = new List<WeakReference>();
+        var roundCaches = new List<Cis.Graphics.RendererCaches>();
         const int Rounds = 12;
         for (var round = 0; round < Rounds; round++)
         {
@@ -393,8 +397,10 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
             GC.WaitForPendingFinalizers();
             GC.Collect();
             heaps.Add(GC.GetTotalMemory(forceFullCollection: true));
+            roundCaches.Add(ui.View.Statistics.Caches);
         }
         output.WriteLine($"Managed heap after each of {Rounds} rounds: {string.Join(", ", heaps.Select(h => $"{h / 1024} KB"))}");
+        output.WriteLine($"of which the renderer's caches: {string.Join(", ", roundCaches.Select(c => $"{c.Managed / 1024} KB (masks {c.Masks.Managed / 1024}, color {c.ColorGlyphs.Managed / 1024}, large {c.LargeMasks.Managed / 1024}, shadows {c.Shadows.Managed / 1024})"))}");
 
         // A session just closed may still have work on its way back to the UI thread, started on another thread before it
         // closed, whose callback holds it until it runs: under load the last round's session was once found held by one
@@ -419,6 +425,12 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
     /// early half's median as well as the late half's when it comes in the first half of the early half; one later than
     /// that is where a leak would start, and fails. Noise in one sample moves neither median.
     /// </summary>
+    /// <remarks>
+    /// Unlike the gallery's soak, the heaps here are not measured without the renderer's caches: the soaks print those
+    /// beside the heaps, and they fill in the first read or round and then hold (1 MB of mask atlas and 20 KB of shadows
+    /// over the reads, 1.5 MB over the rounds, on an M5 Pro). The heap's steps are elsewhere: over 40 reads it stays
+    /// within a few KB for a dozen reads, then steps down by 200 to 600 KB twice, with the caches unchanged.
+    /// </remarks>
     private static void AssertBounded(List<long> heaps, int warmUp, string what)
     {
         var checkedHeaps = heaps.Skip(warmUp).ToArray();
