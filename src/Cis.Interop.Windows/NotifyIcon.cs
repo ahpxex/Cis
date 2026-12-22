@@ -39,7 +39,10 @@ internal static unsafe partial class NotifyIcon
     public const uint NIF_ICON = 0x2;
     public const uint NIF_TIP = 0x4;
 
-    /// <summary>The tooltip shown as the standard one, which version 4 otherwise leaves to the app (<c>NIF_SHOWTIP</c>).</summary>
+    /// <summary>
+    /// The tooltip shown as the standard one, which version 4 otherwise leaves to the app (<c>NIF_SHOWTIP</c>): as each
+    /// change says, so one without it hides the tooltip from then on.
+    /// </summary>
     public const uint NIF_SHOWTIP = 0x80;
 
     /// <summary>

@@ -60,6 +60,9 @@ internal sealed unsafe class WinStatusItem : IStatusItem
     /// <summary>The tooltip the icon was given last, for the tests.</summary>
     internal string ToolTipShown { get; private set; } = "";
 
+    /// <summary>Whether the last the shell was told of the icon has it show the tooltip, for the tests.</summary>
+    internal bool ShowsToolTip { get; private set; }
+
     /// <summary>How many times the icon was drawn, for the tests: once, then on each change of the icon or the taskbar's mode.</summary>
     internal int IconsDrawn { get; private set; }
 
@@ -75,7 +78,7 @@ internal sealed unsafe class WinStatusItem : IStatusItem
             value ??= "";
             if (value == _text) return;
             _text = value;
-            Update(NIF_TIP | NIF_SHOWTIP);
+            Update(NIF_TIP);
         }
     }
 
@@ -112,7 +115,7 @@ internal sealed unsafe class WinStatusItem : IStatusItem
             value ??= "";
             if (value == _toolTip) return;
             _toolTip = value;
-            Update(NIF_TIP | NIF_SHOWTIP);
+            Update(NIF_TIP);
         }
     }
 
@@ -134,7 +137,7 @@ internal sealed unsafe class WinStatusItem : IStatusItem
     private void Show()
     {
         if (_hicon == 0) DrawIcon();
-        var data = Data(NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP);
+        var data = Data(NIF_MESSAGE | NIF_ICON | NIF_TIP);
         // One left by an Explorer that is gone already (it restarted) is replaced.
         var delete = Data(0);
         _ = Shell_NotifyIconW(NIM_DELETE, &delete);
@@ -156,6 +159,10 @@ internal sealed unsafe class WinStatusItem : IStatusItem
         _added = Shell_NotifyIconW(NIM_MODIFY, &data) != 0;
     }
 
+    /// <summary>
+    /// What the shell is told of the icon: <paramref name="flags"/> says which of it, and always that the tooltip shows,
+    /// as a change that doesn't say so (a new icon alone) turns it off.
+    /// </summary>
     private NOTIFYICONDATAW Data(uint flags)
     {
         var data = new NOTIFYICONDATAW
@@ -163,10 +170,11 @@ internal sealed unsafe class WinStatusItem : IStatusItem
             cbSize = (uint)sizeof(NOTIFYICONDATAW),
             hWnd = _platform.SinkHandle,
             uID = Id,
-            uFlags = flags,
+            uFlags = flags | NIF_SHOWTIP,
             uCallbackMessage = WinPlatform.StatusItemMessage,
             hIcon = _hicon,
         };
+        ShowsToolTip = (data.uFlags & NIF_SHOWTIP) != 0;
         if ((flags & NIF_TIP) != 0)
         {
             ToolTipShown = ToolTipOf(_toolTip, _text, WinPlatform.Identity.Name);

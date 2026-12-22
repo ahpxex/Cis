@@ -37,6 +37,7 @@ internal sealed partial class WindowScript
         });
         Check(item.IconsDrawn == drawn + 1, $"the icon was drawn for the notification area: {item.IconsDrawn - drawn} times");
         if (shown) Check(item.IsShown, "and the shell took the changes");
+        Check(item.ShowsToolTip, "the tooltip still shows with a new icon: a change that doesn't say so hides it");
 
         // Explorer's messages, as version 4 sends them: the event and the icon's id, and where.
         var (x, y) = (1200, 1000);
