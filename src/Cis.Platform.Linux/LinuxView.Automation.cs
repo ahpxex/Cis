@@ -37,6 +37,7 @@ internal sealed partial class LinuxView : IViewInput
     public InputFocus TakeFocus()
     {
         ObjectDisposedException.ThrowIf(_closed, this);
+        if (Kind == WindowKind.Popup) throw new InvalidOperationException("A popup window never takes the keyboard: its owner keeps it.");
         if (_keyboard) return InputFocus.Platform;
         _platform.ReleaseHeldFocus(this);
         _heldFocus = true;
@@ -58,6 +59,7 @@ internal sealed partial class LinuxView : IViewInput
         if (kind != PointerEventKind.Move && button is not (PointerButtons.Primary or PointerButtons.Secondary))
             throw new ArgumentOutOfRangeException(nameof(button), button, "A mouse presses its primary or secondary button.");
         ObjectDisposedException.ThrowIf(_closed, this);
+        ThrowIfPointerPassesThrough();
         if (_platform.Failed) return;
         var time = LinuxClock.Now;
         AsCallback(() =>
@@ -101,9 +103,15 @@ internal sealed partial class LinuxView : IViewInput
     {
         if (unit is not (ScrollUnit.Logical or ScrollUnit.Line)) throw new ArgumentOutOfRangeException(nameof(unit), unit, "A wheel scrolls by points or lines.");
         ObjectDisposedException.ThrowIf(_closed, this);
+        ThrowIfPointerPassesThrough();
         if (_platform.Failed) return;
         var scroll = new ScrollEvent(position, delta, unit, GesturePhase.None, false, modifiers, LinuxClock.Now);
         AsCallback(() => _handler.OnScroll(scroll));
+    }
+
+    private void ThrowIfPointerPassesThrough()
+    {
+        if (_ignoresPointer) throw new InvalidOperationException("The pointer passes through this view (ViewOptions.IgnoresPointer): send it to what is under it.");
     }
 
     public bool SendKey(KeyEventKind kind, Key key, KeyModifiers modifiers)

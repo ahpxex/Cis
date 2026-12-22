@@ -256,6 +256,16 @@ public interface IPlatform
     bool SupportsPopupWindows { get; }
 
     /// <summary>
+    /// Whether the system places popup windows itself (Wayland's compositors, which tell no window where it or the
+    /// screens are): an app doesn't move or size one (<see cref="IPlatformView.TryMove"/>,
+    /// <see cref="IPlatformView.TryResize"/> return false for it), it asks for it beside a rectangle of its parent
+    /// (<see cref="IPlatformView.TryPlacePopup"/>), and the system puts it there, flipped, slid or made smaller to stay on
+    /// the screen as the request allows, and says where (<see cref="IViewHandler.OnPopupPlaced"/>). False where the app
+    /// places them on the desktop itself (macOS, Windows), and where there are no popup windows.
+    /// </summary>
+    bool PlacesPopupWindows { get; }
+
+    /// <summary>
     /// Whether the system shows a desktop window's file and its unsaved changes with the window
     /// (<see cref="IPlatformView.TrySetRepresentedFile"/>, <see cref="IPlatformView.TrySetDocumentEdited"/>): on macOS, in
     /// its title bar. Where it doesn't (Windows, whose apps mark them in their own titles), those return false, and an app
@@ -672,11 +682,13 @@ public enum WindowKind : byte
     /// to the owner, which keeps it, and a press on it neither takes the keyboard from the owner nor brings the app
     /// forward (<see cref="IPlatformView.TryActivate"/> returns false). It has no frame of the system's, as
     /// <see cref="ViewOptions.Borderless"/> (and no shadow of the system's: what it shows draws its own), but no press on
-    /// it moves it: it goes where the app puts it (<see cref="IPlatformView.TryMove"/>, <see cref="IPlatformView.TryResize"/>).
+    /// it moves it: it goes where the app puts it (<see cref="IPlatformView.TryMove"/>, <see cref="IPlatformView.TryResize"/>),
+    /// or, where the system places popup windows itself (<see cref="IPlatform.PlacesPopupWindows"/>), where the system
+    /// puts it beside what the app names (<see cref="IPlatformView.TryPlacePopup"/>), shown only once placed.
     /// It stays just above its owner, moving, hiding and closing with it, and is in no window list or window switching. Never the main window, and it doesn't keep the app running. Only where
     /// the platform has such windows (<see cref="IPlatform.SupportsPopupWindows"/>), and only with an owner. On macOS a
     /// borderless non-activating <c>NSPanel</c>, a child window of its owner's that can't become key; on Windows an
-    /// owned pop-up window that doesn't activate.
+    /// owned pop-up window that doesn't activate; on Linux an <c>xdg_popup</c> the compositor places, which takes no grab.
     /// </summary>
     Popup,
 }

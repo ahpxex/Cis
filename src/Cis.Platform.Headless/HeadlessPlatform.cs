@@ -70,6 +70,15 @@ public sealed record HeadlessOptions
     public bool SupportsPopupWindows { get; init; }
 
     /// <summary>
+    /// Whether the platform places popup windows itself (<see cref="IPlatform.PlacesPopupWindows"/>), as Wayland's
+    /// compositors do, with <see cref="SupportsPopupWindows"/>: off, as at first, for the app to place them as on macOS
+    /// and Windows; on, to test the app asking for them beside their anchors (<see cref="IPlatformView.TryPlacePopup"/>),
+    /// which the platform answers from posted work, keeping them inside the work area of the screen the anchor is on
+    /// (<see cref="PopupPosition.PlaceIn"/>).
+    /// </summary>
+    public bool PlacesPopupWindows { get; init; }
+
+    /// <summary>
     /// Whether the system is taken to show a window's file and unsaved changes (<see cref="IPlatform.ShowsWindowDocuments"/>):
     /// on, as at first, recording what the app sets (<see cref="HeadlessView.RepresentedFile"/>, <see cref="HeadlessView.IsDocumentEdited"/>),
     /// as macOS shows them; off, as on Windows, refusing them.
@@ -437,6 +446,8 @@ public sealed partial class HeadlessPlatform : IPlatform
     public bool SupportsMultipleViews => Options.SupportsMultipleViews;
 
     public bool SupportsPopupWindows => Options.SupportsPopupWindows && Options.SupportsMultipleViews;
+
+    public bool PlacesPopupWindows => SupportsPopupWindows && Options.PlacesPopupWindows;
 
     public bool ShowsWindowDocuments => Options.ShowsWindowDocuments && Options.SupportsMultipleViews;
 

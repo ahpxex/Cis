@@ -39,6 +39,8 @@ public sealed partial class LinuxPlatform : IPlatform
 
     private readonly IApplication _application;
     private readonly List<LinuxView> _views = [];
+    // The views that are windows to assistive technology: all but popup windows, whose content is read in their owner's.
+    private readonly List<LinuxView> _windows = [];
     private Dispatcher? _dispatcher;
     private WaylandConnection? _wayland;
     private int _wakeFd = -1;
@@ -306,6 +308,7 @@ public sealed partial class LinuxPlatform : IPlatform
     internal void OnViewOpened(LinuxView view)
     {
         _views.Add(view);
+        if (view.Kind != WindowKind.Popup) _windows.Add(view);
         _accessibility?.OnWindowsChanged();
         view.UpdateIdleInhibitor();
     }
@@ -313,6 +316,7 @@ public sealed partial class LinuxPlatform : IPlatform
     internal void OnViewClosed(LinuxView view)
     {
         _views.Remove(view);
+        _windows.Remove(view);
         _accessibility?.OnWindowsChanged();
         // Panels and popup windows don't keep the app running: they close with it.
         if (_quitsWithLastView && _launched && !HasStandardView) Stop();
@@ -406,7 +410,11 @@ public sealed partial class LinuxPlatform : IPlatform
     public bool MenuBarInWindows => true;
 
 
-    public bool SupportsPopupWindows => false;
+    /// <summary>True: popup windows are <c>xdg_popup</c>s (see <see cref="LinuxView"/>), which the compositor places.</summary>
+    public bool SupportsPopupWindows => true;
+
+    /// <summary>True: a Wayland client knows neither where its windows nor where the screens are; the compositor places its popups.</summary>
+    public bool PlacesPopupWindows => true;
 
     public bool ShowsWindowDocuments => false;
 

@@ -419,6 +419,10 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
     /// <summary>The placements the view told, apart from <see cref="Calls"/>.</summary>
     public List<WindowPlacement> Placements { get; } = [];
 
+    public void OnPopupPlaced(Rect? bounds)
+    {
+    }
+
     public void OnPlacementChanged(in WindowPlacement placement) => Placements.Add(placement);
 
     /// <summary>Where the window's title bar is, when it is overlaid: none by default.</summary>

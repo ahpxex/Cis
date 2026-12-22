@@ -679,6 +679,11 @@ public partial class Window : IViewHandler
         _chrome?.Buttons?.Update();
     }
 
+    // The window's own view is never a popup window: its popups' surfaces are told where the system put them.
+    void IViewHandler.OnPopupPlaced(Rect? bounds)
+    {
+    }
+
     /// <summary><see cref="IsMaximized"/>, untracked.</summary>
     internal bool IsMaximizedNow => _placement.Peek()?.IsMaximized ?? false;
 

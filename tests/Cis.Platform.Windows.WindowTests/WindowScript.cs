@@ -1125,6 +1125,10 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
 
     public void OnTextScaleChanged(float scale) => _settingsHeard.Add($"text scale {scale}");
 
+    public void OnPopupPlaced(Rect? bounds)
+    {
+    }
+
     public void OnPlacementChanged(in WindowPlacement placement) => _placements.Add(placement);
 
     public WindowRegion HitTestWindow(Point position) => WindowRegion.Content;
@@ -1364,6 +1368,10 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         }
 
         public void OnTextScaleChanged(float scale)
+        {
+        }
+
+        public void OnPopupPlaced(Rect? bounds)
         {
         }
 

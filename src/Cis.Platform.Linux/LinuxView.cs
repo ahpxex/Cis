@@ -40,6 +40,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     private readonly string _title;
     private readonly HashSet<nint> _outputs = [];
     private readonly FrameCallbacks _callbacks;
+    private readonly bool _transparent;
+    private readonly bool _ignoresPointer;
 
     private nint _surface;
     private nint _xdgSurface;
@@ -57,6 +59,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     private readonly List<Size> _ownSizes = [];
     private int _scale120;
     private int _bufferScale = 1;
+    // The size the opaque region was last set for: the whole surface of a view that isn't transparent.
+    private Size _opaqueSize;
 
     private bool _closed;
     private bool _hidden;
@@ -96,12 +100,15 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _callbacks = new FrameCallbacks(this);
         _title = options.Title;
         Kind = options.Kind;
+        _transparent = options.Transparent;
+        _ignoresPointer = options.IgnoresPointer;
         _abilities = options.Abilities;
         CheckLimits(options.MinSize, options.MaxSize);
         _minSize = options.MinSize;
         _maxSize = options.MaxSize;
         _hidden = options.Hidden;
         _owner = OwnerOf(platform, options);
+        if (Kind == WindowKind.Popup && _owner is null) throw new ArgumentException("A popup window has an owner: an open view of the same platform.", nameof(options));
         _clientSide = IsClientSide(options, _wayland.DecorationManager != 0);
         _drawsTitleBar = DrawsTitleBar(options, _clientSide);
         _movesFromAnywhere = (options.TitleBar == TitleBarStyle.None || options.Borderless) && options.Kind != WindowKind.Popup;
@@ -110,6 +117,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
 
         _surface = WlCompositor.CreateSurface(_wayland.Compositor);
         WlSurface.Listen(_surface, this);
+        // The pointer passes through a view that ignores it: nothing of it takes input.
+        if (_ignoresPointer) SetInputRegion(0, 0, 0, 0);
         if (_wayland.FractionalScaleManager != 0 && _wayland.Viewporter != 0)
         {
             _viewport = WpViewporter.GetViewport(_wayland.Viewporter, _surface);
@@ -118,9 +127,11 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         }
         _loop = new RenderLoop(CreateSurface, OnSkipped, LinuxPlatform.ReportFailure, $"Cis render: {_title}");
         platform.OnViewOpened(this);
-        _owner?._owned.Add(this);
+        // A popup window isn't among the windows its owner hides and shows: it is dismissed as its owner hides, and
+        // shown beside a parent that shows.
+        if (Kind != WindowKind.Popup) _owner?._owned.Add(this);
         // A window shown while its owner is hidden waits for the owner, as it would have hidden with it.
-        if (!_hidden && _owner is { HidesOwned: true }) _hiddenWithOwner = true;
+        if (!_hidden && Kind != WindowKind.Popup && _owner is { HidesOwned: true }) _hiddenWithOwner = true;
         else if (!_hidden) Map(options.Placement);
         // A new view requests its first frame itself; the handler hears nothing until CreateView returned.
         _frameRequested = true;
@@ -147,6 +158,11 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     /// </summary>
     private void Map(WindowPlacement? placement)
     {
+        if (Kind == WindowKind.Popup)
+        {
+            MapPopup();
+            return;
+        }
         _xdgSurface = XdgWmBase.GetXdgSurface(_wayland.WmBase, _surface);
         XdgSurface.Listen(_xdgSurface, this);
         _toplevel = XdgSurface.GetToplevel(_xdgSurface);
@@ -170,16 +186,25 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _platform.OnViewMapped(this);
     }
 
-    /// <summary>Takes the surface's role away: the window disappears until mapped again.</summary>
+    /// <summary>Takes the surface's role away: the window disappears until mapped again, the popups beside it first.</summary>
     private void Unmap()
     {
         if (!_mapped) return;
+        DismissPopupsOn();
+        if (_closed) return;
         _loop.WaitIdle();
-        Unexport();
-        if (_decoration != 0) ZxdgToplevelDecorationV1.Destroy(_decoration);
-        _decoration = 0;
-        XdgToplevel.Destroy(_toplevel);
-        _toplevel = 0;
+        if (_popup != 0)
+        {
+            UnmapPopup();
+        }
+        else
+        {
+            Unexport();
+            if (_decoration != 0) ZxdgToplevelDecorationV1.Destroy(_decoration);
+            _decoration = 0;
+            XdgToplevel.Destroy(_toplevel);
+            _toplevel = 0;
+        }
         XdgSurface.Destroy(_xdgSurface);
         _xdgSurface = 0;
         WlSurface.Attach(_surface, 0, 0, 0);
@@ -225,6 +250,11 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     void XdgSurface.IEvents.Configure(nint proxy, uint serial)
     {
         if (_closed) return;
+        if (Kind == WindowKind.Popup)
+        {
+            OnPopupConfigured(proxy, serial);
+            return;
+        }
         XdgSurface.AckConfigure(proxy, serial);
         var first = !_configured;
         _configured = true;
@@ -252,6 +282,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         // The configure is answered with a frame of its size, now, so the buffer that comes with the acknowledgment
         // has it; the first one too, which maps the window.
         if ((changed || first) && Visible) ProduceFrame(synchronous: true);
+        // Popups asked for beside it before it was shown go now.
+        if (first && !_closed) PlaceWaitingPopups();
     }
 
     /// <summary>
@@ -367,6 +399,28 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         {
             WlSurface.SetBufferScale(_surface, (int)_metrics.Scale);
         }
+        // All of a view that isn't transparent is opaque: the compositor draws nothing of what is under it.
+        if (!_transparent && _opaqueSize != _metrics.Size)
+        {
+            _opaqueSize = _metrics.Size;
+            var region = WlCompositor.CreateRegion(_wayland.Compositor);
+            WlRegion.Add(region, 0, 0, (int)MathF.Ceiling(_opaqueSize.Width), (int)MathF.Ceiling(_opaqueSize.Height));
+            WlSurface.SetOpaqueRegion(_surface, region);
+            WlRegion.Destroy(region);
+        }
+    }
+
+    /// <summary>
+    /// Where the pointer reaches the view, in surface coordinates: nowhere for one it passes through
+    /// (<see cref="ViewOptions.IgnoresPointer"/>), else the rectangle given (a popup window's placed part, without its
+    /// shadow). A view that never sets it takes the pointer all over.
+    /// </summary>
+    private void SetInputRegion(int x, int y, int width, int height)
+    {
+        var region = WlCompositor.CreateRegion(_wayland.Compositor);
+        if (!_ignoresPointer) WlRegion.Add(region, x, y, width, height);
+        WlSurface.SetInputRegion(_surface, region);
+        WlRegion.Destroy(region);
     }
 
     // ---- frames ------------------------------------------------------------------------------------------------
@@ -561,7 +615,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     public bool TryResize(Size size)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
-        if (_fullScreen || _maximized) return false;
+        // A popup window takes the size the compositor places it at.
+        if (_fullScreen || _maximized || Kind == WindowKind.Popup) return false;
         var kept = KeepToLimits(size);
         _size = new Size(MathF.Round(kept.Width), MathF.Round(kept.Height));
         // Remembered while answers may come (a few: a compositor that doesn't answer leaves only the latest ones).
@@ -678,10 +733,12 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
                 _hiddenWithOwner = false;
                 return true;
             }
+            // The popups beside it go first, then the windows it owns hide, then it does.
+            DismissPopupsOn();
             HideOwned();
             Unmap();
         }
-        else if (_owner is { HidesOwned: true })
+        else if (Kind != WindowKind.Popup && _owner is { HidesOwned: true })
         {
             _hiddenWithOwner = true;
             return true;
@@ -725,7 +782,11 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
 
     public bool SupportsLookUp => false;
 
-    public bool IsTransparent => false;
+    /// <summary>
+    /// Whether it was asked (<see cref="ViewOptions.Transparent"/>): its buffers have alpha either way (ARGB8888, an EGL
+    /// configuration with 8 bits of it); one that isn't transparent says it is opaque all over (its opaque region).
+    /// </summary>
+    public bool IsTransparent => _transparent;
 
     public WindowBackdrop Backdrop => WindowBackdrop.None;
 
@@ -778,7 +839,10 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     public void Dispose()
     {
         if (_closed) return;
-        // The windows it owns close first, each told as for any close.
+        // The popups beside it are dismissed and those it owns close, then the windows it owns close, each told as for
+        // any close, before it goes.
+        DismissPopupsOn();
+        CloseOwnedPopups();
         CloseOwned();
         _closed = true;
         LeaveOwner();
@@ -789,6 +853,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _callbacks.Forget();
         if (_decoration != 0) ZxdgToplevelDecorationV1.Destroy(_decoration);
         if (_toplevel != 0) XdgToplevel.Destroy(_toplevel);
+        if (_popup != 0) XdgPopup.Destroy(_popup);
         if (_xdgSurface != 0) XdgSurface.Destroy(_xdgSurface);
         if (_fractionalScale != 0) WpFractionalScaleV1.Destroy(_fractionalScale);
         if (_viewport != 0) WpViewport.Destroy(_viewport);
@@ -797,7 +862,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _wayland.OnViewClosing(this);
         CloseDialogs();
         WlSurface.Destroy(_surface);
-        _decoration = _toplevel = _xdgSurface = _fractionalScale = _viewport = _surface = 0;
+        _decoration = _toplevel = _popup = _xdgSurface = _fractionalScale = _viewport = _surface = 0;
         _platform.OnViewClosed(this);
         _handler.OnClosed();
     }
