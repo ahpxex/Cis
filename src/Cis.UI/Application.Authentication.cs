@@ -1,4 +1,5 @@
 using Cis.Platform;
+using Cis.Reactive;
 
 namespace Cis.UI;
 
@@ -6,6 +7,9 @@ namespace Cis.UI;
 // (IPlatform.ScreenCapture) and asking the user to authenticate (IPlatform.UserAuthentication).
 public partial class Application
 {
+    private readonly Signal<Biometry> _biometry = new(Biometry.None);
+    private readonly Signal<bool> _canAuthenticateUser = new(false);
+
     /// <summary>The permissions the user grants the app: the camera, microphone, screen recording, accessibility.</summary>
     public PermissionCenter Permissions { get; }
 
@@ -19,12 +23,17 @@ public partial class Application
     /// The biometric sensor the user can authenticate with (<see cref="AuthenticateUserAsync"/>): Touch ID on a Mac
     /// that has it and a finger enrolled, a face or fingerprint the user set up Windows Hello with on Windows, a
     /// fingerprint enrolled with fprintd that polkit's PAM stack verifies on Linux; <see cref="Platform.Biometry.None"/>
-    /// before launch, where only the device's password (Windows Hello PIN) will do, or where the platform can't ask.
+    /// before launch, where only the device's password (Windows Hello PIN) will do, where the platform can't ask, and
+    /// until the platform read it (which it may do after the launch). Tracked: it changes as the user sets biometry up
+    /// or removes it (<see cref="SystemEvent.UserAuthenticationChanged"/>).
     /// </summary>
-    public Biometry Biometry => _platform?.UserAuthentication?.Biometry ?? Biometry.None;
+    public Biometry Biometry => _biometry.Value;
 
-    /// <summary>Whether the user can be asked to authenticate here: the device has a password or biometry; false before launch.</summary>
-    public bool CanAuthenticateUser => _platform?.UserAuthentication?.CanAuthenticate ?? false;
+    /// <summary>
+    /// Whether the user can be asked to authenticate here: the device has a password or biometry; false before launch
+    /// and until the platform read it (which it may do after the launch). Tracked, as <see cref="Biometry"/> is.
+    /// </summary>
+    public bool CanAuthenticateUser => _canAuthenticateUser.Value;
 
     /// <summary>
     /// Asks the user to prove they are the device's owner, in the system's prompt saying <paramref name="reason"/>
@@ -41,5 +50,13 @@ public partial class Application
         return _platform?.UserAuthentication is { } authentication
             ? authentication.AuthenticateAsync(reason, biometricsOnly)
             : Task.FromResult(AuthenticationResult.Unavailable);
+    }
+
+    /// <summary>Reads what the platform says of authenticating the user, as it launches and as it says that changed.</summary>
+    private void ReadUserAuthentication(IPlatform platform)
+    {
+        var authentication = platform.UserAuthentication;
+        _canAuthenticateUser.Value = authentication?.CanAuthenticate ?? false;
+        _biometry.Value = authentication?.Biometry ?? Biometry.None;
     }
 }

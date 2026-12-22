@@ -91,4 +91,30 @@ public partial class HeadlessTests
         Assert.Equal(AuthenticationResult.Unavailable, await nothing.UserAuthentication.AuthenticateAsync("unlock"));
         Assert.Null(nothing.UserAuthentication.Asking);
     }
+
+    [Fact]
+    public void The_device_changing_tells_the_app_once_what_it_can_ask_with_changed()
+    {
+        var platform = new HeadlessPlatform(new HeadlessOptions { HasDevicePassword = false });
+        var authentication = platform.UserAuthentication!;
+        // Before the launch only the state changes.
+        authentication.SetDevice(hasDevicePassword: true, Biometry.None);
+        Assert.True(authentication.CanAuthenticate);
+        var app = new RecordingApplication { ViewCount = 0 };
+        platform.Launch(app);
+
+        // Touch ID set up.
+        authentication.SetDevice(hasDevicePassword: true, Biometry.TouchId);
+        Assert.Equal(Biometry.TouchId, authentication.Biometry);
+        // The same again, and a password removed while a finger is still enrolled (it can still ask), change nothing told.
+        authentication.SetDevice(hasDevicePassword: true, Biometry.TouchId);
+        authentication.SetDevice(hasDevicePassword: false, Biometry.TouchId);
+        Assert.True(authentication.CanAuthenticate);
+        // Both removed.
+        authentication.SetDevice(hasDevicePassword: false, Biometry.None);
+        Assert.False(authentication.CanAuthenticate);
+        Assert.Equal(Biometry.None, authentication.Biometry);
+        Assert.Equal(["launched", "system UserAuthenticationChanged", "system UserAuthenticationChanged"], app.Calls);
+        Assert.Equal([SystemEvent.UserAuthenticationChanged, SystemEvent.UserAuthenticationChanged], platform.SystemEvents);
+    }
 }
