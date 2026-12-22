@@ -47,18 +47,30 @@ public sealed class UserAuthenticationTests : IDisposable
     private static async Task<Started> StartAsync(UiThread ui, PrivateBus system, PamStack pam, TimeSpan? fingersInterval = null)
     {
         var bus = await system.ConnectAsync(ui.Context).Within();
+        var told = new Told();
         var authentication = await ui.Run(() =>
         {
-            var started = LinuxUserAuthentication.Start(ui.Dispatcher, AppId, () => Task.FromResult<DBusConnection?>(bus), pam);
+            var started = LinuxUserAuthentication.Start(ui.Dispatcher, AppId, () => Task.FromResult<DBusConnection?>(bus), pam, told.Changed);
             if (fingersInterval is { } interval) started.FingersInterval = interval;
             return started;
         });
-        return new Started(ui, bus, authentication);
+        return new Started(ui, bus, authentication, told);
     }
 
-    private sealed class Started(UiThread ui, DBusConnection bus, LinuxUserAuthentication authentication) : IAsyncDisposable
+    /// <summary>How many times a change was told, on the UI thread.</summary>
+    private sealed class Told
+    {
+        public int Count;
+
+        public void Changed() => Count++;
+    }
+
+    private sealed class Started(UiThread ui, DBusConnection bus, LinuxUserAuthentication authentication, Told told) : IAsyncDisposable
     {
         public LinuxUserAuthentication Authentication => authentication;
+
+        /// <summary>How many times a change of what the properties say was told.</summary>
+        public Task<int> Changes() => ui.Run(() => told.Count);
 
         public DBusConnection Bus => bus;
 
@@ -66,6 +78,8 @@ public sealed class UserAuthenticationTests : IDisposable
         public Task ReadAsync() => authentication.Started.Within();
 
         public Task<bool> CanAuthenticate() => ui.Run(() => authentication.CanAuthenticate);
+
+        public Task Run(Action<LinuxUserAuthentication> action) => ui.Run(() => action(authentication));
 
         public Task<Biometry> Biometry() => ui.Run(() => authentication.Biometry);
 
@@ -185,6 +199,7 @@ public sealed class UserAuthenticationTests : IDisposable
 
         await started.ReadAsync();
         Assert.True(await started.CanAuthenticate());
+        Assert.Equal(1, await started.Changes());
         var (member, arguments) = authority.NextCall();
         Assert.Equal("CheckAuthorization", member);
         // The subject is the app's connection, whose process and user polkit looks up itself.
@@ -250,15 +265,19 @@ public sealed class UserAuthenticationTests : IDisposable
         await using var started = await StartAsync(ui, system, WritePam());
         await started.ReadAsync();
         Assert.False(await started.CanAuthenticate());
+        // Nothing found that wasn't so before the read: nothing told.
+        Assert.Equal(0, await started.Changes());
 
         // The app's package installed: polkit says its actions changed.
         Volatile.Write(ref installed, true);
         authority.Signal(Polkit.AuthorityPath, Polkit.AuthorityInterface, "Changed", "", _ => { });
         await started.UntilAsync(a => a.CanAuthenticate, "the action to be read again");
+        Assert.Equal(1, await started.Changes());
 
         Volatile.Write(ref installed, false);
         authority.Signal(Polkit.AuthorityPath, Polkit.AuthorityInterface, "Changed", "", _ => { });
         await started.UntilAsync(a => !a.CanAuthenticate, "the action removed to be read again");
+        Assert.Equal(2, await started.Changes());
     }
 
     [Fact]
@@ -281,12 +300,21 @@ public sealed class UserAuthenticationTests : IDisposable
         using (var fprint = await FprintAsync(system, () => Volatile.Read(ref fingers)))
         {
             await started.UntilAsync(a => a.Biometry == Biometry.Fingerprint, "fprintd to be read as it started");
+            // polkit's answer and the fingers, each told.
+            Assert.Equal(2, await started.Changes());
 
             // Fingers deleted: fprintd says nothing, the biometry's read reads them again.
             Volatile.Write(ref fingers, []);
             Assert.Equal(Biometry.Fingerprint, await started.Biometry());
             started.Authentication.FingersInterval = TimeSpan.Zero;
             await started.UntilAsync(a => a.Biometry == Biometry.None, "the fingers to be read again");
+            Assert.Equal(3, await started.Changes());
+
+            // Enrolled again in the desktop's settings: read as the app becomes active, and told.
+            Volatile.Write(ref fingers, ["left-thumb"]);
+            await started.Run(a => a.OnAppActivated());
+            await started.UntilAsync(a => a.Biometry == Biometry.Fingerprint, "the fingers enrolled to be read as the app became active");
+            Assert.Equal(4, await started.Changes());
         }
     }
 
@@ -321,7 +349,7 @@ public sealed class UserAuthenticationTests : IDisposable
         }
 
         // No system bus.
-        var alone = await ui.Run(() => LinuxUserAuthentication.Start(ui.Dispatcher, AppId, () => Task.FromResult<DBusConnection?>(null), WithFingerprints()));
+        var alone = await ui.Run(() => LinuxUserAuthentication.Start(ui.Dispatcher, AppId, () => Task.FromResult<DBusConnection?>(null), WithFingerprints(), () => { }));
         await alone.Started.Within();
         Assert.False(await ui.Run(() => alone.CanAuthenticate));
         Assert.Equal(AuthenticationResult.Unavailable, await ui.Run(() => alone.AuthenticateAsync("unlock your journal")));
@@ -482,11 +510,12 @@ public sealed class UserAuthenticationTests : IDisposable
         system.Require();
         using var authority = await AuthorityAsync(system, (call, _) => Answer(call, authorized: false, challenge: true));
         await using var session = await ShellSession.StartAsync(bus, system);
-        // Read on the platform's system bus as the run started, before the launch.
+        // Read on the platform's system bus as the run started; the launch doesn't wait for it.
         var (_, arguments) = authority.NextCall();
         await session.LaunchAsync();
 
-        Assert.True(await session.Ui.Run(() => session.Platform.UserAuthentication!.CanAuthenticate));
+        // Told if it came after the launch; before, the app reads it as it launches.
+        await BusChecks.Until(() => session.Ui.Run(() => session.Platform.UserAuthentication!.CanAuthenticate), "polkit's answer");
         Assert.Equal(LinuxApp.Id + ".authenticate", arguments[1].AsString());
 
         await session.StopAsync();
@@ -563,7 +592,7 @@ public sealed class UserAuthenticationTests : IDisposable
         }
         using var ui = new UiThread();
         using var bus = await DBusConnection.ConnectSystemBusAsync(new DBusConnectionOptions { Context = ui.Context }, TestContext.Current.CancellationToken).Within();
-        var authentication = await ui.Run(() => LinuxUserAuthentication.Start(ui.Dispatcher, appId!, () => Task.FromResult<DBusConnection?>(bus), PamStack.System));
+        var authentication = await ui.Run(() => LinuxUserAuthentication.Start(ui.Dispatcher, appId!, () => Task.FromResult<DBusConnection?>(bus), PamStack.System, () => { }));
         try
         {
             await authentication.Started.Within();

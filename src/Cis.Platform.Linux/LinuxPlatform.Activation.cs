@@ -91,6 +91,7 @@ public sealed partial class LinuxPlatform
         if (!view.IsActivated) return;
         _lastActivatedView = view;
         _appTile?.OnAppActivated();
+        _userAuthentication?.OnAppActivated();
     }
 
     /// <summary>
