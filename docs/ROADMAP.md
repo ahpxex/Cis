@@ -1439,6 +1439,8 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 - `Flinging_through_rows_of_text_allocates_nothing` 的 1152 字节：本机跑不出来（调分层编译的延迟和门槛、整套测试连跑五遍都没有；把调用计数的延迟拉到十分钟也过，所以不是还没升级的 tier-0 代码读常量表）。测试失败时改为说出是滚动还是出帧分配的、其间这个线程上 JIT 编了几个方法，下次出现时据此查。
 - Windows 第一帧卡住：在虚拟机上查过，不是 DXGI 发消息（见上面那段末尾），路上修了 UI 线程等渲染线程时处理重绘和投递的消息。原因没找到。
 - 今天的 CI 上新见、已修的：`RenderLoopTests` 里在后端的等待中途关掉渲染循环，渲染线程还没取到帧时这一帧被跳过（改为帧画完再关）；Linux 的重启测试从子进程读 shell 的信号掩码，与 shell 等子进程时屏蔽信号竞争（改为 shell 用内建命令自己读，虚拟机上旧的 15 次失败一次、新的 40 次全过）；Linux 窗口测试里窗口的位置按 sway 画的标题栏下面读、触控板惯性的距离两边各留一成（速度由事件时间算出）。macOS CI 上 Books 拖动改大小的帧一成超过 8.82 毫秒（中位数 5.61，本机约 2）又出现一次，同上面那段说的慢机器。
+- Windows 的 Gallery 冒烟（JIT）有一次第一帧 5403 毫秒上屏（上限 5000）：启动等 Windows Hello 的第一次读取最多 1 秒，冷的 CI 机器上它的服务启动慢。现在启动不等（Windows、Linux 都是），能不能验证用户在变化时以 `SystemEvent.UserAuthenticationChanged` 告知应用，`Application.CanAuthenticateUser`、`Biometry` 可跟踪。
+- 虚拟机上 `Cis.Platform.Linux.Tests` 有一次测试进程以 139（段错误）结束，在全局快捷键门户的输出附近（2026-12-22，之后三次没有），原因没查到，再出现时取 core。
 
 ## 阶段三：移动端
 
