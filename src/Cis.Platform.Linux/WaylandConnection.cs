@@ -221,15 +221,20 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
             : $"The connection to the Wayland compositor broke: {Libc.Describe(errno)}.");
     }
 
-    /// <summary>The outputs (monitors) as screens: their size in logical units and their scale.</summary>
-    public IReadOnlyList<Screen> Screens
+    /// <summary>
+    /// The outputs (monitors) as screens: their size in logical units and their scale. Made once for the outputs as
+    /// they are, and again only after they change (an app's layout reads them as it places its popups).
+    /// </summary>
+    public IReadOnlyList<Screen> Screens => _screens ??= ReadScreens();
+
+    // The screens as last read, until the outputs change.
+    private IReadOnlyList<Screen>? _screens;
+
+    private Screen[] ReadScreens()
     {
-        get
-        {
-            var screens = new List<Screen>(_outputs.Count);
-            for (var i = 0; i < _outputs.Count; i++) screens.Add(ScreenOf(i));
-            return screens;
-        }
+        var screens = new Screen[_outputs.Count];
+        for (var i = 0; i < _outputs.Count; i++) screens[i] = ScreenOf(i);
+        return screens;
     }
 
     /// <summary>
@@ -240,7 +245,7 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
     {
         for (var i = 0; i < _outputs.Count; i++)
         {
-            if (outputs.Contains(_outputs[i].Proxy)) return ScreenOf(i);
+            if (outputs.Contains(_outputs[i].Proxy)) return Screens[i];
         }
         return null;
     }
@@ -305,6 +310,7 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
             case "wl_output":
                 var output = new Output { Global = name, Proxy = Bind(name, WlOutput.Interface, Math.Min(version, WlOutput.Version)) };
                 _outputs.Add(output);
+                _screens = null;
                 WlOutput.Listen(output.Proxy, this);
                 break;
             case "zxdg_decoration_manager_v1":
@@ -369,6 +375,7 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
             if (_outputs[i].Global != name) continue;
             var output = _outputs[i];
             _outputs.RemoveAt(i);
+            _screens = null;
             if (WaylandClient.wl_proxy_get_version(output.Proxy) >= WlOutput.ReleaseSince) WlOutput.Release(output.Proxy);
             else WaylandProxies.Destroy(output.Proxy);
             return;
@@ -438,6 +445,7 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
 
     void WlOutput.IEvents.Done(nint proxy)
     {
+        _screens = null;
         if (_platform is null) return;
         foreach (var view in _platform.Views) view.OnOutputsChanged();
     }
@@ -452,6 +460,7 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
         foreach (var seat in _seats) seat.Dispose();
         _seats.Clear();
         _outputs.Clear();
+        _screens = null;
         // After the seats, whose cursor surfaces may show the theme's buffers.
         _cursorTheme?.Dispose();
         WaylandClient.wl_display_disconnect(Display);
