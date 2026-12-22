@@ -23,6 +23,15 @@ namespace Cis.Platform;
 /// Steady-state frames allocate nothing: the frame waiting for the render thread is kept in fields, and the threads
 /// hand it over with a monitor.
 /// </para>
+/// <para>
+/// The UI thread waits for the render thread in <see cref="WaitIdle"/> and <see cref="Dispose"/>. By default those are
+/// the runtime's own waits, which handle no messages on a thread without a message loop of its own to keep. A backend
+/// whose UI thread has to keep answering something while it waits, and must not run anything else meanwhile, gives
+/// the wait itself (<c>waitOnUiThread</c>): Windows, whose runtime waits on an STA thread run COM's modal loop, handling
+/// paints, other messages and calls into the window procedure in the middle of a frame, and whose UI thread must still
+/// answer messages other threads send it (see <c>SentMessageWait</c> there). The loop then waits on events of its own
+/// rather than the monitor and the thread's end, which it sets only while such a wait is under way.
+/// </para>
 /// </remarks>
 internal sealed class RenderLoop : IDisposable
 {
@@ -36,6 +45,16 @@ internal sealed class RenderLoop : IDisposable
     // A monitor rather than System.Threading.Lock: the threads wait on it for each other.
     private readonly object _lock = new();
     private readonly Scene[] _scenes = [new(), new()];
+
+    // With a wait of the backend's: set when the loop is idle or stopped, while a wait for that is under way (guarded
+    // by _lock), and as the render thread exits; released once it exited and no wait uses them (UI thread only).
+    private readonly Action<WaitHandle>? _waitOnUiThread;
+    private readonly ManualResetEvent? _idle;
+    private readonly ManualResetEvent? _exited;
+    private int _idleWaiters;
+    private int _uiWaits;
+    private bool _disposed;
+    private bool _released;
 
     // Guarded by _lock.
     private Scene? _pending;
@@ -70,11 +89,21 @@ internal sealed class RenderLoop : IDisposable
     /// <param name="createSurface">Creates the renderer, on the render thread; null when none can be created.</param>
     /// <param name="onSkipped">Called on the render thread when a frame could not be shown.</param>
     /// <param name="onFailed">Called on the render thread when the loop stops because of an exception.</param>
-    public RenderLoop(Func<IRenderSurface?> createSurface, Action onSkipped, Action<Exception> onFailed, string name)
+    /// <param name="waitOnUiThread">
+    /// Waits on the UI thread until the handle is signaled, doing meanwhile only what the backend's UI thread must (see
+    /// the remarks); null for the runtime's own waits.
+    /// </param>
+    public RenderLoop(Func<IRenderSurface?> createSurface, Action onSkipped, Action<Exception> onFailed, string name, Action<WaitHandle>? waitOnUiThread = null)
     {
         _createSurface = createSurface;
         _onSkipped = onSkipped;
         _onFailed = onFailed;
+        if (waitOnUiThread is not null)
+        {
+            _waitOnUiThread = waitOnUiThread;
+            _idle = new ManualResetEvent(false);
+            _exited = new ManualResetEvent(false);
+        }
         _thread = new Thread(Run) { IsBackground = true, Name = name };
         _thread.Start();
     }
@@ -143,11 +172,41 @@ internal sealed class RenderLoop : IDisposable
     /// <summary>Waits until every submitted frame is rendered (or the loop stopped).</summary>
     public void WaitIdle()
     {
+        if (_idle is null)
+        {
+            lock (_lock)
+            {
+                while (!IsIdle) Monitor.Wait(_lock);
+            }
+            return;
+        }
         lock (_lock)
         {
-            while ((_pending is not null || _rendering is not null) && !_stopped) Monitor.Wait(_lock);
+            if (IsIdle) return;
+            _idleWaiters++;
+        }
+        try
+        {
+            while (true)
+            {
+                // Reset only while not idle, and set by the render thread as it becomes idle, both under the lock: no
+                // wake is lost. A wait nested in this one (from what the backend handles meanwhile) does the same.
+                lock (_lock)
+                {
+                    if (IsIdle) return;
+                    _idle.Reset();
+                }
+                WaitOnUiThread(_idle);
+            }
+        }
+        finally
+        {
+            lock (_lock) _idleWaiters--;
         }
     }
+
+    /// <summary>Every submitted frame is rendered, or the loop stopped. Under <see cref="_lock"/>.</summary>
+    private bool IsIdle => (_pending is null && _rendering is null) || _stopped;
 
     /// <summary>
     /// Captures the frame drawn last, once every frame submitted before is drawn. Completes on the captured
@@ -213,6 +272,7 @@ internal sealed class RenderLoop : IDisposable
                     {
                         _rendering = null;
                         Monitor.PulseAll(_lock);
+                        if (_idleWaiters > 0 && IsIdle) _idle!.Set();
                     }
                 }
                 ServeCaptures();
@@ -241,8 +301,11 @@ internal sealed class RenderLoop : IDisposable
                 captures = [.. _captures];
                 _captures.Clear();
                 Monitor.PulseAll(_lock);
+                _idle?.Set();
             }
             foreach (var capture in captures) capture.TrySetException(new InvalidOperationException("The window closed before its frame was captured."));
+            // The thread's last word: the UI thread may release the events once it heard it.
+            _exited?.Set();
         }
     }
 
@@ -320,11 +383,47 @@ internal sealed class RenderLoop : IDisposable
     /// <summary>Stops the render thread after the frame it is drawing, and waits for it; the surface is disposed on it.</summary>
     public void Dispose()
     {
+        if (_disposed) return;
         lock (_lock)
         {
             _stopping = true;
             Monitor.PulseAll(_lock);
         }
-        _thread.Join();
+        if (_exited is null)
+        {
+            _thread.Join();
+            return;
+        }
+        // Past its last word the thread only returns: waiting for that (with the runtime's join) would be a wait of
+        // the runtime's again.
+        WaitOnUiThread(_exited);
+        _disposed = true;
+        ReleaseUnusedEvents();
+    }
+
+    /// <summary>
+    /// Waits with the backend's wait. What it handles meanwhile may wait here again, or stop the loop: the events stay
+    /// until the outermost wait returned.
+    /// </summary>
+    private void WaitOnUiThread(WaitHandle signaled)
+    {
+        _uiWaits++;
+        try
+        {
+            _waitOnUiThread!(signaled);
+        }
+        finally
+        {
+            _uiWaits--;
+            ReleaseUnusedEvents();
+        }
+    }
+
+    private void ReleaseUnusedEvents()
+    {
+        if (!_disposed || _uiWaits > 0 || _released) return;
+        _released = true;
+        _idle!.Dispose();
+        _exited!.Dispose();
     }
 }

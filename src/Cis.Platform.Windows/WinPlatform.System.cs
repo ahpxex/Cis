@@ -110,6 +110,8 @@ public sealed partial class WinPlatform
     {
         if (ReadSessionLocked() is not { } locked || locked == _sessionLocked) return;
         _sessionLocked = locked;
+        // Back at the session, the user may have set a PIN (reset from the lock screen).
+        if (!locked) _ = _userAuthentication?.Refresh();
         Tell(locked ? SystemEvent.SessionLocked : SystemEvent.SessionUnlocked);
     }
 

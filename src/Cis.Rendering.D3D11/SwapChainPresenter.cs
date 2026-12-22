@@ -31,8 +31,10 @@ namespace Cis.Rendering.D3D11;
 /// </para>
 /// <para>
 /// DXGI is told to leave the window's messages alone (<see cref="Dxgi.MwaNoWindowChanges"/>): it would otherwise
-/// take the window full screen on Alt+Enter, and it never needs to send the window a message, so the UI thread may
-/// wait for the render thread while the swap chain is made, resized, presented or released.
+/// take the window full screen on Alt+Enter. Made, resized, presented and released on the render thread, the swap
+/// chain sent the window no message in the window tests and the Gallery's smoke runs on Windows 11 (traced on the VM,
+/// 2026-12-22); the UI thread's waits for the render thread answer sent messages regardless, so the owner doesn't rely
+/// on that.
 /// </para>
 /// <para>
 /// A window in a session without a desktop to compose (a service's, or one over SSH) can't have a swap chain: the

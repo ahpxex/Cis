@@ -62,6 +62,12 @@ internal static unsafe partial class User32
     /// <summary>The computer is going to sleep or woke, its power changed, or a power setting registered for changed (<c>WM_POWERBROADCAST</c>).</summary>
     public const uint WM_POWERBROADCAST = 0x0218;
 
+    /// <summary>A device changed (<c>WM_DEVICECHANGE</c>), broadcast to top-level windows.</summary>
+    public const uint WM_DEVICECHANGE = 0x0219;
+
+    /// <summary>A device was added to or removed from the system (<see cref="WM_DEVICECHANGE"/>'s <c>wParam</c>).</summary>
+    public const nuint DBT_DEVNODES_CHANGED = 0x0007;
+
     /// <summary>The session was locked, unlocked, disconnected or connected (<c>WM_WTSSESSION_CHANGE</c>), to a window registered for it.</summary>
     public const uint WM_WTSSESSION_CHANGE = 0x02B1;
     public const uint WM_SETCURSOR = 0x0020;
@@ -472,6 +478,23 @@ internal static unsafe partial class User32
 
     [LibraryImport("user32.dll")]
     public static partial int PeekMessageW(MSG* message, nint hwnd, uint filterMin, uint filterMax, uint remove);
+
+    /// <summary>For <see cref="MsgWaitForMultipleObjectsEx"/>: a message another thread sent (<c>SendMessage</c>) is waiting.</summary>
+    public const uint QS_SENDMESSAGE = 0x0040;
+
+    /// <summary>For <see cref="PeekMessageW"/>: handles only the messages other threads sent, nothing posted.</summary>
+    public const uint PM_QS_SENDMESSAGE = QS_SENDMESSAGE << 16;
+
+    /// <summary>For <see cref="MsgWaitForMultipleObjectsEx"/>: wakes for messages already in the queue too, not only new ones.</summary>
+    public const uint MWMO_INPUTAVAILABLE = 0x0004;
+
+    /// <summary>
+    /// Waits for one of <paramref name="handles"/> to be signaled or for the messages <paramref name="wakeMask"/> names:
+    /// <c>WAIT_OBJECT_0</c> plus the handle's index, <c>WAIT_OBJECT_0</c> plus <paramref name="count"/> for a message,
+    /// <c>0xFFFFFFFF</c> on failure.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial uint MsgWaitForMultipleObjectsEx(uint count, nint* handles, uint milliseconds, uint wakeMask, uint flags);
 
     [LibraryImport("user32.dll")]
     public static partial int TranslateMessage(MSG* message);
