@@ -20,6 +20,13 @@ namespace Cis.UI;
 /// Surfaces are kept for reuse: one opens hidden for a popup that needs one, shows as the popup is laid out, and hides
 /// as it closes, kept for the next popup (see <see cref="Window"/>), so opening a menu doesn't make a window each time.
 /// </para>
+/// <para>
+/// Where the system places popup windows itself (<see cref="IPlatform.PlacesPopupWindows"/>: Wayland, which tells no
+/// window where it is), the window doesn't move it: it asks for it beside its anchor (<see cref="Want"/>, sent as the
+/// window places its surfaces), the system answers where it put it (<see cref="Placed"/>, relative to the view it went
+/// beside), and the window lays the popup out there; until then the surface shows nothing, and its popup is neither hit
+/// nor drawn.
+/// </para>
 /// </remarks>
 internal sealed class PopupSurface : IViewHandler
 {
@@ -34,6 +41,7 @@ internal sealed class PopupSurface : IViewHandler
         _window = window;
         Composer = new FrameComposer(window);
         IgnoresPointer = ignoresPointer;
+        IsSystemPlaced = platform.PlacesPopupWindows;
         _view = platform.CreateView(new ViewOptions
         {
             Title = window.Title,
@@ -81,13 +89,97 @@ internal sealed class PopupSurface : IViewHandler
     /// <summary>Device pixels per logical unit on the screen it is on.</summary>
     public float Scale { get; private set; } = 1;
 
+    /// <summary>Whether the system places it (<see cref="IPlatform.PlacesPopupWindows"/>): the window asks for a place rather than moving it.</summary>
+    public bool IsSystemPlaced { get; }
+
+    // For a surface the system places: the placement last asked for and the surface of the view it is beside (null for
+    // the window's), and where the window last showed it from.
+    private PopupPosition? _asked;
+    private PopupSurface? _askedParent;
+    private Point _shownOrigin = new(float.NaN, float.NaN);
+
+    /// <summary>
+    /// For a surface the system places: the placement its popup wants, as the window last laid it out, in the
+    /// coordinates of the view it goes beside (<see cref="WantedParent"/>); null while that view isn't placed itself.
+    /// </summary>
+    public PopupPosition? Wanted { get; private set; }
+
+    /// <summary>The surface of the view <see cref="Wanted"/> goes beside; null for the window's view.</summary>
+    public PopupSurface? WantedParent { get; private set; }
+
+    /// <summary>
+    /// For a surface the system places: where the system put its popup, without the outset, in the coordinates of the
+    /// view it went beside (<see cref="PlacedParent"/>); null until it answers, and once it hides.
+    /// </summary>
+    public Rect? Placed { get; private set; }
+
+    /// <summary>The surface of the view <see cref="Placed"/> is relative to; null for the window's view.</summary>
+    public PopupSurface? PlacedParent { get; private set; }
+
+    /// <summary>How far the surface reaches past <see cref="Placed"/> on each side, as asked: its view is that much larger.</summary>
+    public Thickness PlacedOutset { get; private set; }
+
+    /// <summary>The placement <see cref="Placed"/> answers: while the one last asked for is another, the system hasn't answered it yet.</summary>
+    public PopupPosition? PlacedFor { get; private set; }
+
+    /// <summary>
+    /// Whether it was placed and asked for another place the system hasn't answered yet: it shows its last frame where
+    /// it was until then, drawing nothing new, as its view isn't the size asked for yet.
+    /// </summary>
+    private bool AwaitsAnswer => Placed is not null && _asked != PlacedFor;
+
+    /// <summary>
+    /// The window laid its popup out and wants it as <paramref name="wanted"/> (null: nowhere yet), beside
+    /// <paramref name="parent"/>'s view; where it is placed, the popup is over <paramref name="area"/> in the window's
+    /// coordinates (the placed part and the outset), which the surface shows from then on.
+    /// </summary>
+    public void Want(PopupPosition? wanted, PopupSurface? parent, Rect area)
+    {
+        Wanted = wanted;
+        WantedParent = parent;
+        if (Placed is not null) Area = area;
+    }
+
+    /// <summary>
+    /// For a surface the system places: shows its popup where the system put it, as the window laid it out
+    /// (<see cref="Want"/>), asking for the place it wants first where that changed; hidden where its popup shows
+    /// nothing (<paramref name="shows"/> false) or wants no place yet. Its first frame there comes once the system
+    /// answers.
+    /// </summary>
+    public void PlaceBySystem(bool shows)
+    {
+        if (View is not { } view) return;
+        if (!shows || Wanted is not { } wanted)
+        {
+            Hide();
+            return;
+        }
+        if (wanted != _asked)
+        {
+            _asked = wanted;
+            _askedParent = WantedParent;
+            _ = view.TryPlacePopup(wanted);
+            if (View is null) return;
+        }
+        // Shown, the system places it, and shows it once drawn there.
+        if (view.IsHidden) _ = view.TrySetHidden(false);
+        if (View is null || Placed is null) return;
+        var area = Area;
+        // The same pixels drawn elsewhere in the window are new on the surface, though the elements stayed.
+        if (area.TopLeft != _shownOrigin) Composer.FullDamage = true;
+        _shownOrigin = area.TopLeft;
+        IsPlaced = true;
+        RequestFrame();
+    }
+
     /// <summary>
     /// Asks its view for a frame, if it shows its popup: the window changed, or its popup. The request stays while the
     /// system doesn't show it (with its window hidden or covered), as the window's view's does.
     /// </summary>
     public void RequestFrame()
     {
-        if (!IsPlaced || View is not { } view) return;
+        // One placed anew draws once the system answers (see PlaceBySystem).
+        if (!IsPlaced || View is not { } view || AwaitsAnswer) return;
         IsFrameRequested = true;
         view.RequestFrame();
     }
@@ -131,13 +223,28 @@ internal sealed class PopupSurface : IViewHandler
         if (view.IsHidden) _ = view.TrySetHidden(false);
     }
 
-    /// <summary>Hides its view, if shown: its popup closed, or shows nothing.</summary>
+    /// <summary>
+    /// Hides its view, if shown: its popup closed, or shows nothing. One the system places loses its place: shown again,
+    /// it is placed anew.
+    /// </summary>
     public void Hide()
     {
         IsPlaced = false;
         IsFrameRequested = false;
+        Unplace();
         if (View is not { } view || view.IsHidden) return;
         _ = view.TrySetHidden(true);
+    }
+
+    /// <summary>Forgets the place the system gave it and the one asked for: a hidden surface has none.</summary>
+    private void Unplace()
+    {
+        _asked = null;
+        _askedParent = null;
+        Placed = null;
+        PlacedParent = null;
+        PlacedFor = null;
+        _shownOrigin = new Point(float.NaN, float.NaN);
     }
 
     /// <summary>Lets go of what it drew, for a surface kept for another popup: all of its next frame is new.</summary>
@@ -147,6 +254,9 @@ internal sealed class PopupSurface : IViewHandler
         Area = Rect.Empty;
         _size = default;
         _desktopOrigin = new Point(float.NaN, float.NaN);
+        Unplace();
+        Wanted = null;
+        WantedParent = null;
     }
 
     /// <summary>Closes its view.</summary>
@@ -195,9 +305,24 @@ internal sealed class PopupSurface : IViewHandler
         // Placed by the window; moved with it by the system.
     }
 
-    // Placed by the window; popup windows the system places itself are not used yet.
     void IViewHandler.OnPopupPlaced(Rect? bounds)
     {
+        if (bounds is { } placed)
+        {
+            // The answer to the placement last asked for (the system answers only that one).
+            if (_asked is not { } asked) return;
+            Placed = placed;
+            PlacedParent = _askedParent;
+            PlacedOutset = asked.Outset;
+            PlacedFor = asked;
+            _window.OnSurfacePlaced(this);
+            return;
+        }
+        // Taken off the screen by the system: hidden, its popup closes.
+        IsPlaced = false;
+        IsFrameRequested = false;
+        Unplace();
+        _window.OnSurfaceDismissed(this);
     }
 
     void IViewHandler.OnPointer(in PointerEvent e)

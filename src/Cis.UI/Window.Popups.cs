@@ -274,7 +274,7 @@ public partial class Window
             if (i >= _popups.Count) continue;
             var popup = _popups[i];
             if (popup.PassesThrough) continue;
-            if (popup.Content.IsVisible && Covers(popup, point))
+            if (popup.Content.IsVisible && !AwaitsPlace(popup) && Covers(popup, point))
             {
                 if (popup.Anchor is null) continue;
                 break;
@@ -328,7 +328,8 @@ public partial class Window
 
     /// <summary>
     /// Places each popup beside its anchor (or the part of it given), where the content's layout put it, inside
-    /// <paramref name="area"/> (one on a window of its own, inside the work area of its anchor's screen): on its side if it fits there or there is no more room on the other, else on the other;
+    /// <paramref name="area"/> (one on a window of its own, inside the work area of its anchor's screen; one on a window
+    /// the system places, where the system put it): on its side if it fits there or there is no more room on the other, else on the other;
     /// lined up with the anchor as asked, and moved along to stay inside. One on the window goes against the edge of
     /// the area its placement names, so it follows the window's size as it changes.
     /// </summary>
@@ -349,6 +350,12 @@ public partial class Window
             }
             var bounds = popup.Anchor.BoundsInWindow;
             var anchor = popup.AnchorRect is { } part ? new Rect(bounds.X + part.X, bounds.Y + part.Y, part.Width, part.Height) : bounds;
+            // On a window of its own that the system places, where the system put it (see Window.Surfaces).
+            if (popup.Surface is { IsSystemPlaced: true } placed)
+            {
+                content.Arrange(PlacedBySystem(popup, placed, content, anchor));
+                continue;
+            }
             // On a window of its own, it goes anywhere on the screen its anchor is on.
             var room = popup.Surface is null ? area : ScreenAreaFor(anchor, area);
             content.Arrange(popup.Placement switch
@@ -444,7 +451,7 @@ public partial class Window
         for (var i = _popups.Count - 1; i >= 0; i--)
         {
             var content = _popups[i].Content;
-            if (!content.IsVisible || _popups[i].PassesThrough) continue;
+            if (!content.IsVisible || _popups[i].PassesThrough || AwaitsPlace(_popups[i])) continue;
             if (HitTest(content, point) is { } hit) return (hit, true);
             if (!_popups[i].CoversOnlyWhatIsHit && content.Bounds.Contains(point)) return (null, true);
         }

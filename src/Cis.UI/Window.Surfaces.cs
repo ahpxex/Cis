@@ -24,6 +24,15 @@ namespace Cis.UI;
 /// everything the window draws, the popups shown in it (notices, dialogs) too.
 /// </para>
 /// <para>
+/// Where the system places popup windows itself (<see cref="IPlatform.PlacesPopupWindows"/>: Wayland, where a window
+/// knows neither where it is nor where the screens are), such a popup is measured in the room of a screen and asked for
+/// beside its anchor, on the view its anchor is on (the window's, or the surface of the menu a submenu hangs from), with
+/// what the system may do to keep it on the screen: flip it to the anchor's other side, slide it along, make it smaller,
+/// as the window does inside itself. The system answers where it put it, and the popup is laid out there (made smaller,
+/// a long list scrolls). Until then it is laid out where it was asked for, but its surface shows nothing, and it is
+/// neither hit nor drawn; the system taking it off the screen on its own closes it (<see cref="PopupCloseReason.Dismissed"/>).
+/// </para>
+/// <para>
 /// Frames: each of the window's views asks for frames and produces them on its own (its render thread draws them as
 /// its display refreshes). The window is moved on and laid out (its animations, its <see cref="Rendering"/> handlers,
 /// its layout, hover) by the first of them to produce a frame once something changed, at most once for a display
@@ -69,8 +78,8 @@ public partial class Window
     /// window of its own (see <see cref="Window"/>).
     /// </summary>
     private bool OpensOnSurface(Element? anchor, PopupPlacement placement) =>
-        anchor is not null && placement != PopupPlacement.Over && _platform is { SupportsPopupWindows: true }
-        && _view is { DesktopBounds: not null };
+        anchor is not null && placement != PopupPlacement.Over && _platform is { SupportsPopupWindows: true } platform && _view is { } view
+        && (platform.PlacesPopupWindows ? !view.IsHidden : view.DesktopBounds is not null);
 
     /// <summary>A surface for a popup, kept or new, hidden; null where the platform can't make one that shows only what is drawn.</summary>
     private PopupSurface? TakeSurface(bool passesThrough)
@@ -126,6 +135,144 @@ public partial class Window
     /// <summary>A surface's view closed: with the window's, or as it was released.</summary>
     internal void OnSurfaceClosed(PopupSurface surface) => _ = _keptSurfaces.Remove(surface);
 
+    /// <summary>The system placed a surface it places itself (<see cref="PopupSurface.Placed"/>): its popup is laid out there, and drawn.</summary>
+    internal void OnSurfacePlaced(PopupSurface surface)
+    {
+        if (surface.Popup is null || !IsOpen) return;
+        // Its popup may have come under a still pointer, or left it.
+        OnElementsMoved();
+        Ask("the system placed a popup window");
+    }
+
+    /// <summary>
+    /// The system took a surface it places off the screen on its own (on Wayland, the compositor dismissed it): its
+    /// popup closes, from posted work, as the system tells it in the middle of whatever it does (hiding the window).
+    /// </summary>
+    internal void OnSurfaceDismissed(PopupSurface surface)
+    {
+        if (surface.Popup is not { } popup || !IsOpen || _dispatcher is not { } dispatcher) return;
+        Ask("the system took a popup window off the screen");
+        dispatcher.Post(() =>
+        {
+            if (popup.Surface == surface && popup.IsOpen) ClosePopup(popup, PopupCloseReason.Dismissed);
+        });
+    }
+
+    /// <summary>
+    /// Whether <paramref name="popup"/> waits for the system to place it (<see cref="IPlatform.PlacesPopupWindows"/>):
+    /// shown nowhere yet, it is neither hit nor covers what is under where it is laid out.
+    /// </summary>
+    private static bool AwaitsPlace(Popup popup) => popup.Surface is { IsSystemPlaced: true, IsPlaced: false };
+
+    /// <summary>The surface of the popup <paramref name="element"/> is in; null for one in the window's content or in a popup drawn in the window.</summary>
+    private static PopupSurface? SurfaceHolding(Element element)
+    {
+        var root = element;
+        while (root.Parent is { } parent) root = parent;
+        return root.HostPopup?.Surface;
+    }
+
+    /// <summary>
+    /// The room a popup the system places is measured in: the work area of the screen the window is on, or the largest
+    /// screen's, as its place isn't known; the window's size where no screen is known.
+    /// </summary>
+    private Size SystemPopupRoom()
+    {
+        if (_view?.Screen is { } screen) return screen.WorkArea.Size;
+        var room = Size.Zero;
+        if (_platform is { } platform)
+        {
+            foreach (var each in platform.Screens)
+            {
+                var size = each.WorkArea.Size;
+                if (size.Width * size.Height > room.Width * room.Height) room = size;
+            }
+        }
+        return room.Width > 0 && room.Height > 0 ? room : _metrics.Size;
+    }
+
+    /// <summary>
+    /// Where a popup on a surface the system places goes: where the system put it, once it answered; else where it is
+    /// asked to go, before any adjustment. Settles what the surface asks for: beside its anchor on the view the anchor is
+    /// on, at the size its popup wants in the room of a screen, with what the system may do to keep it on the screen
+    /// (as the window does inside itself: flipped to the anchor's other side, slid along it, made smaller).
+    /// </summary>
+    private Rect PlacedBySystem(Popup popup, PopupSurface surface, Element content, Rect anchor)
+    {
+        var room = SystemPopupRoom();
+        content.Measure(room);
+        var desired = content.DesiredSize;
+        var width = MathF.Min(popup.MatchAnchorWidth ? MathF.Max(desired.Width, anchor.Width) : desired.Width, room.Width);
+        var height = MathF.Min(desired.Height, room.Height);
+        // In whole units, as systems place them: so what is asked for stays the same from one layout to the next.
+        var size = new Size(MathF.Ceiling(width - Slack), MathF.Ceiling(height - Slack));
+        var reach = content.DrawingReach(new Rect(Point.Zero, size));
+        var outset = new Thickness(
+            MathF.Ceiling(MathF.Max(0, -reach.X) - Slack), MathF.Ceiling(MathF.Max(0, -reach.Y) - Slack),
+            MathF.Ceiling(MathF.Max(0, reach.Right - size.Width) - Slack), MathF.Ceiling(MathF.Max(0, reach.Bottom - size.Height) - Slack));
+        var beside = popup.Placement is PopupPlacement.End or PopupPlacement.Start;
+        var asked = new PopupPosition
+        {
+            Parent = _view!,
+            Anchor = anchor,
+            Size = size,
+            Side = popup.Placement switch
+            {
+                PopupPlacement.Above => PopupSide.Above,
+                PopupPlacement.End => PopupSide.Right,
+                PopupPlacement.Start => PopupSide.Left,
+                _ => PopupSide.Below,
+            },
+            Align = popup.Alignment switch
+            {
+                PopupAlignment.Center => PopupAlign.Center,
+                PopupAlignment.End => PopupAlign.End,
+                _ => PopupAlign.Start,
+            },
+            Gap = popup.Gap,
+            Offset = popup.Offset,
+            Adjustments = beside
+                ? PopupAdjustments.FlipX | PopupAdjustments.SlideY | PopupAdjustments.ResizeX | PopupAdjustments.ResizeY
+                : PopupAdjustments.FlipY | PopupAdjustments.SlideX | PopupAdjustments.ResizeX | PopupAdjustments.ResizeY,
+            Outset = outset,
+        };
+        // Beside the view its anchor is on, in that view's coordinates (a submenu's beside its menu's surface, once that
+        // is placed: the system puts a popup beside one it shows).
+        var parent = SurfaceHolding(popup.Anchor!);
+        PopupPosition? wanted = null;
+        if (parent is null)
+        {
+            wanted = asked with { Anchor = RoundOut(anchor) };
+        }
+        else if (parent is { IsPlaced: true, View: { } parentView })
+        {
+            var origin = parent.Area.TopLeft;
+            wanted = asked with { Parent = parentView, Anchor = RoundOut(anchor.Offset(-origin.X, -origin.Y)) };
+        }
+        Rect rect;
+        if (surface.Placed is { } placed)
+        {
+            var origin = surface.PlacedParent is { } placedParent ? placedParent.Area.TopLeft : Point.Zero;
+            rect = placed.Offset(origin);
+            // To be asked for anew (it wants another size, say): at the size it asks for from where it is, until the
+            // system answers; its surface draws nothing new until then (see PopupSurface.AwaitsAnswer).
+            if (wanted is not null && wanted != surface.PlacedFor) rect = new Rect(rect.X, rect.Y, size.Width, size.Height);
+        }
+        else
+        {
+            rect = asked.Unadjusted;
+        }
+        // Made smaller than it wants by the system, or by the room: laid out in that (a long list scrolls).
+        if (rect.Width < desired.Width - Slack || rect.Height < desired.Height - Slack) content.Measure(rect.Size);
+        surface.Want(wanted, parent, rect.Inflate(surface.PlacedOutset));
+        return rect;
+
+        static Rect RoundOut(Rect rect) => Rect.FromLTRB(MathF.Floor(rect.X + Slack), MathF.Floor(rect.Y + Slack), MathF.Ceiling(rect.Right - Slack), MathF.Ceiling(rect.Bottom - Slack));
+    }
+
+    // What lengths may be off by, from adding up fractions of units, and still be the whole units they are near.
+    private const float Slack = 0.001f;
+
     /// <summary>Whether some popup shows on a surface, whose frames may lay the window out.</summary>
     private bool HasSurfaces => _surfaces.Count > 0;
 
@@ -175,6 +322,18 @@ public partial class Window
     /// </summary>
     private void PlaceSurfaces()
     {
+        if (_platform is { PlacesPopupWindows: true })
+        {
+            // Placed by the system, as the window last laid them out, the parents first (they opened first).
+            for (var i = 0; i < _surfaces.Count; i++)
+            {
+                var surface = _surfaces[i];
+                if (surface.Popup is not { } placed) continue;
+                surface.PlaceBySystem(placed.Content.IsVisible);
+                if (IsClosedDuringFrame) return;
+            }
+            return;
+        }
         // Where the window isn't on the screen (hidden, minimized) its surfaces aren't either, and stay as they are.
         if (_view?.DesktopBounds is not { } desktop) return;
         var scale = LayoutScale;

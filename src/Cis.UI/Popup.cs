@@ -12,8 +12,9 @@ namespace Cis.UI;
 /// there is more room; or beside it; lined up with it as asked, and moved along to stay inside the window, as native
 /// menus are moved inside the screen). Where the platform has popup windows
 /// (<see cref="Cis.Platform.IPlatform.SupportsPopupWindows"/>), one beside an element, but for one over it, shows on a
-/// window of its own that the window moves over it (<see cref="IsOnOwnWindow"/>): it may reach past the window's edges,
-/// as a native menu does, inside the screen its anchor is on. Elsewhere it draws inside the window, and is kept inside
+/// window of its own that the window moves over it (<see cref="IsOnOwnWindow"/>), or, where the system places popup
+/// windows itself (Wayland), that the system puts beside the anchor: it may reach past the window's edges, as a native
+/// menu does, inside the screen its anchor is on. Elsewhere it draws inside the window, and is kept inside
 /// it. Either way its element is in the window's tree, with its focus, input and accessibility. It takes the theme and
 /// the text color of its anchor, as though it were inside it.
 /// </para>
@@ -227,4 +228,10 @@ public enum PopupCloseReason
 
     /// <summary>Its window closed.</summary>
     WindowClosed,
+
+    /// <summary>
+    /// The system took the window of its own it showed on off the screen (<see cref="Popup.IsOnOwnWindow"/>): on Wayland,
+    /// the compositor dismissed it, as when the window it went beside went away.
+    /// </summary>
+    Dismissed,
 }
