@@ -81,7 +81,8 @@ internal sealed unsafe partial class UiaNode
         AccessibilityRole.RadioGroup => UIA_GroupControlTypeId,
         // WinUI's ToggleSwitch and ToggleButton read so: buttons with the toggle pattern (a switch named so, LocalizedControlType).
         AccessibilityRole.Switch or AccessibilityRole.ToggleButton => UIA_ButtonControlTypeId,
-        AccessibilityRole.PopUpButton => UIA_ComboBoxControlTypeId,
+        // One that opens commands is no choice among several: a button that expands, as WinUI's DropDownButton reads.
+        AccessibilityRole.PopUpButton => IsMenuButton(node) ? UIA_ButtonControlTypeId : UIA_ComboBoxControlTypeId,
         AccessibilityRole.Toolbar => UIA_ToolBarControlTypeId,
         AccessibilityRole.TabGroup => UIA_TabControlTypeId,
         AccessibilityRole.Tab => UIA_TabItemControlTypeId,
@@ -103,7 +104,7 @@ internal sealed unsafe partial class UiaNode
         return patternId switch
         {
             UIA_InvokePatternId => (actions & AccessibilityActions.Press) != 0 && !HasTogglePattern(node) && !HasSelectionItemPattern(node) &&
-                role is not (AccessibilityRole.TreeItem or AccessibilityRole.PopUpButton),
+                role != AccessibilityRole.TreeItem && (role != AccessibilityRole.PopUpButton || IsMenuButton(node)),
             UIA_TogglePatternId => HasTogglePattern(node),
             UIA_ValuePatternId => HasValuePattern(node),
             UIA_RangeValuePatternId => IsNumeric(node) && node.Range is not null,
@@ -133,12 +134,17 @@ internal sealed unsafe partial class UiaNode
         // A read-only text area reads as a document, whose content is read through its text pattern: as a value it
         // would be a book's whole chapter copied out at each question.
         AccessibilityRole.TextArea => (node.States & AccessibilityStates.ReadOnly) == 0,
-        AccessibilityRole.TextField or AccessibilityRole.PopUpButton or AccessibilityRole.SpinButton => true,
+        AccessibilityRole.PopUpButton => !IsMenuButton(node),
+        AccessibilityRole.TextField or AccessibilityRole.SpinButton => true,
         AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator or AccessibilityRole.Splitter or AccessibilityRole.BusyIndicator or
             AccessibilityRole.CheckBox or AccessibilityRole.RadioButton or AccessibilityRole.Switch or AccessibilityRole.ToggleButton or
             AccessibilityRole.Text => false,
         _ => node.Value is not null,
     };
+
+    /// <summary>Whether the node is a button that opens a menu of commands, rather than of the choices it shows one of.</summary>
+    private static bool IsMenuButton(IAccessibilityNode node) =>
+        node.Role == AccessibilityRole.PopUpButton && (node.States & AccessibilityStates.Expandable) != 0;
 
     /// <summary>The node's value as the value pattern reads it.</summary>
     public static string ValueOf(IAccessibilityNode node) => node.Value ?? "";

@@ -132,7 +132,9 @@ public enum AccessibilityRole : byte
 
     /// <summary>
     /// A button showing the choice made among several, which pressing opens a <see cref="Menu"/> of: its label says
-    /// what is chosen (a country), its value the choice (the country chosen). A leaf.
+    /// what is chosen (a country), its value the choice (the country chosen). One that is
+    /// <see cref="AccessibilityStates.Expandable"/> opens a menu of commands instead (an editor's Edit button), and has
+    /// neither a choice nor a value. A leaf.
     /// </summary>
     PopUpButton,
 
@@ -272,7 +274,10 @@ public enum AccessibilityStates : ushort
     /// </summary>
     Selected = 1 << 6,
 
-    /// <summary>It has items under it to show or hide (a <see cref="AccessibilityRole.TreeItem"/> with children).</summary>
+    /// <summary>
+    /// It has items under it to show or hide (a <see cref="AccessibilityRole.TreeItem"/> with children), or a menu of
+    /// commands (a <see cref="AccessibilityRole.PopUpButton"/> or <see cref="AccessibilityRole.MenuItem"/>).
+    /// </summary>
     Expandable = 1 << 7,
 
     /// <summary>The items under it show (an <see cref="Expandable"/> <see cref="AccessibilityRole.TreeItem"/>).</summary>

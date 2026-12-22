@@ -119,6 +119,12 @@ public class UiaTests
         Assert.True(UiaNode.HasExpandCollapsePattern(popUp));
         Assert.True(UiaNode.HasValuePattern(popUp));
         Assert.False(UiaNode.Supports(popUp, UIA_InvokePatternId));
+        // One that opens a menu of commands is a button that expands, with no value to read.
+        var menu = new FakeNode(AccessibilityRole.PopUpButton) { Actions = AccessibilityActions.Press, States = AccessibilityStates.Expandable };
+        Assert.Equal(UIA_ButtonControlTypeId, UiaNode.ControlTypeOf(menu));
+        Assert.True(UiaNode.HasExpandCollapsePattern(menu));
+        Assert.False(UiaNode.HasValuePattern(menu));
+        Assert.True(UiaNode.Supports(menu, UIA_InvokePatternId));
         // A list's item is chosen, not invoked; a tree's item also opens.
         Assert.True(UiaNode.HasSelectionItemPattern(new FakeNode(AccessibilityRole.ListItem) { Actions = AccessibilityActions.Press }));
         Assert.True(UiaNode.HasExpandCollapsePattern(new FakeNode(AccessibilityRole.TreeItem)));
