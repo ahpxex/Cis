@@ -248,7 +248,8 @@ public static class ReaderView
             visible: Bind(() => windowTheme.Value.HighContrastColors is not null));
         SegmentedControl(preferences.Face, [BookFace.Serif, BookFace.Sans], itemText: static face => face == BookFace.Serif ? "Serif" : "Sans Serif",
             horizontalAlignment: Alignment.Stretch, accessibilityLabel: "Font");
-        // Any other family, picked in the system's font panel beside the window: each pick sets the book at once.
+        // Any other family, picked in the font panel beside the window (the system's, or where it has none the one Cis
+        // draws): each pick sets the book at once.
         if (app is { HasFontPanel: true })
         {
             Flex(spacing: 8, alignItems: Alignment.Center, content: () =>

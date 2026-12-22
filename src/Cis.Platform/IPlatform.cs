@@ -491,10 +491,12 @@ public interface IPlatform
     /// <exception cref="NotSupportedException">The system has no message box (<see cref="HasAlerts"/> is false).</exception>
     Task<AlertResult> ShowAlertAsync(AlertOptions options);
 
-    /// <summary>The system's color panel; null where there is none (a phone, which has the app pick its own).</summary>
+    /// <summary>
+    /// The system's color panel; null where there is none (Windows, Linux, a phone), where Cis.UI draws the app's own.
+    /// </summary>
     IColorPanel? ColorPanel { get; }
 
-    /// <summary>The system's font panel; null where there is none.</summary>
+    /// <summary>The system's font panel; null where there is none (Windows, Linux, a phone), where Cis.UI draws the app's own.</summary>
     IFontPanel? FontPanel { get; }
 }
 

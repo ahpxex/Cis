@@ -183,8 +183,8 @@ public static class SettingsWindow
                 FormRow("Accent color", enabled: ownColors, content: () =>
                     SwatchPicker(p.Accent, Enum.GetValues<AccentColor>(), (accent, theme) => p.AccentColorOf(accent, theme.ColorScheme),
                         swatchSize: 26, spacing: 6, accessibilityLabel: "Accent color"));
-                // The system's color panel, beside the window: each color picked is the accent at once.
-                FormRow("Custom color", description: "Any color, picked in the system's color panel.", visible: app.HasColorPanel, enabled: ownColors, content: () =>
+                // The color panel, beside the window (the system's, or the one Cis draws): each color picked is the accent at once.
+                FormRow("Custom color", description: "Any color, picked in the color panel.", visible: app.HasColorPanel, enabled: ownColors, content: () =>
                     Button("Pick…", accessibilityLabel: "Pick a Custom Accent Color", onClick: () =>
                     {
                         p.Accent.Value = AccentColor.Custom;

@@ -132,7 +132,7 @@ public sealed class SettingsTests
         Assert.False(ui.IsChecked("Blue", AccessibilityRole.RadioButton));
         Assert.Equal(Preferences.ColorOf(AccentColor.Green, ColorScheme.Dark), ui.Window.Theme.Accent);
 
-        // A custom accent, picked in the system's color panel: chosen as the panel opens, each pick the theme's at once.
+        // A custom accent, picked in the color panel: chosen as the panel opens, each pick the theme's at once.
         ui.Click("Pick a Custom Accent Color", AccessibilityRole.Button);
         Assert.True(ui.IsChecked("Custom", AccessibilityRole.RadioButton));
         Assert.True(ui.Platform.ColorPanel!.IsOpen);

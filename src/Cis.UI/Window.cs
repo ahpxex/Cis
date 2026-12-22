@@ -846,6 +846,16 @@ public partial class Window : IViewHandler
         _content?.InvalidateMeasure();
     }
 
+    /// <summary>
+    /// Fits the open window to its content again across <see cref="SizeToContent"/>, as it was fitted as it opened: for
+    /// a window of the framework's own whose content now needs another size (a drawn panel's picker with a slider more
+    /// or fewer). Nothing while it isn't open or isn't fitted to its content.
+    /// </summary>
+    internal void FitToContentAgain()
+    {
+        if (_view is not null && SizeToContent != SizeToContent.None && _content is { } content) FitToContent(content);
+    }
+
     /// <summary>Resizes the view, as it opens, to the size <paramref name="content"/> asks for across <see cref="SizeToContent"/>.</summary>
     private void FitToContent(Element content)
     {

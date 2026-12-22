@@ -4,11 +4,14 @@ using Cis.Reactive;
 namespace Cis.UI;
 
 // The system's own dialogs and panels: the app's alert, and the color and font panels, which stay open beside the
-// app's windows and tell it each pick.
+// app's windows and tell it each pick; the UI draws them where the system has none.
 public partial class Application
 {
     // The app's alert while the UI draws it (where the system has no message box).
     private DrawnAlert? _drawnAlert;
+    // The color and font panels the UI draws where the system has none, made when first shown.
+    private DrawnColorPanel? _drawnColorPanel;
+    private DrawnFontPanel? _drawnFontPanel;
 
     /// <summary>
     /// Asks the user with the system's alert, not attached to any window (for one about a window, use
@@ -70,23 +73,41 @@ public partial class Application
         }
     }
 
-    /// <summary>Whether the system has a color panel (<see cref="ShowColorPanel(Color, Action{Color}, bool, Action?)"/>); false before launch.</summary>
-    public bool HasColorPanel => _platform?.ColorPanel is not null;
-
-    /// <summary>Whether the system has a font panel (<see cref="ShowFontPanel(FontChoice, Action{FontChoice}, Action?)"/>); false before launch.</summary>
-    public bool HasFontPanel => _platform?.FontPanel is not null;
+    /// <summary>
+    /// Whether the app can show a color panel (<see cref="ShowColorPanel(Color, Action{Color}, bool, Action?)"/>): once
+    /// it has launched, the system's or one it draws; false before launch.
+    /// </summary>
+    public bool HasColorPanel => _platform is not null;
 
     /// <summary>
-    /// Opens the system's color panel on <paramref name="color"/>, or brings it forward on it: <paramref name="changed"/>
-    /// hears each color the user picks, as they pick it, until the panel closes or is shown for another caller, when
+    /// Whether the app can show a font panel (<see cref="ShowFontPanel(FontChoice, Action{FontChoice}, Action?)"/>):
+    /// once it has launched, the system's or one it draws; false before launch.
+    /// </summary>
+    public bool HasFontPanel => _platform is not null;
+
+    /// <summary>The system's color panel, or where it has none the one the app draws; null before launch.</summary>
+    internal IColorPanel? ColorPanel => _platform is null ? null : _platform.ColorPanel ?? (_drawnColorPanel ??= new DrawnColorPanel(this));
+
+    /// <summary>The system's font panel, or where it has none the one the app draws; null before launch.</summary>
+    internal IFontPanel? FontPanel => _platform is null ? null : _platform.FontPanel ?? (_drawnFontPanel ??= new DrawnFontPanel(this));
+
+    /// <summary>
+    /// Opens the color panel on <paramref name="color"/>, or brings it forward on it: <paramref name="changed"/> hears
+    /// each color the user picks, as they pick it, until the panel closes or is shown for another caller, when
     /// <paramref name="closed"/> runs. The panel stays open beside the app's windows, which keep the keyboard.
     /// </summary>
+    /// <remarks>
+    /// The panel is the system's where it has one (macOS). Elsewhere (<see cref="IPlatform.ColorPanel"/> null) the app
+    /// draws it: a <see cref="ColorPicker"/> in a tool window titled "Colors" (<see cref="WindowKind.Utility"/>), which
+    /// belongs to the app's window with the keyboard (else its main window) and takes its theme. It keeps the same
+    /// contract, and also closes, telling <paramref name="closed"/>, when the window it belongs to closes.
+    /// </remarks>
     /// <param name="showsAlpha">Whether the user can pick opacity; without it the colors come opaque.</param>
-    /// <returns>False where the system has no color panel, or before launch: nothing is shown.</returns>
+    /// <returns>False before launch: nothing is shown.</returns>
     public bool ShowColorPanel(Color color, Action<Color> changed, bool showsAlpha = false, Action? closed = null)
     {
         ArgumentNullException.ThrowIfNull(changed);
-        if (_platform?.ColorPanel is not { } panel) return false;
+        if (ColorPanel is not { } panel) return false;
         panel.Show(color, showsAlpha, changed, closed);
         return true;
     }
@@ -102,19 +123,26 @@ public partial class Application
     }
 
     /// <summary>Closes the color panel; whoever showed it last hears it closed. Nothing happens when it isn't open.</summary>
-    public void CloseColorPanel() => _platform?.ColorPanel?.Close();
+    public void CloseColorPanel() => (_platform?.ColorPanel ?? _drawnColorPanel)?.Close();
 
     /// <summary>
-    /// Opens the system's font panel on <paramref name="font"/>, or brings it forward on it: <paramref name="changed"/>
-    /// hears each font the user picks, until the panel closes or is shown for another caller, when
-    /// <paramref name="closed"/> runs. The family is the system's name for it: match it to a face with the app's
-    /// <c>FontLibrary</c>, as for any other family name.
+    /// Opens the font panel on <paramref name="font"/>, or brings it forward on it: <paramref name="changed"/> hears
+    /// each font the user picks, until the panel closes or is shown for another caller, when <paramref name="closed"/>
+    /// runs. The family is the system's name for it: match it to a face with the app's <c>FontLibrary</c>, as for any
+    /// other family name.
     /// </summary>
-    /// <returns>False where the system has no font panel, or before launch: nothing is shown.</returns>
+    /// <remarks>
+    /// The panel is the system's where it has one (macOS). Elsewhere (<see cref="IPlatform.FontPanel"/> null) the app
+    /// draws it: a <see cref="FontPicker"/> over the app's installed fonts in a tool window titled "Fonts"
+    /// (<see cref="WindowKind.Utility"/>), which belongs to the app's window with the keyboard (else its main window)
+    /// and takes its theme. It keeps the same contract, and also closes, telling <paramref name="closed"/>, when the
+    /// window it belongs to closes.
+    /// </remarks>
+    /// <returns>False before launch: nothing is shown.</returns>
     public bool ShowFontPanel(FontChoice font, Action<FontChoice> changed, Action? closed = null)
     {
         ArgumentNullException.ThrowIfNull(changed);
-        if (_platform?.FontPanel is not { } panel) return false;
+        if (FontPanel is not { } panel) return false;
         panel.Show(font, changed, closed);
         return true;
     }
@@ -130,5 +158,5 @@ public partial class Application
     }
 
     /// <summary>Closes the font panel; whoever showed it last hears it closed. Nothing happens when it isn't open.</summary>
-    public void CloseFontPanel() => _platform?.FontPanel?.Close();
+    public void CloseFontPanel() => (_platform?.FontPanel ?? _drawnFontPanel)?.Close();
 }
