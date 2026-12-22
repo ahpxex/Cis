@@ -227,16 +227,31 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
         get
         {
             var screens = new List<Screen>(_outputs.Count);
-            for (var i = 0; i < _outputs.Count; i++)
-            {
-                var output = _outputs[i];
-                var scale = Math.Max(1, output.Scale);
-                var bounds = new Rect(output.X, output.Y, output.Width / (float)scale, output.Height / (float)scale);
-                screens.Add(new Screen(output.Name ?? output.Global.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    output.Description ?? output.Name ?? "Display", bounds, bounds, scale, output.Refresh / 1000.0, i == 0));
-            }
+            for (var i = 0; i < _outputs.Count; i++) screens.Add(ScreenOf(i));
             return screens;
         }
+    }
+
+    /// <summary>
+    /// The screen of the first output, in the order the compositor announced them, that a surface is on
+    /// (<c>wl_surface.enter</c>); null for none. Wayland doesn't say how much of a surface is on each.
+    /// </summary>
+    public Screen? ScreenOf(IReadOnlyCollection<nint> outputs)
+    {
+        for (var i = 0; i < _outputs.Count; i++)
+        {
+            if (outputs.Contains(_outputs[i].Proxy)) return ScreenOf(i);
+        }
+        return null;
+    }
+
+    private Screen ScreenOf(int index)
+    {
+        var output = _outputs[index];
+        var scale = Math.Max(1, output.Scale);
+        var bounds = new Rect(output.X, output.Y, output.Width / (float)scale, output.Height / (float)scale);
+        return new Screen(output.Name ?? output.Global.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            output.Description ?? output.Name ?? "Display", bounds, bounds, scale, output.Refresh / 1000.0, index == 0);
     }
 
     /// <summary>The highest integer scale of the outputs a surface is on (<c>wl_surface.enter</c>), 1 for none.</summary>

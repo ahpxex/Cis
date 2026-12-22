@@ -548,7 +548,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     /// <summary>Wayland doesn't tell a window where it is on the desktop.</summary>
     public Rect? DesktopBounds => null;
 
-    public Screen? Screen => null;
+    /// <summary>The screen of the first output the surface is on (see <see cref="WaylandConnection.ScreenOf(IReadOnlyCollection{nint})"/>), while mapped.</summary>
+    public Screen? Screen => _mapped ? _wayland.ScreenOf(_outputs) : null;
 
     public bool TryResize(Size size)
     {
