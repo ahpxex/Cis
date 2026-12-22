@@ -4,7 +4,7 @@ using Cis.Platform.Windows.WindowTests;
 // Exit codes: 0 every check made passed (a line starting "NOT CHECKED:" names each that could not be made here); 1 a
 // check failed; 2 the backend threw; 3 stalled (a hang); 4 the window stayed hidden, so nothing could be checked.
 // The main thread is a multithreaded COM apartment (Main has no [STAThread]), as an app's is by default: Run makes it a
-// single-threaded one for the run, and runs the UI on it.
+// single-threaded one, and runs the UI on it.
 // Run as a UI Automation client of another process's window (the accessibility step starts it so), or to write a
 // window's tree as UI Automation shows it: see UiaChild.
 if (UiaChild.Run(args) is { } client) return client;
@@ -27,9 +27,7 @@ var renderer = Environment.GetEnvironmentVariable("CIS_RENDERER");
 foreach (var software in (ReadOnlySpan<bool>)[false, true])
 {
     Environment.SetEnvironmentVariable("CIS_RENDERER", software ? "software" : "d3d11");
-    var apartment = Thread.CurrentThread.GetApartmentState();
     var script = new WindowScript(Environment.CurrentManagedThreadId, software);
-    using var initializations = ComInitializations.Start();
     using (new Timer(_ => script.CheckProgress(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)))
     {
         try
@@ -42,7 +40,7 @@ foreach (var software in (ReadOnlySpan<bool>)[false, true])
             return 2;
         }
     }
-    script.CheckAfterRun(apartment, initializations.HeldByOthers());
+    script.CheckAfterRun();
     result = Math.Max(result, script.Report());
 }
 Environment.SetEnvironmentVariable("CIS_RENDERER", renderer);
