@@ -60,4 +60,11 @@ public interface IRenderer : IDisposable
     /// redraw everything after a change of size, scale or device.
     /// </param>
     RenderResult Render(Scene scene, Size size, float scale, Rect? damage);
+
+    /// <summary>
+    /// What the renderer's caches hold as of the latest <see cref="Render"/>, and the most each may hold: for long runs
+    /// that check memory stays bounded, which take these bytes from the memory they measure (see
+    /// <see cref="RendererCaches"/>). Read on the renderer's thread, as every member; reading it allocates nothing.
+    /// </summary>
+    RendererCaches Caches { get; }
 }

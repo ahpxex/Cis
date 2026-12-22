@@ -82,6 +82,13 @@ public sealed class GLRenderer : IRenderer
     /// <summary>Height of the rendered image in device pixels.</summary>
     public int PixelHeight => _core.PixelHeight;
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The mask and color atlases' pages in the managed heap and the textures mirroring them on the device; the masks
+    /// of paths too large for the atlas, the bitmaps' and the video surfaces' textures on the device.
+    /// </remarks>
+    public RendererCaches Caches => _core.Caches;
+
     /// <summary>
     /// The memory the renderer's GL objects take: for statistics that show memory stays bounded over long runs (see
     /// <see cref="GLBackend.AllocatedBytes"/>).
