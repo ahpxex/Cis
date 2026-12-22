@@ -457,6 +457,70 @@ public class AtspiBridgeTests
     }
 
     [Fact]
+    public async Task A_combo_box_says_its_choice_in_words_and_a_menu_button_reads_as_a_button_with_a_popup()
+    {
+        await using var rig = await AtspiRig.StartAsync();
+        var client = rig.Client;
+        var tree = rig.Window.FakeTree;
+        tree.Add(new FakeNode(AccessibilityRole.PopUpButton, "Country") { Value = "Norway", Actions = AccessibilityActions.Press });
+        tree.Add(new FakeNode(AccessibilityRole.PopUpButton, "City") { Actions = AccessibilityActions.Press });
+        tree.Add(new FakeNode(AccessibilityRole.Slider, "Speed") { Value = "2×", Range = new AccessibilityRange(2, 1, 4) });
+        var editNode = tree.Add(new FakeNode(AccessibilityRole.MenuButton, "Edit") { Actions = AccessibilityActions.Press });
+        var children = await client.ChildrenAsync(await rig.FrameAsync());
+        var (country, city, speed, edit) = (children[0], children[1], children[2], children[3]);
+
+        Assert.Equal("Norway", Attributes(await client.CallAsync(country, Accessible, "GetAttributes"))["valuetext"]);
+        Assert.DoesNotContain("valuetext", Attributes(await client.CallAsync(city, Accessible, "GetAttributes")));
+        Assert.Equal("2×", Attributes(await client.CallAsync(speed, Accessible, "GetAttributes"))["valuetext"]);
+        Assert.Equal(AtspiRole.ComboBox, (AtspiRole)(await client.CallAsync(country, Accessible, "GetRole")).AsUInt32());
+
+        Assert.Equal(AtspiRole.PushButton, (AtspiRole)(await client.CallAsync(edit, Accessible, "GetRole")).AsUInt32());
+        var states = await client.StatesAsync(edit);
+        Assert.Superset(Set(AtspiState.HasPopup, AtspiState.Expandable), states);
+        Assert.DoesNotContain(AtspiState.Expanded, states);
+        await rig.ListenAsync("object:state-changed:expanded");
+        editNode.States |= AccessibilityStates.Expanded;
+        await rig.NotifyAsync(editNode, AccessibilityChanges.States);
+        await client.Events.WaitAsync(e => e.Is(edit, "StateChanged", "expanded") && e.Detail1 == 1);
+    }
+
+    [Fact]
+    public async Task The_first_choice_of_an_item_not_read_yet_is_told_in_a_container_that_was()
+    {
+        await using var rig = await AtspiRig.StartAsync();
+        var client = rig.Client;
+        var listNode = rig.Window.FakeTree.Add(new FakeNode(AccessibilityRole.List, "Files"));
+        var first = listNode.Add(new FakeNode(AccessibilityRole.ListItem, "First") { Actions = AccessibilityActions.Press });
+        var second = listNode.Add(new FakeNode(AccessibilityRole.ListItem, "Second") { Actions = AccessibilityActions.Press });
+        var unreadNode = rig.Window.FakeTree.Add(new FakeNode(AccessibilityRole.Group, "Unread"));
+        var elsewhere = unreadNode.Add(new FakeNode(AccessibilityRole.List)).Add(new FakeNode(AccessibilityRole.ListItem, "Elsewhere"));
+        var list = (await client.ChildrenAsync(await rig.FrameAsync()))[0];
+        await rig.ListenAsync("object:state-changed:selected", "object:selection-changed", "object:state-changed:focusable");
+
+        // What changes of an item nobody read is no news unless it is chosen, nor is a choice in a list nobody read.
+        first.States = AccessibilityStates.Focusable;
+        await rig.NotifyAsync(first, AccessibilityChanges.States);
+        elsewhere.States = AccessibilityStates.Selected;
+        await rig.NotifyAsync(elsewhere, AccessibilityChanges.States);
+        await rig.SyncAsync();
+        Assert.Empty(client.Events.Items);
+
+        second.States = AccessibilityStates.Selected;
+        await rig.NotifyAsync(second, AccessibilityChanges.States);
+        await rig.SyncAsync();
+        var items = await client.ChildrenAsync(list);
+        Assert.Equal([("StateChanged", "selected", 1, items[1].Path), ("SelectionChanged", "", 0, list.Path)], Told(client));
+
+        // Met now, it is told of as any item: once each way.
+        client.Events.Clear();
+        second.States = AccessibilityStates.None;
+        await rig.NotifyAsync(second, AccessibilityChanges.States);
+        await rig.SyncAsync();
+        Assert.Contains(("StateChanged", "selected", 0, items[1].Path), Told(client));
+        Assert.Single(client.Events.Items, e => e.Is(items[1], "StateChanged", "selected"));
+    }
+
+    [Fact]
     public async Task Tables_read_by_rows_columns_and_headers_and_radio_buttons_by_group()
     {
         await using var rig = await AtspiRig.StartAsync();

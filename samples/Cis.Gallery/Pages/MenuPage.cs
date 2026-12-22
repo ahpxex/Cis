@@ -109,12 +109,12 @@ public static class MenuPage
                 ("Enter or Space", "Runs the item: the menu closes, the keyboard goes back where it was, then the item runs."),
                 ("Shift+F10 or the Menu key", "Opens the context menu of what has the keyboard, under it."),
                 ("Alt or F10 (Windows)", "Moves the keyboard to the app's menu bar; Alt and a title's underlined letter opens its menu."));
-            ScreenReader("A menu button reads as a pop-up button that opens a menu; the menu reads as a menu of menu items, " +
+            ScreenReader("A menu button reads as a menu button; the menu reads as a menu of menu items, " +
                 "ticked ones as ticked, with their shortcuts. VoiceOver's Show Menu opens an element's context menu.",
-                windows: "A menu button reads as a combo box that opens a menu; the menu reads as a menu of menu " +
+                windows: "A menu button reads as a button that is collapsed or expanded; the menu reads as a menu of menu " +
                     "items, checked ones as checked, with their shortcuts. Shift+F10 opens the focused element's " +
                     "context menu, and so do tools that ask for it through UI Automation.",
-                linux: "A menu button reads as a combo box that opens a menu; the menu reads as a menu of menu items, ticked " +
+                linux: "A menu button reads as a button that opens a menu; the menu reads as a menu of menu items, ticked " +
                     "ones as check menu items, checked. Shift+F10 or the Menu key opens the focused element's context " +
                     "menu, and so does the show-menu action tools call through AT-SPI.");
         });

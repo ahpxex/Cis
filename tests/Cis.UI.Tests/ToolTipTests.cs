@@ -271,7 +271,7 @@ public class ToolTipTests
         })));
         ui.Frames();
         var help = Center(ui, "Help");
-        ui.Driver.Click(ui.Driver.Find("File", AccessibilityRole.PopUpButton));
+        ui.Driver.Click(ui.Driver.Find("File", AccessibilityRole.MenuButton));
         ui.Frames();
         var menu = Assert.IsType<Menu>(Assert.Single(ui.Window.Popups).Content);
         var open = ui.Driver.PointOn(ui.Driver.Find("Open", AccessibilityRole.MenuItem));

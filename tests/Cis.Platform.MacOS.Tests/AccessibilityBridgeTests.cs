@@ -337,6 +337,7 @@ public class AccessibilityBridgeTests
         Assert.Equal("AXCell", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Cell))));
         Assert.Equal("AXSortButton", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.SubroleConstant(new Node(AccessibilityRole.ColumnHeader))!)));
         Assert.Equal("AXPopUpButton", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.PopUpButton))));
+        Assert.Equal("AXMenuButton", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.MenuButton))));
         Assert.Equal("AXMenuBar", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.MenuBar))));
         Assert.Equal("AXMenu", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Menu))));
         Assert.Equal("AXMenuItem", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.MenuItem))));

@@ -137,6 +137,12 @@ public enum AccessibilityRole : byte
     PopUpButton,
 
     /// <summary>
+    /// A button that opens a <see cref="Menu"/> of commands (Edit, More): its label says what they are for, and it shows
+    /// no choice of its own, unlike a <see cref="PopUpButton"/>. A leaf.
+    /// </summary>
+    MenuButton,
+
+    /// <summary>
     /// A row of commands along the top of a window or a pane, as an app's toolbar: its children are the controls in it,
     /// each read as what it is.
     /// </summary>
@@ -168,7 +174,7 @@ public enum AccessibilityRole : byte
     /// </summary>
     MenuBar,
 
-    /// <summary>A list of <see cref="MenuItem"/>s to choose one from, open over the window: what a <see cref="PopUpButton"/> opens.</summary>
+    /// <summary>A list of <see cref="MenuItem"/>s to choose one from, open over the window: what a <see cref="PopUpButton"/> or a <see cref="MenuButton"/> opens.</summary>
     Menu,
 
     /// <summary>

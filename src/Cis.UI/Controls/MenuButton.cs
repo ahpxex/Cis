@@ -17,7 +17,7 @@ namespace Cis.UI;
 /// </para>
 /// <para>
 /// A chevron after the content says it opens a menu, unless <see cref="ShowsChevron"/> is false (an icon that says so
-/// itself, like "More"). It reads as a pop-up button, expanded while the menu is open.
+/// itself, like "More"). It reads as a menu button, expanded while the menu is open.
 /// </para>
 /// </remarks>
 public class MenuButton : Button
@@ -169,7 +169,7 @@ public class MenuButton : Button
     /// <summary>Space and Enter (the presses left: the pointer's opens it on the way down) open the menu, its first item highlighted.</summary>
     protected override void OnClick() => ShowMenu(highlightFirst: true);
 
-    protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.PopUpButton;
+    protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.MenuButton;
 
     protected internal override AccessibilityStates DefaultAccessibilityStates =>
         AccessibilityStates.Expandable | (IsMenuOpen ? AccessibilityStates.Expanded : AccessibilityStates.None);

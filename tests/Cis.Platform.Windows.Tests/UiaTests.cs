@@ -88,6 +88,7 @@ public class UiaTests
     [InlineData(AccessibilityRole.TextField, UIA_EditControlTypeId)]
     [InlineData(AccessibilityRole.Splitter, UIA_ThumbControlTypeId)]
     [InlineData(AccessibilityRole.PopUpButton, UIA_ComboBoxControlTypeId)]
+    [InlineData(AccessibilityRole.MenuButton, UIA_ButtonControlTypeId)]
     [InlineData(AccessibilityRole.TableRow, UIA_DataItemControlTypeId)]
     [InlineData(AccessibilityRole.ColumnHeader, UIA_HeaderItemControlTypeId)]
     [InlineData(AccessibilityRole.Switch, UIA_ButtonControlTypeId)]
@@ -119,6 +120,11 @@ public class UiaTests
         Assert.True(UiaNode.HasExpandCollapsePattern(popUp));
         Assert.True(UiaNode.HasValuePattern(popUp));
         Assert.False(UiaNode.Supports(popUp, UIA_InvokePatternId));
+        // A menu button expands too, and has no choice to show.
+        var menu = new FakeNode(AccessibilityRole.MenuButton) { Actions = AccessibilityActions.Press };
+        Assert.True(UiaNode.HasExpandCollapsePattern(menu));
+        Assert.False(UiaNode.HasValuePattern(menu));
+        Assert.True(UiaNode.Supports(menu, UIA_InvokePatternId));
         // A list's item is chosen, not invoked; a tree's item also opens.
         Assert.True(UiaNode.HasSelectionItemPattern(new FakeNode(AccessibilityRole.ListItem) { Actions = AccessibilityActions.Press }));
         Assert.True(UiaNode.HasExpandCollapsePattern(new FakeNode(AccessibilityRole.TreeItem)));

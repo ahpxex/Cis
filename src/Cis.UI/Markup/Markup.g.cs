@@ -11129,7 +11129,7 @@ public static partial class Markup
         return element;
     }
 
-    /// <summary>A button that opens a menu of commands below it (above where there is more room): a press opens it, nothing highlighted; Space, Enter or Down open it with the first item highlighted. The menu is built from <paramref name="menu"/> each time it opens and disposed when it closes; focus comes back to the button before what a chosen item does runs. A chevron after its text says it opens a menu. It reads as a pop-up button, expanded while the menu is open.</summary>
+    /// <summary>A button that opens a menu of commands below it (above where there is more room): a press opens it, nothing highlighted; Space, Enter or Down open it with the first item highlighted. The menu is built from <paramref name="menu"/> each time it opens and disposed when it closes; focus comes back to the button before what a chosen item does runs. A chevron after its text says it opens a menu. It reads as a menu button, expanded while the menu is open.</summary>
     /// <param name="menu">The block that builds the menu's items (<c>MenuItem</c>) and separators (<c>MenuSeparator</c>), each time it opens.</param>
     /// <param name="text">The words on it; without them, its content (an icon: give it an accessibilityLabel).</param>
     /// <param name="style">How it draws itself: <c>Standard</c>, <c>Borderless</c> on a toolbar, <c>Accent</c> or <c>Plain</c>.</param>

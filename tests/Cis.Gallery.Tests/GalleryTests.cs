@@ -525,7 +525,7 @@ public class GalleryTests
             _ => null,
         };
         if (label is null) return;
-        new WindowDriver(window).Click(label, page == GalleryPage.Menu ? AccessibilityRole.PopUpButton : AccessibilityRole.Button);
+        new WindowDriver(window).Click(label, page == GalleryPage.Menu ? AccessibilityRole.MenuButton : AccessibilityRole.Button);
         Frame(platform);
         var opened = page switch
         {
@@ -567,7 +567,7 @@ public class GalleryTests
     private static readonly HashSet<AccessibilityRole> s_namedRoles =
     [
         AccessibilityRole.Button, AccessibilityRole.CheckBox, AccessibilityRole.RadioButton, AccessibilityRole.RadioGroup,
-        AccessibilityRole.Switch, AccessibilityRole.ToggleButton, AccessibilityRole.PopUpButton, AccessibilityRole.Link,
+        AccessibilityRole.Switch, AccessibilityRole.ToggleButton, AccessibilityRole.PopUpButton, AccessibilityRole.MenuButton, AccessibilityRole.Link,
         AccessibilityRole.TextField, AccessibilityRole.TextArea, AccessibilityRole.List, AccessibilityRole.Image,
         AccessibilityRole.Slider, AccessibilityRole.ProgressIndicator, AccessibilityRole.BusyIndicator, AccessibilityRole.Splitter,
         AccessibilityRole.Tree, AccessibilityRole.Table, AccessibilityRole.TabGroup, AccessibilityRole.Tab,

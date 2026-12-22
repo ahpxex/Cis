@@ -40,7 +40,12 @@ internal sealed partial class AtspiBridge
         }
         // An item named by what it holds is renamed when what it holds is, whether or not assistive technology met what it holds.
         if ((changes & (AccessibilityChanges.Label | AccessibilityChanges.Children)) != 0) RenameHolders(win, node, changes);
-        if (!win.Nodes.TryGetValue(node, out var obj) || !node.IsAlive) return;
+        if (!node.IsAlive) return;
+        if (!win.Nodes.TryGetValue(node, out var obj))
+        {
+            if ((changes & AccessibilityChanges.States) != 0) TellUnmetChoice(win, node);
+            return;
+        }
         if ((changes & AccessibilityChanges.Label) != 0) Relabel(obj);
         if ((changes & AccessibilityChanges.Value) != 0) Revalue(obj);
         if ((changes & (AccessibilityChanges.States | AccessibilityChanges.Label)) != 0) Restate(obj);
@@ -268,6 +273,23 @@ internal sealed partial class AtspiBridge
         {
             Emit(container, Atspi.ObjectEventInterface, "SelectionChanged", "", 0, 0, 0);
         }
+    }
+
+    /// <summary>
+    /// An item assistive technology hasn't met was chosen in a container it has: told as any choice is. Orca meets a
+    /// list, tree or tab bar as it takes the keyboard, and its items only as each is chosen, so the first time the user
+    /// moves to one, that is the news. Nothing else about an item it doesn't know is.
+    /// </summary>
+    private void TellUnmetChoice(AtspiWindowObject win, IAccessibilityNode node)
+    {
+        if (!AtspiRoles.IsSelectable(node) || !AtspiRoles.IsChosen(node)) return;
+        if (node.Parent is not { } parent || !win.Nodes.TryGetValue(parent, out var container)) return;
+        var selectedWanted = Wants(ObjectEvents, StateChangedType, "selected");
+        var selectionWanted = Wants(ObjectEvents, "selectionchanged");
+        if (!selectedWanted && !selectionWanted) return;
+        var chosen = Meet(win, node);
+        if (selectedWanted) Emit(chosen, Atspi.ObjectEventInterface, "StateChanged", "selected", 1, 0, 0);
+        if (selectionWanted) Emit(container, Atspi.ObjectEventInterface, "SelectionChanged", "", 0, 0, 0);
     }
 
     /// <summary>Tells each state of <paramref name="changed"/> that <paramref name="obj"/> has now or no longer has.</summary>

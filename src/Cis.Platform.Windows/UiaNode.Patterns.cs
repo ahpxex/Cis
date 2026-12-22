@@ -82,6 +82,8 @@ internal sealed unsafe partial class UiaNode
         // WinUI's ToggleSwitch and ToggleButton read so: buttons with the toggle pattern (a switch named so, LocalizedControlType).
         AccessibilityRole.Switch or AccessibilityRole.ToggleButton => UIA_ButtonControlTypeId,
         AccessibilityRole.PopUpButton => UIA_ComboBoxControlTypeId,
+        // WinUI's DropDownButton reads so: a button that expands and collapses.
+        AccessibilityRole.MenuButton => UIA_ButtonControlTypeId,
         AccessibilityRole.Toolbar => UIA_ToolBarControlTypeId,
         AccessibilityRole.TabGroup => UIA_TabControlTypeId,
         AccessibilityRole.Tab => UIA_TabItemControlTypeId,
@@ -155,11 +157,11 @@ internal sealed unsafe partial class UiaNode
 
     /// <summary>
     /// Whether the node shows and hides something (the expand and collapse pattern): a tree's item, a disclosure, a
-    /// pop-up button (its menu), a menu item with a submenu.
+    /// pop-up or menu button (its menu), a menu item with a submenu.
     /// </summary>
     public static bool HasExpandCollapsePattern(IAccessibilityNode node) => node.Role switch
     {
-        AccessibilityRole.TreeItem or AccessibilityRole.Disclosure or AccessibilityRole.PopUpButton => true,
+        AccessibilityRole.TreeItem or AccessibilityRole.Disclosure or AccessibilityRole.PopUpButton or AccessibilityRole.MenuButton => true,
         AccessibilityRole.MenuItem => (node.States & (AccessibilityStates.Expandable | AccessibilityStates.Expanded)) != 0,
         _ => false,
     };
@@ -292,7 +294,7 @@ internal sealed unsafe partial class UiaNode
         if ((node.States & AccessibilityStates.Expanded) != 0) return true;
         var actions = node.Actions;
         if ((actions & AccessibilityActions.Expand) != 0) return node.Perform(AccessibilityActions.Expand);
-        // A disclosure and a pop-up button show what they hold by being pressed.
+        // A disclosure, a pop-up button and a menu button show what they hold by being pressed.
         return node.Role != AccessibilityRole.TreeItem && (actions & AccessibilityActions.Press) != 0 && node.Perform(AccessibilityActions.Press);
     });
 
