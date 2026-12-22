@@ -705,6 +705,9 @@ public class Table<T> : ListBox<T>
             Cursor = PointerCursor.ResizeLeftRight;
         }
 
+        /// <summary>A finger drags it across to size the column, rather than scrolling the table.</summary>
+        private protected override TouchDrags DefaultTouchDrags => TouchDrags.Horizontal;
+
         protected override Size MeasureOverride(Size available) => Size.Zero;
 
         protected internal override bool HitTestCore(Point point) => true;

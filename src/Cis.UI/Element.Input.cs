@@ -12,6 +12,7 @@ public abstract partial class Element
     private Func<Menu>? _contextMenu;
     private string? _toolTip;
     private bool? _focusOnPress;
+    private TouchDrags? _touchDrags;
     private bool _isModal;
     private bool _isHitTestVisible = true;
 
@@ -189,6 +190,59 @@ public abstract partial class Element
 
     /// <summary>What <see cref="FocusOnPress"/> is unless set: true but for a toolbar and a button in one.</summary>
     private protected virtual bool DefaultFocusOnPress => true;
+
+    /// <summary>
+    /// Which drags of a finger on a touch screen the element takes for itself, on it or on what is in it, rather than
+    /// letting them scroll what is around it. A slider takes drags across, a divider drags along it, a text box and a
+    /// reader drags after a hold (selecting text); unless set, an element takes none, but one that moves its window
+    /// (<see cref="MovesWindow"/>) takes all. Mouse and pen drags are the elements' whatever this says.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A touch on what can scroll (an element on its way up the tree that scrolls with touch, <see cref="TakesTouchPan"/>,
+    /// or zooms with two fingers, <see cref="TakesTouchGesture"/>) is held back from the elements for a moment
+    /// (<see cref="Window.TouchPressDelay"/>), as phones do: lifted before that, it is a tap, delivered as a press and
+    /// its release; held still, its press is delivered then. Once it moves past the drag threshold
+    /// (<see cref="InputSettings.DragThreshold"/>), the window decides whose it is from what it touched up: the first
+    /// element that takes drags the way it moved (mostly across or mostly down) keeps it, and so does one that takes
+    /// drags after a hold if it was held that long (<see cref="Window.TouchHoldTime"/>); else the first that scrolls
+    /// that way gets it, as scroll events (with phases, then momentum after the finger lifts), and the press it made,
+    /// if delivered, is cancelled (<see cref="OnPointerCancel"/>), so a button dragged off doesn't click. A touch with
+    /// nothing to scroll is the elements' from the start, delivered at once, as a mouse press is.
+    /// </para>
+    /// <para>
+    /// The same as CSS's <c>touch-action</c> turned around: it names what the element does with a finger, not what the
+    /// browser may.
+    /// </para>
+    /// </remarks>
+    public TouchDrags TouchDrags
+    {
+        get => _touchDrags ?? DefaultTouchDrags;
+        set => _touchDrags = value;
+    }
+
+    /// <summary>What <see cref="TouchDrags"/> is unless set: none, but all for an element that moves its window.</summary>
+    private protected virtual TouchDrags DefaultTouchDrags => MovesWindow ? TouchDrags.Any : TouchDrags.None;
+
+    /// <summary>
+    /// Whether a finger dragged on a touch screen along <paramref name="axis"/>, on the element or on what is in it,
+    /// scrolls the element, now: the window then sends the drag to it as scroll events
+    /// (<see cref="OnScroll"/>: logical units, <see cref="GesturePhase.Began"/>, Changed and Ended as a trackpad's
+    /// two-finger scroll, then the momentum after the finger lifts, <see cref="ScrollEventArgs.IsMomentum"/>), from what
+    /// the finger touched up, so what handles a trackpad's scrolling handles touch the same. A scroller answers whether
+    /// it scrolls that way and has somewhere to scroll; nothing else does, unless overridden (an element of an app's
+    /// that pans what it shows in its <see cref="OnScroll"/>). See <see cref="TouchDrags"/> for how a touch is decided.
+    /// </summary>
+    protected internal virtual bool TakesTouchPan(Orientation axis) => false;
+
+    /// <summary>
+    /// Whether two fingers on a touch screen pinching (<see cref="GestureKind.Magnify"/>) or turning
+    /// (<see cref="GestureKind.Rotate"/>) on the element, or on what is in it, act on it: the window then also sends
+    /// what they do as gesture events (<see cref="OnGesture"/>), as a trackpad's pinch and rotation are sent. False
+    /// unless overridden (an element of an app's that zooms what it shows). Two fingers on what scrolls are recognized
+    /// whatever this says: their pinch and rotation are sent along with the scrolling of their middle.
+    /// </summary>
+    protected internal virtual bool TakesTouchGesture(GestureKind kind) => false;
 
     /// <summary>
     /// Whether the element is modal: while it is shown, it is all of its window that takes part. Tab moves among what

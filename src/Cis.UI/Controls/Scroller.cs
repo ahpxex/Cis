@@ -330,6 +330,13 @@ public abstract class Scroller : Element
     /// <summary>The scroller is hit where nothing in it is, so that it scrolls over empty space too.</summary>
     protected internal override bool HitTestCore(Point point) => true;
 
+    /// <summary>
+    /// A finger pans the scroller the ways it scrolls where its content runs past the viewport (as Android's scroll
+    /// views take a drag where they have somewhere to scroll, at an end too): across, down, or both.
+    /// </summary>
+    protected internal override bool TakesTouchPan(Orientation axis) =>
+        axis == Orientation.Horizontal ? _horizontal && MaxOffset.X > 0 : _vertical && MaxOffset.Y > 0;
+
     protected internal override void OnScroll(ScrollEventArgs e)
     {
         base.OnScroll(e);
@@ -604,6 +611,13 @@ public abstract class Scroller : Element
         protected internal override bool HitTestCore(Point point) => true;
 
         protected internal override bool UsesPresses => true;
+
+        /// <summary>
+        /// A thumb that always shows is a scroll bar, dragged along by a finger as by the mouse; an overlaid one only
+        /// shows where the content is, as a phone's does, and a finger on it scrolls the content.
+        /// </summary>
+        private protected override TouchDrags DefaultTouchDrags =>
+            Overlaid ? TouchDrags.None : IsVertical ? TouchDrags.Vertical : TouchDrags.Horizontal;
 
         protected internal override void OnPointerDown(PointerEventArgs e)
         {
