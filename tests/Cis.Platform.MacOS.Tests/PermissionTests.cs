@@ -71,7 +71,7 @@ public sealed class PermissionTests
     }
 
     [Fact]
-    public async Task What_the_device_can_do_is_read_as_made_and_again_when_updated_each_change_told()
+    public void What_the_device_can_do_is_read_as_made_and_again_when_updated_each_change_told()
     {
         var dispatcher = new Dispatcher(() => { });
         var device = (Biometry.None, false);
@@ -98,8 +98,12 @@ public sealed class PermissionTests
         Assert.Equal(Biometry.TouchId, authentication.Biometry);
         Assert.Equal(2, told);
 
-        // Only on the UI thread. Awaited: blocking on the task may run it here, on this thread.
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Task.Run(() => authentication.Biometry));
+        // Only on the UI thread. Asked on a thread of its own: a task may run on this one, whether blocked on or awaited.
+        Exception? refused = null;
+        var other = new Thread(() => refused = Record.Exception(() => authentication.Biometry));
+        other.Start();
+        other.Join();
+        Assert.IsType<InvalidOperationException>(refused);
     }
 
     [Fact]
