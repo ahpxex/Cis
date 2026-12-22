@@ -100,7 +100,6 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _callbacks = new FrameCallbacks(this);
         _title = options.Title;
         Kind = options.Kind;
-        TakeOwner(options);
         _transparent = options.Transparent;
         _ignoresPointer = options.IgnoresPointer;
         _abilities = options.Abilities;
@@ -109,6 +108,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _maxSize = options.MaxSize;
         _hidden = options.Hidden;
         _owner = OwnerOf(platform, options);
+        if (Kind == WindowKind.Popup && _owner is null) throw new ArgumentException("A popup window has an owner: an open view of the same platform.", nameof(options));
         _clientSide = IsClientSide(options, _wayland.DecorationManager != 0);
         _drawsTitleBar = DrawsTitleBar(options, _clientSide);
         _movesFromAnywhere = (options.TitleBar == TitleBarStyle.None || options.Borderless) && options.Kind != WindowKind.Popup;
@@ -127,9 +127,11 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         }
         _loop = new RenderLoop(CreateSurface, OnSkipped, LinuxPlatform.ReportFailure, $"Cis render: {_title}");
         platform.OnViewOpened(this);
-        _owner?._owned.Add(this);
+        // A popup window isn't among the windows its owner hides and shows: it is dismissed as its owner hides, and
+        // shown beside a parent that shows.
+        if (Kind != WindowKind.Popup) _owner?._owned.Add(this);
         // A window shown while its owner is hidden waits for the owner, as it would have hidden with it.
-        if (!_hidden && _owner is { HidesOwned: true }) _hiddenWithOwner = true;
+        if (!_hidden && Kind != WindowKind.Popup && _owner is { HidesOwned: true }) _hiddenWithOwner = true;
         else if (!_hidden) Map(options.Placement);
         // A new view requests its first frame itself; the handler hears nothing until CreateView returned.
         _frameRequested = true;
@@ -731,10 +733,12 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
                 _hiddenWithOwner = false;
                 return true;
             }
+            // The popups beside it go first, then the windows it owns hide, then it does.
+            DismissPopupsOn();
             HideOwned();
             Unmap();
         }
-        else if (_owner is { HidesOwned: true })
+        else if (Kind != WindowKind.Popup && _owner is { HidesOwned: true })
         {
             _hiddenWithOwner = true;
             return true;
@@ -835,15 +839,15 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     public void Dispose()
     {
         if (_closed) return;
-        // The windows it owns close first, each told as for any close.
+        // The popups beside it are dismissed and those it owns close, then the windows it owns close, each told as for
+        // any close, before it goes.
+        DismissPopupsOn();
+        CloseOwnedPopups();
         CloseOwned();
         _closed = true;
         LeaveOwner();
         _frameTimer?.Dispose();
         _momentum.Stop();
-        // The popups beside it are dismissed, and those it owns close, before it goes.
-        DismissPopupsOn();
-        CloseOwnedPopups();
         // The render thread stops before the surface it draws into goes.
         _loop.Dispose();
         _callbacks.Forget();

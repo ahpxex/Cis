@@ -33,8 +33,8 @@ namespace Cis.Platform.Linux;
 /// </remarks>
 internal sealed partial class LinuxView : XdgPopup.IEvents
 {
-    // For a popup window: the view that owns it; its xdg_popup while it has one, and the view that is beside.
-    private LinuxView? _popupOwner;
+    // For a popup window (its owner is _owner, which it can't be without): its xdg_popup while it has one, and the view
+    // it is beside.
     private nint _popup;
     private LinuxView? _popupParent;
     // The latest placement asked for (kept while hidden), and the one the compositor was asked for last with the token
@@ -52,16 +52,6 @@ internal sealed partial class LinuxView : XdgPopup.IEvents
     private Thickness _popupOutset;
     // Whether it waits for the parent it is asked beside to be placed.
     private bool _popupWaits;
-
-    /// <summary>Takes a popup window's owner, which it can't be without.</summary>
-    /// <exception cref="ArgumentException">A popup window without an owner, or with one that isn't an open view of the platform.</exception>
-    private void TakeOwner(ViewOptions options)
-    {
-        if (options.Kind != WindowKind.Popup) return;
-        if (options.Owner is not LinuxView owner || owner._platform != _platform || owner._closed)
-            throw new ArgumentException("A popup window has an owner: an open view of the same platform.", nameof(options));
-        _popupOwner = owner;
-    }
 
     /// <summary>Whether a popup window may be placed beside the view now: it is shown, and placed itself if it is a popup.</summary>
     private bool HoldsPopups => _mapped && _configured && !_hidden && !_closed && (Kind != WindowKind.Popup || _popupBounds is not null);
@@ -83,7 +73,7 @@ internal sealed partial class LinuxView : XdgPopup.IEvents
         position.Validate();
         if (Kind != WindowKind.Popup) return false;
         if (position.Parent is not LinuxView parent || parent._platform != _platform || parent._closed || parent == this
-            || !(parent == _popupOwner || (parent.Kind == WindowKind.Popup && parent._popupOwner == _popupOwner)))
+            || !(parent == _owner || (parent.Kind == WindowKind.Popup && parent._owner == _owner)))
         {
             throw new ArgumentException("A popup window goes beside its owner, or another open popup window of the same owner.", nameof(position));
         }
@@ -244,7 +234,7 @@ internal sealed partial class LinuxView : XdgPopup.IEvents
     {
         foreach (var view in _platform.Views.ToArray())
         {
-            if (view._popupOwner == this && !view._closed) view.Dispose();
+            if (view._owner == this && view.Kind == WindowKind.Popup && !view._closed) view.Dispose();
         }
     }
 }

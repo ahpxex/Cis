@@ -59,6 +59,8 @@ internal sealed partial class LinuxView
         {
             if (owned._closed || owned.HidesOwned) continue;
             owned._hiddenWithOwner = true;
+            // As the owner itself does: the popups beside it go first, then the windows it owns.
+            owned.DismissPopupsOn();
             owned.HideOwned();
             owned.Unmap();
             owned.ReportVisibility();
