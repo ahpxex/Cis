@@ -2,6 +2,7 @@ using System.Runtime.ExceptionServices;
 using Cis.Graphics;
 using Cis.Interop.Linux;
 using Cis.Threading;
+using Microsoft.Win32.SafeHandles;
 
 namespace Cis.Platform.Linux;
 
@@ -534,12 +535,22 @@ public sealed partial class LinuxPlatform : IPlatform
         {
             if (!_mediaLoaded)
             {
-                _media = LinuxMedia.TryCreate(() => Dispatcher, permission => PermissionModel.Read(permission), () => PermissionModel.CameraBehindPortal, out var why);
+                _media = LinuxMedia.TryCreate(() => Dispatcher, permission => PermissionModel.Read(permission), () => PermissionModel.HasPortalCameras, new PortalCameras(OpenCameraRemoteAsync), out var why);
                 _mediaLoaded = true;
                 if (_media is null) Console.Error.WriteLine($"cis: The platform plays no media: {why}");
             }
             return _media;
         }
+    }
+
+    /// <summary>
+    /// Opens the portal's PipeWire connection for the cameras, on a bus connection of its own that delivers on its own
+    /// thread: the app may be waiting for it on the UI thread, where the run's connection delivers.
+    /// </summary>
+    private async Task<SafeFileHandle> OpenCameraRemoteAsync()
+    {
+        using var bus = await (_sessionBusAddress is { } address ? DBusConnection.ConnectAsync(address) : DBusConnection.ConnectSessionBusAsync()).ConfigureAwait(false);
+        return await CameraPortal.OpenPipeWireRemoteAsync(bus).ConfigureAwait(false);
     }
 
     /// <summary>

@@ -883,7 +883,9 @@ public sealed class MediaTests
 
     // ---- the tests' own --------------------------------------------------------------------------------------
 
-    private static LinuxMedia CreateMedia(UiThread ui) => LinuxMedia.TryCreate(() => ui.Dispatcher, static _ => PermissionStatus.Granted, static () => false, out var why) ?? throw new InvalidOperationException(why);
+    private static LinuxMedia CreateMedia(UiThread ui) =>
+        LinuxMedia.TryCreate(() => ui.Dispatcher, static _ => PermissionStatus.Granted, static () => false,
+            new PortalCameras(static () => throw new InvalidOperationException("Nothing here asks the portal.")), out var why) ?? throw new InvalidOperationException(why);
 
     private static void RequireClip()
     {
@@ -1005,7 +1007,7 @@ public sealed class MediaTests
         $"{player.State} at {player.Position} of {player.Duration}{(player.Error is { } error ? $" ({error})" : "")}";
 
     // A picture taken to look at, let go without a scene: no renderer holds it.
-    private static void ReleaseFrame(VideoFrame frame)
+    internal static void ReleaseFrame(VideoFrame frame)
     {
         var recycler = new Recycler();
         new DrawingContext(recycler).Release(frame);

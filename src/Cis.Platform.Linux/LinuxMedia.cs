@@ -17,30 +17,34 @@ namespace Cis.Platform.Linux;
 /// platform's <see cref="IPermissions"/>), which nothing here asks for: an app that isn't sandboxed is granted them and
 /// opens the devices the user's account can. A sandboxed app reaches the camera only through the desktop portal's
 /// Camera, whose <c>AccessCamera</c> asks the user (<see cref="IPermissions.RequestAsync"/>); until the user allowed it,
-/// starting a camera throws. Once allowed, the portal shows the cameras only on a PipeWire connection of its own
-/// (<c>OpenPipeWireRemote</c>), which the device monitor doesn't read: a sandboxed app that sees no camera where the
-/// portal says the system has one throws <see cref="UnauthorizedAccessException"/>, saying so, rather than that there is
-/// none.
+/// starting a camera throws and none is listed. Once allowed, the cameras are those on the PipeWire connection the
+/// portal opens for the app (<see cref="PortalCameras"/>).
 /// </para>
 /// </remarks>
-internal sealed class LinuxMedia : IMedia
+internal sealed class LinuxMedia : IMedia, IDisposable
 {
     private readonly Func<Dispatcher> _dispatcher;
-    private readonly Func<bool> _cameraBehindPortal;
+    private readonly Func<bool> _hasPortalCameras;
+    private readonly PortalCameras _portalCameras;
 
     /// <param name="dispatcher">The UI thread's dispatcher, the platform's run's.</param>
     /// <param name="readPermission">Reads whether the user allowed the app a device (<see cref="LinuxPermissions.Read"/>).</param>
-    /// <param name="cameraBehindPortal">Whether the app is sandboxed and the desktop portal says the system has a camera (<see cref="LinuxPermissions.CameraBehindPortal"/>).</param>
-    private LinuxMedia(Func<Dispatcher> dispatcher, Func<PermissionKind, PermissionStatus> readPermission, Func<bool> cameraBehindPortal)
+    /// <param name="hasPortalCameras">Whether the app reaches the cameras through the desktop portal (<see cref="LinuxPermissions.HasPortalCameras"/>).</param>
+    /// <param name="portalCameras">The cameras the portal shows it.</param>
+    private LinuxMedia(Func<Dispatcher> dispatcher, Func<PermissionKind, PermissionStatus> readPermission, Func<bool> hasPortalCameras, PortalCameras portalCameras)
     {
         _dispatcher = dispatcher;
-        _cameraBehindPortal = cameraBehindPortal;
+        _hasPortalCameras = hasPortalCameras;
+        _portalCameras = portalCameras;
         ReadPermission = readPermission;
     }
 
     /// <summary>The media, or null where GStreamer can't be loaded (<paramref name="why"/> says why).</summary>
-    public static LinuxMedia? TryCreate(Func<Dispatcher> dispatcher, Func<PermissionKind, PermissionStatus> readPermission, Func<bool> cameraBehindPortal, out string? why) =>
-        GStreamer.TryInitialize(out why) ? new LinuxMedia(dispatcher, readPermission, cameraBehindPortal) : null;
+    public static LinuxMedia? TryCreate(Func<Dispatcher> dispatcher, Func<PermissionKind, PermissionStatus> readPermission, Func<bool> hasPortalCameras, PortalCameras portalCameras, out string? why) =>
+        GStreamer.TryInitialize(out why) ? new LinuxMedia(dispatcher, readPermission, hasPortalCameras, portalCameras) : null;
+
+    /// <summary>Lets go of the portal's connection, as the platform's run ends.</summary>
+    public void Dispose() => _portalCameras.Dispose();
 
     /// <summary>
     /// Reads whether the user allowed the app a device, on the UI thread: the platform's permissions, unless a test sets
@@ -70,7 +74,22 @@ internal sealed class LinuxMedia : IMedia
     }
 
     /// <inheritdoc/>
-    public IReadOnlyList<CameraDevice> Cameras => LinuxCameras.Discover();
+    public IReadOnlyList<CameraDevice> Cameras => ListCameras(out _);
+
+    // The cameras, and why the portal's couldn't be read.
+    private IReadOnlyList<CameraDevice> ListCameras(out string? why)
+    {
+        why = null;
+        var remote = _hasPortalCameras() ? _portalCameras.Acquire(out why) : null;
+        try
+        {
+            return LinuxCameras.Discover(remote);
+        }
+        finally
+        {
+            remote?.Release();
+        }
+    }
 
     /// <inheritdoc/>
     public ICameraSession StartCamera(VideoSurface target, CameraDevice? camera = null)
@@ -82,17 +101,11 @@ internal sealed class LinuxMedia : IMedia
         Authorize(ReadPermission(PermissionKind.Camera), PermissionKind.Camera);
         if (camera is null)
         {
-            var cameras = Cameras;
-            if (cameras.Count == 0)
-            {
-                throw _cameraBehindPortal()
-                    ? new UnauthorizedAccessException(
-                        "The sandbox shows the camera only on the desktop portal's own PipeWire connection, which the camera sessions don't read.")
-                    : new InvalidOperationException("There is no camera.");
-            }
+            var cameras = ListCameras(out var why);
+            if (cameras.Count == 0) throw new InvalidOperationException(why is null ? "There is no camera." : $"The desktop portal's cameras can't be read: {why}");
             camera = cameras[0];
         }
-        return LinuxCameraSession.Start(dispatcher, target, camera, CameraSource);
+        return LinuxCameraSession.Start(dispatcher, target, camera, _hasPortalCameras() ? _portalCameras : null, CameraSource);
     }
 
     /// <inheritdoc/>

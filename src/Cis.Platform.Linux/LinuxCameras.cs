@@ -18,16 +18,19 @@ namespace Cis.Platform.Linux;
 /// </para>
 /// <para>
 /// Listing probes the providers (PipeWire answers what it has; Video4Linux opens each device node to read what it is),
-/// which asks the user nothing. In a sandbox, only the devices the sandbox shows the app are listed.
+/// which asks the user nothing. In a sandbox, that lists only the devices the sandbox shows the app; the cameras are
+/// those on the connection the desktop portal gives it (<see cref="PortalCameras"/>), and these only where it has none.
 /// </para>
 /// </remarks>
 internal static unsafe class LinuxCameras
 {
-    /// <summary>The cameras connected now, built in first. Any thread.</summary>
-    public static IReadOnlyList<CameraDevice> Discover()
+    private static ReadOnlySpan<byte> VideoSource => "Video/Source"u8;
+
+    /// <summary>The cameras connected now, built in first: those on <paramref name="portal"/>'s connection where it is given and has any. Any thread.</summary>
+    public static IReadOnlyList<CameraDevice> Discover(PortalCameraRemote? portal = null)
     {
         var cameras = new List<CameraDevice>();
-        Enumerate((_, camera) =>
+        Enumerate(portal, (_, camera) =>
         {
             if (!cameras.Exists(known => known.Id == camera.Id)) cameras.Add(camera);
             return false;
@@ -36,10 +39,10 @@ internal static unsafe class LinuxCameras
     }
 
     /// <summary>A source element (a reference of the caller's) that reads <paramref name="camera"/>, or 0 where it isn't connected.</summary>
-    public static nint CreateSource(CameraDevice camera)
+    public static nint CreateSource(CameraDevice camera, PortalCameraRemote? portal = null)
     {
         nint source = 0;
-        Enumerate((device, found) =>
+        Enumerate(portal, (device, found) =>
         {
             if (found.Id != camera.Id) return false;
             var element = GStreamer.gst_device_create_element(device, null);
@@ -53,28 +56,47 @@ internal static unsafe class LinuxCameras
     internal static IReadOnlyList<CameraDevice> BuiltInFirst(IEnumerable<CameraDevice> cameras) =>
         [.. cameras.Where(camera => !camera.IsExternal), .. cameras.Where(camera => camera.IsExternal)];
 
-    // Calls visit with each video source the monitor lists and what it is, until visit says it is done.
-    private static void Enumerate(Func<nint, CameraDevice, bool> visit)
+    // Calls visit with each video source the portal's connection has, or without any there the monitor lists, and what
+    // it is, until visit says it is done.
+    private static void Enumerate(PortalCameraRemote? portal, Func<nint, CameraDevice, bool> visit)
     {
+        if (portal is not null && Visit(portal.GetDevices(), visit)) return;
         var monitor = GStreamer.gst_device_monitor_new();
-        GLib.List* devices = null;
         try
         {
-            fixed (byte* classes = "Video/Source"u8)
+            fixed (byte* classes = VideoSource)
             {
                 _ = GStreamer.gst_device_monitor_add_filter(monitor, classes, 0);
             }
-            devices = GStreamer.gst_device_monitor_get_devices(monitor);
-            for (var node = devices; node is not null; node = node->Next)
+            _ = Visit(GStreamer.gst_device_monitor_get_devices(monitor), visit);
+        }
+        finally
+        {
+            GStreamer.gst_object_unref(monitor);
+        }
+    }
+
+    // Visits the video sources among the devices, letting go of the list; whether there was any.
+    private static bool Visit(GLib.List* devices, Func<nint, CameraDevice, bool> visit)
+    {
+        var any = false;
+        try
+        {
+            fixed (byte* classes = VideoSource)
             {
-                if (Describe(node->Data) is { } camera && visit(node->Data, camera)) break;
+                for (var node = devices; node is not null; node = node->Next)
+                {
+                    if (GStreamer.gst_device_has_classes(node->Data, classes) == 0 || Describe(node->Data) is not { } camera) continue;
+                    any = true;
+                    if (visit(node->Data, camera)) break;
+                }
             }
+            return any;
         }
         finally
         {
             for (var node = devices; node is not null; node = node->Next) GStreamer.gst_object_unref(node->Data);
             if (devices is not null) GLib.g_list_free(devices);
-            GStreamer.gst_object_unref(monitor);
         }
     }
 

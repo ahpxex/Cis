@@ -70,7 +70,7 @@ public sealed partial class LinuxPlatform
         }
     }
 
-    /// <summary>Ends what the services hold as the run ends: screen captures, inhibitions, notifications' listening, the secrets' connection, the permissions' following.</summary>
+    /// <summary>Ends what the services hold as the run ends: screen captures, inhibitions, notifications' listening, the secrets' connection, the cameras', the permissions' following.</summary>
     private void StopDesktopServices()
     {
         _services.TrySetResult(DesktopServices.None);
@@ -80,6 +80,7 @@ public sealed partial class LinuxPlatform
         _notifications = null;
         _secrets?.Dispose();
         _secrets = null;
+        _media?.Dispose();
         _permissions?.Dispose();
         _permissions = null;
     }

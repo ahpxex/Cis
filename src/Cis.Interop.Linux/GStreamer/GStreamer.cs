@@ -344,6 +344,33 @@ internal static unsafe partial class GStreamer
     [LibraryImport(Library)]
     public static partial GLib.List* gst_device_monitor_get_devices(nint monitor);
 
+    /// <summary>The factory of the device provider named, a reference of the caller's, or null.</summary>
+    [LibraryImport(Library)]
+    public static partial nint gst_device_provider_factory_find(byte* name);
+
+    /// <summary>The feature (a factory) with its plugin loaded, a reference of the caller's; null when it can't be.</summary>
+    [LibraryImport(Library)]
+    public static partial nint gst_plugin_feature_load(nint feature);
+
+    /// <summary>The GType of the providers a loaded factory makes.</summary>
+    [LibraryImport(Library)]
+    public static partial nuint gst_device_provider_factory_get_device_provider_type(nint factory);
+
+    /// <summary>Starts following the provider's devices; 0 when it can't.</summary>
+    [LibraryImport(Library)]
+    public static partial int gst_device_provider_start(nint provider);
+
+    [LibraryImport(Library)]
+    public static partial void gst_device_provider_stop(nint provider);
+
+    /// <summary>The devices a started provider has now: a <c>GList</c> of references, the caller's.</summary>
+    [LibraryImport(Library)]
+    public static partial GLib.List* gst_device_provider_get_devices(nint provider);
+
+    /// <summary>Whether the device is of every class named (<c>Video/Source</c>).</summary>
+    [LibraryImport(Library)]
+    public static partial int gst_device_has_classes(nint device, byte* classes);
+
     /// <summary>The device's name as the system shows it, the caller's (<see cref="GLib.g_free"/>).</summary>
     [LibraryImport(Library)]
     public static partial byte* gst_device_get_display_name(nint device);

@@ -36,12 +36,6 @@ internal sealed record DesktopServices
     public uint? ScreenCast { get; init; }
 
     /// <summary>
-    /// Whether the portal's Camera says the system has a camera (<c>IsCameraPresent</c>), which a sandboxed app reaches
-    /// only through it; false without the interface.
-    /// </summary>
-    public bool IsCameraPresent { get; init; }
-
-    /// <summary>
     /// What the portal's permission store says the user answered for the sandboxed app's camera: granted, denied, or
     /// not determined where the user wasn't asked; null outside a sandbox, without the portal's Camera, or where the
     /// store can't be read (a Flatpak reaches it only where its manifest lets it, see <see cref="PermissionStore"/>).
@@ -111,26 +105,12 @@ internal sealed record DesktopServices
             Print = await print.ConfigureAwait(true),
             Camera = await camera.ConfigureAwait(true),
             ScreenCast = await screenCast.ConfigureAwait(true),
-            IsCameraPresent = await camera.ConfigureAwait(true) is not null && await CameraPresent().ConfigureAwait(true),
             CameraPermission = sandboxAppId is not null && await camera.ConfigureAwait(true) is not null ? await ReadCameraPermissionAsync(bus, sandboxAppId, cancellationToken).ConfigureAwait(true) : null,
             HasNotificationServer = names.Contains(FreedesktopNotifications.ServerName),
             HasSecretService = names.Contains(SecretService.ServiceName),
             HasFileManager = names.Contains(FreedesktopNames.FileManager),
             HasScreenSaver = names.Contains(FreedesktopNames.ScreenSaver),
         };
-
-        async Task<bool> CameraPresent()
-        {
-            try
-            {
-                return await CameraPortal.IsCameraPresentAsync(bus, cancellationToken).ConfigureAwait(true);
-            }
-            catch (DBusException e)
-            {
-                log("The desktop portal's camera can't be read", e);
-                return false;
-            }
-        }
 
         async Task<uint?> Version(string @interface)
         {
