@@ -432,10 +432,25 @@ jobs:
       - name: Build
         run: dotnet build samples/Cis.Gallery -c Release
 
+      # The runner is a fresh machine whose disk hasn't read Mesa's OpenGL driver yet: the first program to load it reads
+      # the driver and the LLVM it links (about 200 MB), which took 1.5 to 10 s on the runners measured, before it can
+      # draw anything. That is the machine's start, not the app's: a desktop has them in memory already, its compositor
+      # drawing with them. So they are read here first, as they would be. Mesa's shader cache stays empty (roadmap 2.3,
+      # item 11).
+      - name: Read the OpenGL driver into memory
+        run: |
+          # The renderer loads Mesa through its EGL library, which links the driver, which links LLVM.
+          egl=$(ldconfig -p | grep -o '/[^ ]*/libEGL_mesa\.so\.0$' | head -n 1)
+          files=$(ldd "$egl" | grep -oE '/[^ ]*/(libgallium|libLLVM)[^ ]*' | sort -u)
+          if [ $(echo "$files" | wc -l) -ne 2 ]; then echo "Expected Mesa's driver and LLVM among what $egl links, found: $files" >&2; exit 1; fi
+          start=$(date +%s%N)
+          cat $files > /dev/null
+          echo Reading $files "took $(( ($(date +%s%N) - start) / 1000000 )) ms."
+
       # Opens a real window, renders frames while resizing it, and exits; non-zero on any failure or if it hangs (the
-      # app's own watchdog, then this step's timeout). The log says which renderer drew. This is the runner's first run,
-      # so its start budget includes llvmpipe compiling the renderer's shader with LLVM, as on any machine whose Mesa disk
-      # cache doesn't have it yet (roadmap 2.3, item 11).
+      # app's own watchdog, then this step's timeout). The log says which renderer drew. This is the runner's first run
+      # of the renderer, so its start budget includes llvmpipe compiling the renderer's shaders with LLVM, as on any
+      # machine whose Mesa disk cache doesn't have them yet.
       - name: Smoke run
         timeout-minutes: 3
         run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke
