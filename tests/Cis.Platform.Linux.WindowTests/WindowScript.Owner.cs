@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Cis.Platform.Linux.WindowTests;
 
 internal sealed partial class WindowScript
@@ -29,26 +31,36 @@ internal sealed partial class WindowScript
             Check(panelView.IsMapped && panelView.Toplevel != 0, "the panel is a toplevel of its own, the owner's child");
 
             Step("bringing a window forward");
-            // A press on the owner, as a user's: the token the app makes is for that input.
-            var at = await SwayRect(Title + ": owner", _ => true);
-            if (at is { } rect)
+            if (Environment.GetEnvironmentVariable("SWAYSOCK") is null)
             {
-                // Its corner: sway centers both, the panel over the middle of the owner.
-                devices.MoveTo((uint)rect.X + 10, (uint)rect.Y + 10, 1280, 800);
-                devices.Button(BTN_LEFT, down: true);
-                devices.Button(BTN_LEFT, down: false);
-                await Until(() => owner.Focused);
-                Check(owner.Focused && !panel.Focused, "the owner took the keyboard as it was pressed");
-                Check(panelView.TryActivate(), "the app asks to bring the panel forward");
-                await Until(() => panel.Focused);
-                Check(panel.Focused, "the compositor gave the panel the keyboard, with the token made for the press");
-                Check(ownerView.TryActivate(), "the app asks to bring the owner forward");
-                await Until(() => owner.Focused);
-                Check(owner.Focused, "the owner has the keyboard again");
+                NotChecked("bringing a window forward: no SWAYSOCK to ask sway where the windows are");
             }
             else
             {
-                NotChecked("bringing a window forward: sway didn't say where the owner is (no SWAYSOCK)");
+                // Apart, at known places: sway centers both, the panel over the owner, wherever the output has room.
+                _ = await RunTool("swaymsg", $"[title=\"{Title}: owner\"] move position 40 300");
+                _ = await RunTool("swaymsg", $"[title=\"{Title}: panel\"] move position 400 300");
+                var at = await SwayRect(Title + ": owner", r => r.X == 40 && r.Y == 300);
+                Check(at is { X: 40, Y: 300 }, $"sway put the owner at (40, 300): {at}");
+                if (at is { } rect)
+                {
+                    // A press on the owner's content, as a user's: the token the app makes is for that input. The hand
+                    // waits as the other steps' do, so sway has the pointer over the window before the button.
+                    devices.MoveTo((uint)(rect.X + rect.Width / 2), (uint)(rect.Y + rect.Height - 30), 1280, 800);
+                    await Delay(s_handTime);
+                    devices.Button(BTN_LEFT, down: true);
+                    await Delay(s_handTime);
+                    devices.Button(BTN_LEFT, down: false);
+                    await Until(() => owner.Focused);
+                    Check(owner.Focused && !panel.Focused, $"the owner took the keyboard as it was pressed (sway's focus: {await SwayFocused()})");
+                    Check(panelView.TryActivate(), "the app asks to bring the panel forward");
+                    await Until(() => panel.Focused);
+                    Check(panel.Focused, $"the compositor gave the panel the keyboard, with the token made for the press (sway's focus: {await SwayFocused()})");
+                    Check(ownerView.TryActivate(), "the app asks to bring the owner forward");
+                    await Until(() => owner.Focused);
+                    Check(owner.Focused, $"the owner has the keyboard again (sway's focus: {await SwayFocused()})");
+                    devices.MoveTo(0, 0, 1, 1);
+                }
             }
 
             Step("owned windows: hiding the owner");
@@ -85,6 +97,30 @@ internal sealed partial class WindowScript
         {
             panelView.Dispose();
             ownerView.Dispose();
+        }
+    }
+
+    /// <summary>The title of the window sway has focused, for failures' messages; "?" where it can't say.</summary>
+    private static async Task<string> SwayFocused()
+    {
+        var (output, error) = await RunTool("swaymsg", "-r", "-t", "get_tree");
+        if (error is not null) return "?";
+        using var tree = JsonDocument.Parse(output);
+        return Find(tree.RootElement) ?? "none";
+
+        static string? Find(JsonElement node)
+        {
+            if (node.TryGetProperty("focused", out var focused) && focused.ValueKind == JsonValueKind.True)
+                return node.TryGetProperty("name", out var name) ? name.ToString() : "?";
+            foreach (var children in new[] { "nodes", "floating_nodes" })
+            {
+                if (!node.TryGetProperty(children, out var list)) continue;
+                foreach (var child in list.EnumerateArray())
+                {
+                    if (Find(child) is { } found) return found;
+                }
+            }
+            return null;
         }
     }
 }
