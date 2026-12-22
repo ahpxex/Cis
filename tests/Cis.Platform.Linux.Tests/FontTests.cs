@@ -166,8 +166,9 @@ public class FontTests
     }
 
     /// <summary>
-    /// Emoji fall back to Noto Color Emoji, whose glyphs are only color bitmaps (CBDT's PNG images, no outlines): it is
-    /// among the faces layout draws from, in every language's list, and draws an emoji in color.
+    /// Emoji fall back to Noto Color Emoji: it is among the faces layout draws from, in every language's list, and draws
+    /// an emoji in color, whichever build the distribution installs: color bitmaps alone (CBDT's PNG images, no outlines:
+    /// Debian's, Ubuntu's), or layers of outlines (COLRv1: Fedora's).
     /// </summary>
     [Fact]
     public void Emoji_fall_back_to_the_color_emoji_face_which_draws_them_in_color()
@@ -180,14 +181,13 @@ public class FontTests
         }
         var emoji = _fonts.GetFallbackFonts(font, "en-US").First(f => f.FamilyName == "Noto Color Emoji");
         var face = FontFile.LoadFace(emoji.Path, emoji.PostScriptName, emoji.FamilyName, emoji.IsImmutable);
-        // As distributions install it, Noto Color Emoji is CBDT bitmaps alone (the COLRv1 build has outlines).
-        Assert.False(face.HasOutlines);
         var typeface = new Typeface(face);
         Assert.True(face.TryGetGlyph(0x1F600, out var grin));
         Assert.True(typeface.IsColorGlyph(grin));
-        var sink = new ImageSink();
+        var sink = new ColorSink();
         Assert.True(typeface.TryGetColorGlyph(grin, 32, sink));
-        Assert.Equal(1, sink.Images);
+        if (face.HasOutlines) Assert.True(sink.Images == 0 && sink.Fills > 1, $"a glyph of outlines is filled a layer at a time: {sink.Fills}, {sink.Images} images");
+        else Assert.True(sink.Images == 1 && sink.Fills == 0, $"a bitmap glyph draws only its image: {sink.Images}, {sink.Fills} fills");
         Assert.False(typeface.GetGlyphBounds(grin).IsEmpty);
         Assert.True(typeface.GetAdvanceWidth(grin) > 0);
     }
@@ -333,9 +333,12 @@ public class FontTests
     }
 
     /// <summary>Counts the images a color glyph draws; any other paint operation is not what a bitmap glyph draws.</summary>
-    private sealed class ImageSink : IColorGlyphSink
+    /// <summary>Counts what a color glyph draws: its images and its fills.</summary>
+    private sealed class ColorSink : IColorGlyphSink
     {
         public int Images { get; private set; }
+
+        public int Fills { get; private set; }
 
         public void DrawImage(Bitmap image, Rect destination)
         {
@@ -343,19 +346,41 @@ public class FontTests
             Images++;
         }
 
-        public void PushTransform(Matrix3x2 transform) => Unexpected();
-        public void PopTransform() => Unexpected();
-        public void PushClipGlyph(ushort glyphId) => Unexpected();
-        public void PushClipRect(Rect rect) => Unexpected();
-        public void PopClip() => Unexpected();
-        public void PushLayer() => Unexpected();
-        public void PopLayer(CompositeMode mode) => Unexpected();
-        public void FillSolid(GlyphColor color) => Unexpected();
-        public void FillLinearGradient(Point p0, Point p1, Point p2, ReadOnlySpan<GradientStop> stops, GradientExtend extend) => Unexpected();
-        public void FillRadialGradient(Point c0, float r0, Point c1, float r1, ReadOnlySpan<GradientStop> stops, GradientExtend extend) => Unexpected();
-        public void FillSweepGradient(Point center, float startAngle, float endAngle, ReadOnlySpan<GradientStop> stops, GradientExtend extend) => Unexpected();
+        public void PushTransform(Matrix3x2 transform)
+        {
+        }
 
-        private static void Unexpected() => Assert.Fail("A bitmap glyph draws only its image.");
+        public void PopTransform()
+        {
+        }
+
+        public void PushClipGlyph(ushort glyphId)
+        {
+        }
+
+        public void PushClipRect(Rect rect)
+        {
+        }
+
+        public void PopClip()
+        {
+        }
+
+        public void PushLayer()
+        {
+        }
+
+        public void PopLayer(CompositeMode mode)
+        {
+        }
+
+        public void FillSolid(GlyphColor color) => Fills++;
+
+        public void FillLinearGradient(Point p0, Point p1, Point p2, ReadOnlySpan<GradientStop> stops, GradientExtend extend) => Fills++;
+
+        public void FillRadialGradient(Point c0, float r0, Point c1, float r1, ReadOnlySpan<GradientStop> stops, GradientExtend extend) => Fills++;
+
+        public void FillSweepGradient(Point center, float startAngle, float endAngle, ReadOnlySpan<GradientStop> stops, GradientExtend extend) => Fills++;
     }
 
     private static bool IsCollection(string path) => Tag(path) == 0x74746366;
