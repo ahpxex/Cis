@@ -46,6 +46,9 @@ public static class TimePickerPage
                 "VoiceOver's increment and decrement step. Parts with no time yet show “--”, and the first change starts from midnight.",
                 windows: "The picker reads as a group of its name; each part reads as a spinner (“9 hours”) that " +
                     "the up and down keys step. Parts with no time yet show “--”, and the first change starts from " +
-                    "midnight.");
+                    "midnight.",
+                linux: "The picker reads as a panel of its name; each part reads as a spin button (“9 hours”) that the up " +
+                    "and down keys, or its increment and decrement actions, step. Parts with no time yet show “--”, and " +
+                    "the first change starts from midnight.");
         });
 }

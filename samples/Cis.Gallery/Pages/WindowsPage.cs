@@ -55,7 +55,10 @@ public static class WindowsPage
                 "front of whatever app is active.",
                 windows: "Each window reads as a window of its title. The utility panel and the panel over other " +
                     "apps are windows of their own, which Alt+Tab reaches as it does the app's other windows; the " +
-                    "panel over other apps stays in front of whatever app is active.");
+                    "panel over other apps stays in front of whatever app is active.",
+                linux: "Each window reads as a frame of its title. The utility panel and the panel over other apps are " +
+                    "windows of their own, which Alt+Tab or the desktop's window switching reaches as it does the app's " +
+                    "other windows.");
         });
 
     /// <summary>
@@ -172,10 +175,15 @@ public static class WindowsPage
                         documents.Add(document);
                     });
                 });
-                Note("The utility panel floats over the gallery's windows, belongs to this one (moving, hiding and closing with " +
-                    "it) and hides while the app isn't in front. The panel over other apps stays in front of whatever app is, on " +
-                    "every desktop, without bringing the gallery forward, on the system's HUD material. The borderless window " +
-                    "has no frame at all: it is the shape it draws, and moves by its top. " +
+                Note((Described() == DescribedSystem.Linux
+                    // Wayland leaves where windows go, and which is in front, to the compositor.
+                    ? "The utility panel belongs to this one, kept above it by the desktop, hiding and closing with it. The " +
+                        "panel over other apps doesn't bring the gallery forward as it opens; which window is in front is the " +
+                        "desktop's to say. "
+                    : "The utility panel floats over the gallery's windows, belongs to this one (moving, hiding and closing with " +
+                        "it) and hides while the app isn't in front. The panel over other apps stays in front of whatever app is, on " +
+                        "every desktop, without bringing the gallery forward, on the system's HUD material. ") +
+                    "The borderless window has no frame at all: it is the shape it draws, and moves by its top. " +
                     (tabs ? "Pressed again, the documents' button adds a tab." : $"Pressed again, the documents' button opens another: {names.System} has no tabs of its own."));
             });
         });

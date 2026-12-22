@@ -48,6 +48,8 @@ public static class ToggleButtonPage
                 "VoiceOver's press toggles it. Pressed in, it is drawn held down and its words take the accent color.",
                 windows: "A toggle button reads as a button, named by its words, on or off as it is pressed in or " +
                     "not; Narrator's primary action toggles it. Pressed in, it is drawn held down and its words " +
-                    "take the accent color.");
+                    "take the accent color.",
+                linux: "A toggle button reads as a toggle button, named by its words, pressed or not; its toggle action " +
+                    "toggles it. Pressed in, it is drawn held down and its words take the accent color.");
         });
 }

@@ -55,6 +55,8 @@ public static class AskFirstPage
             ScreenReader("The question reads as a group named by it, holding its two buttons; answering it puts VoiceOver back " +
                 "on the button that asked, before the app hears the answer.",
                 windows: "The question reads as a group named by it, holding its two buttons; answering it puts " +
-                    "Narrator back on the button that asked, before the app hears the answer.");
+                    "Narrator back on the button that asked, before the app hears the answer.",
+                linux: "The question reads as a panel named by it, holding its two buttons; answering it puts Orca back on " +
+                    "the button that asked, before the app hears the answer.");
         });
 }

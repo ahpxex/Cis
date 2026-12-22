@@ -82,7 +82,7 @@ public static class MenuPage
                                 }
                             });
                         },
-                        content: () => Label(DescribesWindows() ? $"{AreaText} here" : $"{AreaText} or Control-click here", style: LabelStyle.Secondary,
+                        content: () => Label(UsesCtrl() ? $"{AreaText} here" : $"{AreaText} or Control-click here", style: LabelStyle.Secondary,
                             horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center));
                     Note(() => $"{last.Value} {(rating.Value == 0 ? "Not rated." : $"Rated {rating.Value} of 5.")}".TrimStart());
                 });
@@ -94,11 +94,11 @@ public static class MenuPage
                     // The gallery's own menu bar, placed here: on Windows its titles open its menus; where the menu bar
                     // is the system's, along the top of the screen, it is hidden and takes no room.
                     AppMenuBar();
-                    Note(DescribesWindows()
+                    Note(UseWindow().Application?.Platform is { MenuBarInWindows: true }
                         ? "The gallery's menu bar, placed here by the app. Its window draws none of its own, since its title bar is the app's: " +
                             "an app puts the menu bar where it wants it, or leaves it out and its commands' shortcuts still work."
-                        : "On a Mac the app's menu bar is the system's, along the top of the screen, and the bar placed here is hidden. " +
-                            "On Windows it shows here, its titles opening the gallery's menus.");
+                        : "Where the app's menu bar is the system's, along the top of the screen (on a Mac), the bar placed here is hidden. " +
+                            "On Windows and Linux it shows here, its titles opening the gallery's menus.");
                 });
             });
             Keyboard(
@@ -113,6 +113,9 @@ public static class MenuPage
                 "ticked ones as ticked, with their shortcuts. VoiceOver's Show Menu opens an element's context menu.",
                 windows: "A menu button reads as a combo box that opens a menu; the menu reads as a menu of menu " +
                     "items, checked ones as checked, with their shortcuts. Shift+F10 opens the focused element's " +
-                    "context menu, and so do tools that ask for it through UI Automation.");
+                    "context menu, and so do tools that ask for it through UI Automation.",
+                linux: "A menu button reads as a combo box that opens a menu; the menu reads as a menu of menu items, ticked " +
+                    "ones as check menu items, checked. Shift+F10 or the Menu key opens the focused element's context " +
+                    "menu, and so does the show-menu action tools call through AT-SPI.");
         });
 }

@@ -46,7 +46,10 @@ public static class TreeViewPage
                 "whether it is open, which VoiceOver can open and close. The app gives the rows showing, and only those in view are made.",
                 windows: "A tree view reads as a tree of its name; each row reads as a tree item with its level, " +
                     "expanded or collapsed, which Narrator can expand and collapse. The app gives the rows " +
-                    "showing, and only those in view are made.");
+                    "showing, and only those in view are made.",
+                linux: "A tree view reads as a tree of its name; each row reads as a tree item with its level, expanded or " +
+                    "collapsed, which its expand and collapse actions open and close. The app gives the rows showing, and " +
+                    "only those in view are made.");
         });
 
     /// <summary>

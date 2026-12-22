@@ -61,7 +61,9 @@ public static class SliderPage
             ScreenReader("A slider reads as a slider of its name, with its value (as the app writes it, such as “1.25×”) and " +
                 "its least and greatest; VoiceOver's increment and decrement step it.",
                 windows: "A slider reads as a slider of its name, with its value (as the app writes it, such as " +
-                    "“1.25×”) and its least and greatest; with Narrator on it, the arrow keys step it.");
+                    "“1.25×”) and its least and greatest; with Narrator on it, the arrow keys step it.",
+                linux: "A slider reads as a slider of its name, with its value (as the app writes it, such as “1.25×”) and " +
+                    "its least and greatest; its increment and decrement actions step it, as the arrow keys do.");
         });
 
     /// <summary>

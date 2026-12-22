@@ -29,7 +29,10 @@ public static class ListPage
                 "in view exist; each row reads as a list item. A row that comes back into view showing another item is a new item to VoiceOver.",
                 windows: "A virtual list reads as a list of its name with the number of items it has, all of them, " +
                     "though only the rows in view exist; each row reads as a list item. A row that comes back into " +
-                    "view showing another item is a new item to Narrator.");
+                    "view showing another item is a new item to Narrator.",
+                linux: "A virtual list reads as a list box of its name with the number of items it has, all of them, though " +
+                    "only the rows in view exist; each row reads as a list item. A row that comes back into view showing " +
+                    "another item is a new item to Orca.");
         });
 
     /// <summary>A row of the list; rows are reused as it scrolls, so the item it shows is a signal.</summary>

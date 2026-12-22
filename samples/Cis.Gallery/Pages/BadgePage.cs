@@ -55,6 +55,8 @@ public static class BadgePage
                 "“Release checklist, Due today”. Its color isn't read, so the words carry the meaning on their own.",
                 windows: "A badge reads as text, its words its name, so put it after what it tells of: Narrator " +
                     "reads “Release checklist, Due today”. Its color isn't read, so the words carry the meaning on " +
-                    "their own.");
+                    "their own.",
+                linux: "A badge reads as a label, its words its name, so put it after what it tells of: Orca reads “Release " +
+                    "checklist, Due today”. Its color isn't read, so the words carry the meaning on their own.");
         });
 }
