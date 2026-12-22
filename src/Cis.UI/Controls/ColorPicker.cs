@@ -405,11 +405,9 @@ public class ColorPicker : Element
             var area = new Rect(0, 0, Bounds.Width, Bounds.Height);
             var radius = new CornerRadius(Corner);
             if (!enabled) context.PushOpacity(theme.DisabledOpacity);
-            using (context.PushClip(area, radius))
-            {
-                context.FillRectangle(area, Brush.LinearGradient(new Point(area.X, 0), new Point(area.Right, 0), Colors.White, FromHsv(_picker._h, 1, 1)));
-                context.FillRectangle(area, Brush.LinearGradient(new Point(0, area.Y), new Point(0, area.Bottom), new Color(0, 0, 0, 0), new Color(0, 0, 0, 1)));
-            }
+            // Rounded fills rather than fills under a rounded clip, which would make the CPU renderer mask every pixel.
+            context.FillRectangle(area, Brush.LinearGradient(new Point(area.X, 0), new Point(area.Right, 0), Colors.White, FromHsv(_picker._h, 1, 1)), radius);
+            context.FillRectangle(area, Brush.LinearGradient(new Point(0, area.Y), new Point(0, area.Bottom), new Color(0, 0, 0, 0), new Color(0, 0, 0, 1)), radius);
             // A faint edge, so that the white corner shows where it ends on a white page.
             context.DrawBorder(area, 1, theme.Foreground.WithAlpha(0.12f), radius);
             var point = PointAt;
