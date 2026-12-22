@@ -51,6 +51,8 @@ public class RenderBudgetTests(ITestOutputHelper output)
         [GalleryPage.ComboBox] = 6,
         [GalleryPage.Slider] = 6,
         [GalleryPage.SwatchPicker] = 6,
+        [GalleryPage.ColorPicker] = 6,
+        [GalleryPage.FontPicker] = 6,
         [GalleryPage.Calendar] = 6,
         [GalleryPage.DatePicker] = 6,
         [GalleryPage.TimePicker] = 6,

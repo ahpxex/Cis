@@ -203,7 +203,7 @@ wait "label=New folder: done." role=Text
 audit
 screenshot path=${OUT}/gallery-tool-tip.png
 
-# More input: finding, numbers, colors.
+# More input: finding, numbers, colors, fonts.
 click "label=Search box" role=ListItem reveal=true
 click "label=Find fruit" role=TextField
 type text=berry
@@ -240,6 +240,39 @@ press key=ArrowRight
 wait "label=Tagged purple." role=Text
 audit
 screenshot path=${OUT}/gallery-swatch-picker.png
+
+click "label=Color picker" role=ListItem reveal=true
+wait "label=Chosen: #1E908C." role=Text
+click label=Hex role=TextField "inside.label=Highlight color"
+press key=Shortcut+A
+type text=#FF8800
+press key=Enter                                    # the code typed is the color
+wait "label=Chosen: #FF8800." role=Text
+perform label=Hue role=Slider action=Increment "inside.label=Highlight color"   # a degree round, from orange's 32
+wait "label=Chosen: #FF8C00." role=Text
+perform label=Opacity role=Slider action=Decrement inside.label=Tint
+wait "label=#E86A1F at 59% opacity." role=Text
+audit
+screenshot path=${OUT}/gallery-color-picker.png
+
+# The font picker starts on a family the system has, which differs: what is checked doesn't depend on it.
+click "label=Font picker" role=ListItem reveal=true
+click label=Size role=TextField "inside.label=Heading font"
+press key=ArrowUp                                  # a point larger
+wait "label=, 18 points." match=contains role=Text
+click label=Style role=PopUpButton "inside.label=Heading font"
+wait role=MenuItem checked=true                    # the family's styles, the shown one checked (how many depends on the family)
+press key=End                                      # the family's last style
+press key=Enter
+wait role=Menu gone=true
+wait "label=, 18 points." match=contains role=Text
+click "label=Search fonts" role=TextField "inside.label=Heading font"
+type text=zzzz                                     # no family has it: no rows
+wait role=ListItem inside.label=Family gone=true
+press key=Escape                                   # every family again
+wait role=ListItem inside.label=Family
+audit
+screenshot path=${OUT}/gallery-font-picker.png
 
 # Dates and times, from a fixed day so the page looks the same whatever the date.
 click label=Calendar role=ListItem reveal=true
