@@ -189,7 +189,9 @@ public sealed partial class TextLayout
     /// <summary>
     /// How tall lines are, as a multiple of each run's font size (as CSS's <c>line-height: 1.5</c>): the space past a
     /// run's ascent and descent is split above and below it, and the line is as tall as the runs need. 0 (the default)
-    /// for the fonts' own height: the largest ascent, descent and line gap.
+    /// for the fonts' own height: the largest ascent, descent and line gap, those of the font a style asks for counted
+    /// where its text falls back to another's glyphs, so a line of them is no shorter than one beside it (or than an
+    /// empty box before they were typed).
     /// </summary>
     public float LineHeight
     {
@@ -696,7 +698,7 @@ public sealed partial class TextLayout
     }
 
     private record struct Item(int Start, int End, Script Script, byte Level, TextStyle Style, Typeface? Typeface, ItemKind Kind,
-        float TabInterval, int GlyphStart, int GlyphCount, int Paint, TextDecoration Decoration, float BaselineShift, int Object);
+        float TabInterval, int GlyphStart, int GlyphCount, int Paint, TextDecoration Decoration, float BaselineShift, int Object, Typeface? Asked);
 
     private readonly record struct ShapedGlyph(ushort Id, int Cluster, float Advance, float X, float Y);
 

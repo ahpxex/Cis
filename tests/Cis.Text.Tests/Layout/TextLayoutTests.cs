@@ -255,6 +255,33 @@ public class TextLayoutTests
         Assert.Throws<InvalidOperationException>(() => new TextLayout(LayoutFonts.Library).Lines.Length);
     }
 
+    [Fact]
+    public void A_line_of_fallback_glyphs_is_as_tall_as_one_of_the_font_asked_for()
+    {
+        // Asked in the Arabic font, which is taller than the CJK font its characters come from: typing them into an empty
+        // box, or between letters of the font itself, moves nothing.
+        var style = LayoutFonts.Style(16, "", "Noto Sans Arabic");
+        TextLayout Asked(string text, float lineHeight = 0)
+        {
+            var layout = new TextLayout(LayoutFonts.Library) { LineHeight = lineHeight };
+            layout.SetText(text, style);
+            return layout;
+        }
+        var (empty, own, fallback, both) = (Asked("").Lines[0], Asked("\u0628").Lines[0], Asked("\u4E2D\u6587"), Asked("\u0628\u4E2D").Lines[0]);
+        var line = fallback.Lines[0];
+        Assert.Equal("NotoSansCJKsc-Regular", Assert.Single(fallback.Runs.ToArray()).Typeface!.Face.PostScriptName);
+        Assert.Equal(empty.Height, own.Height, Tolerance);
+        Assert.InRange(line.Height, empty.Height - Tolerance, float.MaxValue);
+        Assert.InRange(line.Baseline, empty.Baseline - Tolerance, float.MaxValue);
+        Assert.Equal((both.Height, both.Baseline), (line.Height, line.Baseline));
+        // Asked in the shorter Noto Sans, the taller fallback font still makes the room it needs.
+        var tall = new TextLayout(LayoutFonts.Library);
+        tall.SetText("\u0628", LayoutFonts.Style(16));
+        Assert.InRange(tall.Height, Layout("").Height + 1, float.MaxValue);
+        // With a line height set, each is that many times its size, whatever the font.
+        Assert.Equal(24, Asked("\u4E2D", 1.5f).Height, Tolerance);
+    }
+
     [Theory]
     [InlineData(TextAlignment.Start, false, 0)]
     [InlineData(TextAlignment.Start, true, 1)]

@@ -117,6 +117,8 @@ public sealed partial class TextLayout
             else if (item.Typeface is not null)
             {
                 Extend(item.Typeface, item.Style.Size, item.BaselineShift, ref ascent, ref descent, ref gap, ref any);
+                // With a line height set, every run's part is as tall as the size says, whatever its font.
+                if (_lineHeight == 0 && item.Asked is not null) Extend(item.Asked, item.Style.Size, item.BaselineShift, ref ascent, ref descent, ref gap, ref any);
             }
         }
         // A line with no font of its own (empty, or only a separator or tabs) takes the metrics of its style's first face.
