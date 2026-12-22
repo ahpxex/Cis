@@ -55,11 +55,12 @@ public class PopupPositionTests
     }
 
     [Fact]
-    public void Flipped_along_the_anchor_its_alignment_and_offset_are_mirrored()
+    public void Flipped_along_the_anchor_its_alignment_is_mirrored_and_its_offset_kept()
     {
-        // A submenu at the right, rising by 6, near the foot: flipped up along its item, ending level with it, 6 lower.
+        // A submenu at the right, rising by 6, near the foot: flipped up along its item, ending level with it, still
+        // risen by 6 (as Wayland's compositors keep a positioner's offset through a flip).
         var submenu = At(new Rect(100, 270, 80, 20), new Size(60, 100), PopupSide.Right, adjustments: PopupAdjustments.FlipY, offset: -6);
-        Assert.Equal(new Rect(180, 290 - 100 + 6, 60, 100), submenu.PlaceIn(s_area));
+        Assert.Equal(new Rect(180, 290 - 100 - 6, 60, 100), submenu.PlaceIn(s_area));
     }
 
     [Fact]

@@ -43,7 +43,8 @@ public sealed record PopupPosition
 
     /// <summary>
     /// How far it moves along the anchor's side from where <see cref="Align"/> puts it, right or down for more than
-    /// zero: a submenu rising by its own top padding, so its first item is level with the item it hangs from.
+    /// zero: a submenu rising by its own top padding, so its first item is level with the item it hangs from. A flip
+    /// along the anchor's side keeps it as it is (as Wayland's compositors do), mirroring only the alignment.
     /// </summary>
     public float Offset { get; init; }
 
@@ -103,8 +104,8 @@ public sealed record PopupPosition
     /// <summary>
     /// Where the popup goes kept inside <paramref name="area"/> (a screen's work area, in the parent's coordinates) as
     /// <see cref="Adjustments"/> allow, as Wayland's <c>xdg_positioner</c> describes it: on each axis where it doesn't
-    /// fit, flipped to the anchor's other side if it fits there (on the axis it goes out from the anchor; on the other,
-    /// its alignment and offset mirrored), then slid inside (its start edge first), then cut to the area. For a
+    /// fit, flipped to the anchor's other side if it fits there (on the axis it goes out from the anchor, the gap kept
+    /// between them; on the other, its alignment mirrored and its offset kept), then slid inside (its start edge first), then cut to the area. For a
     /// platform placing popups itself without a compositor to do it (the headless platform).
     /// </summary>
     public Rect PlaceIn(Rect area)
@@ -146,7 +147,10 @@ public sealed record PopupPosition
     // What a placement may be off by and still fit: the rounding of lengths in logical units.
     private const float Slack = 0.001f;
 
-    /// <summary>The position with its alignment and offset mirrored, for a flip along the anchor's side.</summary>
+    /// <summary>
+    /// The position with its alignment mirrored, for a flip along the anchor's side: the offset stays as it is, as
+    /// wlroots, Mutter and KWin keep an <c>xdg_positioner</c>'s offset as they flip its anchor and gravity.
+    /// </summary>
     private PopupPosition Mirrored() => this with
     {
         Align = Align switch
@@ -155,7 +159,6 @@ public sealed record PopupPosition
             PopupAlign.End => PopupAlign.Start,
             _ => PopupAlign.Center,
         },
-        Offset = -Offset,
     };
 
     private float Along(float start, float span, float length) => Align switch
