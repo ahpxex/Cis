@@ -1,17 +1,19 @@
 using Cis.Interop.Windows;
+using static Cis.Interop.Windows.User32;
 
 namespace Cis.Platform.Windows.WindowTests;
 
 /// <summary>
 /// Permissions and Windows Hello through the platform: each permission reads as the consent store says, never
 /// undetermined, and a request answers at once with it, asking nothing; screen recording and accessibility are granted.
-/// Windows Hello can ask as its verifier says; biometry only is unavailable at once, as its prompt offers the PIN
-/// regardless; where it isn't set up (the VM has no PIN) asking is unavailable at once, with no prompt. Where it is set up
-/// the prompt isn't shown: it waits for the user.
+/// Windows Hello was read off the UI thread as the platform started, and the launch waited for it, so it can ask as its
+/// verifier says by the time the script runs; a group policy broadcast reads it again; biometry only is unavailable at
+/// once, as its prompt offers the PIN regardless; where it isn't set up (the VM has no PIN) asking reads again and answers
+/// unavailable, with no prompt. Where it is set up the prompt isn't shown: it waits for the user.
 /// </summary>
 internal sealed partial class WindowScript
 {
-    private void PermissionsAndHello()
+    private async Task PermissionsAndHello()
     {
         Step("permissions and Windows Hello");
         if (_platform!.Permissions is not { } permissions)
@@ -27,13 +29,20 @@ internal sealed partial class WindowScript
             Check(request.IsCompletedSuccessfully && request.Result == status, $"and a request answers at once with it: {request.Status}");
         }
         Check(permissions.Status(PermissionKind.ScreenRecording) == PermissionStatus.Granted && permissions.Status(PermissionKind.Accessibility) == PermissionStatus.Granted, "screen recording and accessibility are every desktop app's");
-        if (_platform.UserAuthentication is not { } hello)
+        if (_platform.UserAuthentication is not WinUserAuthentication hello)
         {
             Check(false, "Windows has Windows Hello");
             return;
         }
-        var availability = WinUserAuthentication.ReadAvailability();
+        Check(hello.Started.IsCompletedSuccessfully, $"Windows Hello was read before the launch: {hello.Started.Status}");
+        var availability = await WinUserAuthentication.ReadAvailabilityAsync();
         Check(availability is not null && hello.CanAuthenticate == (availability == UserConsent.Available), $"it can ask as its verifier says: {availability}");
+
+        var reads = hello.Reads;
+        SettingChanged("Policy");
+        await Until(() => hello.Reads > reads);
+        Check(hello.Reads > reads, $"a group policy broadcast reads it again: {hello.Reads} reads, {reads} before");
+
         var biometryOnly = hello.AuthenticateAsync("check the window tests", biometricsOnly: true);
         Check(biometryOnly.IsCompletedSuccessfully && biometryOnly.Result == AuthenticationResult.Unavailable, $"biometry only is unavailable at once, as the prompt offers the PIN regardless: {biometryOnly.Status}");
         if (hello.CanAuthenticate)
@@ -42,7 +51,19 @@ internal sealed partial class WindowScript
             return;
         }
         Check(hello.Biometry == Biometry.None, $"not set up, there is no biometry to offer: {hello.Biometry}");
+        reads = hello.Reads;
         var asked = hello.AuthenticateAsync("check the window tests");
-        Check(asked.IsCompletedSuccessfully && asked.Result == AuthenticationResult.Unavailable, $"and asking is unavailable at once, with no prompt: {asked.Status}");
+        await Until(() => asked.IsCompleted, WinUserAuthentication.CheckTimeout * 2);
+        Check(asked.IsCompletedSuccessfully && asked.Result == AuthenticationResult.Unavailable, $"and asking answers unavailable, with no prompt: {asked.Status}");
+        Check(hello.Reads > reads, $"after reading again first: {hello.Reads} reads, {reads} before");
+    }
+
+    /// <summary>Sends the hidden window the broadcast Windows sends when the setting named <paramref name="area"/> changed.</summary>
+    private unsafe void SettingChanged(string area)
+    {
+        fixed (char* name = area)
+        {
+            _ = SendMessageW(((WinPlatform)_platform!).HiddenWindow, WM_SETTINGCHANGE, 0, (nint)name);
+        }
     }
 }

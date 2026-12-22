@@ -196,7 +196,8 @@ public sealed partial class WinPlatform : IPlatform
             StartTaskbar();
             StartNotificationArea();
             StartNotifications();
-            _dispatcher.Post(OnLaunched);
+            _userAuthentication = WinUserAuthentication.Start(_dispatcher, PromptOwner);
+            _ = _dispatcher.Observe(LaunchAsync(_userAuthentication.Started));
             try
             {
                 MSG message;
@@ -230,6 +231,8 @@ public sealed partial class WinPlatform : IPlatform
                 _clock.Stop();
                 _globalShortcuts?.ReleaseAll();
                 _globalShortcuts = null;
+                _userAuthentication?.Dispose();
+                _userAuthentication = null;
                 StopSystemState();
                 StopSettings();
                 if (_cloakHook != 0) _ = UnhookWinEvent(_cloakHook);
@@ -256,6 +259,21 @@ public sealed partial class WinPlatform : IPlatform
     /// Once set, the process keeps it, so a later call fails harmlessly.
     /// </summary>
     internal static void EnablePerMonitorDpi() => _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
+    /// <summary>
+    /// Launches the application once what it may read as it launches was read off the UI thread (whether Windows Hello
+    /// can ask, <see cref="WinUserAuthentication"/>), or after <see cref="s_launchWait"/> at the most, as on Linux;
+    /// the UI thread runs its messages meanwhile.
+    /// </summary>
+    private async Task LaunchAsync(Task read)
+    {
+        var dispatcher = _dispatcher!;
+        await Task.WhenAny(read, Task.Delay(s_launchWait)).ConfigureAwait(false);
+        dispatcher.Post(OnLaunched);
+    }
+
+    /// <summary>The longest the launch waits for what is read off the UI thread as the run starts (it takes tens of milliseconds).</summary>
+    private static readonly TimeSpan s_launchWait = TimeSpan.FromSeconds(1);
 
     private void OnLaunched()
     {
@@ -761,8 +779,18 @@ public sealed partial class WinPlatform : IPlatform
     /// <summary>The camera and microphone switches of Settings' Privacy &amp; security (<see cref="WinPermissions"/>).</summary>
     public IPermissions? Permissions => _permissions ??= new WinPermissions(this);
 
-    /// <summary>Windows Hello's prompt (<see cref="WinUserAuthentication"/>).</summary>
-    public IUserAuthentication? UserAuthentication => _userAuthentication ??= new WinUserAuthentication(this);
+    /// <summary>
+    /// Windows Hello's prompt (<see cref="WinUserAuthentication"/>), what it says read off the UI thread as the run
+    /// starts; null before the run starts and once it ends.
+    /// </summary>
+    public IUserAuthentication? UserAuthentication
+    {
+        get
+        {
+            _dispatcher?.VerifyAccess();
+            return _userAuthentication;
+        }
+    }
 
     /// <summary>
     /// The window a prompt of the system's (Windows Hello's) sits over: the app's window last active, else one it shows,
@@ -890,8 +918,12 @@ public sealed partial class WinPlatform : IPlatform
     {
         _foreground = active;
         UpdateActive(GetForegroundWindow());
-        // The user may have changed what Windows doesn't broadcast (the caret's blink rate) in another app meanwhile.
-        if (active && !Failed) UpdateInputSettings();
+        // The user may have changed what Windows doesn't broadcast (the caret's blink rate, Windows Hello) in another app meanwhile.
+        if (active && !Failed)
+        {
+            UpdateInputSettings();
+            _ = _userAuthentication?.Refresh();
+        }
     }
 
     /// <summary>One of the app's views was activated (<c>WM_ACTIVATE</c>), which follows <see cref="OnActivateApp"/> as the app becomes active.</summary>
@@ -956,6 +988,10 @@ public sealed partial class WinPlatform : IPlatform
                 case WM_SYSCOLORCHANGE:
                     platform.UpdateContrast();
                     return 0;
+                case WM_DEVICECHANGE:
+                    // A device came or went (a fingerprint reader, a face camera): whether Windows Hello can ask may have changed.
+                    if (wParam == DBT_DEVNODES_CHANGED) _ = platform._userAuthentication?.Refresh();
+                    return DefWindowProcW(hwnd, message, wParam, lParam);
                 case WM_POWERBROADCAST:
                     platform.OnPowerBroadcast(wParam, lParam);
                     return 1;

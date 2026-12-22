@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using System.Security.Principal;
 using Cis.Interop.Windows;
+using Cis.Threading;
 
 namespace Cis.Platform.Windows;
 
@@ -24,18 +25,123 @@ namespace Cis.Platform.Windows;
 /// modal to); with none shown it can't be asked.
 /// </para>
 /// <para>
-/// The availability check is a Windows Runtime operation, started from a thread-pool thread (in the multithreaded
-/// apartment, so its end needs nothing of the UI thread's) and waited for at most <see cref="CheckTimeout"/>; the
-/// operations' handlers are agile and post what they hear to the UI thread.
+/// Nothing here waits on the UI thread: the availability check is a Windows Runtime operation that asks a service
+/// (milliseconds once it runs, longer while it starts), and the biometric service can be as slow. What
+/// <see cref="CanAuthenticate"/> and <see cref="Biometry"/> say is read off the UI thread (<see cref="ReadAsync"/>, on a
+/// thread-pool thread, in the multithreaded apartment, whose operation's agile handler completes it) as the run starts,
+/// before the launch where that is quick enough (the platform waits for <see cref="Started"/> a while), and they answer
+/// at once with what was last read: until the first read answered (and where Windows Hello doesn't say within
+/// <see cref="CheckTimeout"/>) the user can't be asked and there is no biometry, as on Linux. Windows says nothing when
+/// the user sets up or removes Windows Hello, so it is read again when that may have changed (<see cref="Refresh"/>):
+/// as the app becomes active (the user set it up in Settings, or another app, meanwhile), as the session is unlocked
+/// (a PIN reset from the lock screen), as a device comes or goes (a fingerprint reader or a face camera,
+/// <c>DBT_DEVNODES_CHANGED</c>) and as the group policy is applied (which may turn Windows Hello off,
+/// <c>WM_SETTINGCHANGE</c> of <c>Policy</c>). <see cref="AuthenticateAsync"/> reads it again before asking.
 /// </para>
 /// </remarks>
-internal sealed unsafe partial class WinUserAuthentication(WinPlatform platform) : IUserAuthentication
+internal sealed partial class WinUserAuthentication : IUserAuthentication, IDisposable
 {
-    /// <summary>How long a read of <see cref="CanAuthenticate"/> waits for Windows Hello to say (it answers in milliseconds).</summary>
+    /// <summary>How long a read waits for Windows Hello to say whether it can ask (it answers in milliseconds).</summary>
     internal static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(5);
 
+    private readonly Dispatcher _dispatcher;
+    private readonly Func<Task<Reading>> _read;
+    private readonly Func<nint?> _promptOwner;
+    private bool _canAuthenticate;
+    private Biometry _biometry;
+    private Task? _reading;
+    private bool _readAgain;
+    private bool _disposed;
+
+    /// <summary>What a read found: Windows Hello's availability (null where it didn't say) and the factors the user enrolled.</summary>
+    internal readonly record struct Reading(int? Availability, uint Factors);
+
+    private WinUserAuthentication(Dispatcher dispatcher, Func<Task<Reading>> read, Func<nint?> promptOwner)
+    {
+        _dispatcher = dispatcher;
+        _read = read;
+        _promptOwner = promptOwner;
+    }
+
+    /// <summary>Starts reading what Windows Hello says, on the UI thread (<paramref name="dispatcher"/>'s).</summary>
+    /// <param name="dispatcher">The UI thread's.</param>
+    /// <param name="promptOwner">The window the prompt sits over now; null where the app shows none.</param>
+    /// <param name="read">Reads Windows Hello off the UI thread: <see cref="ReadAsync"/>, or the tests' stand-in.</param>
+    internal static WinUserAuthentication Start(Dispatcher dispatcher, Func<nint?> promptOwner, Func<Task<Reading>>? read = null)
+    {
+        dispatcher.VerifyAccess();
+        var authentication = new WinUserAuthentication(dispatcher, read ?? ReadAsync, promptOwner);
+        authentication.Started = authentication.Refresh();
+        return authentication;
+    }
+
+    /// <summary>Completes once the first read finished (whatever it found), so that the launch can wait for it.</summary>
+    internal Task Started { get; private set; } = Task.CompletedTask;
+
+    /// <summary>How many reads were made, for the tests.</summary>
+    internal int Reads { get; private set; }
+
     /// <inheritdoc/>
-    public Biometry Biometry => CanAuthenticate ? ReadBiometry() : Biometry.None;
+    /// <remarks>What was last read where Windows Hello can ask; <see cref="Biometry.None"/> before it first answered (see the remarks of the class).</remarks>
+    public Biometry Biometry
+    {
+        get
+        {
+            _dispatcher.VerifyAccess();
+            return _canAuthenticate ? _biometry : Biometry.None;
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>What Windows Hello last said; false before it first answered (see the remarks of the class).</remarks>
+    public bool CanAuthenticate
+    {
+        get
+        {
+            _dispatcher.VerifyAccess();
+            return _canAuthenticate;
+        }
+    }
+
+    /// <summary>
+    /// Reads what Windows Hello says again, off the UI thread, as something that may have changed it happened; a read
+    /// under way is followed by another. The task completes, on the UI thread, once the state is what was read.
+    /// </summary>
+    internal Task Refresh()
+    {
+        _dispatcher.VerifyAccess();
+        if (_disposed) return Task.CompletedTask;
+        if (_reading is { IsCompleted: false } reading)
+        {
+            _readAgain = true;
+            return reading;
+        }
+        return _reading = _dispatcher.Observe(ReadLoopAsync());
+    }
+
+    private async Task ReadLoopAsync()
+    {
+        do
+        {
+            _readAgain = false;
+            Reads++;
+            var reading = await _read().ConfigureAwait(true);
+            if (_disposed) return;
+            _canAuthenticate = reading.Availability == UserConsent.Available;
+            _biometry = BiometryOf(reading.Factors);
+        }
+        while (_readAgain && !_disposed);
+    }
+
+    /// <summary>
+    /// Reads Windows Hello's availability and, where it can ask, the factors the user enrolled, on a thread-pool thread;
+    /// asks nothing.
+    /// </summary>
+    internal static Task<Reading> ReadAsync() => Task.Run(async () =>
+    {
+        var availability = await ReadAvailabilityAsync().ConfigureAwait(false);
+        return new Reading(availability, availability == UserConsent.Available ? EnrolledFactors() : 0);
+    });
 
     /// <summary>The biometry the user enrolled with the biometric service, a face first; asks nothing, on any thread.</summary>
     internal static Biometry ReadBiometry() => BiometryOf(EnrolledFactors());
@@ -46,28 +152,25 @@ internal sealed unsafe partial class WinUserAuthentication(WinPlatform platform)
         : (factors & UserConsent.WINBIO_TYPE_FINGERPRINT) != 0 ? Biometry.WindowsHelloFingerprint
         : Biometry.None;
 
-    /// <inheritdoc/>
-    public bool CanAuthenticate => ReadAvailability() == UserConsent.Available;
-
     /// <summary>
     /// Windows Hello's availability for the user (<c>UserConsentVerifierAvailability</c>), or null where it couldn't
-    /// say in time or at all; asks nothing, on any thread.
+    /// say within <see cref="CheckTimeout"/> or at all; asks nothing, never waits on the calling thread. The check is
+    /// started from a thread-pool thread (in the multithreaded apartment, so its end needs nothing of the caller's).
     /// </summary>
-    internal static int? ReadAvailability()
+    internal static async Task<int?> ReadAvailabilityAsync()
     {
-        var check = Task.Run(StartAvailabilityCheck);
         try
         {
-            return check.Wait(CheckTimeout) ? check.Result : null;
+            return await Task.Run(StartAvailabilityCheck).WaitAsync(CheckTimeout).ConfigureAwait(false);
         }
-        catch (AggregateException)
+        catch (TimeoutException)
         {
             return null;
         }
     }
 
     // On a thread-pool thread: starts the check, whose end completes the task.
-    private static Task<int?> StartAvailabilityCheck()
+    private static unsafe Task<int?> StartAvailabilityCheck()
     {
         var answer = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
         IUserConsentVerifierStatics* statics;
@@ -96,15 +199,28 @@ internal sealed unsafe partial class WinUserAuthentication(WinPlatform platform)
     /// <inheritdoc/>
     /// <remarks>
     /// The prompt's message is the reason in a sentence naming the app: "Cis Todo wants to reset all settings."
-    /// Unavailable for biometry only, which Windows Hello can't ask for.
+    /// Unavailable for biometry only, which Windows Hello can't ask for. Reads whether Windows Hello can ask again
+    /// first, off the UI thread, and asks only where it can.
     /// </remarks>
     public Task<AuthenticationResult> AuthenticateAsync(string reason, bool biometricsOnly = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(reason);
-        platform.Dispatcher.VerifyAccess();
-        if (biometricsOnly || !CanAuthenticate) return Task.FromResult(AuthenticationResult.Unavailable);
-        if (platform.PromptOwner() is not { } owner) return Task.FromResult(AuthenticationResult.Unavailable);
-        var answer = new TaskCompletionSource<AuthenticationResult>();
+        _dispatcher.VerifyAccess();
+        if (biometricsOnly || _disposed) return Task.FromResult(AuthenticationResult.Unavailable);
+        return AskAsync(reason);
+    }
+
+    private async Task<AuthenticationResult> AskAsync(string reason)
+    {
+        await Refresh().ConfigureAwait(true);
+        if (_disposed || !_canAuthenticate || _promptOwner() is not { } owner) return AuthenticationResult.Unavailable;
+        return await PromptAsync(owner, reason).ConfigureAwait(true);
+    }
+
+    // Shows the prompt over the owner; its answer completes the task on whichever thread the operation ends on.
+    private static unsafe Task<AuthenticationResult> PromptAsync(nint owner, string reason)
+    {
+        var answer = new TaskCompletionSource<AuthenticationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         IUserConsentVerifierInterop* interop;
         try
         {
@@ -121,8 +237,7 @@ internal sealed unsafe partial class WinUserAuthentication(WinPlatform platform)
             var iid = UserConsent.VerificationOperationIID;
             if (interop->RequestVerificationForWindowAsync(owner, message.Handle, &iid, (void**)&operation) < 0 || operation is null)
                 return Task.FromResult(AuthenticationResult.Unavailable);
-            var dispatcher = platform.Dispatcher;
-            Await(operation, (result, hr) => dispatcher.Post(() => answer.TrySetResult(hr < 0 ? AuthenticationResult.Unavailable : ResultOf(result))), availability: false);
+            Await(operation, (result, hr) => answer.TrySetResult(hr < 0 ? AuthenticationResult.Unavailable : ResultOf(result)), availability: false);
         }
         finally
         {
@@ -130,6 +245,15 @@ internal sealed unsafe partial class WinUserAuthentication(WinPlatform platform)
             Com.Release(ref interop);
         }
         return answer.Task;
+    }
+
+    /// <summary>On the UI thread, as the run ends: stops reading; a read under way is dropped, and the user can't be asked.</summary>
+    public void Dispose()
+    {
+        _dispatcher.VerifyAccess();
+        _disposed = true;
+        _canAuthenticate = false;
+        _biometry = Biometry.None;
     }
 
     /// <summary>The prompt's message: the reason, completing "… wants to", in a sentence naming the app.</summary>
@@ -149,7 +273,7 @@ internal sealed unsafe partial class WinUserAuthentication(WinPlatform platform)
     };
 
     // The factors the signed-in user enrolled; none where the service can't say (no sensor, older Windows).
-    private static uint EnrolledFactors()
+    private static unsafe uint EnrolledFactors()
     {
         try
         {
@@ -169,7 +293,7 @@ internal sealed unsafe partial class WinUserAuthentication(WinPlatform platform)
     }
 
     // Sets the operation's completed handler, which hears its result (or the failure's HRESULT) on the thread it ends on.
-    private static void Await(IAsyncOperationOfInt* operation, Action<int, int> ended, bool availability)
+    private static unsafe void Await(IAsyncOperationOfInt* operation, Action<int, int> ended, bool availability)
     {
         var handler = new CompletedHandler(ended);
         var native = availability
@@ -187,7 +311,7 @@ internal sealed unsafe partial class WinUserAuthentication(WinPlatform platform)
     }
 
     [GeneratedComClass]
-    private sealed partial class CompletedHandler(Action<int, int> ended) : IAvailabilityCompletedHandler, IVerificationCompletedHandler, IAgileObject
+    private sealed unsafe partial class CompletedHandler(Action<int, int> ended) : IAvailabilityCompletedHandler, IVerificationCompletedHandler, IAgileObject
     {
         public int Invoke(IAsyncOperationOfInt* operation, int status)
         {

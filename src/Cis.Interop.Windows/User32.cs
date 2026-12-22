@@ -62,6 +62,12 @@ internal static unsafe partial class User32
     /// <summary>The computer is going to sleep or woke, its power changed, or a power setting registered for changed (<c>WM_POWERBROADCAST</c>).</summary>
     public const uint WM_POWERBROADCAST = 0x0218;
 
+    /// <summary>A device changed (<c>WM_DEVICECHANGE</c>), broadcast to top-level windows.</summary>
+    public const uint WM_DEVICECHANGE = 0x0219;
+
+    /// <summary>A device was added to or removed from the system (<see cref="WM_DEVICECHANGE"/>'s <c>wParam</c>).</summary>
+    public const nuint DBT_DEVNODES_CHANGED = 0x0007;
+
     /// <summary>The session was locked, unlocked, disconnected or connected (<c>WM_WTSSESSION_CHANGE</c>), to a window registered for it.</summary>
     public const uint WM_WTSSESSION_CHANGE = 0x02B1;
     public const uint WM_SETCURSOR = 0x0020;

@@ -72,6 +72,8 @@ public sealed partial class WinPlatform
         if (Failed) return;
         if (action == SPI_SETCLIENTAREAANIMATION) UpdateReducesMotion();
         if (action == SPI_SETHIGHCONTRAST) UpdateContrast();
+        // The group policy was applied, which may have turned Windows Hello on or off.
+        if (area != 0 && MemoryMarshal.CreateReadOnlySpanFromNullTerminated((char*)area).SequenceEqual("Policy")) _ = _userAuthentication?.Refresh();
         if (area != 0 && MemoryMarshal.CreateReadOnlySpanFromNullTerminated((char*)area).SequenceEqual("ImmersiveColorSet"))
         {
             UpdateColors();
