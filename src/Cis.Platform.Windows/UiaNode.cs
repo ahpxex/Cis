@@ -158,8 +158,8 @@ internal sealed unsafe partial class UiaNode : IRawElementProviderSimple2, IRawE
         return propertyId switch
         {
             UIA_ControlTypePropertyId => ComVariant.Create(ControlTypeOf(node)),
-            UIA_LocalizedControlTypePropertyId when role == AccessibilityRole.Switch => ComVariant.Create("toggle switch"),
-            UIA_NamePropertyId when NameOf(node) is { Length: > 0 } name => ComVariant.Create(name),
+            UIA_LocalizedControlTypePropertyId when ControlTypeNameOf(role) is { } name => ComVariant.Create(name),
+            UIA_NamePropertyId when NameOf(node) is { Length: > 0 } label => ComVariant.Create(label),
             UIA_HelpTextPropertyId when node.Help is { } help => ComVariant.Create(help),
             UIA_IsEnabledPropertyId => ComVariant.Create((states & AccessibilityStates.Disabled) == 0),
             UIA_IsKeyboardFocusablePropertyId => ComVariant.Create((states & AccessibilityStates.Focusable) != 0 || _bridge.HasFocus(node)),

@@ -105,6 +105,16 @@ public class UiaTests
     }
 
     [Fact]
+    public void A_role_whose_control_type_is_called_something_else_is_read_by_its_own_name()
+    {
+        // Narrator reads the name of the control type: a dialog would be a "pane", a switch a "button".
+        Assert.Equal(UIA_PaneControlTypeId, UiaNode.ControlTypeOf(new FakeNode(AccessibilityRole.Dialog)));
+        Assert.Equal("dialog", UiaNode.ControlTypeNameOf(AccessibilityRole.Dialog));
+        Assert.Equal("toggle switch", UiaNode.ControlTypeNameOf(AccessibilityRole.Switch));
+        Assert.Null(UiaNode.ControlTypeNameOf(AccessibilityRole.Button));
+    }
+
+    [Fact]
     public void A_node_does_what_its_role_does()
     {
         // A check box toggles rather than invokes; a switch and a toggle button too.
