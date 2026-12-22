@@ -18,6 +18,9 @@ public sealed class UserAuthenticationTests
 {
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(10 * (double.TryParse(Environment.GetEnvironmentVariable("CIS_WAIT_SCALE"), CultureInfo.InvariantCulture, out var scale) && scale > 0 ? scale : 1));
 
+    /// <summary>How long the real read may take: Windows Hello's service starts on demand, slowly on a cold machine.</summary>
+    private static readonly TimeSpan s_helloPatience = s_timeout * 6;
+
     /// <summary>The test's thread as the UI thread: a dispatcher whose work runs as <see cref="Until"/> waits.</summary>
     private sealed class UiThread : IDisposable
     {
@@ -192,6 +195,29 @@ public sealed class UserAuthenticationTests
     }
 
     [Fact]
+    public void Asking_waits_for_its_read_only_so_long_and_what_the_read_finds_later_still_counts()
+    {
+        using var ui = new UiThread();
+        var reads = new StandIn();
+        var window = (nint)1;
+        var authentication = WinUserAuthentication.Start(ui.Dispatcher, () => window, reads.Changed, reads.Read, askPatience: TimeSpan.FromMilliseconds(50));
+        reads.Asked[0].SetResult(new Reading(UserConsent.NotConfiguredForUser, 0));
+        ui.Until(() => authentication.Started.IsCompleted, "the first read");
+
+        // Windows Hello doesn't answer the read asking makes in time: the user can't be asked, and no prompt shows.
+        var asked = authentication.AuthenticateAsync("unlock your journal");
+        ui.Until(() => asked.IsCompleted, "the answer");
+        Assert.Equal(AuthenticationResult.Unavailable, Answered(asked));
+        Assert.Equal(2, reads.Asked.Count);
+
+        // Its answer, when it comes, is what the properties say and is told.
+        reads.Asked[1].SetResult(new Reading(UserConsent.Available, UserConsent.WINBIO_TYPE_FINGERPRINT));
+        ui.Until(() => authentication.CanAuthenticate, "the late answer");
+        Assert.Equal(Biometry.WindowsHelloFingerprint, authentication.Biometry);
+        Assert.Equal(1, reads.Told);
+    }
+
+    [Fact]
     public void Once_the_run_ended_nothing_is_read_and_the_user_cant_be_asked()
     {
         using var ui = new UiThread();
@@ -243,7 +269,8 @@ public sealed class UserAuthenticationTests
     [Fact]
     public async Task Windows_hello_says_whether_it_can_ask_and_the_biometry_follows()
     {
-        var reading = await WinUserAuthentication.ReadAsync();
+        // The read waits for Windows Hello's service however long it takes to start: seconds on a cold CI machine.
+        var reading = await WinUserAuthentication.ReadAsync().WaitAsync(s_helloPatience, TestContext.Current.CancellationToken);
         Assert.NotNull(reading.Availability);
         Assert.InRange(reading.Availability.Value, UserConsent.Available, UserConsent.DeviceBusy);
         // The factors are read only where Windows Hello can ask, which is all the biometry is offered for.

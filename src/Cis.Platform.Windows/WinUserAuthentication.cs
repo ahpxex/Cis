@@ -30,25 +30,32 @@ namespace Cis.Platform.Windows;
 /// <see cref="CanAuthenticate"/> and <see cref="Biometry"/> say is read off the UI thread (<see cref="ReadAsync"/>, on a
 /// thread-pool thread, in the multithreaded apartment, whose operation's agile handler completes it) as the run starts,
 /// which the launch doesn't wait for (the service behind it may still be starting), and they answer at once with what
-/// was last read: until the first read answered (and where Windows Hello doesn't say within <see cref="CheckTimeout"/>)
-/// the user can't be asked and there is no biometry, as on Linux. Each read that changes what they say is told to the
+/// was last read: until the first read answered the user can't be asked and there is no biometry, as on Linux. A read
+/// waits for Windows Hello's answer however long its service takes to start (on a cold machine, seconds): nothing
+/// waits on it, and giving up would leave the app told the user can't be asked until the next read, as the app next
+/// becomes active, when Windows Hello would have said they can a moment later. Each read that changes what they say is told to the
 /// app (the platform's <c>changed</c>, <see cref="SystemEvent.UserAuthenticationChanged"/>). Windows says nothing when
 /// the user sets up or removes Windows Hello, so it is read again when that may have changed (<see cref="Refresh"/>):
 /// as the app becomes active (the user set it up in Settings, or another app, meanwhile), as the session is unlocked (a
 /// PIN reset from the lock screen), as a device comes or goes (a fingerprint reader or a face camera,
 /// <c>DBT_DEVNODES_CHANGED</c>) and as the group policy is applied (which may turn Windows Hello off,
-/// <c>WM_SETTINGCHANGE</c> of <c>Policy</c>). <see cref="AuthenticateAsync"/> reads it again before asking.
+/// <c>WM_SETTINGCHANGE</c> of <c>Policy</c>). <see cref="AuthenticateAsync"/> reads it again before asking, and only
+/// that waits with a bound (<see cref="AskPatience"/>): the user is waiting for the prompt.
 /// </para>
 /// </remarks>
 internal sealed partial class WinUserAuthentication : IUserAuthentication, IDisposable
 {
-    /// <summary>How long a read waits for Windows Hello to say whether it can ask (it answers in milliseconds).</summary>
-    internal static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(5);
+    /// <summary>
+    /// How long asking waits for Windows Hello to say whether it can ask before answering that the user can't be (it
+    /// answers in milliseconds once its service runs; the user waits for the prompt meanwhile).
+    /// </summary>
+    internal static readonly TimeSpan AskPatience = TimeSpan.FromSeconds(5);
 
     private readonly Dispatcher _dispatcher;
     private readonly Func<Task<Reading>> _read;
     private readonly Func<nint?> _promptOwner;
     private readonly Action _changed;
+    private readonly TimeSpan _askPatience;
     private bool _canAuthenticate;
     private Biometry _biometry;
     private Task? _reading;
@@ -58,12 +65,13 @@ internal sealed partial class WinUserAuthentication : IUserAuthentication, IDisp
     /// <summary>What a read found: Windows Hello's availability (null where it didn't say) and the factors the user enrolled.</summary>
     internal readonly record struct Reading(int? Availability, uint Factors);
 
-    private WinUserAuthentication(Dispatcher dispatcher, Func<Task<Reading>> read, Func<nint?> promptOwner, Action changed)
+    private WinUserAuthentication(Dispatcher dispatcher, Func<Task<Reading>> read, Func<nint?> promptOwner, Action changed, TimeSpan askPatience)
     {
         _dispatcher = dispatcher;
         _read = read;
         _promptOwner = promptOwner;
         _changed = changed;
+        _askPatience = askPatience;
     }
 
     /// <summary>Starts reading what Windows Hello says, on the UI thread (<paramref name="dispatcher"/>'s).</summary>
@@ -71,10 +79,11 @@ internal sealed partial class WinUserAuthentication : IUserAuthentication, IDisp
     /// <param name="promptOwner">The window the prompt sits over now; null where the app shows none.</param>
     /// <param name="changed">Called on the UI thread when a read changed what the properties say.</param>
     /// <param name="read">Reads Windows Hello off the UI thread: <see cref="ReadAsync"/>, or the tests' stand-in.</param>
-    internal static WinUserAuthentication Start(Dispatcher dispatcher, Func<nint?> promptOwner, Action changed, Func<Task<Reading>>? read = null)
+    /// <param name="askPatience">How long asking waits for its read: <see cref="AskPatience"/>, or the tests' shorter one.</param>
+    internal static WinUserAuthentication Start(Dispatcher dispatcher, Func<nint?> promptOwner, Action changed, Func<Task<Reading>>? read = null, TimeSpan? askPatience = null)
     {
         dispatcher.VerifyAccess();
-        var authentication = new WinUserAuthentication(dispatcher, read ?? ReadAsync, promptOwner, changed);
+        var authentication = new WinUserAuthentication(dispatcher, read ?? ReadAsync, promptOwner, changed, askPatience ?? AskPatience);
         authentication.Started = authentication.Refresh();
         return authentication;
     }
@@ -159,21 +168,12 @@ internal sealed partial class WinUserAuthentication : IUserAuthentication, IDisp
         : Biometry.None;
 
     /// <summary>
-    /// Windows Hello's availability for the user (<c>UserConsentVerifierAvailability</c>), or null where it couldn't
-    /// say within <see cref="CheckTimeout"/> or at all; asks nothing, never waits on the calling thread. The check is
-    /// started from a thread-pool thread (in the multithreaded apartment, so its end needs nothing of the caller's).
+    /// Windows Hello's availability for the user (<c>UserConsentVerifierAvailability</c>), or null where it can't say
+    /// (no verifier, or the check failed); completes when Windows Hello answers, however long its service takes to
+    /// start, asks nothing and never waits on the calling thread. The check is started from a thread-pool thread (in the
+    /// multithreaded apartment, so its end needs nothing of the caller's).
     /// </summary>
-    internal static async Task<int?> ReadAvailabilityAsync()
-    {
-        try
-        {
-            return await Task.Run(StartAvailabilityCheck).WaitAsync(CheckTimeout).ConfigureAwait(false);
-        }
-        catch (TimeoutException)
-        {
-            return null;
-        }
-    }
+    internal static Task<int?> ReadAvailabilityAsync() => Task.Run(StartAvailabilityCheck);
 
     // On a thread-pool thread: starts the check, whose end completes the task.
     private static unsafe Task<int?> StartAvailabilityCheck()
@@ -206,7 +206,8 @@ internal sealed partial class WinUserAuthentication : IUserAuthentication, IDisp
     /// <remarks>
     /// The prompt's message is the reason in a sentence naming the app: "Cis Todo wants to reset all settings."
     /// Unavailable for biometry only, which Windows Hello can't ask for. Reads whether Windows Hello can ask again
-    /// first, off the UI thread, and asks only where it can.
+    /// first, off the UI thread, and asks only where it can; unavailable where it doesn't say within
+    /// <see cref="AskPatience"/> (the read goes on, and what it finds is told as ever).
     /// </remarks>
     public Task<AuthenticationResult> AuthenticateAsync(string reason, bool biometricsOnly = false)
     {
@@ -218,7 +219,14 @@ internal sealed partial class WinUserAuthentication : IUserAuthentication, IDisp
 
     private async Task<AuthenticationResult> AskAsync(string reason)
     {
-        await Refresh().ConfigureAwait(true);
+        try
+        {
+            await Refresh().WaitAsync(_askPatience).ConfigureAwait(true);
+        }
+        catch (TimeoutException)
+        {
+            return AuthenticationResult.Unavailable;
+        }
         if (_disposed || !_canAuthenticate || _promptOwner() is not { } owner) return AuthenticationResult.Unavailable;
         return await PromptAsync(owner, reason).ConfigureAwait(true);
     }

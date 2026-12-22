@@ -13,6 +13,9 @@ namespace Cis.Platform.Windows.WindowTests;
 /// </summary>
 internal sealed partial class WindowScript
 {
+    /// <summary>How long the first read of Windows Hello may take: its service starts on demand, slowly on a cold machine.</summary>
+    private static readonly TimeSpan s_helloPatience = TimeSpan.FromSeconds(60);
+
     private async Task PermissionsAndHello()
     {
         Step("permissions and Windows Hello");
@@ -34,10 +37,11 @@ internal sealed partial class WindowScript
             Check(false, "Windows has Windows Hello");
             return;
         }
-        // Read off the UI thread as the run started, which the launch didn't wait for.
-        await Until(() => hello.Started.IsCompleted, WinUserAuthentication.CheckTimeout * 2);
+        // Read off the UI thread as the run started, which the launch didn't wait for; the read waits for Windows Hello's
+        // service however long it takes to start (seconds on a cold CI machine).
+        await Until(() => hello.Started.IsCompleted, s_helloPatience);
         Check(hello.Started.IsCompletedSuccessfully, $"Windows Hello was read as the run started: {hello.Started.Status}");
-        var availability = await WinUserAuthentication.ReadAvailabilityAsync();
+        var availability = await WinUserAuthentication.ReadAvailabilityAsync().WaitAsync(s_helloPatience);
         Check(availability is not null && hello.CanAuthenticate == (availability == UserConsent.Available), $"it can ask as its verifier says: {availability}");
 
         var reads = hello.Reads;
@@ -55,7 +59,7 @@ internal sealed partial class WindowScript
         Check(hello.Biometry == Biometry.None, $"not set up, there is no biometry to offer: {hello.Biometry}");
         reads = hello.Reads;
         var asked = hello.AuthenticateAsync("check the window tests");
-        await Until(() => asked.IsCompleted, WinUserAuthentication.CheckTimeout * 2);
+        await Until(() => asked.IsCompleted, WinUserAuthentication.AskPatience + s_patience);
         Check(asked.IsCompletedSuccessfully && asked.Result == AuthenticationResult.Unavailable, $"and asking answers unavailable, with no prompt: {asked.Status}");
         Check(hello.Reads > reads, $"after reading again first: {hello.Reads} reads, {reads} before");
     }
