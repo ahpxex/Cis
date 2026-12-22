@@ -16,6 +16,9 @@ internal interface IRenderSurface : IDisposable
     /// <summary>Bytes allocated on the surface's GPU device, by every user of it; 0 without a GPU.</summary>
     long GpuMemory { get; }
 
+    /// <summary>What the renderer's caches hold (<see cref="IRenderer.Caches"/>), reported in <see cref="ViewStatistics.Caches"/>.</summary>
+    RendererCaches Caches { get; }
+
     /// <summary>
     /// Renders a frame. A synchronous frame is not shown by the render thread: the UI thread shows it with
     /// <see cref="ShowScheduled"/>, together with the change to the window that asked for it (on macOS, inside the

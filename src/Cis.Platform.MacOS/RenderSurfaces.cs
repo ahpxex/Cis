@@ -35,6 +35,8 @@ internal sealed class MetalSurface : IRenderSurface
 
     public long GpuMemory => _renderer.DeviceAllocatedSize;
 
+    public RendererCaches Caches => _renderer.Caches;
+
     public RenderResult Render(Scene scene, Size size, float scale, Rect? damage, bool synchronous)
     {
         using var pool = AutoreleasePool.Push();
@@ -79,6 +81,8 @@ internal sealed unsafe class SoftwareSurface : IRenderSurface
     public string Name => "Software";
 
     public long GpuMemory => 0;
+
+    public RendererCaches Caches => _renderer.Caches;
 
     public RenderResult Render(Scene scene, Size size, float scale, Rect? damage, bool synchronous)
     {

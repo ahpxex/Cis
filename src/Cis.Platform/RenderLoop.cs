@@ -60,7 +60,11 @@ internal sealed class RenderLoop : IDisposable
     private long _skipped;
     private long _lastRenderTicks;
     private int _deviceLosses;
+
+    // What the surface reported of its memory after the latest frame, together: written by the render thread, read by
+    // the UI thread, guarded by _lock.
     private long _gpuMemory;
+    private RendererCaches _caches;
     private volatile string _renderer = "None";
 
     /// <param name="createSurface">Creates the renderer, on the render thread; null when none can be created.</param>
@@ -83,7 +87,21 @@ internal sealed class RenderLoop : IDisposable
     public int DeviceLosses => Volatile.Read(ref _deviceLosses);
 
     /// <summary>The GPU memory the surface's device had allocated after the latest frame; see <see cref="ViewStatistics.GpuMemory"/>.</summary>
-    public long GpuMemory => Interlocked.Read(ref _gpuMemory);
+    public long GpuMemory => Memory.GpuMemory;
+
+    /// <summary>
+    /// The GPU memory the surface's device had allocated and what its renderer's caches held, after the latest frame
+    /// (see <see cref="ViewStatistics.GpuMemory"/> and <see cref="ViewStatistics.Caches"/>): taken together on the render
+    /// thread, so the caches' GPU bytes are part of that GPU memory. Published before the frame counts as presented or
+    /// skipped, so once it does, this reports it.
+    /// </summary>
+    public (long GpuMemory, RendererCaches Caches) Memory
+    {
+        get
+        {
+            lock (_lock) return (_gpuMemory, _caches);
+        }
+    }
 
     /// <summary>The name of the surface drawing now ("None" before the first frame).</summary>
     public string Renderer => _renderer;
@@ -282,7 +300,12 @@ internal sealed class RenderLoop : IDisposable
                 continue;
             }
             if (synchronous) _scheduled = _surface;
-            Interlocked.Exchange(ref _gpuMemory, _surface.GpuMemory);
+            var (gpuMemory, caches) = (_surface.GpuMemory, _surface.Caches);
+            lock (_lock)
+            {
+                _gpuMemory = gpuMemory;
+                _caches = caches;
+            }
             if (result == RenderResult.Presented)
             {
                 Interlocked.Increment(ref _presented);

@@ -311,7 +311,14 @@ internal sealed partial class MacView : IPlatformView
     /// <summary>The platform running the view's application.</summary>
     internal MacPlatform Platform => _platform;
 
-    public ViewStatistics Statistics => new(Interlocked.Read(ref _produced), _loop.Presented, _loop.Skipped, _loop.DeviceLosses, _loop.Renderer, _loop.GpuMemory);
+    public ViewStatistics Statistics
+    {
+        get
+        {
+            var (gpuMemory, caches) = _loop.Memory;
+            return new(Interlocked.Read(ref _produced), _loop.Presented, _loop.Skipped, _loop.DeviceLosses, _loop.Renderer, gpuMemory, caches);
+        }
+    }
 
     public void RequestFrame()
     {

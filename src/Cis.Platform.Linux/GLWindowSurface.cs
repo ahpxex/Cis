@@ -69,6 +69,8 @@ internal sealed class GLWindowSurface : IRenderSurface
 
     public long GpuMemory => _renderer.DeviceAllocatedSize;
 
+    public RendererCaches Caches => _renderer.Caches;
+
     /// <remarks>
     /// A frame that changed nothing isn't swapped (the renderer has nothing to show), but the view asked for the frame
     /// callback that paces the next one, and may have changed the buffer's geometry, expecting this frame's commit to

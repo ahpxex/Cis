@@ -218,6 +218,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(view.Metrics.Size == new Size(400, 300), $"the last resize took effect: {view.Metrics.Size}");
         Check(stats.Renderer == "Metal" ? stats.GpuMemory > 0 : stats.GpuMemory == 0,
             $"the statistics report the GPU memory the {stats.Renderer} renderer uses ({stats.GpuMemory} bytes)");
+        Check(stats.Caches.Masks.ManagedLimit > 0 && stats.Caches.IsWithinLimits && stats.Caches.Gpu <= stats.GpuMemory,
+            $"and what its caches hold within their limits ({stats.Caches.Managed} bytes managed, {stats.Caches.Gpu} on the GPU)");
 
         Step("topmost");
         // On top at the floating level, and otherwise an ordinary window: on its own desktop, in the Command+` cycle.

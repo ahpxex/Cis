@@ -21,6 +21,11 @@ public class RenderLoopTests
 
         public long GpuMemory => Volatile.Read(ref Memory);
 
+        // Set before the frame that reports it is submitted: the hand-over of the frame orders the write before the read.
+        public RendererCaches Cached;
+
+        public RendererCaches Caches => Cached;
+
         public RenderResult Render(Scene scene, Size size, float scale, Rect? damage, bool synchronous)
         {
             gate?.Wait(s_patience);
@@ -199,21 +204,29 @@ public class RenderLoopTests
     }
 
     [Fact]
-    public void The_GPU_memory_reported_is_the_surfaces_after_the_latest_frame()
+    public void The_GPU_memory_and_caches_reported_are_the_surfaces_after_the_latest_frame()
     {
+        static RendererCaches Holding(long managed, long gpu) =>
+            new(new CacheMemory(managed, 4 << 20, gpu, 4 << 20), default, default, default, default, default);
+
         var surface = new FakeSurface();
         using var harness = new Harness(surface);
-        Assert.Equal(0, harness.Loop.GpuMemory);
+        Assert.Equal((0, default(RendererCaches)), harness.Loop.Memory);
         Volatile.Write(ref surface.Memory, 1000);
+        surface.Cached = Holding(1 << 20, 1 << 20);
         harness.Submit(1);
         harness.Loop.WaitIdle();
+        Assert.Equal((1000, Holding(1 << 20, 1 << 20)), harness.Loop.Memory);
         Assert.Equal(1000, harness.Loop.GpuMemory);
         // Read only as frames render: a change shows once the next frame is drawn.
         Volatile.Write(ref surface.Memory, 600);
-        Assert.Equal(1000, harness.Loop.GpuMemory);
+        surface.Cached = Holding(2 << 20, 2 << 20);
+        Assert.Equal((1000, Holding(1 << 20, 1 << 20)), harness.Loop.Memory);
+        // Reported once the frame counts as presented, without waiting for the render thread to go idle.
         harness.Submit(2);
-        harness.Loop.WaitIdle();
-        Assert.Equal(600, harness.Loop.GpuMemory);
+        var deadline = DateTime.UtcNow + s_patience;
+        while (harness.Loop.Presented < 2) Assert.True(DateTime.UtcNow < deadline, "The frame was not presented.");
+        Assert.Equal((600, Holding(2 << 20, 2 << 20)), harness.Loop.Memory);
     }
 
     [Fact]

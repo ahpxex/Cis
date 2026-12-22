@@ -1,4 +1,6 @@
 using Cis.Graphics;
+using Cis.Graphics.Rasterization;
+using Cis.Rendering.Software;
 using Cis.Testing;
 
 namespace Cis.Platform.Headless.Tests;
@@ -20,6 +22,9 @@ public partial class HeadlessTests
         public bool AllowClose { get; set; } = true;
         public Action? DuringFrame { get; set; }
         public HeadlessView? View { get; set; }
+
+        /// <summary>A shape filled over the background in every frame: none by default.</summary>
+        public Cis.Graphics.Path? Shape { get; set; }
 
         public void OnMetricsChanged(in ViewMetrics metrics) => Calls.Add($"metrics {metrics.Size.Width}x{metrics.Size.Height}@{metrics.Scale}");
 
@@ -102,6 +107,7 @@ public partial class HeadlessTests
             DuringFrame?.Invoke();
             var size = View?.Metrics.Size ?? new Size(1, 1);
             _context.FillRectangle(new Rect(0, 0, size.Width, size.Height), Fill);
+            if (Shape is { } shape) _context.FillPath(shape, Colors.Black);
             _context.FinishScene(target, Colors.White);
             return Damage;
         }
@@ -784,13 +790,37 @@ public partial class HeadlessTests
     }
 
     [Fact]
+    public void Statistics_report_the_caches_of_every_renderer_that_draws_the_frames()
+    {
+        // The view's renderer, the one its damage check draws each frame with in full, and the one its scene check draws
+        // the scenes with again: each keeps the path's mask from the second time it draws it, on its atlas's first page.
+        var (platform, view, handler) = Open(new HeadlessOptions { CheckDamage = true, CheckSceneLifetime = true });
+        handler.Shape = Cis.Graphics.Path.Parse("M2 2 L18 2 L10 9 Z");
+        platform.RenderFrames();
+        Assert.Equal(0, view.Statistics.Caches.Masks.Managed);
+        for (var i = 0; i < 2; i++)
+        {
+            view.RequestFrame();
+            platform.RenderFrames();
+        }
+
+        // Nothing else is cached; the limits are three renderers'.
+        var none = new SoftwareRenderer().Caches;
+        var three = none + none + none;
+        var caches = view.Statistics.Caches;
+        Assert.Equal(three with { Masks = three.Masks with { Managed = 3 * new MaskAtlas().PageBytes } }, caches);
+        Assert.Equal((3 * new MaskAtlas().PageBytes, 0), (caches.Managed, caches.Gpu));
+        Assert.True(caches.IsWithinLimits);
+    }
+
+    [Fact]
     public async Task Statistics_count_frames_and_the_clipboard_keeps_text()
     {
         var (platform, view, _) = Open();
         platform.RenderFrames();
         view.RequestFrame();
         platform.RenderFrames();
-        Assert.Equal(new ViewStatistics(2, 2, 0, 0, "Software", 0), view.Statistics);
+        Assert.Equal(new ViewStatistics(2, 2, 0, 0, "Software", 0, new SoftwareRenderer().Caches), view.Statistics);
 
         var clipboard = ((IPlatform)platform).Clipboard;
         Assert.Null(await clipboard.GetTextAsync());
