@@ -1,6 +1,7 @@
 using Cis.Platform;
 using Cis.Platform.Headless;
 using Cis.Reactive;
+using Cis.Testing;
 using static Cis.UI.Markup;
 
 namespace Cis.UI.Tests;
@@ -410,5 +411,34 @@ public class SystemPlacedPopupWindowTests
         ui.Platform.RenderFrames();
         Assert.False(ui.Window.IsOpen);
         Assert.Empty(PopupViews(ui));
+    }
+
+    [Fact]
+    public void Hovering_items_on_a_placed_window_asks_nothing_anew_and_allocates_nothing()
+    {
+        var choice = new Signal<string>("Banana");
+        ComboBox? combo = null;
+        var window = Window("Fruit", size: new Size(260, 110), content: () =>
+            StackPanel(horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.End, margin: 12, content: () =>
+                combo = ComboBox(choice, s_fruit, accessibilityLabel: "Fruit")));
+        using var ui = new UIHarness(window, Placing(), checkFrames: false);
+        ui.Frames();
+        ClickOn(ui, combo!);
+        var view = ShownPopupView(ui);
+        var rows = ((Menu)ui.Window.Popups[0].Content).OfType<MenuItem>().ToList();
+        var first = rows[0].BoundsInWindow.Center;
+        var last = rows[3].BoundsInWindow.Center;
+        void Hover()
+        {
+            ui.Driver.MoveTo(first);
+            ui.Platform.RenderFrames();
+            ui.Driver.MoveTo(last);
+            ui.Platform.RenderFrames();
+        }
+        for (var i = 0; i < 40; i++) Hover();
+        Assert.True(rows[3].IsPointerOver);
+        Assert.Equal(1, view.PopupRequests);
+        Allocations.SkipUnlessOptimized();
+        Assert.Equal(0, Allocations.Measure(Hover));
     }
 }

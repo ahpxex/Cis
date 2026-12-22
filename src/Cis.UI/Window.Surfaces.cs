@@ -182,9 +182,11 @@ public partial class Window
         var room = Size.Zero;
         if (_platform is { } platform)
         {
-            foreach (var each in platform.Screens)
+            // Indexed: the list is an interface, whose enumerator a layout shouldn't allocate.
+            var screens = platform.Screens;
+            for (var i = 0; i < screens.Count; i++)
             {
-                var size = each.WorkArea.Size;
+                var size = screens[i].WorkArea.Size;
                 if (size.Width * size.Height > room.Width * room.Height) room = size;
             }
         }
@@ -210,44 +212,47 @@ public partial class Window
         var outset = new Thickness(
             MathF.Ceiling(MathF.Max(0, -reach.X) - Slack), MathF.Ceiling(MathF.Max(0, -reach.Y) - Slack),
             MathF.Ceiling(MathF.Max(0, reach.Right - size.Width) - Slack), MathF.Ceiling(MathF.Max(0, reach.Bottom - size.Height) - Slack));
-        var beside = popup.Placement is PopupPlacement.End or PopupPlacement.Start;
-        var asked = new PopupPosition
+        var side = popup.Placement switch
         {
-            Parent = _view!,
-            Anchor = anchor,
-            Size = size,
-            Side = popup.Placement switch
-            {
-                PopupPlacement.Above => PopupSide.Above,
-                PopupPlacement.End => PopupSide.Right,
-                PopupPlacement.Start => PopupSide.Left,
-                _ => PopupSide.Below,
-            },
-            Align = popup.Alignment switch
-            {
-                PopupAlignment.Center => PopupAlign.Center,
-                PopupAlignment.End => PopupAlign.End,
-                _ => PopupAlign.Start,
-            },
-            Gap = popup.Gap,
-            Offset = popup.Offset,
-            Adjustments = beside
-                ? PopupAdjustments.FlipX | PopupAdjustments.SlideY | PopupAdjustments.ResizeX | PopupAdjustments.ResizeY
-                : PopupAdjustments.FlipY | PopupAdjustments.SlideX | PopupAdjustments.ResizeX | PopupAdjustments.ResizeY,
-            Outset = outset,
+            PopupPlacement.Above => PopupSide.Above,
+            PopupPlacement.End => PopupSide.Right,
+            PopupPlacement.Start => PopupSide.Left,
+            _ => PopupSide.Below,
         };
+        var align = popup.Alignment switch
+        {
+            PopupAlignment.Center => PopupAlign.Center,
+            PopupAlignment.End => PopupAlign.End,
+            _ => PopupAlign.Start,
+        };
+        var adjustments = side is PopupSide.Right or PopupSide.Left
+            ? PopupAdjustments.FlipX | PopupAdjustments.SlideY | PopupAdjustments.ResizeX | PopupAdjustments.ResizeY
+            : PopupAdjustments.FlipY | PopupAdjustments.SlideX | PopupAdjustments.ResizeX | PopupAdjustments.ResizeY;
         // Beside the view its anchor is on, in that view's coordinates (a submenu's beside its menu's surface, once that
-        // is placed: the system puts a popup beside one it shows).
+        // is placed: the system puts a popup beside one it shows), in whole units.
         var parent = SurfaceHolding(popup.Anchor!);
+        var parentView = parent is null ? _view : parent is { IsPlaced: true } ? parent.View : null;
+        var parentOrigin = parent?.Area.TopLeft ?? Point.Zero;
+        var parentAnchor = RoundOut(anchor.Offset(-parentOrigin.X, -parentOrigin.Y));
         PopupPosition? wanted = null;
-        if (parent is null)
+        if (parentView is not null)
         {
-            wanted = asked with { Anchor = RoundOut(anchor) };
-        }
-        else if (parent is { IsPlaced: true, View: { } parentView })
-        {
-            var origin = parent.Area.TopLeft;
-            wanted = asked with { Parent = parentView, Anchor = RoundOut(anchor.Offset(-origin.X, -origin.Y)) };
+            // The same as last asked, the same object: a layout that changed nothing of it allocates nothing.
+            wanted = surface.Wanted is { } last && last.Parent == parentView && last.Anchor == parentAnchor && last.Size == size && last.Side == side
+                && last.Align == align && last.Gap == popup.Gap && last.Offset == popup.Offset && last.Adjustments == adjustments && last.Outset == outset
+                ? last
+                : new PopupPosition
+                {
+                    Parent = parentView,
+                    Anchor = parentAnchor,
+                    Size = size,
+                    Side = side,
+                    Align = align,
+                    Gap = popup.Gap,
+                    Offset = popup.Offset,
+                    Adjustments = adjustments,
+                    Outset = outset,
+                };
         }
         Rect rect;
         if (surface.Placed is { } placed)
@@ -258,9 +263,14 @@ public partial class Window
             // system answers; its surface draws nothing new until then (see PopupSurface.AwaitsAnswer).
             if (wanted is not null && wanted != surface.PlacedFor) rect = new Rect(rect.X, rect.Y, size.Width, size.Height);
         }
+        else if (wanted is not null)
+        {
+            rect = wanted.Unadjusted.Offset(parentOrigin);
+        }
         else
         {
-            rect = asked.Unadjusted;
+            // Its parent not placed yet (for a moment): where it would go beside the anchor, seen from the window.
+            rect = new PopupPosition { Parent = _view!, Anchor = anchor, Size = size, Side = side, Align = align, Gap = popup.Gap, Offset = popup.Offset }.Unadjusted;
         }
         // Made smaller than it wants by the system, or by the room: laid out in that (a long list scrolls).
         if (rect.Width < desired.Width - Slack || rect.Height < desired.Height - Slack) content.Measure(rect.Size);

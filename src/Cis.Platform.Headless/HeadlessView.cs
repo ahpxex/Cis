@@ -237,8 +237,10 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
             if (_bounds is not { } bounds || _fullScreen || _maximized) return screens[0];
             Screen? best = null;
             float bestArea = 0;
-            foreach (var screen in screens)
+            // Indexed: the list is an interface, whose enumerator a layout reading this shouldn't allocate.
+            for (var i = 0; i < screens.Count; i++)
             {
+                var screen = screens[i];
                 var overlap = screen.Bounds.Intersect(bounds);
                 var area = overlap.Width * overlap.Height;
                 if (area > bestArea)
