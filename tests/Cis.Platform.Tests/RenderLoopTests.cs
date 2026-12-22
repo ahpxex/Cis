@@ -285,6 +285,8 @@ public class RenderLoopTests
             if (++waits == 1)
             {
                 gate.Set();
+                // Closed once the frame is drawn: a close before the render thread took the frame up would skip it.
+                Assert.True(SpinWait.SpinUntil(() => !surface.Frames.IsEmpty, s_patience));
                 loop!.Dispose();
             }
             // Throws if the loop released the handle it is still being waited on with.
