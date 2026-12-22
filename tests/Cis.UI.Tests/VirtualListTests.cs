@@ -167,7 +167,26 @@ public class VirtualListTests
         Fling();
         Fling();
         Allocations.SkipUnlessOptimized();
-        Assert.Equal(0, Allocations.Measure(Fling));
+        var allocated = Allocations.Measure(Fling);
+        if (allocated == 0) return;
+        // Seen twice on CI (1152 bytes, on macOS and on Windows, all attempts alike) and never on a developer's machine:
+        // the failure says which step allocated and whether the JIT compiled on this thread meanwhile, to find it.
+        long scrolling = 0, frames = 0;
+        var jitted = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true);
+        list.Offset = Point.Zero;
+        ui.Platform.RenderFrames();
+        for (var i = 0; i < 40; i++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            list.ScrollBy(0, i % 4 == 0 ? 400 : 45);
+            var scrolled = GC.GetAllocatedBytesForCurrentThread();
+            ui.Platform.RenderFrames();
+            scrolling += scrolled - before;
+            frames += GC.GetAllocatedBytesForCurrentThread() - scrolled;
+        }
+        jitted = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true) - jitted;
+        Assert.Fail($"Flinging allocated {allocated} bytes at the fewest of the attempts. Again, step by step: {scrolling} " +
+            $"in scrolling, {frames} in frames, {jitted} methods compiled on this thread meanwhile.");
     }
 
     [Fact]
