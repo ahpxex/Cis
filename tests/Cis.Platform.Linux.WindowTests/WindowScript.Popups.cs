@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Cis.Graphics;
 
 namespace Cis.Platform.Linux.WindowTests;
@@ -246,28 +247,47 @@ internal sealed partial class WindowScript
     /// Reads the output back with <c>grim</c> and checks each point (in the output's layout) shows the color given,
     /// near enough; not checked where grim can't read it.
     /// </summary>
+    /// <summary>
+    /// Checks the output's pixels at <paramref name="points"/>, from grim's screenshots until they all match or the
+    /// patience runs out: sway draws a change once every client it involves answered it (a transaction), so what is on
+    /// the output trails what sway says by up to its timeout, longer while windows of an earlier step are still going.
+    /// </summary>
     private async Task OnScreen(string what, params (int X, int Y, Color Color, string Where)[] points)
     {
         var file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"cis-popups-{Environment.ProcessId}.png");
+        var deadline = Stopwatch.GetTimestamp() + (long)(s_patience.TotalSeconds * Stopwatch.Frequency);
         try
         {
-            var (_, error) = await RunTool("grim", file);
-            if (error is not null)
+            while (true)
             {
-                NotChecked($"{what}: {error}");
-                return;
-            }
-            var shot = PngDecoder.Decode(File.ReadAllBytes(file));
-            foreach (var (x, y, color, where) in points)
-            {
-                var seen = shot.GetPixel(x, y);
-                var near = MathF.Abs(seen.R - color.R) < 0.05f && MathF.Abs(seen.G - color.G) < 0.05f && MathF.Abs(seen.B - color.B) < 0.05f;
-                Check(near, $"{what}: {where} at ({x}, {y}) is {color}: {seen}");
+                Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
+                var (_, error) = await RunTool("grim", file);
+                if (error is not null)
+                {
+                    NotChecked($"{what}: {error}");
+                    return;
+                }
+                var shot = PngDecoder.Decode(File.ReadAllBytes(file));
+                var seen = points.Select(point => shot.GetPixel(point.X, point.Y)).ToArray();
+                var matches = points.Select((point, i) => Near(seen[i], point.Color)).ToArray();
+                if (matches.All(match => match) || Stopwatch.GetTimestamp() > deadline)
+                {
+                    for (var i = 0; i < points.Length; i++)
+                    {
+                        var (x, y, color, where) = points[i];
+                        Check(matches[i], $"{what}: {where} at ({x}, {y}) is {color}: {seen[i]}");
+                    }
+                    return;
+                }
+                await Delay(TimeSpan.FromMilliseconds(50));
             }
         }
         finally
         {
             File.Delete(file);
         }
+
+        static bool Near(Color seen, Color color) =>
+            MathF.Abs(seen.R - color.R) < 0.05f && MathF.Abs(seen.G - color.G) < 0.05f && MathF.Abs(seen.B - color.B) < 0.05f;
     }
 }
