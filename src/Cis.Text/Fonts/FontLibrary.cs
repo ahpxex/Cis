@@ -31,6 +31,7 @@ public sealed class FontLibrary
     private readonly LruCache<(FontDescription Description, string Language), FontChain> _chains = new(ChainCapacity);
     private readonly LruCache<TypefaceKey, Typeface> _typefaces;
     private FontFace[]? _defaultFamily;
+    private string[]? _familyNames;
 
     public FontLibrary(IFontSource source, int typefaceCapacity = DefaultTypefaceCapacity)
     {
@@ -51,6 +52,40 @@ public sealed class FontLibrary
     {
         ArgumentNullException.ThrowIfNull(description);
         return GetChain(description, "").TryGet(0, out var entry) ? GetTypeface(entry, description, size) : null;
+    }
+
+    /// <summary>
+    /// The names of the source's families (<see cref="IFontSource.GetFamilyNames"/>), each once (compared without
+    /// case), in order ignoring case: asked of the source the first time and kept. A system's source lists every
+    /// installed face, which may take a while: an app asks first off its UI thread (see <see cref="KnownFamilyNames"/>).
+    /// </summary>
+    public IReadOnlyList<string> GetFamilyNames()
+    {
+        if (Volatile.Read(ref _familyNames) is { } known) return known;
+        var names = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in Source.GetFamilyNames())
+        {
+            if (!string.IsNullOrWhiteSpace(name) && seen.Add(name)) names.Add(name);
+        }
+        // Ordinal within the same letters ignoring case, so the order is the same whatever the culture.
+        names.Sort(static (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a, b) is var c and not 0 ? c : string.CompareOrdinal(a, b));
+        var list = names.ToArray();
+        // Two threads asking at once each ask the source; the first to finish is kept.
+        return Interlocked.CompareExchange(ref _familyNames, list, null) ?? list;
+    }
+
+    /// <summary>The family names if they were asked of the source already (<see cref="GetFamilyNames"/>), else null.</summary>
+    public IReadOnlyList<string>? KnownFamilyNames => Volatile.Read(ref _familyNames);
+
+    /// <summary>
+    /// The faces of the family named <paramref name="familyName"/> (compared without case) that load, each once, in the
+    /// source's order: the styles there are to choose from, as matching chooses among them. Empty when there are none.
+    /// </summary>
+    public IReadOnlyList<FontFace> GetFamily(string familyName)
+    {
+        ArgumentNullException.ThrowIfNull(familyName);
+        lock (_lock) return Family(familyName);
     }
 
     /// <summary>The faces to draw text in <paramref name="description"/> with, in order of preference, for text in <paramref name="language"/>.</summary>

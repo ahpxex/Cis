@@ -27,6 +27,18 @@ public sealed class SystemFontSource : IFontSource
         return Locations(_fonts.GetFamily(familyName));
     }
 
+    /// <summary>The families of the installed faces, each once (compared without case), as the system names them.</summary>
+    public IReadOnlyList<string> GetFamilyNames()
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var families = new List<string>();
+        foreach (var font in _fonts.GetFonts())
+        {
+            if (font.FamilyName.Length > 0 && names.Add(font.FamilyName)) families.Add(font.FamilyName);
+        }
+        return families;
+    }
+
     public FontLocation? GetDefault() => _fonts.GetInterfaceFont() is { } font ? Location(font) : null;
 
     public IReadOnlyList<FontLocation> GetFallback(FontLocation font, string language)

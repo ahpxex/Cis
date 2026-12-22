@@ -190,6 +190,8 @@ public sealed class PrintingTests
 
         public IReadOnlyList<FontLocation> GetFamily(string familyName) => [_sans];
 
+        public IReadOnlyList<string> GetFamilyNames() => ["Noto Sans"];
+
         public FontLocation? GetDefault() => _sans;
 
         public IReadOnlyList<FontLocation> GetFallback(FontLocation font, string language) => [];

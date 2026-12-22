@@ -35,6 +35,8 @@ internal static class Layouts
         public IReadOnlyList<FontLocation> GetFamily(string familyName) =>
             string.Equals(familyName, "Noto Sans", StringComparison.OrdinalIgnoreCase) ? [_sans] : [];
 
+        public IReadOnlyList<string> GetFamilyNames() => ["Noto Sans"];
+
         public FontLocation? GetDefault() => _sans;
 
         public IReadOnlyList<FontLocation> GetFallback(FontLocation font, string language) => _fallback;

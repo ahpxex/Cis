@@ -80,6 +80,12 @@ public interface IFontSource
     /// </summary>
     IReadOnlyList<FontLocation> GetFamily(string familyName);
 
+    /// <summary>
+    /// The names of the families the source has, by which <see cref="GetFamily"/> finds them, in any order: what a
+    /// font picker lists. A system's lists every installed font, which may take a while.
+    /// </summary>
+    IReadOnlyList<string> GetFamilyNames();
+
     /// <summary>The face text uses when it names no family, or none it names exists; null when there is none.</summary>
     FontLocation? GetDefault();
 

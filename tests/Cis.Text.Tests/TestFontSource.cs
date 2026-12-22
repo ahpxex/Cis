@@ -19,6 +19,12 @@ internal sealed class TestFontSource : IFontSource
         return _families.TryGetValue(familyName, out var faces) ? faces : [];
     }
 
+    public IReadOnlyList<string> GetFamilyNames()
+    {
+        Record("family names");
+        return [.. _families.Keys];
+    }
+
     public FontLocation? GetDefault()
     {
         Record("default");

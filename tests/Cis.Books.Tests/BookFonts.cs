@@ -14,6 +14,8 @@ internal static class BookFonts
 
         public IReadOnlyList<FontLocation> GetFamily(string familyName) => familyName.Equals("Noto Sans", StringComparison.OrdinalIgnoreCase) ? [_notoSans] : [];
 
+        public IReadOnlyList<string> GetFamilyNames() => ["Noto Sans"];
+
         public FontLocation? GetDefault() => _notoSans;
 
         public IReadOnlyList<FontLocation> GetFallback(FontLocation font, string language) => [];
