@@ -131,7 +131,12 @@ internal interface IGpuBackend : IDisposable
     /// </summary>
     void BeginPass(nint target, int width, int height, bool clear);
 
-    /// <summary>Draws from now on replacing what is there (<paramref name="replace"/>) or blending over it (source-over).</summary>
+    /// <summary>
+    /// Draws from now on replacing what is there (<paramref name="replace"/>) or blending over it (source-over). The
+    /// instances drawn replacing are only the frame's background and the finished frame copied to the display: full
+    /// coverage, no clip, a solid or texture paint. A backend may draw them with a pipeline made for just those (the
+    /// OpenGL renderer's is a small program of its own, for llvmpipe, which compiles a shader for each pipeline state).
+    /// </summary>
     void SetPipeline(bool replace);
 
     /// <summary>Binds the texture the shader reads from now on.</summary>

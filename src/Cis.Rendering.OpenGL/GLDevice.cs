@@ -39,8 +39,11 @@ internal sealed unsafe class GLDevice : IDisposable
     /// <summary>The window surface whose framebuffer frames are presented through, or 0 offscreen.</summary>
     public nint Surface => _surface;
 
-    /// <summary>The program that draws every instance (<see cref="Shaders"/>), bound for good.</summary>
+    /// <summary>The program that draws the instances that blend (<see cref="Shaders.FragmentStage"/>).</summary>
     public uint Program => _context.Program;
+
+    /// <summary>The program that draws the instances that replace (<see cref="Shaders.ReplacingStage"/>).</summary>
+    public uint ReplacingProgram => _context.ReplacingProgram;
 
     /// <summary>The vertex array that feeds it the instances' bounds and offsets, bound for good.</summary>
     public uint VertexArray => _context.VertexArray;
@@ -69,7 +72,7 @@ internal sealed unsafe class GLDevice : IDisposable
     /// </summary>
     public bool IsCurrent => !_disposed && _context.IsCurrent;
 
-    /// <summary>How long the process's first context took to compile and link the program.</summary>
+    /// <summary>How long the process's first context took to compile and link the programs.</summary>
     public static TimeSpan CompileTime => GLContext.CompileTime;
 
     private static readonly Lazy<bool> s_supported = new(() =>

@@ -30,6 +30,13 @@ namespace Cis.Rendering.OpenGL;
 /// (<see cref="Shaders"/>), so the frame copied into it is shown upright.
 /// </para>
 /// <para>
+/// The pipelines are two programs (<see cref="Shaders"/>): blending draws with the uber-shader, replacing with a small
+/// one for the instances the core replaces with. Each texture is bound to the shader's unit for its format, R8 or the
+/// rest, with the other unit holding that one's empty texture, so llvmpipe sees as few pipeline states as the textures
+/// read allow, and every pass ends with both units on their empty textures, so no texture a pass reads is still bound
+/// when a later pass draws into it.
+/// </para>
+/// <para>
 /// With a presenter, the window's framebuffer is a texture handle that is never released, with no texture to read.
 /// The presenter is the backend's: it is disposed after the context and the window surface on it are destroyed.
 /// </para>
@@ -53,7 +60,13 @@ internal sealed unsafe class GLBackend : IGpuBackend
     private int _textureCount;
     private readonly Stack<int> _freeTextures = new();
     private nint _emptyTexture;
+    // The RGBA texture bound to the image unit when the shader reads an R8 one or none.
+    private nint _emptyImage;
     private readonly nint _drawable;
+    // The program of the pipeline set last, and the textures on the shader's units (GL names).
+    private uint _program;
+    private uint _boundMask;
+    private uint _boundImage;
     private long _textureBytes;
 
     private UploadBuffer[] _uploadBuffers = new UploadBuffer[16];
@@ -78,6 +91,7 @@ internal sealed unsafe class GLBackend : IGpuBackend
         _slots = new FrameSlot[Slots];
         for (var i = 0; i < _slots.Length; i++) _slots[i] = new FrameSlot(device.StorageAlignment);
         _emptyTexture = CreateTexture(GpuFormat.R8, 1, 1, renderTarget: false);
+        _emptyImage = CreateTexture(GpuFormat.Rgba8, 1, 1, renderTarget: false);
         // The window's framebuffer: the default framebuffer of the context, drawn into with its rows turned over.
         if (presenter is not null) _drawable = Add(texture: 0, framebuffer: 0, GpuFormat.Bgra8, bytes: 0, isDrawable: true);
         _device.ThrowIfDebugOutputComplained("the backend was set up");
@@ -210,6 +224,9 @@ internal sealed unsafe class GLBackend : IGpuBackend
             var name = entry.Name;
             if (framebuffer != 0) GL.glDeleteFramebuffers(1, &framebuffer);
             if (name != 0) GL.glDeleteTextures(1, &name);
+            // Deleting a bound texture unbinds it, and a texture made later may take its name.
+            if (name == _boundMask) _boundMask = 0;
+            if (name == _boundImage) _boundImage = 0;
         }
         _textureBytes -= entry.Bytes;
         entry = entry with { Name = 0, Framebuffer = 0, Bytes = 0, Live = false };
@@ -363,8 +380,11 @@ internal sealed unsafe class GLBackend : IGpuBackend
             GL.glClearNamedFramebufferfv(entry.Framebuffer, GL.GL_COLOR, 0, transparent);
         }
         GL.glViewport(0, 0, width, height);
-        GL.glUniform2f(Shaders.TargetSizeUniform, width, height);
-        GL.glUniform1i(Shaders.FlipRowsUniform, entry.IsDrawable ? 1 : 0);
+        foreach (var program in (ReadOnlySpan<uint>)[_device.Program, _device.ReplacingProgram])
+        {
+            GL.glProgramUniform2f(program, Shaders.TargetSizeUniform, width, height);
+            GL.glProgramUniform1i(program, Shaders.FlipRowsUniform, entry.IsDrawable ? 1 : 0);
+        }
         // The vertex stage reads each instance's bounds and offset as attributes, one element per instance; the
         // fragment stage reads the whole instance and the clip nodes from storage blocks over the same bytes.
         if (_instanceBytes > 0)
@@ -379,6 +399,8 @@ internal sealed unsafe class GLBackend : IGpuBackend
     {
         using var current = _device.Use();
         if (!_device.IsCurrent) return;
+        _program = replace ? _device.ReplacingProgram : _device.Program;
+        GL.glUseProgram(_program);
         if (replace) GL.glDisable(GL.GL_BLEND);
         else GL.glEnable(GL.GL_BLEND);
     }
@@ -387,7 +409,16 @@ internal sealed unsafe class GLBackend : IGpuBackend
     {
         using var current = _device.Use();
         if (!_device.IsCurrent) return;
-        GL.glBindTextureUnit(Shaders.TextureUnit, Find(texture).Name);
+        ref readonly var entry = ref Find(texture);
+        var mask = entry.Format == GpuFormat.R8;
+        BindTextures(mask ? entry.Name : Find(_emptyTexture).Name, mask ? Find(_emptyImage).Name : entry.Name);
+    }
+
+    /// <summary>Binds <paramref name="mask"/> and <paramref name="image"/> (GL names) to the shader's units, where they aren't already.</summary>
+    private void BindTextures(uint mask, uint image)
+    {
+        if (mask != _boundMask) GL.glBindTextureUnit(Shaders.MaskUnit, _boundMask = mask);
+        if (image != _boundImage) GL.glBindTextureUnit(Shaders.ImageUnit, _boundImage = image);
     }
 
     public void Draw(int start, int count)
@@ -395,7 +426,7 @@ internal sealed unsafe class GLBackend : IGpuBackend
         using var current = _device.Use();
         if (!_device.IsCurrent) return;
         // The vertex attributes start at the base instance; gl_InstanceID doesn't, so the shader is told it too.
-        GL.glUniform1ui(Shaders.BaseInstanceUniform, (uint)start);
+        GL.glProgramUniform1ui(_program, Shaders.BaseInstanceUniform, (uint)start);
         GL.glDrawArraysInstancedBaseInstance(GL.GL_TRIANGLE_STRIP, 0, 4, count, (uint)start);
     }
 
@@ -403,9 +434,9 @@ internal sealed unsafe class GLBackend : IGpuBackend
     {
         using var current = _device.Use();
         if (!_device.IsCurrent) return;
-        // The next pass may draw into the texture this one read: bound to the unit the shader samples, that would be a
+        // The next pass may draw into the texture this one read: bound to a unit the shader samples, that would be a
         // feedback loop, undefined even if the texel isn't read.
-        GL.glBindTextureUnit(Shaders.TextureUnit, 0);
+        BindTextures(Find(_emptyTexture).Name, Find(_emptyImage).Name);
     }
 
     public void Submit(bool present)
@@ -484,7 +515,8 @@ internal sealed unsafe class GLBackend : IGpuBackend
         }
         _textureCount = _uploadBufferCount = 0;
         _textureBytes = _uploadBufferBytes = 0;
-        _emptyTexture = 0;
+        _emptyTexture = _emptyImage = 0;
+        _program = _boundMask = _boundImage = 0;
         // Every object this backend made on the context is deleted above, so the context can go on to the next renderer
         // as it was made; the window surface goes first, before the presenter destroys the window it was made on.
         _device.Dispose();
