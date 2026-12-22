@@ -307,6 +307,18 @@ public class ShellTests
             Assert.Equal("Quick Add is off. Ctrl+Alt+Space is one of the system's shortcuts.",
                 Assert.Single(ui.App.MainWindow!.Toasts).Message);
         }
+        // A desktop that asks its user answers after it was turned on: refused, it is off again.
+        using (var ui = new TodoHarness())
+        {
+            Assert.Equal(GlobalShortcutStatus.Registered, ui.App.SetQuickAdd(true));
+            Assert.True(ui.Platform.GlobalShortcuts!.Refuse(s_quickAddKeys));
+            ui.Frames();
+            Assert.False(ui.App.QuickAdd);
+            Assert.False(ui.Platform.MenuBar!.Find("View", QuickAddCommand)!.IsChecked);
+            Assert.Equal("Quick Add is off. The system didn't let the app have Ctrl+Alt+Space.",
+                Assert.Single(ui.App.MainWindow!.Toasts).Message);
+            Assert.Equal(GlobalShortcutStatus.Registered, ui.App.SetQuickAdd(true));
+        }
     }
 
     [Fact]

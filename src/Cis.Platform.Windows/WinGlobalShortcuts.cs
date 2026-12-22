@@ -30,7 +30,7 @@ internal sealed class WinGlobalShortcuts(WinPlatform platform) : IGlobalShortcut
     private readonly Dictionary<int, Registration> _registrations = [];
     private int _lastId;
 
-    public IGlobalShortcut? TryRegister(MenuShortcut shortcut, Action pressed, out GlobalShortcutStatus status)
+    public IGlobalShortcut? TryRegister(MenuShortcut shortcut, Action pressed, out GlobalShortcutStatus status, string? description = null)
     {
         ArgumentNullException.ThrowIfNull(pressed);
         GlobalShortcutRules.Check(shortcut);
@@ -107,6 +107,13 @@ internal sealed class WinGlobalShortcuts(WinPlatform platform) : IGlobalShortcut
         public MenuShortcut Shortcut => shortcut;
 
         public Action Pressed => pressed;
+
+        // The system takes no shortcut back that it gave.
+        public event Action? Ended
+        {
+            add { }
+            remove { }
+        }
 
         public int Id => id;
 
