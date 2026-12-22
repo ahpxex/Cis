@@ -588,6 +588,10 @@ public sealed partial class WinPlatform : IPlatform
     public bool SupportsPopupWindows => true;
 
     /// <inheritdoc/>
+    /// <remarks>False: the app places popup windows on the desktop itself.</remarks>
+    public bool PlacesPopupWindows => false;
+
+    /// <inheritdoc/>
     /// <remarks>False: Windows shows no file with a window, nor a mark for its unsaved changes; its apps put them in their titles.</remarks>
     public bool ShowsWindowDocuments => false;
 

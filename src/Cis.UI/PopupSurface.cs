@@ -195,6 +195,11 @@ internal sealed class PopupSurface : IViewHandler
         // Placed by the window; moved with it by the system.
     }
 
+    // Placed by the window; popup windows the system places itself are not used yet.
+    void IViewHandler.OnPopupPlaced(Rect? bounds)
+    {
+    }
+
     void IViewHandler.OnPointer(in PointerEvent e)
     {
         // What reaches it after its popup closed (the rest of a press that closed it) is over nothing of the window's.

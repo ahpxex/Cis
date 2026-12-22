@@ -43,6 +43,15 @@ public partial class HeadlessTests
 
         public void OnPlacementChanged(in WindowPlacement placement) => Placements.Add(placement);
 
+        /// <summary>Where the system placed the view, a popup window it places itself (null where it took it off the screen); each is in <see cref="Calls"/> too.</summary>
+        public List<Rect?> PopupPlacements { get; } = [];
+
+        public void OnPopupPlaced(Rect? bounds)
+        {
+            Calls.Add(bounds is { } placed ? $"placed {placed.X},{placed.Y} {placed.Width}x{placed.Height}" : "dismissed");
+            PopupPlacements.Add(bounds);
+        }
+
         /// <summary>Where the window's title bar is, when it is overlaid: none by default.</summary>
         public Func<Point, bool> IsTitleBar { get; set; } = _ => false;
 

@@ -99,6 +99,10 @@ public class TextInputTests
         {
         }
 
+        public void OnPopupPlaced(Rect? bounds)
+        {
+        }
+
         public void OnPlacementChanged(in WindowPlacement placement)
         {
         }

@@ -8,7 +8,7 @@ namespace Cis.Platform.Headless;
 /// A view of the <see cref="HeadlessPlatform"/>: an in-memory image plus the driver methods a test uses in place of a
 /// user and a display.
 /// </summary>
-public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
+public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCapture
 {
     private readonly HeadlessPlatform _platform;
     // The mouse buttons input sent through IViewInput holds down.
@@ -140,10 +140,11 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     /// </summary>
     /// <remarks>
     /// A view with an <see cref="Owner"/> can't be seen while its owner is minimized or hidden; a
-    /// <see cref="WindowKind.Utility"/> panel can't while the app isn't the active one (<see cref="HeadlessPlatform.SetActive"/>).
+    /// <see cref="WindowKind.Utility"/> panel can't while the app isn't the active one (<see cref="HeadlessPlatform.SetActive"/>);
+    /// a popup window the platform places itself, until it is placed (<see cref="PopupBounds"/>).
     /// </remarks>
     public bool IsVisible => !_covered && !_minimized && !IsHidden && _platform.ShowsViews && ShownWithOwner &&
-        (Kind != WindowKind.Utility || _platform.IsActive);
+        (Kind != WindowKind.Utility || _platform.IsActive) && (!IsPlacedBySystem || PopupBounds is not null);
 
     // Whether the owners up the chain are neither minimized nor hidden.
     private bool ShownWithOwner => Owner is not { } owner || (!owner._minimized && !owner.IsHidden && owner.ShownWithOwner);
@@ -454,11 +455,14 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     }
 
     /// <inheritdoc/>
-    /// <remarks>Moves right away on a multi-view platform, as <see cref="Move"/>.</remarks>
+    /// <remarks>
+    /// Moves right away on a multi-view platform, as <see cref="Move"/>; a popup window the platform places itself
+    /// isn't moved by the app (false).
+    /// </remarks>
     public bool TryMove(Point position)
     {
         ThrowIfClosed();
-        if (_bounds is null || _fullScreen || _transitionPosted || _minimized) return false;
+        if (_bounds is null || _fullScreen || _transitionPosted || _minimized || IsPlacedBySystem) return false;
         Move(position);
         return true;
     }
@@ -590,11 +594,14 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     internal static bool IsTextScale(float scale) => scale > 0 && float.IsFinite(scale);
 
     /// <inheritdoc/>
-    /// <remarks>Resizes right away on a multi-view platform; a single view fills the screen and cannot be resized.</remarks>
+    /// <remarks>
+    /// Resizes right away on a multi-view platform; a single view fills the screen and cannot be resized, and a popup
+    /// window the platform places itself takes the size it is placed at (false).
+    /// </remarks>
     public bool TryResize(Size size)
     {
         ThrowIfClosed();
-        if (!_platform.SupportsMultipleViews || _fullScreen || _transitionPosted || _minimized) return false;
+        if (!_platform.SupportsMultipleViews || _fullScreen || _transitionPosted || _minimized || IsPlacedBySystem) return false;
         Resize(size);
         return true;
     }
@@ -689,7 +696,11 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     public bool IsHidden { get; private set; }
 
     /// <inheritdoc/>
-    /// <remarks>Right away on a multi-view platform; hidden, the view also loses the keyboard.</remarks>
+    /// <remarks>
+    /// Right away on a multi-view platform; hidden, the view also loses the keyboard. Where the platform places popup
+    /// windows itself, hiding a view takes the popup windows placed beside it off the screen first (as a compositor
+    /// dismisses them), and a popup window hidden loses its place: shown, it is placed again from posted work.
+    /// </remarks>
     public bool TrySetHidden(bool hidden)
     {
         using var app = _platform.EnterAppCode();
@@ -697,7 +708,14 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         if (!_platform.SupportsMultipleViews) return false;
         if (hidden == IsHidden) return true;
         if (hidden && _windowFocused) SetFocus(false);
-        ChangeVisibility(() => IsHidden = hidden);
+        if (hidden && _platform.PlacesPopupWindows) DismissPopupsOn();
+        if (IsClosed) return true;
+        ChangeVisibility(() =>
+        {
+            IsHidden = hidden;
+            if (hidden && IsPlacedBySystem) Unplace();
+        });
+        if (!hidden && IsPlacedBySystem && PopupRequest is not null) PostPlacement();
         return true;
     }
 
@@ -1736,7 +1754,10 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     {
         using var app = _platform.EnterAppCode();
         if (IsClosed) return;
-        // The views it owns close first, as the system closes child windows with theirs.
+        // The popup windows placed beside it are taken off the screen first, as a compositor dismisses them; the views
+        // it owns close first, as the system closes child windows with theirs.
+        if (_platform.PlacesPopupWindows) DismissPopupsOn();
+        if (IsClosed) return;
         while (_owned.Count > 0) _owned[^1].Close();
         IsClosed = true;
         Owner?._owned.Remove(this);

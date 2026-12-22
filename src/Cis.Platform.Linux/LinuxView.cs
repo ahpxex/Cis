@@ -577,6 +577,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     /// <summary>Wayland doesn't let a window place itself.</summary>
     public bool TryMove(Point position) => false;
 
+    public bool TryPlacePopup(PopupPosition position) => false;
+
     public bool TrySetFullScreen(bool fullScreen)
     {
         ObjectDisposedException.ThrowIf(_closed, this);

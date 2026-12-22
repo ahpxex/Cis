@@ -203,6 +203,23 @@ public interface IPlatformView : IDisposable
     bool TryMove(Point position);
 
     /// <summary>
+    /// Asks the system to place a popup window (<see cref="WindowKind.Popup"/>) as <paramref name="position"/> says,
+    /// where it places them itself (<see cref="IPlatform.PlacesPopupWindows"/>): beside a rectangle of its parent, kept on
+    /// the screen as the position allows. The answer comes through <see cref="IViewHandler.OnPopupPlaced"/>, never
+    /// before this returns, after the view's new size (the placed size and the outset) through
+    /// <see cref="IViewHandler.OnMetricsChanged"/>, and before the first frame drawn there. Asked again while the
+    /// popup is placed or being placed, it is moved (and only the last request is answered). A hidden popup window keeps
+    /// the request and is placed as it is shown; hiding it takes it off the screen, so shown again it is placed anew.
+    /// Its frames are produced and shown only while it is placed and not hidden.
+    /// </summary>
+    /// <returns>False where the system doesn't place popup windows, and for a view that isn't one.</returns>
+    /// <exception cref="ArgumentException">
+    /// The position isn't valid (<see cref="PopupPosition.Validate"/>), or its parent is neither the popup window's
+    /// owner nor another popup window of the same owner, open.
+    /// </exception>
+    bool TryPlacePopup(PopupPosition position);
+
+    /// <summary>
     /// Asks for a desktop window to fill a screen of its own, or to leave it, as the user does with the window's
     /// button. The change comes once the system's transition is done, through <see cref="IViewHandler.OnPlacementChanged"/>
     /// (and the new size through <see cref="IViewHandler.OnMetricsChanged"/>), never before this returns; asked
@@ -609,6 +626,16 @@ public interface IViewHandler
     /// window, so keep it cheap. No frame is requested (a resize requests its own through <see cref="OnMetricsChanged"/>).
     /// </summary>
     void OnPlacementChanged(in WindowPlacement placement);
+
+    /// <summary>
+    /// The system placed a popup window it places itself (<see cref="IPlatformView.TryPlacePopup"/>): the part asked for
+    /// (without the outset) is at <paramref name="bounds"/> in the coordinates of its parent at the request, maybe flipped,
+    /// slid or made smaller; the view's size, told first, is that size and the outset. Or it took the popup off the
+    /// screen on its own (null: on Wayland the compositor dismissed it, as when its parent went): the view is hidden then
+    /// (<see cref="IPlatformView.IsHidden"/>), until shown and placed again. Not told for a view the app hid itself. A
+    /// frame is requested automatically.
+    /// </summary>
+    void OnPopupPlaced(Rect? bounds);
 
     void OnPointer(in PointerEvent e);
 

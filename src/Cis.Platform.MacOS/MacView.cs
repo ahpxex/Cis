@@ -438,6 +438,9 @@ internal sealed partial class MacView : IPlatformView
         return true;
     }
 
+    /// <summary>The app places popup windows here (<see cref="MacPlatform.PlacesPopupWindows"/>).</summary>
+    public bool TryPlacePopup(PopupPosition position) => false;
+
     public bool TrySetFullScreen(bool fullScreen)
     {
         ObjectDisposedException.ThrowIf(_closed, this);

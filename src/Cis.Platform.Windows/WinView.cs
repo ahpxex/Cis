@@ -327,6 +327,9 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         return true;
     }
 
+    /// <summary>The app places popup windows here (<see cref="WinPlatform.PlacesPopupWindows"/>).</summary>
+    public bool TryPlacePopup(PopupPosition position) => false;
+
     public bool TrySetMinSize(Size size)
     {
         ObjectDisposedException.ThrowIf(_closed, this);

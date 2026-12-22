@@ -408,6 +408,8 @@ public sealed partial class LinuxPlatform : IPlatform
 
     public bool SupportsPopupWindows => false;
 
+    public bool PlacesPopupWindows => false;
+
     public bool ShowsWindowDocuments => false;
 
     public bool SupportsWindowTabs => false;

@@ -789,6 +789,10 @@ internal sealed partial class WindowScript(InputDevices devices) : IApplication,
 
     public void OnPlacementChanged(in WindowPlacement placement) => _placements.Add(placement);
 
+    public void OnPopupPlaced(Rect? bounds)
+    {
+    }
+
     public bool OnCloseRequested()
     {
         _closeRequests++;

@@ -912,6 +912,10 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     // The placements the view told, in order.
     private readonly List<WindowPlacement> _placements = [];
 
+    public void OnPopupPlaced(Rect? bounds)
+    {
+    }
+
     public void OnPlacementChanged(in WindowPlacement placement) => _placements.Add(placement);
 
     public WindowRegion HitTestWindow(Point position) => WindowRegion.Content;

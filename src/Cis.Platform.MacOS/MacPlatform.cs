@@ -278,6 +278,10 @@ public sealed partial class MacPlatform : IPlatform
     /// <remarks>Borderless non-activating panels, child windows of their owners' (see <see cref="WindowKind.Popup"/>).</remarks>
     public bool SupportsPopupWindows => true;
 
+    /// <inheritdoc/>
+    /// <remarks>False: the app places popup windows on the desktop itself.</remarks>
+    public bool PlacesPopupWindows => false;
+
     public bool ShowsWindowDocuments => true;
 
     public bool SupportsWindowTabs => true;
