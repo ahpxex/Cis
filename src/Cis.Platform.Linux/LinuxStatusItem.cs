@@ -15,7 +15,9 @@ namespace Cis.Platform.Linux;
 /// <c>org.kde.StatusNotifierItem-&lt;pid&gt;-&lt;n&gt;</c> and serves the item at <c>/StatusNotifierItem</c> and its
 /// menu at <c>/MenuBar</c>; the item is registered with the tray's <c>org.kde.StatusNotifierWatcher</c> by that name,
 /// again whenever a watcher appears (the panel started again), and goes from the tray as the connection closes, which
-/// disposing does: the watcher drops an item whose name is gone, and has no method to drop one otherwise.
+/// disposing does: the watcher drops an item whose name is gone, and has no method to drop one otherwise. A sandbox
+/// refuses the app such a name, so there the item registers by its connection's unique name, as Qt's do; a Flatpak
+/// reaches the tray where its manifest lets it talk to the watcher (<c>--talk-name=org.kde.StatusNotifierWatcher</c>).
 /// </para>
 /// <para>
 /// The label is told again a moment after each registration (<see cref="s_labelSettles"/>), as a new one: GNOME's
@@ -122,8 +124,8 @@ internal sealed class LinuxStatusItem : IStatusItem
         platform.Dispatcher.Observe(ConnectAsync());
     }
 
-    /// <summary>The well-known name the item is served by and registered with the watcher as.</summary>
-    internal string ServiceName { get; }
+    /// <summary>The name the item is served by and registered with the watcher as: a well-known one, or in a sandbox the connection's own.</summary>
+    internal string ServiceName { get; private set; }
 
     /// <summary>The item's id among the tray's: the app id, with the item's number after the first.</summary>
     internal string Id { get; }
@@ -275,9 +277,16 @@ internal sealed class LinuxStatusItem : IStatusItem
             _itemRegistration = connection.RegisterObject(ItemPath, DBusObject.Of(new Interface(this)));
             _menuExport = new DBusMenuExport(connection, MenuPath, _menu, () => !_disposed && !_platform.Failed);
             _itemIsMenu = _menu.Root.HasVisibleEntries;
-            var reply = await connection.RequestNameAsync(ServiceName).ConfigureAwait(true);
-            if (reply is not (DBusRequestNameReply.PrimaryOwner or DBusRequestNameReply.AlreadyOwner))
-                throw new DBusException(DBusErrors.Failed, $"The name {ServiceName} is taken.");
+            if (!_platform.NamesStatusItems && connection.UniqueName is { } unique)
+            {
+                ServiceName = unique;
+            }
+            else
+            {
+                var reply = await connection.RequestNameAsync(ServiceName).ConfigureAwait(true);
+                if (reply is not (DBusRequestNameReply.PrimaryOwner or DBusRequestNameReply.AlreadyOwner))
+                    throw new DBusException(DBusErrors.Failed, $"The name {ServiceName} is taken.");
+            }
         }
         catch (DBusException e)
         {

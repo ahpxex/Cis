@@ -40,6 +40,22 @@ public sealed class StatusItemTests : IDisposable
         Assert.Matches(@"^org\.kde\.StatusNotifierItem-\d+-1$", item.ServiceName);
     }
 
+    [Fact]
+    public async Task In_a_sandbox_an_item_registers_by_its_connection_having_no_name_of_its_own()
+    {
+        _bus.Require();
+        await using var tray = await Tray.StartAsync(_bus);
+        await using var session = await ShellSession.StartAsync(_bus);
+        var item = (LinuxStatusItem)await session.Ui.Run(() =>
+        {
+            session.Platform.NamesStatusItems = false;
+            return session.Platform.CreateStatusItem(null);
+        });
+        await BusChecks.Until(() => session.Ui.Run(() => item.IsRegistered), "the item to register");
+        Assert.StartsWith(":", Assert.Single(tray.Registered), StringComparison.Ordinal);
+        Assert.Equal(LinuxApp.Id, (await tray.ItemPropertyAsync(item.ServiceName, "Id")).AsString());
+    }
+
     /// <summary>
     /// GNOME's tray reads an item before it can show a label, and then takes only one that differs: told again a moment
     /// after registering, with an empty one between, an item's label shows whenever the tray read it.
