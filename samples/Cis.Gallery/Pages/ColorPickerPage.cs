@@ -31,7 +31,8 @@ public static class ColorPickerPage
                 var tint = new Signal<Color>(Color.FromRgb(0xE8, 0x6A, 0x1F).WithAlpha(0.6f));
                 StackPanel(spacing: 10, content: () =>
                 {
-                    ColorPicker(tint, showsAlpha: true, accessibilityLabel: "Tint", horizontalAlignment: Alignment.Start);
+                    // As wide as the picker above: a picker takes the width it is given, as a slider does.
+                    ColorPicker(tint, showsAlpha: true, accessibilityLabel: "Tint", maxWidth: UI.ColorPicker.DefaultWidth, horizontalAlignment: Alignment.Start);
                     Note(() => string.Create(CultureInfo.CurrentCulture, $"{UI.ColorPicker.HexOf(tint.Value, alpha: false)} at {tint.Value.A * 100:0}% opacity."));
                 });
             });
