@@ -1,4 +1,5 @@
 using Cis.Interop.ObjC;
+using Cis.Threading;
 
 namespace Cis.Platform.MacOS;
 
@@ -8,15 +9,69 @@ namespace Cis.Platform.MacOS;
 /// only, <c>LAPolicyDeviceOwnerAuthenticationWithBiometrics</c> with no fallback button. The system's prompt names the
 /// app and the reason.
 /// </summary>
-internal sealed unsafe class MacUserAuthentication(MacPlatform platform) : IUserAuthentication
+/// <remarks>
+/// A context says at once what the device can do (<c>canEvaluatePolicy:error:</c> asks nothing of the user), so
+/// <see cref="Biometry"/> and <see cref="CanAuthenticate"/> are read as this is made and answer with that. macOS says
+/// nothing when they change (the user sets a password or enrolls a finger in System Settings, connects a keyboard with
+/// Touch ID, or locks Touch ID out by failing it), so they are read again as the app becomes active
+/// (<see cref="Update"/>) and as the app asks (<see cref="AuthenticateAsync"/>); each read that changes what they say
+/// is told (the platform's <c>changed</c>, <see cref="SystemEvent.UserAuthenticationChanged"/>).
+/// </remarks>
+internal sealed unsafe class MacUserAuthentication : IUserAuthentication
 {
     // LAPublicDefines.h: kLAPolicyDeviceOwnerAuthenticationWithBiometrics, kLAPolicyDeviceOwnerAuthentication.
     private const nint BiometricsPolicy = 1;
     private const nint OwnerPolicy = 2;
 
+    private readonly Dispatcher _dispatcher;
+    private readonly Action _changed;
+    private readonly Func<(Biometry Biometry, bool CanAuthenticate)> _read;
+    private Biometry _biometry;
+    private bool _canAuthenticate;
+
+    /// <param name="dispatcher">The UI thread's dispatcher, which this is used on.</param>
+    /// <param name="changed">Called on the UI thread when a read changed what the properties say.</param>
+    /// <param name="read">Reads what the device can do: a new context's answers by default, a stand-in's in tests.</param>
+    internal MacUserAuthentication(Dispatcher dispatcher, Action changed, Func<(Biometry Biometry, bool CanAuthenticate)>? read = null)
+    {
+        _dispatcher = dispatcher;
+        _changed = changed;
+        _read = read ?? (static () => (ReadBiometry(), ReadCanAuthenticate()));
+        (_biometry, _canAuthenticate) = _read();
+    }
+
     /// <inheritdoc/>
-    /// <remarks>The context's <c>biometryType</c>, which it sets once asked whether it can evaluate the biometric policy.</remarks>
-    public Biometry Biometry => ReadBiometry();
+    /// <remarks>The context's <c>biometryType</c>, which it sets once asked whether it can evaluate the biometric policy, as last read.</remarks>
+    public Biometry Biometry
+    {
+        get
+        {
+            _dispatcher.VerifyAccess();
+            return _biometry;
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>As last read (see the remarks of the class).</remarks>
+    public bool CanAuthenticate
+    {
+        get
+        {
+            _dispatcher.VerifyAccess();
+            return _canAuthenticate;
+        }
+    }
+
+    /// <summary>Reads what the device can do again, telling the app if that changed what the properties say.</summary>
+    internal void Update()
+    {
+        _dispatcher.VerifyAccess();
+        var (biometry, canAuthenticate) = _read();
+        if (biometry == _biometry && canAuthenticate == _canAuthenticate) return;
+        _biometry = biometry;
+        _canAuthenticate = canAuthenticate;
+        _changed();
+    }
 
     /// <summary>The biometry the user has enrolled in, as a new context says; asks nothing, on any thread.</summary>
     internal static Biometry ReadBiometry()
@@ -34,9 +89,6 @@ internal sealed unsafe class MacUserAuthentication(MacPlatform platform) : IUser
             ObjCRuntime.objc_release(context);
         }
     }
-
-    /// <inheritdoc/>
-    public bool CanAuthenticate => ReadCanAuthenticate();
 
     /// <summary>Whether the device owner can authenticate at all, as a new context says; asks nothing, on any thread.</summary>
     internal static bool ReadCanAuthenticate()
@@ -66,7 +118,9 @@ internal sealed unsafe class MacUserAuthentication(MacPlatform platform) : IUser
     {
         // LAContext raises an Objective-C exception for an empty reason, which would end the process.
         ArgumentException.ThrowIfNullOrEmpty(reason);
-        platform.Dispatcher.VerifyAccess();
+        _dispatcher.VerifyAccess();
+        // What the device can do may have changed since last read: the app hears of it before the answer.
+        Update();
         using var pool = AutoreleasePool.Push();
         var policy = biometricsOnly ? BiometricsPolicy : OwnerPolicy;
         var context = NewContext();
@@ -79,7 +133,7 @@ internal sealed unsafe class MacUserAuthentication(MacPlatform platform) : IUser
         // Biometry only: no button offering the password instead.
         if (biometricsOnly) Msg.SendVoid(context, Sel.Get("setLocalizedFallbackTitle:"), NSString.Create(""));
         // The context lives until the system answers, then goes with the request.
-        var request = new Request(new Pending<AuthenticationResult>(platform.Dispatcher), context);
+        var request = new Request(new Pending<AuthenticationResult>(_dispatcher), context);
         var block = EscapingBlock.Create((nint)(delegate* unmanaged<nint, byte, nint, void>)&Answered, request);
         try
         {

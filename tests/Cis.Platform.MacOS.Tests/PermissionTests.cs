@@ -1,3 +1,5 @@
+using Cis.Threading;
+
 namespace Cis.Platform.MacOS.Tests;
 
 /// <summary>
@@ -66,5 +68,46 @@ public sealed class PermissionTests
         // Biometry enrolled means the device can authenticate at all.
         if (biometry != Biometry.None) Assert.True(MacUserAuthentication.ReadCanAuthenticate());
         TestContext.Current.SendDiagnosticMessage($"Biometry {biometry}, can authenticate {MacUserAuthentication.ReadCanAuthenticate()}.");
+    }
+
+    [Fact]
+    public void What_the_device_can_do_is_read_as_made_and_again_when_updated_each_change_told()
+    {
+        var dispatcher = new Dispatcher(() => { });
+        var device = (Biometry.None, false);
+        var told = 0;
+        var authentication = new MacUserAuthentication(dispatcher, () => told++, () => device);
+        Assert.False(authentication.CanAuthenticate);
+        Assert.Equal(Biometry.None, authentication.Biometry);
+        // Read as made: nothing to tell.
+        Assert.Equal(0, told);
+
+        // A password set in System Settings, read as the app became active.
+        device = (Biometry.None, true);
+        Assert.False(authentication.CanAuthenticate);
+        authentication.Update();
+        Assert.True(authentication.CanAuthenticate);
+        Assert.Equal(1, told);
+        // The same again: nothing told.
+        authentication.Update();
+        Assert.Equal(1, told);
+
+        // A finger enrolled.
+        device = (Biometry.TouchId, true);
+        authentication.Update();
+        Assert.Equal(Biometry.TouchId, authentication.Biometry);
+        Assert.Equal(2, told);
+
+        // Only on the UI thread.
+        Assert.Throws<InvalidOperationException>(() => Task.Run(() => authentication.Biometry).GetAwaiter().GetResult());
+    }
+
+    [Fact]
+    public void Made_with_the_system_it_reads_what_a_new_context_says()
+    {
+        var authentication = new MacUserAuthentication(new Dispatcher(() => { }), () => Assert.Fail("Nothing changed."));
+        Assert.Equal(MacUserAuthentication.ReadBiometry(), authentication.Biometry);
+        Assert.Equal(MacUserAuthentication.ReadCanAuthenticate(), authentication.CanAuthenticate);
+        authentication.Update();
     }
 }
