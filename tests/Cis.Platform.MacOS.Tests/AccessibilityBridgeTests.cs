@@ -210,27 +210,99 @@ public class AccessibilityBridgeTests
         Assert.Null(host.Made[2].Node);
     }
 
-    /// <summary>AppKit's lists keep the focus while the keys move in them: only the focus itself moving is told as that.</summary>
+    /// <summary>AppKit's lists keep the focus while the keys select in them: only the focus itself moving is told as that.</summary>
+    [Theory]
+    [InlineData(AccessibilityRole.List, AccessibilityRole.ListItem)]
+    [InlineData(AccessibilityRole.Tree, AccessibilityRole.TreeItem)]
+    [InlineData(AccessibilityRole.Table, AccessibilityRole.TableRow)]
+    [InlineData(AccessibilityRole.TabGroup, AccessibilityRole.Tab)]
+    public void Another_item_selected_in_the_focused_node_is_not_told_as_focus_moving(AccessibilityRole role, AccessibilityRole itemRole)
+    {
+        var host = new Host();
+        var bridge = new AccessibilityBridge(host);
+        var tree = new Tree();
+        host.Tree = tree;
+        var list = new Node(role);
+        var other = new Node();
+        tree.FocusedNode = list;
+        tree.FocusedItemNode = new Node(itemRole) { States = AccessibilityStates.Selected };
+        bridge.Notify(list, AccessibilityChanges.Focus);
+        tree.FocusedItemNode = new Node(itemRole) { States = AccessibilityStates.Selected };
+        bridge.Notify(list, AccessibilityChanges.Focus);
+        Assert.Equal([(bridge.ElementOf(list), AccessibilityNotification.FocusChanged)], host.Posted);
+        Assert.Equal(bridge.ElementOf(list), bridge.Focused());
+        Assert.True(bridge.HasFocus(list));
+        Assert.False(bridge.HasFocus(tree.FocusedItemNode));
+
+        tree.FocusedNode = other;
+        tree.FocusedItemNode = null;
+        bridge.Notify(other, AccessibilityChanges.Focus);
+        Assert.Equal((bridge.ElementOf(other), AccessibilityNotification.FocusChanged), host.Posted[^1]);
+    }
+
+    /// <summary>A row the keys are on without its being selected has nothing else to say so: it is told as what has focus.</summary>
     [Fact]
-    public void Another_item_in_the_focused_node_is_not_told_as_focus_moving()
+    public void An_item_the_keys_moved_to_without_selecting_it_is_told_as_focus_moving_until_focus_leaves_the_list()
     {
         var host = new Host();
         var bridge = new AccessibilityBridge(host);
         var tree = new Tree();
         host.Tree = tree;
         var list = new Node(AccessibilityRole.List);
-        var other = new Node();
+        var chosen = new Node(AccessibilityRole.ListItem) { States = AccessibilityStates.Selected };
+        var next = new Node(AccessibilityRole.ListItem);
         tree.FocusedNode = list;
-        tree.FocusedItemNode = new Node(AccessibilityRole.ListItem);
-        bridge.Notify(list, AccessibilityChanges.Focus);
-        tree.FocusedItemNode = new Node(AccessibilityRole.ListItem);
-        bridge.Notify(list, AccessibilityChanges.Focus);
-        Assert.Equal([(bridge.ElementOf(list), AccessibilityNotification.FocusChanged)], host.Posted);
+        Move(chosen);
+        Move(next);
+        Assert.True(bridge.HasFocus(next));
+        Assert.False(bridge.HasFocus(list));
+        // Selected where it is, and back at the row that was: the list isn't read again.
+        next.States = AccessibilityStates.Selected;
+        Assert.Equal(bridge.ElementOf(next), bridge.Focused());
+        Move(chosen);
+        Assert.Equal([Told(list), Told(next), Told(chosen)], host.Posted);
 
-        tree.FocusedNode = other;
-        tree.FocusedItemNode = null;
-        bridge.Notify(other, AccessibilityChanges.Focus);
-        Assert.Equal((bridge.ElementOf(other), AccessibilityNotification.FocusChanged), host.Posted[^1]);
+        // Scrolled out of sight, the row has no node: the list has focus. Back from elsewhere, the list does too.
+        Move(null);
+        Assert.Equal(bridge.ElementOf(list), bridge.Focused());
+        tree.FocusedNode = new Node();
+        bridge.Notify(tree.FocusedNode, AccessibilityChanges.Focus);
+        host.Posted.Clear();
+        tree.FocusedNode = list;
+        Move(chosen);
+        Assert.Equal([Told(list)], host.Posted);
+
+        void Move(Node? item)
+        {
+            tree.FocusedItemNode = item;
+            bridge.Notify(list, AccessibilityChanges.Focus);
+        }
+
+        (nint, AccessibilityNotification) Told(Node node) => (bridge.ElementOf(node), AccessibilityNotification.FocusChanged);
+    }
+
+    /// <summary>A calendar's days and a control's segments aren't told by what is selected: each is told as what has focus.</summary>
+    [Theory]
+    [InlineData(AccessibilityRole.Group, AccessibilityRole.Button, AccessibilityStates.None)]
+    [InlineData(AccessibilityRole.Group, AccessibilityRole.Button, AccessibilityStates.Selected)]
+    [InlineData(AccessibilityRole.RadioGroup, AccessibilityRole.RadioButton, AccessibilityStates.Checked)]
+    public void A_day_or_a_segment_the_keys_move_to_is_told_as_focus_moving(AccessibilityRole role, AccessibilityRole itemRole, AccessibilityStates states)
+    {
+        var host = new Host();
+        var bridge = new AccessibilityBridge(host);
+        var tree = new Tree();
+        host.Tree = tree;
+        var control = new Node(role);
+        var (first, second) = (new Node(itemRole) { States = states }, new Node(itemRole) { States = states });
+        tree.FocusedNode = control;
+        foreach (var item in new[] { first, second })
+        {
+            tree.FocusedItemNode = item;
+            bridge.Notify(control, AccessibilityChanges.Focus);
+            Assert.Equal(bridge.ElementOf(item), bridge.Focused());
+            Assert.False(bridge.HasFocus(control));
+        }
+        Assert.Equal([(bridge.ElementOf(first), AccessibilityNotification.FocusChanged), (bridge.ElementOf(second), AccessibilityNotification.FocusChanged)], host.Posted);
     }
 
     [Fact]

@@ -314,24 +314,49 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
     /// <summary>The element of the deepest node at a point on the screen, or 0.</summary>
     public nint HitTest(CGPoint screen) => host.Tree is { } tree ? ElementOf(tree.NodeAt(host.FromScreen(screen))) : 0;
 
-    /// <summary>The element of the focused node, or 0.</summary>
-    public nint Focused() => ElementOf(host.Tree?.Focused);
+    /// <summary>The element of the node that has focus as AppKit is told it (<see cref="FocusNode"/>), or 0.</summary>
+    public nint Focused() => ElementOf(FocusNode());
 
-    // The focused node and its item told last.
+    /// <summary>Whether <paramref name="node"/> has focus as AppKit is told it.</summary>
+    public bool HasFocus(IAccessibilityNode node) => ReferenceEquals(node, FocusNode());
+
+    // The focused node told last, the item in it the keys acted on, and whether that item was told as having focus.
     private IAccessibilityNode? _toldFocus;
     private IAccessibilityNode? _toldFocusedItem;
+    private bool _toldItem;
 
     /// <summary>
-    /// Focus moved to <paramref name="node"/>, or the keys to another item in it: AppKit's lists and tabs keep focus and
-    /// tell which item is chosen, so the latter isn't told as focus moving, which would have the control read again.
+    /// The node that has focus: the focused one, or the item in it the keys act on
+    /// (<see cref="IAccessibilityTree.FocusedItem"/>) where nothing else would say which that is. AppKit's lists,
+    /// outlines and tables keep focus and tell the row by its being selected, and tabs are told alike; but a row the
+    /// keys moved to without selecting it, a day of a calendar and a segment (whose radio buttons take focus in AppKit)
+    /// are heard only as what has focus. Once an item in a control was told so, the next ones are too, selected or not,
+    /// until focus leaves the control: going back to it would have it read again from its name.
+    /// </summary>
+    private IAccessibilityNode? FocusNode()
+    {
+        if (host.Tree is not { Focused: { } focused } tree) return null;
+        if (tree.FocusedItem is not { IsAlive: true } item) return focused;
+        var told = _toldItem && ReferenceEquals(focused, _toldFocus);
+        var chosen = (item.States & AccessibilityStates.Selected) != 0 &&
+            focused.Role is AccessibilityRole.List or AccessibilityRole.Tree or AccessibilityRole.Table or AccessibilityRole.TabGroup;
+        return chosen && !told ? focused : item;
+    }
+
+    /// <summary>
+    /// Focus moved to <paramref name="node"/>, or the keys to another item in it, which is told only where the item is
+    /// what has focus (<see cref="FocusNode"/>): told as the control's, it would have the control read again.
     /// </summary>
     private void NotifyFocus(IAccessibilityNode? node)
     {
         var item = host.Tree?.FocusedItem;
         var within = node is not null && ReferenceEquals(node, _toldFocus) && !ReferenceEquals(item, _toldFocusedItem);
+        // Asked before what was told last changes: it decides whether an item goes on being told.
+        var focus = node is null ? null : FocusNode() ?? node;
         _toldFocus = node;
         _toldFocusedItem = item;
-        if (!within) host.Post(ElementOf(node), AccessibilityNotification.FocusChanged);
+        _toldItem = focus is not null && !ReferenceEquals(focus, node);
+        if (!within || _toldItem) host.Post(ElementOf(focus), AccessibilityNotification.FocusChanged);
     }
 
     /// <summary>Turns a handler's notice into AppKit's notifications.</summary>

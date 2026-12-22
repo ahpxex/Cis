@@ -191,7 +191,9 @@ internal sealed class FakeTree : IAccessibilityTree
 
     public IAccessibilityNode? Focused => FocusedNode;
 
-    public IAccessibilityNode? FocusedItem => null;
+    public FakeNode? ItemNode { get; set; }
+
+    public IAccessibilityNode? FocusedItem => ItemNode;
 }
 
 internal sealed class FakeNode(AccessibilityRole role, string? label = null) : IAccessibilityNode

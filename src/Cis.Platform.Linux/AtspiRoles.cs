@@ -130,10 +130,10 @@ internal static class AtspiRoles
 
     /// <summary>
     /// The node's states (<see cref="AtspiState"/> bits), but those that follow the window and layout rather than the
-    /// node: <see cref="AtspiState.Focused"/>, which it has when focused in a window with the keyboard
-    /// (<paramref name="windowActive"/>), and <see cref="AtspiState.Showing"/> (<paramref name="showing"/>).
+    /// node: <see cref="AtspiState.Focused"/> (<paramref name="focused"/>, which an item keys act on has rather than the
+    /// control it is in, and can then take focus too) and <see cref="AtspiState.Showing"/> (<paramref name="showing"/>).
     /// </summary>
-    public static ulong StatesOf(IAccessibilityNode node, bool windowActive, bool showing)
+    public static ulong StatesOf(IAccessibilityNode node, bool focused, bool showing)
     {
         if (!node.IsAlive) return Bit(AtspiState.Defunct);
         var states = node.States;
@@ -142,7 +142,7 @@ internal static class AtspiRoles
         if (showing) set |= Bit(AtspiState.Showing);
         if ((states & AccessibilityStates.Disabled) == 0) set |= Bit(AtspiState.Enabled) | Bit(AtspiState.Sensitive);
         if ((states & AccessibilityStates.Focusable) != 0) set |= Bit(AtspiState.Focusable);
-        if ((states & AccessibilityStates.Focused) != 0 && windowActive) set |= Bit(AtspiState.Focused);
+        if (focused) set |= Bit(AtspiState.Focused) | Bit(AtspiState.Focusable);
         if (node.Help is not null) set |= Bit(AtspiState.HasTooltip);
         switch (role)
         {

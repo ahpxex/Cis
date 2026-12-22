@@ -319,7 +319,7 @@ internal static unsafe class AccessibilityElements
     {
         try
         {
-            return ToBool(Resolve(self, out var node, out _) && (node.States & AccessibilityStates.Focused) != 0);
+            return ToBool(Resolve(self, out var node, out var bridge) && bridge.HasFocus(node));
         }
         catch (Exception ex)
         {
