@@ -1268,7 +1268,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 - **Wayland 协议的绑定由生成器写出**：`tools/Cis.Generators` 的 `wayland-protocols` 读提交进仓库的协议 XML（wayland-protocols，MIT），写出接口表和请求、事件的代码，同 `wayland-scanner`；核心协议的接口表用 `libwayland-client` 自己导出的。请求经不变参的 `wl_proxy_marshal_array_flags`，事件经 `wl_proxy_add_dispatcher` 交给一个回调，按 opcode 分派。
 - **窗口装饰**：合成器给服务端装饰（`xdg-decoration`：KDE、sway）就用；不给（GNOME）就由 Cis.UI 画标题栏和窗口按钮，同 Windows 的叠加标题栏（`HandlerDrawsWindowButtons`），拖动和改大小交给 `xdg_toplevel.move`/`resize`。
 - **`SystemNames`**：读 `XDG_CURRENT_DESKTOP`，GNOME 和 KDE 用它们自己的叫法（Files、Dolphin、Settings、System Settings），别的桌面用通用的说法（“文件管理器”“系统设置”）。
-- **测试**：窗口端到端测试在无头的 sway 里跑（`WLR_BACKENDS=headless`，本机的 OrbStack 虚拟机和 CI 都这样），真实的输入经 `zwp_virtual_keyboard_v1`、`zwlr_virtual_pointer_v1` 送给合成器，输入法由测试扮演（`zwp_input_method_v2`），D-Bus 的测试用自己起的 `dbus-daemon`。真实桌面（GNOME、KDE）上的输入法、Orca 读屏要在真机上手动查。
+- **测试**：窗口端到端测试在无头的 sway 里跑（`WLR_BACKENDS=headless`，本机的 OrbStack 虚拟机和 CI 都这样），真实的输入经 `zwp_virtual_keyboard_v1`、`zwlr_virtual_pointer_v1` 送给合成器，输入法由测试扮演（`zwp_input_method_v2`），D-Bus 的测试用自己起的 `dbus-daemon`。真实桌面（GNOME、KDE）上的输入法、Orca 读屏要在真机上手动查（GNOME 上的已查，见 2.4 末尾“真实 GNOME 桌面上的检查”）。
 
 按能逐步检查的顺序做：
 
@@ -1319,12 +1319,12 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
      - 这时窗口自己画标题栏（新的平台接口 `IPlatformView.HandlerDrawsTitleBar`，Cis.UI 的 `WindowTitleBar`：`Muted` 色的条和底线、居中的粗体标题、Cis 画的窗口按钮，窗口没键盘时标题变淡）。标题栏在视图里、视图的尺寸包含它，窗口打开时按它长高，内容仍是应用给的大小；应用的菜单栏在它下面另占一行。
      - 在标题栏上按下，越过拖动阈值后经 `xdg_toplevel.move` 移动窗口，双击最大化或还原，右键是合成器的窗口菜单；窗口边缘往里 6 点的一圈经 `xdg_toplevel.resize` 改大小（角上 16 点内是角，贴着屏幕边或别的窗口的边不改），指针显示对应的改大小形状。这些按下都不交给内容。
      - 窗口端到端测试在 sway 里开一个叠加标题栏的窗口，用虚拟指针拖它的标题栏、拖右边缘，从 sway 读回位置和大小。sway 只接受最新一次按键对应的请求，所以测试在按下、移动之间等应用收到。Headless 用 `HandlerDrawsTitleBars` 扮演，有浅深两张快照。
-     - 窗口的投影和圆角（GNOME 的客户端装饰画在窗口外面）没做：边框外的阴影要靠 `xdg_surface.set_window_geometry` 留出透明的边，留着；GNOME 上的样子要在真机上看。
+     - 窗口的投影和圆角（GNOME 的客户端装饰画在窗口外面）没做：边框外的阴影要靠 `xdg_surface.set_window_geometry` 留出透明的边，留着；GNOME 上的样子要在真机上看（GNOME 上的已查，见 2.4 末尾“真实 GNOME 桌面上的检查”）。
    - 弹出窗口（2026-12-22，2.4 的一项）：贴着锚点的弹出层开在合成器摆放的 `xdg_popup` 里，可以伸出窗口的边（平台接口和 Cis.UI 的部分见 2.4）。
      - 子菜单的父表面是它的菜单；不用 `xdg_popup.grab`，键盘留在主窗口，在外面按下、Esc 关掉照旧由 Cis.UI 做（协议允许不 grab 的弹出窗口，sway 照做）；指针只落在放下的部分（阴影不接），工具提示的输入区是空的；表面带 alpha，`IsTransparent` 为真；缩放跟着父表面，各自一个渲染线程；`popup_done` 隐藏它并告知；父表面隐藏或关闭前先撤掉它旁边的弹出窗口；主人隐藏时先撤掉它的弹出窗口、再隐藏从属窗口，关闭时先关弹出窗口、再关从属窗口；xdg-shell 3 起再要一次用 `reposition`，之前（sway 1.9 的 wlroots 0.17 是 2）重新建，先撤掉它的子菜单；自动操作的截图照样合成它们。
      - 间隔放在 positioner 的锚点矩形里（沿弹出的方向两头各扩出间隔），不放在偏移里：wlroots、Mutter、KWin 翻转时只翻锚点和重力、偏移不变（读过三者的源码），放在偏移里翻到另一边就压住锚点。锚点矩形要在父表面的窗口几何里，所以锚点离父表面的边不到间隔时那一段间隔没了（贴着、不压住）。`PopupPosition` 的约定随之改成翻转时偏移不变、只镜像对齐，Headless 也照这样放。
      - 测试：`PopupRulesTests`（各边和对齐的锚点、重力、偏移，间隔扩进锚点、截在几何里）；窗口端到端测试的“popup windows”一步在 sway 里查伸出主人的边并用 grim 读像素、在它上面按下（坐标是它自己的）而主人留着键盘、子菜单、再要一次、主人隐藏时依次撤掉、靠近输出底边时翻到锚点上面、靠近右边时滑回、工具提示让指针落到主人上、随主人关闭；两种渲染器各一遍。虚拟机里 Gallery 在 560×250 的小窗口里打开下拉框、菜单和子菜单、右键菜单和工具提示，grim 截整个输出看过：都伸出窗口、圆角和阴影合成在桌面上，靠近输出右下角时菜单翻到上面、子菜单翻到左边，缩放 1.5 下字是清楚的，点选项照样生效（自动操作的点击，真实指针由窗口测试查）。
-     - 只能在真实桌面上看的：GNOME（Mutter）和 KDE（KWin）上的翻转、滑动和截短；它们是否让不 grab 的弹出窗口一直开着；两个缩放不同的显示器之间的弹出窗口；Orca 读开着的菜单。
+     - 只能在真实桌面上看的：GNOME（Mutter）和 KDE（KWin）上的翻转、滑动和截短；它们是否让不 grab 的弹出窗口一直开着；两个缩放不同的显示器之间的弹出窗口；Orca 读开着的菜单（GNOME 上的已查，见 2.4 末尾“真实 GNOME 桌面上的检查”）。
 5. **输入**：指针、滚动（含高精度滚轮和触控板）、手势、触摸、数位笔，键盘（xkbcommon 的键位表、组合键），指针形状（`cursor-shape-v1`，没有时读光标主题），自动操作的输入。
    - 已做（2026-12-21）：指针（连击按系统的双击间隔和距离数，滚轮的刻度按行，高精度滚轮按 120 分之一，触控板的滚动是带开始、结束的手势），键盘（合成器给的 XKB 键位表经 libxkbcommon 读出键和文字，按区域的组合键序列，按合成器给的速率重复，键盘离开时松开按着的键），自动操作的输入。
    - 指针形状经 `cursor-shape-v1`；合成器没有它时从用户的 XCursor 主题读（libwayland-cursor，主题和大小取 GNOME 经门户给的 `cursor-theme`、`cursor-size`，否则 `XCURSOR_THEME`、`XCURSOR_SIZE`，按窗口的缩放取图，按 CSS 名、旧主题的名字、库自带的依次找），窗口测试查了每种形状在缩放 1 和 2 下都有图。
@@ -1338,7 +1338,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
      - 送给输入法的是周围的文字（UTF-8，最多 3800 字节，不含正在组合的部分，放得下时选区完整，不在代理对中间切开，NUL 换成空格）、光标和选区、候选框的位置，以及内容的种类：邮箱和网址是拉丁字母加对应的用途，数字和电话各是它们的用途，普通文字要补全和拼写检查，多行加多行的提示。
      - 输入法的一批变化在 `done` 时按协议的顺序应用：先去掉组合，删光标两边的字（先后再前），提交文字，再设新的组合和其中的光标；单行的文字去掉换行。只有输入法回答的是我们最新一次提交时才回告因输入法而变；应用自己改文字或选区，合并到投递的一次以“别的原因”告知，打字的按键和按键绑定也是。
      - 窗口端到端测试扮演输入法（`zwp_input_method_v2`）：组合、提交、删字、在提交上再组合、单行、应用结束组合、应用自己改、打字、密码和只读关掉、邮箱、多行、没有可编辑的关掉，都在 sway 里通过。sway 只在有输入法时才给 `text_input` 的 enter。
-     - 真实的 IBus、Fcitx5（拼音、日文）在 GNOME、KDE 上要在真机上手动查。
+     - 真实的 IBus、Fcitx5（拼音、日文）在 GNOME、KDE 上要在真机上手动查（GNOME 上的已查，见 2.4 末尾“真实 GNOME 桌面上的检查”）。
 7. **剪贴板和拖放**：`wl_data_device`，主选区（中键粘贴）。
    - 已做（2026-12-21）：剪贴板之前已经有了；这一项做了拖进、拖出和主选区。读别的客户端给的东西（剪贴板、主选区、拖放共用 `WaylandOffer`）：每种内容按 MIME 类型读，经管道在 UI 线程外读，有大小和停顿的上限；应用自己的数据类型以 `application/x-` 加类型名传。
    - 拖进窗口（`WaylandDropTarget`，每个 seat 一个）：`wl_data_device` 的 enter、motion、leave、drop 转成 `IViewHandler.OnDrag`。
@@ -1358,11 +1358,11 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
      - `Cis.Platform.Linux.Tests`：动作的换算、按键收窄、选一个动作、替身，应用自己的数据类型和链接的读法（`DataTransferTests`）。
      - 窗口端到端测试加了另一个客户端（`DragPeer`：自己的连接和一个小窗口，sway 的规则把它浮在右边、打开时不取键盘），按 `swaymsg -t get_tree` 找两个窗口在屏幕上的位置。查了：主选区经 `wl-paste --primary`、`wl-copy --primary` 双向；应用内的拖动（按住 Control 和 Shift 是链接，带 `LocalData`，结果是链接）；别的客户端拖进来（种类、只给注册过的数据类型、移动、离开再回来、放下后读出文字、文件和数据，源听到移动和完成）；拒绝的放下（源听到取消、视图没有放下）；拖出到别的客户端（它读到文字、源的动作、复制），拖动的图用 `grim` 从屏幕读回，按热点在指针处；放到没有窗口的地方（结果是 None）；自动操作的拖动和 Esc。两种渲染器都跑，CI 另装 `grim`。
      - `Cis.UI.Tests`（Headless）：选中发布、密码不发布、中键粘贴到位置和撤销、只读、密码、禁用和没有主选区时不动；`Cis.Platform.Headless.Tests`：主选区按选项有无、与剪贴板分开。
-   - 只能手动查的：真实的文件管理器（Nautilus、Dolphin）拖进拖出文件，浏览器拖进链接和图片，GNOME（mutter）和 KDE（KWin）上的拖放和主选区。wlroots 在拖动期间不把按键交给任何窗口（它的拖动键盘抓取什么都不做），所以拖动开始后才按的修饰键不起作用，这里只查了开始前按住的；mutter、KWin 自己按修饰键选动作，在它们上面换键时选的动作要手动看。
+   - 只能手动查的：真实的文件管理器（Nautilus、Dolphin）拖进拖出文件，浏览器拖进链接和图片，GNOME（mutter）和 KDE（KWin）上的拖放和主选区（GNOME 上的已查，见 2.4 末尾“真实 GNOME 桌面上的检查”）。wlroots 在拖动期间不把按键交给任何窗口（它的拖动键盘抓取什么都不做），所以拖动开始后才按的修饰键不起作用，这里只查了开始前按住的；mutter、KWin 自己按修饰键选动作，在它们上面换键时选的动作要手动看。
    - 没做的：`FlowDocumentReader` 的选区不发布主选区，中键也不在阅读器里做什么（它只读）；拖动途中换图（`SetImage`）没有自动测试。
 8. **系统设置**：门户 `Settings` 的深浅色、强调色、对比度，减少动态效果、滚动条、文字大小、光标闪烁等输入设置，变了告知。
    - 已做（2026-12-21）：启动时连会话总线，读完门户的设置再启动应用（最多等一秒，之后来的当作变化告知）：深浅色读 `color-scheme`，强调色作系统色（文字选区是它在底色上的三分之一），对比度读 `contrast` 或 GNOME 的 `high-contrast`，减少动态效果读 GNOME 的 `enable-animations` 或 KDE 的动画系数，文字大小读 GNOME 的 `text-scaling-factor`，叠加滚动条照 GNOME 的设置，光标闪烁读 GNOME 的 `cursor-blink`、`cursor-blink-time`，按键重复取合成器的 `repeat_info`；变了把不同的部分告知视图和应用。没有总线或门户时用默认值。
-9. **无障碍**：AT-SPI2。已做（2026-12-21）：`AtspiBridge` 经会话总线上的 `org.a11y.Bus` 找到无障碍总线（或 `AT_SPI_BUS_ADDRESS`），照 `org.a11y.Status` 的 `IsEnabled`、`ScreenReaderEnabled` 决定服务与否（同 Qt；`CIS_ACCESSIBILITY=on`/`off` 可改），变了跟着接入或退出，注册表重启后重新 `Embed`；读树之前不建节点、不发事件，事件只发给注册表说有人听的（注册表不回答时全发）。应用、窗口（frame，激活状态随键盘）和每个节点各是一个对象，按节点有的能力给出 Accessible、Component、Action、Text、EditableText、Value、Selection、Table、TableCell、Hyperlink、Hypertext 和 Application，角色、状态、关系（单选组的 member-of、标签）、属性（posinset/setsize、排序方向）同 macOS 和 UIA 的桥；文字的偏移按码位，边界同 ATK；坐标同 GTK4 在 Wayland 上的做法，按窗口算（屏幕坐标就是窗口坐标）；调用都带到 UI 线程，删掉的节点答 UnknownObject，序号和偏移经检查，枚举和参数类型不对答 InvalidArgs，处理器的异常不外泄。事件：焦点（含旧的 `focus:`）、状态、名称、描述、值（`accessible-value`）、子元素增删、文字增删、光标、选区、边界、窗口激活、读屏通知（`announcement`）。测试 `tests/Cis.Platform.Linux.Tests/Atspi`：自己起的 `dbus-daemon` 同时当会话总线和无障碍总线，扮演启动器和注册表，C# 写的读屏客户端；另经 Headless 驱动真实的 Cis.UI 窗口。虚拟机里对着真实的 at-spi2-core 2.52（`at-spi-bus-launcher`、`at-spi2-registryd`，libatspi 的 Python 客户端）查过计数器：树、角色、名字、状态、坐标、命中、动作、事件都对；Orca 46 在无头 sway 里读出窗口和焦点（“Increase push button”“Step combo box. 1. opens popup”），先开应用后开 Orca 时应用跟着接入。还要在真机上手动查：GNOME、KDE 上 Orca 用真键盘操作时读的内容。
+9. **无障碍**：AT-SPI2。已做（2026-12-21）：`AtspiBridge` 经会话总线上的 `org.a11y.Bus` 找到无障碍总线（或 `AT_SPI_BUS_ADDRESS`），照 `org.a11y.Status` 的 `IsEnabled`、`ScreenReaderEnabled` 决定服务与否（同 Qt；`CIS_ACCESSIBILITY=on`/`off` 可改），变了跟着接入或退出，注册表重启后重新 `Embed`；读树之前不建节点、不发事件，事件只发给注册表说有人听的（注册表不回答时全发）。应用、窗口（frame，激活状态随键盘）和每个节点各是一个对象，按节点有的能力给出 Accessible、Component、Action、Text、EditableText、Value、Selection、Table、TableCell、Hyperlink、Hypertext 和 Application，角色、状态、关系（单选组的 member-of、标签）、属性（posinset/setsize、排序方向）同 macOS 和 UIA 的桥；文字的偏移按码位，边界同 ATK；坐标同 GTK4 在 Wayland 上的做法，按窗口算（屏幕坐标就是窗口坐标）；调用都带到 UI 线程，删掉的节点答 UnknownObject，序号和偏移经检查，枚举和参数类型不对答 InvalidArgs，处理器的异常不外泄。事件：焦点（含旧的 `focus:`）、状态、名称、描述、值（`accessible-value`）、子元素增删、文字增删、光标、选区、边界、窗口激活、读屏通知（`announcement`）。测试 `tests/Cis.Platform.Linux.Tests/Atspi`：自己起的 `dbus-daemon` 同时当会话总线和无障碍总线，扮演启动器和注册表，C# 写的读屏客户端；另经 Headless 驱动真实的 Cis.UI 窗口。虚拟机里对着真实的 at-spi2-core 2.52（`at-spi-bus-launcher`、`at-spi2-registryd`，libatspi 的 Python 客户端）查过计数器：树、角色、名字、状态、坐标、命中、动作、事件都对；Orca 46 在无头 sway 里读出窗口和焦点（“Increase push button”“Step combo box. 1. opens popup”），先开应用后开 Orca 时应用跟着接入。还要在真机上手动查：GNOME、KDE 上 Orca 用真键盘操作时读的内容（GNOME 上的已查，见 2.4 末尾“真实 GNOME 桌面上的检查”）。
 10. **对话框和平台能力**（1.16、1.17）：门户的文件对话框、打开 URL、通知、阻止休眠、打印、截屏和录屏、全局快捷键、开机启动；Secret Service；状态项和程序坞的角标（StatusNotifierItem、Unity LauncherEntry）；`.desktop` 文件、图标和 URL scheme；单实例；崩溃报告；音视频。
    - 已做（2026-12-21）：启动时先读会话总线上有什么（门户的接口和版本，有没有通知服务器、Secret Service、文件管理器、屏保），和设置一起最多等一秒。沙盒（Flatpak、Snap，`LinuxSandbox`）里走门户，沙盒外直接用桌面的服务，同 GLib。
    - 对话框：打开、存文件、选文件夹（第 3 版起）经门户的 `FileChooser`，以 `wayland:HANDLE` 附在窗口上，模态：开着时窗口不收键盘和输入，窗口关上时关掉它。文件类型是不分大小写的 glob 过滤器，第一种是当前的。存的名字没有所选种类的扩展名时补上，补上后已有同名文件就再问。打印经门户的 `Print`：`PreparePrint` 显示桌面的打印对话框，`Print` 把 PDF 以只读的内存文件描述符交出。
@@ -1383,7 +1383,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
      - 测试（虚拟机里 26 项，CI 装 base、good、libav 并设 `CIS_REQUIRE_GSTREAMER=1`）：Gallery 的样片打开、播放、暂停、seek、播完、循环，不是媒体的文件和不存在的文件，静音的声音播完，用样片代替设备的摄像头会话，录一段测试音读回是同样长、同样响的 MPEG-4 AAC；窗口测试在平台自己的事件循环上播样片；NativeAOT 发布零警告，可执行文件不链接 GStreamer。
      - 只能在真机上查的：真摄像头和麦克风（虚拟机和 CI 都没有），真声卡上听到声音。
    - 测试：每项都有对着自己起的 `dbus-daemon`、扮演门户和服务的测试；`CIS_REAL_DESKTOP=1` 在自己的会话里（私有总线、无头 sway、临时的 home、带运行密码的钥匙串）对着真实的 xdg-desktop-portal（GTK 后端）、gnome-keyring 跑：门户的打开、存、文件夹和打印对话框在 sway 里出现、随应用关上，URL 按桌面项打开，门户的废纸篓和自己的排得一样，通知和 inhibit 说出桌面做了什么，秘密往返。
-   - 只能在真机上查的：GNOME、KDE 上的门户对话框和打印，真的托盘（KDE 的、GNOME 的 AppIndicator 扩展）和程序坞的角标，通知服务器显示的样子，全局快捷键的确认对话框，Flatpak 里走门户的各条路。
+   - 只能在真机上查的：GNOME、KDE 上的门户对话框和打印，真的托盘（KDE 的、GNOME 的 AppIndicator 扩展）和程序坞的角标，通知服务器显示的样子，全局快捷键的确认对话框，Flatpak 里走门户的各条路（GNOME 上的已查，见 2.4 末尾“真实 GNOME 桌面上的检查”）。
    - 崩溃报告：没有可读的系统来源（见第 1 项），是 null。
    - 截屏和录屏（`IPlatform.ScreenCapture`）：Wayland 上客户端读不到屏幕，只能经门户的 `ScreenCast`（`CreateSession`、`SelectSources`、`Start`、`OpenPipeWireRemote`）拿到 PipeWire 的描述符，再由 GStreamer 的 `pipewiresrc` 读成 BGRA，同摄像头的帧路径；录制按与 Windows 共用的 `FramePacer`（从 Windows 后端挪进 `Cis.Platform`）出帧，门户关掉会话时以 `StoppedByUser`、源没了以 `SourceClosed`、别的错误以 `Failed` 结束。门户没有 `ScreenCast` 或 GStreamer 读不了 PipeWire 时是 null。
      - 选什么由门户自己的对话框定：窗口只有大小，没有标题、应用和位置，`IsOwn` 总是 false，所以 `includeOwnWindows` 不起作用；是否带指针按门户的会话定一次，每次截取的 `ShowsCursor` 做不到。这些写在契约的 Linux 一段里。
@@ -1394,7 +1394,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 验证用户（`IPlatform.UserAuthentication`）：经 polkit，由桌面的验证 agent 在系统对话框里问密码，PAM 栈有 `pam_fprintd` 且 fprintd 有录入的手指时也能用指纹（平台加了 `Biometry.Fingerprint`）。
      - 不是 root 的应用不能往 polkit 的对话框里放自己的文字，所以原因在项目里声明（`CisAuthenticationReason`，名字和应用传的原文），`build/Cis.targets` 写出 `share/polkit-1/actions/<id>.policy`：每个原因一个 `<id>.authenticate.<名字>`（“<应用名> wants to <原因>.”），没声明的原因用通用的 `<id>.authenticate`，都是 `auth_self`、每次都问。只有包装进系统的应用有这些动作：从文件夹直接运行、在沙盒里运行时不能验证（`CanAuthenticate` 为 false）。只要生物识别时不可用（polkit 的对话框同时给密码，不说用了哪个，同 Windows）。
      - 能不能问、有没有指纹在启动时于平台的 system bus 连接上读（启动不等它，2026-12-22 改：原来与 logind、UPower 一起最多等一秒；启动前只等 logind 和 UPower），之后跟着 polkit 的 `Changed`、polkit 和 fprintd 的名字换主人重读，应用回到前台和读 `Biometry` 时在后台再读手指（fprintd 录入时不发信号）；属性从不在 UI 线程上等，第一次回答前读作不能，读到的变了就告知应用（`SystemEvent.UserAuthenticationChanged`）。运行结束时取消正在问的。
-     - 测试：私有 system bus 上扮演的 polkit 和 fprintd（20 项，含 polkitd 一直不回答时属性立即返回、问的在后台挂着），PAM 文件的读法；`CIS_POLKIT_APP_ID` 时对真实的 polkitd 用 `pkttyagent` 查：没有 agent、显示的原因、输错密码、问到一半取消。只能在真机上查的：GNOME、KDE 的验证对话框，真密码验证成功（虚拟机的用户没有密码），指纹。
+     - 测试：私有 system bus 上扮演的 polkit 和 fprintd（20 项，含 polkitd 一直不回答时属性立即返回、问的在后台挂着），PAM 文件的读法；`CIS_POLKIT_APP_ID` 时对真实的 polkitd 用 `pkttyagent` 查：没有 agent、显示的原因、输错密码、问到一半取消。只能在真机上查的：GNOME、KDE 的验证对话框，真密码验证成功（虚拟机的用户没有密码），指纹（GNOME 上的已查，见 2.4 末尾“真实 GNOME 桌面上的检查”）。
    - 自动更新（`IPlatform.Updates`）：发布的应用文件夹带 `cis-app.json`（标识、名字、版本、可执行文件；版本不是 1 到 3 段数字时构建失败）。更新是 `tar -czf` 打的应用文件夹，Linux 没有代码签名，所以必须给 feed 的 SHA-256、应用允许 `AllowAdHocSigned`。
      - 在应用旁只有本用户能进的隐藏文件夹里解包并检查：只有一个顶层文件夹，路径和链接（连同链接再指的链接）不出它，没有硬链接和特殊文件，去掉 setuid、setgid 和组、其他人的写位；同一个应用标识、同一处理器的程序。
      - 落盘后用 `renameat2` 的 `RENAME_EXCHANGE` 一步换上；文件系统不支持时两次改名，第二次失败就撤回第一次。应用退出后由 `/bin/sh` 跑的固定脚本（程序和参数只作位置参数，`exec "$@"`）从原路径再运行，下次运行清理旧文件夹。
@@ -1441,6 +1441,32 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 - 今天的 CI 上新见、已修的：`RenderLoopTests` 里在后端的等待中途关掉渲染循环，渲染线程还没取到帧时这一帧被跳过（改为帧画完再关）；Linux 的重启测试从子进程读 shell 的信号掩码，与 shell 等子进程时屏蔽信号竞争（改为 shell 用内建命令自己读，虚拟机上旧的 15 次失败一次、新的 40 次全过）；Linux 窗口测试里窗口的位置按 sway 画的标题栏下面读、触控板惯性的距离两边各留一成（速度由事件时间算出）。macOS CI 上 Books 拖动改大小的帧一成超过 8.82 毫秒（中位数 5.61，本机约 2）又出现一次，同上面那段说的慢机器。
 - Windows 的 Gallery 冒烟（JIT）有一次第一帧 5403 毫秒上屏（上限 5000）：启动等 Windows Hello 的第一次读取最多 1 秒，冷的 CI 机器上它的服务启动慢。现在启动不等（Windows、Linux 都是），能不能验证用户在变化时以 `SystemEvent.UserAuthenticationChanged` 告知应用，`Application.CanAuthenticateUser`、`Biometry` 可跟踪。
 - 虚拟机上 `Cis.Platform.Linux.Tests` 有一次测试进程以 139（段错误）结束，在全局快捷键门户的输出附近（2026-12-22，之后三次没有），原因没查到，再出现时取 core。
+
+真实 GNOME 桌面上的检查（2026-12-22 到 23，本机的 OrbStack 虚拟机：Fedora 44、GNOME 50 的 Mutter，llvmpipe；输入经 Mutter 的 RemoteDesktop 送给合成器）：
+- 查过、没问题的：
+  - 窗口的移动、最大化、贴边、系统菜单、改大小，菜单和子菜单，分数缩放（1.67），深浅色、强调色、文字大小随系统变。
+  - IBus 的拼音和 Mozc。与“文件”（Nautilus）互相拖放，与 GTK4 应用互通剪贴板和主选区。
+  - Orca 读复选框、单选、标签、表格、菜单、对话框、吐司、下拉框、菜单按钮、列表和树。
+  - 桌面项、程序坞的图标和角标、托盘（AppIndicator 扩展）和它的菜单、通知（显示、替换、收回、定时、按钮）、导出和打印的对话框、密钥环、阻止休眠、请求注意、在文件管理器里显示、开机启动、截屏（ScreenCast 门户的选择框）、polkit 的对话框（密码对和错）、全局快捷键的确认框、双击打开 EPUB、最近文档。
+  - 虚拟的摄像头和麦克风，七个应用的 walk。
+- 查出、已修的：
+  - 读屏：列表不说有几项（`setsize`）；打开命令菜单的按钮读作下拉框（新角色 `AccessibilityRole.MenuButton`）；下拉框的值读不出，第一次选择没告知。
+  - 媒体：摄像头在 UI 线程上打开会卡住窗口，向 PipeWire 要的格式也协商不出来；缺解码器时只说失败，现在说出缺哪个。
+  - 第一次运行时，向门户登记赶在桌面项写好之前，这次运行就用不上门户的服务。
+  - 全局快捷键：确认框里没有说明、不挂在窗口上，每次启动换了 id 又问一遍；用户拒绝后应用不知道（`IGlobalShortcut.Ended`）。
+  - 托盘的文字第一次不显示。中键粘贴不看 GNOME 的设置（`InputSettings.PastesPrimarySelection`）。
+  - 打印不照对话框里选的纸和方向（`PrintRequest.DocumentFor` 重新分页），任务名不是应用名。
+  - 自动操作的 `resize` 把画出来的标题栏也算进内容；吐司的按钮被长消息挤成两行。
+  - Flatpak 里单实例和托盘要的总线名字沙盒不给：单实例用应用 id 下的名字，托盘项用连接自己的名字（清单里要 `--talk-name=org.kde.StatusNotifierWatcher`）。
+- Flatpak（运行时 25.08）里查过：Todo 的启动、导出、打印、全局快捷键、角标、托盘、单实例、`cis-todo://` 链接；Gallery 的视频播放和摄像头的授权框。NativeAOT 发布的可执行文件要求 glibc 不低于构建它的系统，给 Flatpak 要在运行时对应的 SDK 里构建。
+- 还缺的：
+  - GNOME 上窗口没有阴影和圆角（GNOME 不给服务端装饰，自己画的标题栏外没有画这两样）。
+  - Flatpak 里摄像头授权后仍没有画面：门户只在自己的 PipeWire 连接（`Camera.OpenPipeWireRemote`）上给出摄像头，摄像头会话还不读它，启动时报错说明。
+- 没查的：
+  - KDE（KWin、Fcitx5、Dolphin、托盘）。
+  - 锁屏和解锁、真的睡眠、真的摄像头、触摸屏、触控板、数位笔、指纹、两个缩放不同的显示器、有 GPU 的机器。
+  - 浏览器拖进链接和图片，录成文件的录屏，打印对话框里的页码范围，Flatpak 里的废纸篓、阻止休眠、截图、通知和开机启动，AppImage 和 Snap。
+  - `setsize` 修好后没有再用 Orca 听一遍（测试查了 AT-SPI 上的值）。
 
 ## 阶段三：移动端
 
