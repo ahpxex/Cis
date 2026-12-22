@@ -43,6 +43,8 @@ internal sealed class ToastView : Flex
             _action.Click += () => _window.TakeToastAction(Toast);
             Watch(_action);
             Add(_action);
+            // The message wraps for want of room, not what can be done about it.
+            SetShrink(_action, 0);
         }
         _dismiss = new Button(new Secondary { new Icon { Source = Icons.Close, Size = 10 } })
         {
