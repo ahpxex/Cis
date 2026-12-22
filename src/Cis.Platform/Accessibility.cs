@@ -420,10 +420,11 @@ public interface IAccessibilityTree
     /// scrolled out of sight).
     /// </summary>
     /// <remarks>
-    /// The states of neither say so: <see cref="AccessibilityStates.Focused"/> stays the focused node's. A platform whose
-    /// assistive technology follows focus alone (UI Automation's) tells the item as the one with focus, or moving
-    /// among them would be silent; one whose lists keep focus (AppKit's) tells the control, and the item by its
-    /// selection. A change is told with <see cref="AccessibilityChanges.Focus"/> on the focused node.
+    /// The states of neither say so: <see cref="AccessibilityStates.Focused"/> stays the focused node's. Where assistive
+    /// technology follows focus (UI Automation, AT-SPI), the platform tells the item as the one with focus, or moving
+    /// among them would be silent. AppKit's lists, tables and tabs keep focus and tell the item by its being selected,
+    /// so there the item is told only where that wouldn't say it: a row the keys are on without its being selected, a
+    /// day of a calendar, a segment. A change is told with <see cref="AccessibilityChanges.Focus"/> on the focused node.
     /// </remarks>
     IAccessibilityNode? FocusedItem { get; }
 }

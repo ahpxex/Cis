@@ -103,7 +103,8 @@ public sealed partial class LinuxPlatform
         }
         catch (DBusException e)
         {
-            if (!_stopping) Log("There is no system bus, so the session counts as unlocked and the power as unknown", e);
+            // As in a sandbox that keeps it from the app: nothing failed that a stack trace would explain.
+            if (!_stopping) Log($"There is no system bus, so the session counts as unlocked and the power as unknown ({e.Message})");
             _systemBusStarted.TrySetResult(null);
             return;
         }

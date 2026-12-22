@@ -170,12 +170,8 @@ catch (Exception ex) when (ex is FormatException or IOException)
 
 if (script is null && rest[0] == "events") return await Events(socket, wait, rest);
 
-using var client = await AutomationClient.ConnectAsync(socket, wait);
-if (client is null)
-{
-    Console.Error.WriteLine($"cis-automate: nothing serves automation at {socket} (waited {wait.TotalSeconds:0} s): is the app running, allowing automation, with CIS_AUTOMATION set to this path?");
-    return 2;
-}
+using var client = await Connect(socket, wait);
+if (client is null) return 2;
 var failures = new List<string>();
 foreach (var (line, words, request) in commands)
 {
@@ -267,6 +263,21 @@ static bool IsCancel(string request)
     return json.RootElement.TryGetProperty("cancel", out var cancel) && cancel.ValueKind == JsonValueKind.True;
 }
 
+// Connects to the app at the socket; null, having said why, when it can't.
+static async Task<AutomationClient?> Connect(string socket, TimeSpan wait)
+{
+    try
+    {
+        if (await AutomationClient.ConnectAsync(socket, wait) is { } client) return client;
+        Console.Error.WriteLine($"cis-automate: nothing serves automation at {socket} (waited {wait.TotalSeconds:0} s): is the app running, allowing automation, with CIS_AUTOMATION set to this path?");
+    }
+    catch (UnauthorizedAccessException e)
+    {
+        Console.Error.WriteLine($"cis-automate: {e.Message}");
+    }
+    return null;
+}
+
 // Subscribes to events and prints them as they come (see the top of this file).
 static async Task<int> Events(string socket, TimeSpan wait, List<string> words)
 {
@@ -301,12 +312,8 @@ static async Task<int> Events(string socket, TimeSpan wait, List<string> words)
                 return 2;
         }
     }
-    using var client = await AutomationClient.ConnectAsync(socket, wait);
-    if (client is null)
-    {
-        Console.Error.WriteLine($"cis-automate: nothing serves automation at {socket} (waited {wait.TotalSeconds:0} s).");
-        return 2;
-    }
+    using var client = await Connect(socket, wait);
+    if (client is null) return 2;
     var subscribed = await client.SendAsync(AutomationScript.Request(["subscribe", $"events={kinds}"]));
     if (!subscribed.Ok)
     {

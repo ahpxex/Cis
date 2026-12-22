@@ -703,6 +703,63 @@ public class AtspiBridgeTests
         });
     }
 
+    /// <summary>
+    /// A control that is one stop for Tab keeps the keyboard while its keys move among what it holds: the item is told
+    /// as the one with focus, or Orca would say nothing of a day of a calendar or a row that isn't selected.
+    /// </summary>
+    [Fact]
+    public async Task The_item_the_keys_act_on_is_told_as_the_one_with_focus()
+    {
+        await using var rig = await AtspiRig.StartAsync();
+        var client = rig.Client;
+        var tree = rig.Window.FakeTree;
+        var calendar = tree.Add(new FakeNode(AccessibilityRole.Group, "Departure") { States = AccessibilityStates.Focusable | AccessibilityStates.Focused });
+        var first = calendar.Add(new FakeNode(AccessibilityRole.Button, "14 March"));
+        var second = calendar.Add(new FakeNode(AccessibilityRole.Button, "15 March"));
+        tree.FocusedNode = calendar;
+        tree.ItemNode = first;
+        var frame = await rig.FrameAsync();
+        var group = (await client.ChildrenAsync(frame))[0];
+        var days = await client.ChildrenAsync(group);
+        // What has focus can have it, though only the control takes it from the app.
+        Assert.Superset(Set(AtspiState.Focused, AtspiState.Focusable), (await client.StatesAsync(days[0])).ToHashSet());
+        Assert.DoesNotContain(AtspiState.Focused, await client.StatesAsync(group));
+        Assert.DoesNotContain(AtspiState.Focused, await client.StatesAsync(days[1]));
+        await rig.ListenAsync("object:state-changed:focused");
+
+        await Move(second);
+        Assert.Equal([("StateChanged", "focused", 0, days[0].Path), ("StateChanged", "focused", 1, days[1].Path)], Told(client));
+        Assert.Contains(AtspiState.Focused, await client.StatesAsync(days[1]));
+        Assert.DoesNotContain(AtspiState.Focused, await client.StatesAsync(days[0]));
+
+        // A row scrolled out of sight has no node: the control itself has focus.
+        client.Events.Clear();
+        await Move(null);
+        Assert.Equal([("StateChanged", "focused", 0, days[1].Path), ("StateChanged", "focused", 1, group.Path)], Told(client));
+
+        client.Events.Clear();
+        await Move(first);
+        client.Events.Clear();
+        await rig.OnUi(() =>
+        {
+            rig.Window.IsActive = false;
+            rig.Bridge.OnWindowChanged(rig.Window);
+        });
+        await rig.SyncAsync();
+        Assert.Equal([("StateChanged", "focused", 0, days[0].Path)], Told(client));
+        Assert.DoesNotContain(AtspiState.Focused, await client.StatesAsync(days[0]));
+
+        async Task Move(FakeNode? item)
+        {
+            await rig.OnUi(() =>
+            {
+                tree.ItemNode = item;
+                rig.Bridge.Notify(rig.Window, calendar, AccessibilityChanges.Focus);
+            });
+            await rig.SyncAsync();
+        }
+    }
+
     [Fact]
     public async Task A_registry_that_cant_say_what_is_listened_for_is_sent_every_event()
     {

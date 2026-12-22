@@ -150,6 +150,7 @@ public sealed class InspectorTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "Timed")] // It times the highlighting, which a machine busy with other tests holds up.
     public void Hovering_highlights_in_the_app_at_once_though_its_window_never_settles()
     {
         _devTools.Await(() => Find("Button", "Add") is not null);

@@ -1084,6 +1084,27 @@ public sealed class AutomationServerTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// A client run as an administrator reaches an app of the same user that isn't: its pipe is owned by the user, not
+    /// by the Administrators group that owns what this process makes. (Not run as one, the two owners are the same.)
+    /// </summary>
+    [Fact(Skip = "Only Windows serves through a pipe, whose owner a client checks.", SkipUnless = nameof(IsWindows))]
+    public void A_client_run_as_an_administrator_reaches_the_users_app_that_isnt()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        var security = new PipeSecurity();
+        security.SetOwner(identity.User!);
+        security.AddAccessRule(new PipeAccessRule(identity.User!, PipeAccessRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+        var name = PrivateChannel.NewPipeName();
+        using var app = NamedPipeServerStreamAcl.Create(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, security);
+        File.WriteAllText(SocketPath, name);
+        using var channel = PrivateChannel.TryConnect(SocketPath);
+        Assert.NotNull(channel);
+    }
+
+    public static bool IsWindows => OperatingSystem.IsWindows();
+
     /// <summary>Lets other users into <paramref name="folder"/>: group read and enter on Unix, everyone on Windows.</summary>
     internal static void OpenToOthers(string folder)
     {

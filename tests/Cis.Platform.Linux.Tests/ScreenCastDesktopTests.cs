@@ -1,7 +1,5 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Globalization;
-using System.Text.Json;
 using Cis.Interop.Linux;
 using Cis.Interop.Linux.Tests;
 
@@ -88,17 +86,17 @@ public sealed class ScreenCastDesktopTests
     private sealed class CastingDesktop : IDisposable
     {
         private const string BackendName = "org.freedesktop.impl.portal.desktop.cistest";
-        private const string PipeWireRemote = "cis-screencast";
 
         private static readonly string[] s_portalPaths = ["/usr/libexec/xdg-desktop-portal", "/usr/lib/xdg-desktop-portal", "/usr/lib/xdg-desktop-portal/xdg-desktop-portal"];
 
         private readonly string _directory;
-        private readonly List<KeptProcess> _processes = [];
-        private KeptProcess? _source;
+        private readonly PrivatePipeWire _pipeWire;
+        private KeptProcess? _portal;
 
         private CastingDesktop(string directory, PrivateBus bus)
         {
             _directory = directory;
+            _pipeWire = new PrivatePipeWire(directory, bus);
             Bus = bus;
         }
 
@@ -112,11 +110,7 @@ public sealed class ScreenCastDesktopTests
         public static async Task<CastingDesktop> StartAsync()
         {
             var portal = Array.Find(s_portalPaths, File.Exists);
-            var missing = portal is null ? "xdg-desktop-portal isn't installed (looked in " + string.Join(", ", s_portalPaths) + ")"
-                : Array.Find(["pipewire", "wireplumber", "pw-dump", "gst-launch-1.0"], program => LinuxPrograms.Find(program) is null) is { } program ? program + " isn't installed"
-                : !GStreamer.TryInitialize(out var why) ? why
-                : !Gst.HasElement("pipewiresrc") || !Gst.HasElement("pipewiresink") ? "GStreamer's PipeWire elements (pipewiresrc, pipewiresink) aren't installed"
-                : null;
+            var missing = portal is null ? "xdg-desktop-portal isn't installed (looked in " + string.Join(", ", s_portalPaths) + ")" : PrivatePipeWire.Missing();
             if (missing is not null)
             {
                 if (Environment.GetEnvironmentVariable("CIS_REQUIRE_SCREENCAST") == "1") Assert.Fail($"{missing}, and CIS_REQUIRE_SCREENCAST is set.");
@@ -139,9 +133,8 @@ public sealed class ScreenCastDesktopTests
 
         private async Task StartAsync(string portal)
         {
-            foreach (var name in (ReadOnlySpan<string>)["runtime", "pipewire", "state", "portals", "config/xdg-desktop-portal"])
+            foreach (var name in (ReadOnlySpan<string>)["portals", "config/xdg-desktop-portal"])
                 Directory.CreateDirectory(Path.Combine(_directory, name));
-            File.SetUnixFileMode(Path.Combine(_directory, "runtime"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             await File.WriteAllTextAsync(Path.Combine(_directory, "portals", "cistest.portal"), $"""
                 [portal]
                 DBusName={BackendName}
@@ -154,74 +147,23 @@ public sealed class ScreenCastDesktopTests
                 org.freedesktop.impl.portal.ScreenCast=cistest
                 """, TestContext.Current.CancellationToken);
 
-            _processes.Add(KeptProcess.Start("pipewire", [], Variables()));
-            await Until(() => File.Exists(Path.Combine(_directory, "pipewire", PipeWireRemote)), "PipeWire's socket");
-            _processes.Add(KeptProcess.Start("wireplumber", [], Variables()));
-            StartSource();
-            Node = await FindNodeAsync("cis-test-screen");
+            await _pipeWire.StartAsync();
+            // R 0x33, G 0x66, B 0xCC, 320 × 200 at 30 pictures a second.
+            _pipeWire.StartSource("cis-test-screen", 0xFF3366CC);
+            Node = await _pipeWire.FindNodeAsync("cis-test-screen");
             Backend = await FakeScreenCastBackend.StartAsync(Bus, BackendName, Node);
-            _processes.Add(KeptProcess.Start(portal, [], Variables()));
-            await Until(() => NameHasOwner(PortalRequest.PortalName), "the portal to own its name");
-        }
-
-        /// <summary>Shares a source of one color (R 0x33, G 0x66, B 0xCC), 320 × 200 at 30 pictures a second, as a node named <c>cis-test-screen</c>.</summary>
-        private void StartSource()
-        {
-            _source = KeptProcess.Start("gst-launch-1.0",
-            [
-                "-q", "videotestsrc", "is-live=true", "pattern=solid-color", "foreground-color=0xff3366cc", "!",
-                "video/x-raw,format=BGRx,width=320,height=200,framerate=30/1", "!",
-                "pipewiresink", "mode=provide", "stream-properties=p,media.class=Video/Source,node.name=cis-test-screen",
-            ], Variables());
+            _portal = KeptProcess.Start(portal, [], Variables());
+            await PrivatePipeWire.Until(() => NameHasOwner(PortalRequest.PortalName), "the portal to own its name");
         }
 
         /// <summary>Stops the shared source: its node goes away.</summary>
-        public void StopSource()
-        {
-            _source?.Dispose();
-            _source = null;
-        }
+        public void StopSource() => _pipeWire.StopSource("cis-test-screen");
 
-        private Dictionary<string, string> Variables() => new()
+        private Dictionary<string, string> Variables() => new(_pipeWire.Variables())
         {
-            ["DBUS_SESSION_BUS_ADDRESS"] = Bus.Address,
-            ["XDG_RUNTIME_DIR"] = Path.Combine(_directory, "runtime"),
-            ["XDG_CONFIG_HOME"] = Path.Combine(_directory, "config"),
-            ["XDG_STATE_HOME"] = Path.Combine(_directory, "state"),
             ["XDG_DESKTOP_PORTAL_DIR"] = Path.Combine(_directory, "portals"),
             ["XDG_CURRENT_DESKTOP"] = "cistest",
-            ["PIPEWIRE_RUNTIME_DIR"] = Path.Combine(_directory, "pipewire"),
-            ["PIPEWIRE_REMOTE"] = PipeWireRemote,
-            ["PIPEWIRE_CORE"] = PipeWireRemote,
         };
-
-        /// <summary>The id of the node named <paramref name="name"/>, once PipeWire lists it (<c>pw-dump</c>).</summary>
-        private async Task<uint> FindNodeAsync(string name)
-        {
-            uint? found = null;
-            await Until(() =>
-            {
-                var start = new ProcessStartInfo("pw-dump") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-                foreach (var (key, value) in Variables()) start.Environment[key] = value;
-                using var dump = Process.Start(start)!;
-                var json = dump.StandardOutput.ReadToEnd();
-                dump.WaitForExit();
-                if (dump.ExitCode != 0 || json.Length == 0) return false;
-                using var objects = JsonDocument.Parse(json);
-                foreach (var item in objects.RootElement.EnumerateArray())
-                {
-                    if (item.TryGetProperty("type", out var type) && type.GetString() == "PipeWire:Interface:Node"
-                        && item.TryGetProperty("info", out var info) && info.TryGetProperty("props", out var props)
-                        && props.TryGetProperty("node.name", out var nodeName) && nodeName.GetString() == name)
-                    {
-                        found = item.GetProperty("id").GetUInt32();
-                        return true;
-                    }
-                }
-                return false;
-            }, $"PipeWire's node {name}");
-            return found!.Value;
-        }
 
         private bool NameHasOwner(string name)
         {
@@ -231,69 +173,14 @@ public sealed class ScreenCastDesktopTests
             return connection.CallAsync(call, static reply => reply.GetReader().ReadBoolean()).GetAwaiter().GetResult();
         }
 
-        private static async Task Until(Func<bool> condition, string what)
-        {
-            var deadline = DateTime.UtcNow + Waits.Timeout;
-            while (!condition())
-            {
-                if (DateTime.UtcNow > deadline) Assert.Fail($"Waited {Waits.Timeout.TotalSeconds:0} seconds for {what}.");
-                await Task.Delay(50, TestContext.Current.CancellationToken);
-            }
-        }
-
         public void Dispose()
         {
-            StopSource();
             // The portal first, then what it talks to.
-            for (var i = _processes.Count - 1; i >= 0; i--) _processes[i].Dispose();
+            _portal?.Dispose();
+            _pipeWire.Dispose();
             Backend?.Dispose();
             Bus.Dispose();
             Directory.Delete(_directory, recursive: true);
-        }
-    }
-
-    /// <summary>
-    /// A program run under a shell that holds it: the shell's standard input is a pipe from the test process, and when
-    /// that closes (disposed, or the process dying) the shell stops the program by its process ID and waits for it.
-    /// </summary>
-    private sealed class KeptProcess : IDisposable
-    {
-        private const string Keeper = """
-            "$0" "$@" >/dev/null 2>&1 &
-            program=$!
-            read -r _
-            kill "$program" 2>/dev/null
-            wait "$program"
-            """;
-
-        private readonly Process _keeper;
-
-        private KeptProcess(Process keeper) => _keeper = keeper;
-
-        public static KeptProcess Start(string program, string[] arguments, Dictionary<string, string> environment)
-        {
-            var start = new ProcessStartInfo("/bin/sh") { RedirectStandardInput = true, UseShellExecute = false };
-            start.ArgumentList.Add("-c");
-            start.ArgumentList.Add(Keeper);
-            start.ArgumentList.Add(LinuxPrograms.Find(program) ?? program);
-            foreach (var argument in arguments) start.ArgumentList.Add(argument);
-            foreach (var (key, value) in environment) start.Environment[key] = value;
-            return new KeptProcess(Process.Start(start) ?? throw new InvalidOperationException($"The shell to run {program} in didn't start."));
-        }
-
-        public void Dispose()
-        {
-            if (!_keeper.HasExited)
-            {
-                _keeper.StandardInput.Close();
-                if (!_keeper.WaitForExit(TimeSpan.FromSeconds(10)))
-                {
-                    // Only the shell and the program it started: the process tree of the one this started.
-                    _keeper.Kill(entireProcessTree: true);
-                    _keeper.WaitForExit();
-                }
-            }
-            _keeper.Dispose();
         }
     }
 

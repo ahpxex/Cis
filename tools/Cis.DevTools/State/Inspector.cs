@@ -290,6 +290,7 @@ public sealed class Inspector : IDisposable
 
     private async Task RunAsync()
     {
+        string? refused = null;
         while (!_closing.IsCancellationRequested)
         {
             AutomationClient? client;
@@ -301,7 +302,15 @@ public sealed class Inspector : IDisposable
             {
                 return;
             }
+            catch (UnauthorizedAccessException e)
+            {
+                // Windows: the app runs as an administrator, which DevTools doesn't, and restarting it may change that.
+                if (refused != e.Message) Console.Note(_now(), refused = e.Message);
+                client = null;
+                await Task.Delay(TimeSpan.FromSeconds(2));
+            }
             if (client is null) continue;
+            refused = null;
             var connection = ++_connection;
             _client = client;
             Connection.Value = ConnectionState.Connected;

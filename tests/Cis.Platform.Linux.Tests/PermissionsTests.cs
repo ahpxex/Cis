@@ -28,7 +28,7 @@ public sealed class PermissionsTests
             Assert.Equal(PermissionStatus.Granted, await desktop.Ui.Run(() => permissions.RequestAsync(kind)));
         }
         Assert.DoesNotContain(portal.Calls, call => call.Method == "AccessCamera");
-        Assert.False(permissions.CameraBehindPortal);
+        Assert.False(await desktop.Ui.Run(() => permissions.HasPortalCameras));
     }
 
     [Fact]
@@ -57,7 +57,8 @@ public sealed class PermissionsTests
             Assert.Equal(expected, (await host.ServicesAsync()).CameraPermission);
             using var permissions = new LinuxPermissions(host, app);
             Assert.Equal(expected, await desktop.Ui.Run(() => permissions.Status(PermissionKind.Camera)));
-            Assert.True(permissions.CameraBehindPortal);
+            // Only then are the cameras the portal's to show.
+            Assert.Equal(expected == PermissionStatus.Granted, await desktop.Ui.Run(() => permissions.HasPortalCameras));
             // What the portal doesn't keep stays granted.
             Assert.Equal(PermissionStatus.Granted, await desktop.Ui.Run(() => permissions.Status(PermissionKind.Microphone)));
             Assert.Equal(PermissionStatus.Granted, await desktop.Ui.Run(() => permissions.Status(PermissionKind.ScreenRecording)));
@@ -181,10 +182,7 @@ public sealed class PermissionsTests
     }
 
     private static Task<FakeDesktopPortal> CameraPortalAsync(PrivateBus bus) => FakeDesktopPortal.StartAsync(bus,
-        new FakePortalInterface(PortalInterfaces.Camera, 1, new FakePortalMethod("AccessCamera", "a{sv}"))
-        {
-            Properties = new Dictionary<string, DBusValue> { ["IsCameraPresent"] = DBusValue.Boolean(true) },
-        });
+        new FakePortalInterface(PortalInterfaces.Camera, 1, new FakePortalMethod("AccessCamera", "a{sv}")));
 
     /// <summary>Tells the store's change of the camera's entry until the app's status reads <paramref name="expected"/>.</summary>
     private static async Task ChangedUntilAsync(DesktopFixture desktop, LinuxPermissions permissions, FakePermissionStore store, PermissionStatus expected,

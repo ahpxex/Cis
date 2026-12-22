@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Cis.Graphics;
 using Cis.Interop.Linux;
 using Cis.Threading;
+using Microsoft.Win32.SafeHandles;
 
 namespace Cis.Platform.Linux;
 
@@ -21,7 +22,9 @@ namespace Cis.Platform.Linux;
 /// <para>
 /// So a session runs from the moment it is started, and its pictures come once the camera gives them. A camera that
 /// can't be opened (another app holds it, it isn't connected), an error, or the stream's end (the camera unplugged)
-/// stops the session: the app is told, with GStreamer's reason, in posted work.
+/// stops the session: the app is told, with GStreamer's reason, in posted work. PipeWire itself ending (restarted while
+/// the camera shows) is the exception: <c>pipewiresrc</c> says nothing of it, so the last picture stays until the app
+/// starts the camera again.
 /// </para>
 /// <para>
 /// Disposing it stops the writes at once: each picture is written under a lock, checking first whether the session
@@ -54,6 +57,9 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
     private nint _pipeline;
     private nint _sink;
     private GstBusWatch? _watch;
+    // Where a sandboxed app's camera is read (null for one the device monitor lists). Open for as long as the pipeline
+    // is: GStreamer's PipeWire plugin knows its connection by the descriptor's number, which another would be given.
+    private SafeFileHandle? _connection;
     // Under the gate.
     private bool _stopped;
     private bool _disposed;
@@ -89,23 +95,23 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
     /// <summary>
     /// Starts showing <paramref name="camera"/> in <paramref name="target"/>; its source is the camera's unless
     /// <paramref name="source"/> gives another (a test's description of a file's, as a machine without a camera can't
-    /// check the session otherwise). The app's permission is checked before (<see cref="LinuxMedia.StartCamera"/>).
+    /// check the session otherwise); a sandboxed app's camera is read on a connection of <paramref name="portal"/>'s. The app's permission is checked before (<see cref="LinuxMedia.StartCamera"/>).
     /// </summary>
-    internal static LinuxCameraSession Start(Dispatcher dispatcher, VideoSurface target, CameraDevice camera, Func<CameraDevice, string>? source)
+    internal static LinuxCameraSession Start(Dispatcher dispatcher, VideoSurface target, CameraDevice camera, PortalCameras? portal, Func<CameraDevice, string>? source)
     {
         var session = new LinuxCameraSession(dispatcher, target, camera);
-        dispatcher.Observe(s_pipelines.Value.Run(_ => session.OpenOrTell(source)));
+        dispatcher.Observe(s_pipelines.Value.Run(_ => session.OpenOrTell(portal, source)));
         return session;
     }
 
     // On the pipelines' thread: opens the camera, or tells the app why it can't be.
-    private void OpenOrTell(Func<CameraDevice, string>? source)
+    private void OpenOrTell(PortalCameras? portal, Func<CameraDevice, string>? source)
     {
         // Stopped before its turn came: the camera never turns on.
         if (!IsRunning) return;
         try
         {
-            Open(source);
+            Open(portal, source);
         }
         catch (InvalidOperationException e)
         {
@@ -114,7 +120,7 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
         }
     }
 
-    private void Open(Func<CameraDevice, string>? describeSource)
+    private void Open(PortalCameras? portal, Func<CameraDevice, string>? describeSource)
     {
         // One description, so that the parser links decodebin's output as it comes.
         if (describeSource is not null)
@@ -123,8 +129,8 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
         }
         else
         {
-            var source = LinuxCameras.CreateSource(Camera);
-            if (source == 0) throw new InvalidOperationException($"The camera \"{Camera.Name}\" isn't connected.");
+            var source = LinuxCameras.CreateSource(Camera, portal, out _connection, out var why);
+            if (source == 0) throw new InvalidOperationException($"The camera \"{Camera.Name}\" isn't connected{(why is null ? "" : $" ({why})")}.");
             try
             {
                 _pipeline = Gst.ParsePipeline($"capsfilter name=pictures caps=\"{PictureCaps}\" ! {ConvertDescription}");
@@ -180,6 +186,8 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
         if (_sink != 0) GStreamer.gst_object_unref(_sink);
         if (_pipeline != 0) GStreamer.gst_object_unref(_pipeline);
         _sink = _pipeline = 0;
+        _connection?.Dispose();
+        _connection = null;
     }
 
     // A picture came (on the streaming thread): copied into the surface, unless the session stopped.

@@ -31,7 +31,7 @@ internal sealed partial class AtspiBridge
             Removed(win, node);
             return;
         }
-        if ((changes & AccessibilityChanges.Focus) != 0) Focus(win, node);
+        if ((changes & AccessibilityChanges.Focus) != 0) Focus(win);
         if ((changes & AccessibilityChanges.Layout) != 0) Relayout(win);
         if (node is null)
         {
@@ -97,7 +97,7 @@ internal sealed partial class AtspiBridge
         {
             Emit(win, Atspi.WindowEventInterface, window.IsActive ? "Activate" : "Deactivate", "", 0, 0, "");
         }
-        if (activated && win.TreeRead) Focus(win, window.IsActive ? window.Tree?.Focused : null);
+        if (activated && win.TreeRead) Focus(win);
     }
 
     // ---- notices ----------------------------------------------------------------------------------------------
@@ -123,11 +123,11 @@ internal sealed partial class AtspiBridge
         foreach (var (_, win) in _windows) Sweep(win);
     }
 
-    /// <summary>Focus moved to <paramref name="node"/> (to none when null): the node told focused before isn't, the new one is.</summary>
-    private void Focus(AtspiWindowObject win, IAccessibilityNode? node)
+    /// <summary>Focus moved, or the keys to another item where it is (<see cref="FocusNode"/>): the node told focused before isn't, the new one is.</summary>
+    private void Focus(AtspiWindowObject win)
     {
         var told = win.Focused;
-        var now = node is not null && node.IsAlive && win.Window.IsActive ? Meet(win, node) : null;
+        var now = FocusNode(win) is { } node ? Meet(win, node) : null;
         if (told == now) return;
         win.Focused = now;
         var focusedWanted = Wants(ObjectEvents, StateChangedType, "focused");

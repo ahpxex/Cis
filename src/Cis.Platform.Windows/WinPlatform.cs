@@ -20,13 +20,12 @@ namespace Cis.Platform.Windows;
 /// runs (its signals among it), belongs to that thread. It must also be a single-threaded COM apartment, as OLE drag
 /// and drop, the clipboard, the file dialogs and the text services need, and .NET makes a program's main thread a
 /// multithreaded one unless <c>Main</c> says <c>[STAThread]</c>, which top-level statements can't. The runtime lets
-/// go of that apartment when asked, so <see cref="Run"/> makes the thread a single-threaded one for the run and puts it
-/// back after; a thread whose apartment something else chose (native code that initialized COM on it) can't be
-/// changed, and <see cref="Run"/> says so rather than running the app elsewhere. Putting it back takes COM off the
-/// thread, which only works when nothing else still holds it: Windows' input method initializes COM on the thread when
-/// a window is activated and normally undoes that when the thread's last window closes, but on Windows Server it now
-/// and then doesn't, and the thread then stays a single-threaded apartment (a later <see cref="Run"/> on it is
-/// fine with that).
+/// go of that apartment when asked, so <see cref="Run"/> makes the thread a single-threaded one; a thread whose
+/// apartment something else chose (native code that initialized COM on it) can't be changed, and <see cref="Run"/> says
+/// so rather than running the app elsewhere. The thread stays a single-threaded apartment after the run, as one marked
+/// <c>[STAThread]</c> does: UI Automation keeps what it made for a thread's providers for as long as the thread lives,
+/// and with the apartment that belongs to gone, clients find every window of a later run on the thread empty (seen with
+/// Narrator running; <c>UiaDisconnectAllProviders</c> doesn't make it forget).
 /// </para>
 /// <para>
 /// Exceptions never cross into the system. One thrown by the application into the platform (from a window's message,
@@ -120,7 +119,7 @@ public sealed partial class WinPlatform : IPlatform
 
     /// <summary>
     /// Runs <paramref name="application"/> on the calling thread until its last view closed (the user closed the
-    /// windows, or the application disposed them), the thread a single-threaded COM apartment meanwhile (see the
+    /// windows, or the application disposed them), the thread a single-threaded COM apartment from then on (see the
     /// remarks). Once it returned, it may be called again.
     /// </summary>
     /// <exception cref="InvalidOperationException">
@@ -144,19 +143,11 @@ public sealed partial class WinPlatform : IPlatform
                 + "(something else initialized COM on it). Call Run from the program's main thread, or mark Main [STAThread].");
         }
         var platform = new WinPlatform(application);
-        try
-        {
-            platform.RunOnThisThread();
-        }
-        finally
-        {
-            // Back to the apartment the thread had, for what the program does after the run.
-            Restore(thread, apartment);
-        }
+        platform.RunOnThisThread();
         platform._failure?.Throw();
     }
 
-    /// <summary>Puts the thread back in the apartment it was in before <see cref="Run"/>, if it was changed.</summary>
+    /// <summary>Puts the thread, which can't be a single-threaded apartment, back in the one it was in before <see cref="Run"/>.</summary>
     private static void Restore(Thread thread, ApartmentState apartment)
     {
         if (thread.GetApartmentState() == apartment || !thread.TrySetApartmentState(ApartmentState.Unknown) || apartment == ApartmentState.Unknown) return;

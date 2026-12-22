@@ -183,8 +183,17 @@ internal sealed partial class AtspiBridge
     {
         if (window.TreeRead) return;
         window.TreeRead = true;
-        if (window.Window.IsActive && window.Window.Tree?.Focused is { IsAlive: true } focused) window.Focused = Meet(window, focused);
+        if (FocusNode(window) is { } focused) window.Focused = Meet(window, focused);
     }
+
+    /// <summary>
+    /// The node that has focus as AT-SPI tells it, in a window with the keyboard: the item the keys act on in a control
+    /// that is one stop for Tab (<see cref="IAccessibilityTree.FocusedItem"/>), as GTK's lists focus their rows, else
+    /// the focused node. Orca follows focus and, in a list, a tree or a tab bar, what is chosen: moving among items
+    /// without choosing them (the days of a calendar, a list's rows with Control) would be silent told as the control's.
+    /// </summary>
+    private static IAccessibilityNode? FocusNode(AtspiWindowObject window) =>
+        window.Window.IsActive && window.Window.Tree is { } tree && (tree.FocusedItem ?? tree.Focused) is { IsAlive: true } node ? node : null;
 
     /// <summary>Notes the children assistive technology is being told, to tell later what changed among them.</summary>
     internal static void TellChildren(AtspiObject obj, List<IAccessibilityNode> children)
@@ -273,7 +282,7 @@ internal sealed partial class AtspiBridge
     internal static ulong StatesOf(AtspiObject obj) => obj switch
     {
         AtspiWindowObject window => WindowStates(window),
-        AtspiNodeObject node => AtspiRoles.StatesOf(node.Node, node.Window.Window.IsActive, IsShowing(node)),
+        AtspiNodeObject node => AtspiRoles.StatesOf(node.Node, ReferenceEquals(FocusNode(node.Window), node.Node), IsShowing(node)),
         _ => 0,
     };
 

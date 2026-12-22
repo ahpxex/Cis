@@ -344,6 +344,10 @@ internal static unsafe partial class GStreamer
     [LibraryImport(Library)]
     public static partial GLib.List* gst_device_monitor_get_devices(nint monitor);
 
+    /// <summary>Whether the device is of every class named (<c>Video/Source</c>).</summary>
+    [LibraryImport(Library)]
+    public static partial int gst_device_has_classes(nint device, byte* classes);
+
     /// <summary>The device's name as the system shows it, the caller's (<see cref="GLib.g_free"/>).</summary>
     [LibraryImport(Library)]
     public static partial byte* gst_device_get_display_name(nint device);

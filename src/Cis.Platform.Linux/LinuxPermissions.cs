@@ -61,10 +61,10 @@ internal sealed class LinuxPermissions : IPermissions, IDisposable
     private bool CameraIsThePortals => _host.IsSandboxed && Services.Camera is not null;
 
     /// <summary>
-    /// Whether a sandboxed app that sees no camera may have one behind the portal: the portal says the system has one,
-    /// and the app reaches it only through the portal's PipeWire connection (see <see cref="LinuxMedia"/>).
+    /// Whether the app reaches the cameras on the portal's PipeWire connection now (<see cref="PortalCameras"/>): it is
+    /// sandboxed, and the user allowed it the camera. On the UI thread.
     /// </summary>
-    public bool CameraBehindPortal => CameraIsThePortals && Services.IsCameraPresent;
+    public bool HasPortalCameras => CameraIsThePortals && Read(PermissionKind.Camera) == PermissionStatus.Granted;
 
     /// <inheritdoc/>
     public PermissionStatus Status(PermissionKind permission)

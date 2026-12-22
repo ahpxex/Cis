@@ -386,7 +386,7 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
             var reply = await client.SendAsync("""{"command": "windows", "settle": 0}""").ConfigureAwait(false);
             return reply.Ok && reply.Text is { } text && !text.StartsWith("No windows", StringComparison.Ordinal) ? text : null;
         }
-        catch (Exception e) when (e is IOException or System.Net.Sockets.SocketException)
+        catch (Exception e) when (e is IOException or System.Net.Sockets.SocketException or UnauthorizedAccessException)
         {
             return null;
         }
@@ -408,6 +408,11 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
                 await Task.Delay(100).ConfigureAwait(false);
             }
             return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // It runs as an administrator, which this process doesn't.
+            return false;
         }
         catch (Exception e) when (e is IOException or System.Net.Sockets.SocketException or ObjectDisposedException)
         {

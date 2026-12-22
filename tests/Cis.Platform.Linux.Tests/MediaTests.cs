@@ -266,7 +266,7 @@ public sealed class MediaTests
     public void Cameras_are_listed_once_each_built_in_first()
     {
         RequireGStreamer();
-        var cameras = LinuxCameras.Discover();
+        var cameras = LinuxCameras.Discover(portal: null, out _);
         Assert.Equal(cameras.Count, cameras.Select(camera => camera.Id).Distinct().Count());
         Assert.All(cameras, camera => Assert.False(string.IsNullOrWhiteSpace(camera.Name)));
         Assert.Equal(cameras.OrderBy(camera => camera.IsExternal), cameras);
@@ -883,7 +883,9 @@ public sealed class MediaTests
 
     // ---- the tests' own --------------------------------------------------------------------------------------
 
-    private static LinuxMedia CreateMedia(UiThread ui) => LinuxMedia.TryCreate(() => ui.Dispatcher, static _ => PermissionStatus.Granted, static () => false, out var why) ?? throw new InvalidOperationException(why);
+    private static LinuxMedia CreateMedia(UiThread ui) =>
+        LinuxMedia.TryCreate(() => ui.Dispatcher, static _ => PermissionStatus.Granted, static () => false,
+            new PortalCameras(static () => throw new InvalidOperationException("Nothing here asks the portal.")), out var why) ?? throw new InvalidOperationException(why);
 
     private static void RequireClip()
     {
@@ -1005,7 +1007,7 @@ public sealed class MediaTests
         $"{player.State} at {player.Position} of {player.Duration}{(player.Error is { } error ? $" ({error})" : "")}";
 
     // A picture taken to look at, let go without a scene: no renderer holds it.
-    private static void ReleaseFrame(VideoFrame frame)
+    internal static void ReleaseFrame(VideoFrame frame)
     {
         var recycler = new Recycler();
         new DrawingContext(recycler).Release(frame);

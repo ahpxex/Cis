@@ -385,6 +385,7 @@ internal sealed unsafe class GLBackend : IGpuBackend
             GL.glProgramUniform2f(program, Shaders.TargetSizeUniform, width, height);
             GL.glProgramUniform1i(program, Shaders.FlipRowsUniform, entry.IsDrawable ? 1 : 0);
         }
+        GL.glProgramUniform1f(_device.ReplacingProgram, Shaders.CornerRadiusUniform, entry.IsDrawable ? _presenter!.CornerRadius : 0);
         // The vertex stage reads each instance's bounds and offset as attributes, one element per instance; the
         // fragment stage reads the whole instance and the clip nodes from storage blocks over the same bytes.
         if (_instanceBytes > 0)

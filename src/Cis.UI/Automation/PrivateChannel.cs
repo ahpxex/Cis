@@ -22,7 +22,9 @@ namespace Cis.UI.Automation;
 /// </para>
 /// <para>
 /// On Windows it is a named pipe that only the current user may open (<see cref="PipeOptions.CurrentUserOnly"/>: the
-/// pipe's access list holds the user alone, and a client checks that the pipe is the user's before it sends anything).
+/// pipe's access list holds the user alone), and a client checks that the pipe is the user's before it sends anything.
+/// The user's are those of their runs as an administrator too, whose pipes the Administrators group owns: a client run
+/// as an administrator reaches an app that isn't (only the other way round does the system refuse).
 /// Pipe access control is documented; whether connecting to a Windows AF_UNIX socket checks the socket file's access
 /// list isn't, so the sockets aren't used there. Pipes share one namespace with every user on the machine, so the name
 /// is random, never derived from the path: one another user could work out, they could make first, and the app could
@@ -53,7 +55,7 @@ internal static class PrivateChannel
     private static readonly SearchValues<char> s_lowerHex = SearchValues.Create("0123456789abcdef");
 
     /// <summary>A new pipe name for a channel on Windows: random, so no other user can know it before it is served.</summary>
-    private static string NewPipeName() => PipePrefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(PipeRandomChars / 2));
+    internal static string NewPipeName() => PipePrefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(PipeRandomChars / 2));
 
     /// <summary>
     /// The named pipe the channel at <paramref name="path"/> is served on, on Windows, from the file there; null when
@@ -107,18 +109,31 @@ internal static class PrivateChannel
     }
 
     /// <summary>Connects to the channel at <paramref name="path"/>, or null when nothing serves there now.</summary>
-    /// <exception cref="UnauthorizedAccessException">On Windows: the pipe there isn't the user's.</exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// On Windows: the pipe there isn't the user's, or is one of theirs run as an administrator, which this process isn't.
+    /// </exception>
     public static async Task<Stream?> TryConnectAsync(string path, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(path);
         if (OperatingSystem.IsWindows())
         {
             if (ReadPipeName(path) is not { } name) return null;
-            var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            // PipeOptions.CurrentUserOnly would compare the pipe's owner with this process's default owner alone, the
+            // Administrators group for one run as an administrator, and so refuse the user's own apps (IsUsers does it
+            // instead). The server learns nothing it could act as this process with.
+            var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Anonymous);
             try
             {
                 // A server always keeps an instance waiting, so a pipe that exists takes the connection at once.
-                await pipe.ConnectAsync(s_connectTime, cancellation).ConfigureAwait(false);
+                try
+                {
+                    await pipe.ConnectAsync(s_connectTime, cancellation).ConfigureAwait(false);
+                }
+                catch (UnauthorizedAccessException e)
+                {
+                    throw new UnauthorizedAccessException($"What serves at '{path}' doesn't let this process in: it runs as an administrator, which this process doesn't, or is another user's.", e);
+                }
+                if (!IsUsers(pipe)) throw new UnauthorizedAccessException($"What serves at '{path}' is another user's.");
                 return pipe;
             }
             catch (Exception e) when (e is TimeoutException or IOException)
@@ -149,6 +164,17 @@ internal static class PrivateChannel
             socket.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="pipe"/> was made by the user this process runs as: owned by them, or by this process's
+    /// default owner (the Administrators group for one run as an administrator, as is a pipe made by such a process).
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static bool IsUsers(NamedPipeClientStream pipe)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        return pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier)) is SecurityIdentifier owner && (owner == identity.User || owner == identity.Owner);
     }
 
     /// <summary>Connects as <see cref="TryConnectAsync"/> does, from a thread that may block (no synchronization context waits on it).</summary>

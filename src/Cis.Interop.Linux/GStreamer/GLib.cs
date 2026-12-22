@@ -41,6 +41,9 @@ internal static unsafe partial class GLib
     public static partial void g_value_set_boolean(GValue* value, int boolean);
 
     [LibraryImport(GObjectLibrary)]
+    public static partial void g_value_set_int(GValue* value, int number);
+
+    [LibraryImport(GObjectLibrary)]
     public static partial void g_value_set_double(GValue* value, double number);
 
     [LibraryImport(GObjectLibrary)]
@@ -84,6 +87,15 @@ internal static unsafe partial class GLib
         GValue v = default;
         g_value_init(&v, TypeBoolean);
         g_value_set_boolean(&v, value ? 1 : 0);
+        Set(instance, name, &v);
+    }
+
+    /// <summary>Sets a <c>gint</c> property of a GObject.</summary>
+    public static void SetInt(nint instance, ReadOnlySpan<byte> name, int value)
+    {
+        GValue v = default;
+        g_value_init(&v, TypeInt);
+        g_value_set_int(&v, value);
         Set(instance, name, &v);
     }
 

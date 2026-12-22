@@ -59,8 +59,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     private readonly List<Size> _ownSizes = [];
     private int _scale120;
     private int _bufferScale = 1;
-    // The size the opaque region was last set for: the whole surface of a view that isn't transparent.
-    private Size _opaqueSize;
+    // The size and corners the opaque region was last set for: the whole surface of a view that isn't transparent, less its corners.
+    private (Size Size, bool Rounded) _opaque;
 
     private bool _closed;
     private bool _hidden;
@@ -111,6 +111,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         if (Kind == WindowKind.Popup && _owner is null) throw new ArgumentException("A popup window has an owner: an open view of the same platform.", nameof(options));
         _clientSide = IsClientSide(options, _wayland.DecorationManager != 0);
         _drawsTitleBar = DrawsTitleBar(options, _clientSide);
+        _hasEdge = _clientSide && Kind != WindowKind.Popup && !options.Borderless && !_transparent && WindowShadow.IsAvailable(_wayland);
         _movesFromAnywhere = (options.TitleBar == TitleBarStyle.None || options.Borderless) && options.Kind != WindowKind.Popup;
         _size = KeepToLimits(options.Placement?.Bounds.Size ?? options.Size);
         _metrics = new ViewMetrics(_size, 1, SafeArea, default);
@@ -193,6 +194,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         DismissPopupsOn();
         if (_closed) return;
         _loop.WaitIdle();
+        DropShadow();
         if (_popup != 0)
         {
             UnmapPopup();
@@ -268,7 +270,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
             var offered = new Size(_pendingWidth, _pendingHeight);
             if (!AnswersOwnSize(offered)) _size = KeepToLimits(offered);
         }
-        var changed = UpdateMetrics();
+        var changed = UpdateMetrics() || EdgeChanges(activated);
         if (activated != _activated)
         {
             _activated = activated;
@@ -399,12 +401,22 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         {
             WlSurface.SetBufferScale(_surface, (int)_metrics.Scale);
         }
-        // All of a view that isn't transparent is opaque: the compositor draws nothing of what is under it.
-        if (!_transparent && _opaqueSize != _metrics.Size)
+        ApplyEdge();
+        // All of a view that isn't transparent is opaque, but for its rounded corners: the compositor draws nothing of
+        // what is under it.
+        if (!_transparent && _opaque != (_metrics.Size, IsRounded))
         {
-            _opaqueSize = _metrics.Size;
+            _opaque = (_metrics.Size, IsRounded);
             var region = WlCompositor.CreateRegion(_wayland.Compositor);
-            WlRegion.Add(region, 0, 0, (int)MathF.Ceiling(_opaqueSize.Width), (int)MathF.Ceiling(_opaqueSize.Height));
+            var (width, height) = ((int)MathF.Ceiling(_metrics.Size.Width), (int)MathF.Ceiling(_metrics.Size.Height));
+            WlRegion.Add(region, 0, 0, width, height);
+            if (IsRounded)
+            {
+                foreach (var (x, y) in (ReadOnlySpan<(int, int)>)[(0, 0), (width - CornerRadius, 0), (0, height - CornerRadius), (width - CornerRadius, height - CornerRadius)])
+                {
+                    WlRegion.Subtract(region, x, y, CornerRadius, CornerRadius);
+                }
+            }
             WlSurface.SetOpaqueRegion(_surface, region);
             WlRegion.Destroy(region);
         }
@@ -491,6 +503,9 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
             _producing = false;
         }
         if (_closed) return;
+        // Corners cut to another radius are new pixels of the window, though nothing in the view changed.
+        if (_cornersChanged) damage = null;
+        _cornersChanged = false;
         // A frame the compositor may show is committed, and the next waits for it to show this one; one drawn while the
         // window can't be shown (for automation's capture) is only drawn, as no callback would come for it.
         var presenting = Visible;
@@ -526,8 +541,9 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     private IRenderSurface CreateSurface()
     {
         Func<bool> presenting = () => Volatile.Read(ref _presenting);
-        if (_platform.UsesGpu && GLWindowSurface.TryCreate(_wayland, _surface, presenting) is { } gpu) return gpu;
-        return new ShmWindowSurface(_wayland, _surface, presenting);
+        Func<float> cornerRadius = () => Volatile.Read(ref _cornerRadius);
+        if (_platform.UsesGpu && GLWindowSurface.TryCreate(_wayland, _surface, presenting, cornerRadius) is { } gpu) return gpu;
+        return new ShmWindowSurface(_wayland, _surface, presenting, cornerRadius);
     }
 
     /// <summary>
@@ -592,6 +608,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         if (now.TextScale != old.TextScale) _handler.OnTextScaleChanged(now.TextScale);
         if (_closed || _platform.Failed) return;
         if (now.ScrollBarStyle != old.ScrollBarStyle) _handler.OnScrollBarStyleChanged(now.ScrollBarStyle);
+        // The line around the window follows the contrast.
+        if (!_closed && Visible && EdgeChanges(_activated)) ProduceFrame(synchronous: true);
     }
 
     public WindowPlacement? Placement =>
@@ -850,6 +868,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _momentum.Stop();
         // The render thread stops before the surface it draws into goes.
         _loop.Dispose();
+        DropShadow();
         _callbacks.Forget();
         if (_decoration != 0) ZxdgToplevelDecorationV1.Destroy(_decoration);
         if (_toplevel != 0) XdgToplevel.Destroy(_toplevel);
