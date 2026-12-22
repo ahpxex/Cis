@@ -35,6 +35,14 @@ public partial class Window
     internal ElementAccessibilityNode? AccessibilityFocus() =>
         Exposure(_focused) is { Self: { } self } ? AccessibilityNodeOf(self) : null;
 
+    // The item told last as the one the keys act on (AccessibilityFocusedItem).
+    private ElementAccessibilityNode? _toldAccessibilityItem;
+
+    /// <summary>The node of the item the focused element's keys act on (<see cref="Element.AccessibilityFocusedItem"/>); null for none.</summary>
+    private ElementAccessibilityNode? AccessibilityFocusedItem() =>
+        _focused is { AccessibilityFocusedItem: { } item } focused && ReferenceEquals(Exposure(focused).Self, focused) && ReferenceEquals(Exposure(item).Self, item)
+            ? AccessibilityNodeOf(item) : null;
+
     /// <summary>
     /// How <paramref name="element"/> shows in the tree: whether it is in it at all (it and every ancestor shown and not
     /// hidden), the outermost leaf it is inside of (or is), and the nearest element with a role at or above it.
@@ -85,6 +93,8 @@ public partial class Window
         if (exposure.Self is not { AccessibilityNode: { } node } self) return;
         // What changes inside a leaf is what the leaf reads as.
         _view.NotifyAccessibilityChanged(node, ReferenceEquals(self, element) ? changes : AccessibilityChanges.Label);
+        // Another item became the selected one: with no frame coming, the item the keys act on is told now.
+        if (!IsShown && _phase == FramePhase.None) TellAccessibilityItem();
     }
 
     /// <summary>
@@ -159,7 +169,7 @@ public partial class Window
         foreach (var node in _retiredNodes) _view?.NotifyAccessibilityChanged(node, AccessibilityChanges.Removed);
         _retiredNodes.Clear();
         // Focus inside it now rests on another node.
-        if (_focused is { } focused && IsWithin(focused, element)) _view?.NotifyAccessibilityChanged(AccessibilityFocus(), AccessibilityChanges.Focus);
+        if (_focused is { } focused && IsWithin(focused, element)) NotifyAccessibilityFocus();
 
         void Retire(Element each, bool covered)
         {
@@ -178,7 +188,19 @@ public partial class Window
     /// <summary>Keyboard focus moved: tells the node it is on now.</summary>
     private void NotifyAccessibilityFocus()
     {
-        if (_accessibilityActive) _view?.NotifyAccessibilityChanged(AccessibilityFocus(), AccessibilityChanges.Focus);
+        if (!_accessibilityActive) return;
+        _toldAccessibilityItem = AccessibilityFocusedItem();
+        _view?.NotifyAccessibilityChanged(AccessibilityFocus(), AccessibilityChanges.Focus);
+    }
+
+    /// <summary>
+    /// Tells the item the focused element's keys act on when it is another than told last. Asked once a frame, after
+    /// layout, rather than told by each control as it moves: a row far down a list is made only by that layout, and
+    /// what stood for the row before ends in it.
+    /// </summary>
+    private void TellAccessibilityItem()
+    {
+        if (_accessibilityActive && !ReferenceEquals(_toldAccessibilityItem, AccessibilityFocusedItem())) NotifyAccessibilityFocus();
     }
 
     /// <summary>
@@ -208,12 +230,15 @@ public partial class Window
         if (!IsShown && _phase == FramePhase.None) FlushAccessibilityLayout();
     }
 
-    /// <summary>Tells that bounds changed, once a frame at most.</summary>
+    /// <summary>Tells that bounds changed, and what the focused element's keys act on, once a frame at most.</summary>
     private void FlushAccessibilityLayout()
     {
-        if (!_accessibilityLayoutChanged) return;
-        _accessibilityLayoutChanged = false;
-        _view?.NotifyAccessibilityChanged(null, AccessibilityChanges.Layout);
+        if (_accessibilityLayoutChanged)
+        {
+            _accessibilityLayoutChanged = false;
+            _view?.NotifyAccessibilityChanged(null, AccessibilityChanges.Layout);
+        }
+        TellAccessibilityItem();
     }
 
     /// <summary>The deepest element with a role at <paramref name="point"/>, within what clips it.</summary>
@@ -286,6 +311,15 @@ public partial class Window
             {
                 window._accessibilityActive = true;
                 return window.AccessibilityFocus();
+            }
+        }
+
+        public IAccessibilityNode? FocusedItem
+        {
+            get
+            {
+                window._accessibilityActive = true;
+                return window.AccessibilityFocusedItem();
             }
         }
     }

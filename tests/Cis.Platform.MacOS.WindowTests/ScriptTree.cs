@@ -197,4 +197,6 @@ internal sealed class ScriptTree : IAccessibilityTree
         : null;
 
     public IAccessibilityNode? Focused => Field.IsAlive ? Field : null;
+
+    public IAccessibilityNode? FocusedItem => null;
 }

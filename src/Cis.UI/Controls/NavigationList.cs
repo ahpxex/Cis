@@ -158,6 +158,9 @@ public sealed class NavigationList : StackPanel
 
     protected internal override int AccessibilityItemCount => _items;
 
+    /// <summary>The item shown, which the arrows move from.</summary>
+    protected internal override Element? AccessibilityFocusedItem => SelectedItem;
+
     internal override void AddDetails(ElementDetails details)
     {
         base.AddDetails(details);

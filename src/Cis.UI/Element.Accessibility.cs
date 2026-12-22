@@ -154,6 +154,14 @@ public abstract partial class Element
     /// </summary>
     protected internal virtual AccessibilitySortDirection AccessibilitySortDirection => AccessibilitySortDirection.None;
 
+    /// <summary>
+    /// For an element that is one stop for Tab and moves among what it holds with the keys (a list, a row of tabs, a
+    /// calendar): the descendant they act on now, which assistive technology reads as the one with focus; null (the
+    /// default) for none. It is read after each frame's layout, so a change needs no notice; one that isn't a node of
+    /// the tree (not made yet, hidden) reads as none.
+    /// </summary>
+    protected internal virtual Element? AccessibilityFocusedItem => null;
+
     /// <summary>Carries out one of <see cref="DefaultAccessibilityActions"/>; returns whether it did.</summary>
     protected internal virtual bool OnAccessibilityAction(AccessibilityActions action) => false;
 

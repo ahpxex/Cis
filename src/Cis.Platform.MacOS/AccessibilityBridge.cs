@@ -317,6 +317,23 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
     /// <summary>The element of the focused node, or 0.</summary>
     public nint Focused() => ElementOf(host.Tree?.Focused);
 
+    // The focused node and its item told last.
+    private IAccessibilityNode? _toldFocus;
+    private IAccessibilityNode? _toldFocusedItem;
+
+    /// <summary>
+    /// Focus moved to <paramref name="node"/>, or the keys to another item in it: AppKit's lists and tabs keep focus and
+    /// tell which item is chosen, so the latter isn't told as focus moving, which would have the control read again.
+    /// </summary>
+    private void NotifyFocus(IAccessibilityNode? node)
+    {
+        var item = host.Tree?.FocusedItem;
+        var within = node is not null && ReferenceEquals(node, _toldFocus) && !ReferenceEquals(item, _toldFocusedItem);
+        _toldFocus = node;
+        _toldFocusedItem = item;
+        if (!within) host.Post(ElementOf(node), AccessibilityNotification.FocusChanged);
+    }
+
     /// <summary>Turns a handler's notice into AppKit's notifications.</summary>
     public void Notify(IAccessibilityNode? node, AccessibilityChanges changes)
     {
@@ -325,7 +342,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
             Sweep();
             return;
         }
-        if ((changes & AccessibilityChanges.Focus) != 0) host.Post(ElementOf(node), AccessibilityNotification.FocusChanged);
+        if ((changes & AccessibilityChanges.Focus) != 0) NotifyFocus(node);
         if (node is null)
         {
             if ((changes & (AccessibilityChanges.Children | AccessibilityChanges.Layout)) != 0) host.Post(0, AccessibilityNotification.LayoutChanged);

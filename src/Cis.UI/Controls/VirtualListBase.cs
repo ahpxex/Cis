@@ -197,12 +197,18 @@ public abstract class VirtualListBase : Scroller
     /// <summary>Where the row made for item <paramref name="itemIndex"/> is, in the list's coordinates; null when it isn't made.</summary>
     private protected Rect? AreaOfItem(int itemIndex)
     {
+        if (RowOfItem(itemIndex) is not { } element) return null;
+        var row = element.BoundsInWindow;
+        var list = BoundsInWindow;
+        return new Rect(row.X - list.X, row.Y - list.Y, row.Width, row.Height);
+    }
+
+    /// <summary>The row showing the item at <paramref name="itemIndex"/>, or null when none does.</summary>
+    private protected Element? RowOfItem(int itemIndex)
+    {
         for (var i = 0; i < _rowCount; i++)
         {
-            if (_rows[i].Index.Peek() != itemIndex) continue;
-            var row = _rows[i].Element.BoundsInWindow;
-            var list = BoundsInWindow;
-            return new Rect(row.X - list.X, row.Y - list.Y, row.Width, row.Height);
+            if (_rows[i].Index.Peek() == itemIndex && _rows[i].Element.IsVisible) return _rows[i].Element;
         }
         return null;
     }

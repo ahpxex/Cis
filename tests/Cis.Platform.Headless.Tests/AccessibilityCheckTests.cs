@@ -45,6 +45,7 @@ public class AccessibilityCheckTests
 
         public List<Node> Top { get; } = [];
         public Node? FocusedNode { get; set; }
+        public Node? FocusedItemNode { get; set; }
 
         public IAccessibilityTree? Accessibility => this;
 
@@ -53,6 +54,8 @@ public class AccessibilityCheckTests
         public IAccessibilityNode? NodeAt(Point point) => null;
 
         public IAccessibilityNode? Focused => FocusedNode;
+
+        public IAccessibilityNode? FocusedItem => FocusedItemNode;
 
         public Rect? OnFrame(Scene target, in FrameTiming timing)
         {
@@ -276,5 +279,22 @@ public class AccessibilityCheckTests
         var (other, handler, otherGroup) = Open();
         handler.FocusedNode = otherGroup.Children[0];
         Assert.Contains("focus", Assert.Throws<InvalidOperationException>(() => Frame(other)).Message);
+    }
+
+    /// <summary>The item the keys act on in the focused node is told as focus, on the focused node.</summary>
+    [Fact]
+    public void A_focused_item_is_told_as_focus_and_an_untold_one_fails()
+    {
+        var (view, handler, group) = Open();
+        handler.FocusedNode = group;
+        handler.FocusedItemNode = group.Children[0];
+        view.NotifyAccessibilityChanged(group, AccessibilityChanges.Focus);
+        Frame(view);
+        handler.FocusedItemNode = group.Children[1];
+        view.NotifyAccessibilityChanged(group, AccessibilityChanges.Focus);
+        Frame(view);
+
+        handler.FocusedItemNode = group.Children[0];
+        Assert.Contains("focused item", Assert.Throws<InvalidOperationException>(() => Frame(view)).Message);
     }
 }

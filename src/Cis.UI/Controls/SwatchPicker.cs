@@ -202,6 +202,9 @@ public class SwatchPicker : Element
 
     protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.RadioGroup;
 
+    /// <summary>The chosen swatch, which the arrows move from.</summary>
+    protected internal override Element? AccessibilityFocusedItem => _selectedIndex < 0 ? null : Children[_selectedIndex];
+
     internal override void AddDetails(ElementDetails details)
     {
         details.Add("Colors", ElementDetails.Number(_colors.Count));
