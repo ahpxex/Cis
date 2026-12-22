@@ -123,10 +123,15 @@ public sealed unsafe class RenderThreadWaitTests
             var hwnd = Open(window);
             try
             {
+                using var drawing = new ManualResetEventSlim();
                 using var mayFinish = new ManualResetEventSlim();
                 var released = 0;
                 var loop = new RenderLoop(
-                    () => new Surface(() => mayFinish.Wait(), () => Interlocked.Increment(ref released)),
+                    () => new Surface(() =>
+                    {
+                        drawing.Set();
+                        mayFinish.Wait();
+                    }, () => Interlocked.Increment(ref released)),
                     () => { }, _ => { }, "Cis render: test", SentMessageWait.Wait);
                 // Something of another thread's closes the window while its frame is drawn: the view is torn down
                 // inside the UI thread's wait for that frame.
@@ -141,6 +146,8 @@ public sealed unsafe class RenderThreadWaitTests
                 window.Waiting = true;
                 Assert.True(loop.TryGetFreeScene(out var scene));
                 loop.Submit(scene, new Size(64, 64), 1, null, synchronous: true);
+                // Closed before the render thread took the frame, the loop would stop without drawing it or making a surface.
+                drawing.Wait();
                 closer.Start();
                 loop.WaitIdle();
                 window.Waiting = false;
