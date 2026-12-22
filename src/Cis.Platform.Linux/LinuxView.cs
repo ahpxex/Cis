@@ -40,6 +40,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     private readonly string _title;
     private readonly HashSet<nint> _outputs = [];
     private readonly FrameCallbacks _callbacks;
+    private readonly bool _transparent;
+    private readonly bool _ignoresPointer;
 
     private nint _surface;
     private nint _xdgSurface;
@@ -57,6 +59,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     private readonly List<Size> _ownSizes = [];
     private int _scale120;
     private int _bufferScale = 1;
+    // The size the opaque region was last set for: the whole surface of a view that isn't transparent.
+    private Size _opaqueSize;
 
     private bool _closed;
     private bool _hidden;
@@ -96,6 +100,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _callbacks = new FrameCallbacks(this);
         _title = options.Title;
         Kind = options.Kind;
+        _transparent = options.Transparent;
+        _ignoresPointer = options.IgnoresPointer;
         _abilities = options.Abilities;
         CheckLimits(options.MinSize, options.MaxSize);
         _minSize = options.MinSize;
@@ -110,6 +116,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
 
         _surface = WlCompositor.CreateSurface(_wayland.Compositor);
         WlSurface.Listen(_surface, this);
+        // The pointer passes through a view that ignores it: nothing of it takes input.
+        if (_ignoresPointer) SetInputRegion(0, 0, 0, 0);
         if (_wayland.FractionalScaleManager != 0 && _wayland.Viewporter != 0)
         {
             _viewport = WpViewporter.GetViewport(_wayland.Viewporter, _surface);
@@ -367,6 +375,28 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         {
             WlSurface.SetBufferScale(_surface, (int)_metrics.Scale);
         }
+        // All of a view that isn't transparent is opaque: the compositor draws nothing of what is under it.
+        if (!_transparent && _opaqueSize != _metrics.Size)
+        {
+            _opaqueSize = _metrics.Size;
+            var region = WlCompositor.CreateRegion(_wayland.Compositor);
+            WlRegion.Add(region, 0, 0, (int)MathF.Ceiling(_opaqueSize.Width), (int)MathF.Ceiling(_opaqueSize.Height));
+            WlSurface.SetOpaqueRegion(_surface, region);
+            WlRegion.Destroy(region);
+        }
+    }
+
+    /// <summary>
+    /// Where the pointer reaches the view, in surface coordinates: nowhere for one it passes through
+    /// (<see cref="ViewOptions.IgnoresPointer"/>), else the rectangle given (a popup window's placed part, without its
+    /// shadow). A view that never sets it takes the pointer all over.
+    /// </summary>
+    private void SetInputRegion(int x, int y, int width, int height)
+    {
+        var region = WlCompositor.CreateRegion(_wayland.Compositor);
+        if (!_ignoresPointer) WlRegion.Add(region, x, y, width, height);
+        WlSurface.SetInputRegion(_surface, region);
+        WlRegion.Destroy(region);
     }
 
     // ---- frames ------------------------------------------------------------------------------------------------
@@ -727,7 +757,11 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
 
     public bool SupportsLookUp => false;
 
-    public bool IsTransparent => false;
+    /// <summary>
+    /// Whether it was asked (<see cref="ViewOptions.Transparent"/>): its buffers have alpha either way (ARGB8888, an EGL
+    /// configuration with 8 bits of it); one that isn't transparent says it is opaque all over (its opaque region).
+    /// </summary>
+    public bool IsTransparent => _transparent;
 
     public WindowBackdrop Backdrop => WindowBackdrop.None;
 
