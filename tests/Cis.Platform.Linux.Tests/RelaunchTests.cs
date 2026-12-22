@@ -35,7 +35,11 @@ public sealed class RelaunchTests : IDisposable
               pwd
               for a in "$@"; do printf '[%s]\n' "$a"; done
               [ "$sid" = "$$" ] && echo own-session || echo shared-session
-              grep -E '^Sig(Ign|Blk):' /proc/$$/status
+              # Read by the shell itself: a child reading /proc/$$/status would race the shell, which blocks every
+              # signal while it waits for a child (dash does), and could see that mask instead of the one it was given.
+              while IFS= read -r line; do
+                case "$line" in SigIgn:*|SigBlk:*) printf '%s\n' "$line" ;; esac
+              done < /proc/$$/status
               cat "$out.fds"
               env
             } > "$out.part"
