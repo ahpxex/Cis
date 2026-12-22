@@ -1,8 +1,8 @@
 using System.Numerics;
 
-namespace Cis.Platform.Linux.Tests;
+namespace Cis.Platform.Tests;
 
-/// <summary>A touchpad scroll's momentum after the fingers lift: the speed it starts at and how it slows (<see cref="ScrollVelocity"/>, <see cref="KineticScroll"/>).</summary>
+/// <summary>A scroll's momentum after the fingers lift: the speed it starts at and how it slows (<see cref="ScrollVelocity"/>, <see cref="KineticScroll"/>).</summary>
 public sealed class KineticScrollTests
 {
     private static TimeSpan Ms(double milliseconds) => TimeSpan.FromMilliseconds(milliseconds);
