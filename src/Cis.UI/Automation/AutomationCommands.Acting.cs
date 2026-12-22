@@ -110,9 +110,9 @@ internal sealed partial class AutomationCommands
                         var width = Double(request, "width") ?? throw new AutomationException("Say the size: \"width\" and \"height\".");
                         var height = Double(request, "height") ?? throw new AutomationException("Say the size: \"width\" and \"height\".");
                         if (width < 1 || height < 1) throw new AutomationException("A window is at least 1 by 1.");
-                        if (window.View?.TryResize(new Size((float)width, (float)height)) != true) return "The platform doesn't resize windows.";
-                        var size = window.Metrics.Size;
-                        return string.Create(CultureInfo.InvariantCulture, $"The window is {size.Width:0.##}×{size.Height:0.##}.");
+                        if (!window.TryResizeContent(new Size((float)width, (float)height))) return "The platform doesn't resize windows.";
+                        var size = window.ContentSize;
+                        return string.Create(CultureInfo.InvariantCulture, $"The window's content is {size.Width:0.##}×{size.Height:0.##}.");
                     }
                 default:
                     throw new UnreachableException();

@@ -62,6 +62,19 @@ public sealed class WindowTitleBarTests
     }
 
     [Fact]
+    public void Resizing_the_content_leaves_the_bar_its_room()
+    {
+        var window = Make();
+        using var ui = new UIHarness(window, s_drawsTitleBars);
+        Assert.Equal(new Size(400, 160), window.ContentSize);
+        Assert.True(window.TryResizeContent(new Size(280, 240)));
+        ui.Frames();
+        Assert.Equal(new Size(280, 276), ui.View.Metrics.Size);
+        Assert.Equal(new Size(280, 240), window.ContentSize);
+        Assert.Equal(new Size(280, 240), window.ContentArea.Size);
+    }
+
+    [Fact]
     public void A_window_sized_to_its_content_has_the_bar_besides()
     {
         var window = Window("Fitted", sizeToContent: SizeToContent.WidthAndHeight,

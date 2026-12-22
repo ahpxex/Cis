@@ -965,7 +965,7 @@ public sealed class AutomationServerTests : IDisposable
         var (width, height, _) = Cis.Testing.Png.Decode(File.ReadAllBytes(image));
         Assert.Equal((300, 240), (width, height));
 
-        Assert.Equal("The window is 400×300.", Text(Send(client, """{"command": "resize", "width": 400, "height": 300}""")));
+        Assert.Equal("The window's content is 400×300.", Text(Send(client, """{"command": "resize", "width": 400, "height": 300}""")));
         Assert.Equal(new Size(400, 300), _window.Metrics.Size);
 
         var unknown = Send(client, """{"command": "dance"}""");

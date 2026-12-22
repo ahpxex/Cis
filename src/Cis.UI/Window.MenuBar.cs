@@ -187,6 +187,22 @@ public partial class Window
     }
 
     /// <summary>
+    /// Asks the platform to make the content <paramref name="size"/>, the bars the window draws beside it added;
+    /// false where the platform doesn't resize windows.
+    /// </summary>
+    internal bool TryResizeContent(Size size) => _view?.TryResize(WithChrome(size)) == true;
+
+    /// <summary>The content's size: the view's without the bars the window draws beside it, not tracked.</summary>
+    internal Size ContentSize
+    {
+        get
+        {
+            var size = _metrics.Size;
+            return new Size(size.Width, MathF.Max(size.Height - _menuBarBand - _titleBarStrip, 0));
+        }
+    }
+
+    /// <summary>
     /// As the window opens, where it draws its title bar itself (<see cref="DrawsTitleBar"/>): the bar is in the view,
     /// which was made at the content's size before either knew of it, so the view grows by it (unless it opens where
     /// the user left it, whose size had the bar), and its limits with it, so the content has the size the app gave.
