@@ -28,9 +28,10 @@ namespace Cis.Platform.Linux;
 /// is <see cref="PowerSource.Unknown"/>. Changes are told as <see cref="SystemEvent.PowerChanged"/>.
 /// </para>
 /// <para>
-/// The system bus is connected as the run starts, along with the session bus, and what it says is read before the
-/// launch where that is quick enough, so the app starts with it (as is what polkit and fprintd say of authenticating
-/// the user, <see cref="LinuxUserAuthentication"/>); nothing is told before the launch. Without a system bus,
+/// The system bus is connected as the run starts, along with the session bus, and what logind and UPower say is read
+/// before the launch where that is quick enough, so the app starts with it; nothing is told before the launch. What
+/// polkit and fprintd say of authenticating the user is read on it too, without the launch waiting for it
+/// (<see cref="LinuxUserAuthentication"/>). Without a system bus,
 /// logind or UPower the session counts as unlocked and the power as unknown.
 /// </para>
 /// </remarks>
@@ -114,7 +115,9 @@ public sealed partial class LinuxPlatform
         }
         _systemBus = bus;
         _systemBusStarted.TrySetResult(bus);
-        await Task.WhenAll(WatchLoginAsync(bus), WatchPowerAsync(bus), StartUserAuthentication().Started).ConfigureAwait(true);
+        // Authenticating the user is read on it too, but not waited for: what polkit and fprintd say is told as it comes.
+        _ = StartUserAuthentication();
+        await Task.WhenAll(WatchLoginAsync(bus), WatchPowerAsync(bus)).ConfigureAwait(true);
     }
 
     private void StopSystem()

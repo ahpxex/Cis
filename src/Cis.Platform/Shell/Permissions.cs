@@ -131,12 +131,19 @@ public enum AuthenticationResult
 /// with the biometric sensor (Touch ID; Windows Hello's face or fingerprint; a fingerprint reader on Linux) or the
 /// device's password (the Windows Hello PIN; on Linux the user's own), in the system's own prompt, which names the reason.
 /// </summary>
+/// <remarks>
+/// The properties answer at once on the UI thread with what the platform last read, which it reads off the UI thread
+/// where the system can be slow to say (Windows Hello, polkit), and never makes the launch wait for: until the first
+/// read answers the user can't be asked and there is no biometry. It reads them again when they may have changed (the
+/// app becomes active, the system says its policy changed); each change is told to the application, on the UI
+/// thread, once it is launched (<see cref="SystemEvent.UserAuthenticationChanged"/>).
+/// </remarks>
 public interface IUserAuthentication
 {
-    /// <summary>The biometry the user can authenticate with now; <see cref="Biometry.None"/> for the password only.</summary>
+    /// <summary>The biometry the user can authenticate with now; <see cref="Biometry.None"/> for the password only, and until read.</summary>
     Biometry Biometry { get; }
 
-    /// <summary>Whether the user can be asked at all: the device has a password (or biometry) set.</summary>
+    /// <summary>Whether the user can be asked at all: the device has a password (or biometry) set; false until read.</summary>
     bool CanAuthenticate { get; }
 
     /// <summary>

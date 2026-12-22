@@ -122,20 +122,43 @@ public sealed class HeadlessPermissions : IPermissions
 /// <summary>
 /// Asking the user to authenticate (<see cref="IPlatform.UserAuthentication"/>), played by the test: a request waits for
 /// <see cref="Answer"/>, as the system's prompt waits for the user. The device's sensor and password are the options'
-/// (<see cref="HeadlessOptions.Biometry"/>, <see cref="HeadlessOptions.HasDevicePassword"/>).
+/// (<see cref="HeadlessOptions.Biometry"/>, <see cref="HeadlessOptions.HasDevicePassword"/>) until the test changes them
+/// (<see cref="SetDevice"/>), and are known from the start: the read a real platform makes off the UI thread is one
+/// that answered before the launch.
 /// </summary>
 public sealed class HeadlessUserAuthentication : IUserAuthentication
 {
     private readonly HeadlessPlatform _platform;
     private TaskCompletionSource<AuthenticationResult>? _asking;
+    private bool _hasDevicePassword;
+    private Biometry _biometry;
 
-    internal HeadlessUserAuthentication(HeadlessPlatform platform) => _platform = platform;
+    internal HeadlessUserAuthentication(HeadlessPlatform platform)
+    {
+        _platform = platform;
+        _hasDevicePassword = platform.Options.HasDevicePassword;
+        _biometry = platform.Options.Biometry;
+    }
 
     /// <inheritdoc/>
-    public Biometry Biometry => _platform.Options.Biometry;
+    public Biometry Biometry => _biometry;
 
     /// <inheritdoc/>
-    public bool CanAuthenticate => _platform.Options.HasDevicePassword || _platform.Options.Biometry != Biometry.None;
+    public bool CanAuthenticate => _hasDevicePassword || _biometry != Biometry.None;
+
+    /// <summary>
+    /// Changes the device's password and enrolled biometry, as the user setting them up or removing them in the system's
+    /// settings does, and tells the application (<see cref="SystemEvent.UserAuthenticationChanged"/>) if that changed
+    /// <see cref="CanAuthenticate"/> or <see cref="Biometry"/>.
+    /// </summary>
+    public void SetDevice(bool hasDevicePassword, Biometry biometry)
+    {
+        _platform.Dispatcher.VerifyAccess();
+        var before = (CanAuthenticate, Biometry);
+        _hasDevicePassword = hasDevicePassword;
+        _biometry = biometry;
+        if ((CanAuthenticate, Biometry) != before) _platform.TellSystem(SystemEvent.UserAuthenticationChanged);
+    }
 
     /// <summary>The prompt the system shows now: its reason and whether only biometry will do; null when none is up.</summary>
     public (string Reason, bool BiometricsOnly)? Asking { get; private set; }

@@ -272,7 +272,7 @@ public sealed partial class HeadlessPlatform
     public IReadOnlyList<SystemEvent> SystemEvents => _systemEvents;
 
     /// <summary>Tells the application <paramref name="e"/> once it launched and until it exits; before, only the state changes.</summary>
-    private void TellSystem(SystemEvent e)
+    internal void TellSystem(SystemEvent e)
     {
         if (_application is not { } application || HasExited) return;
         _systemEvents.Add(e);

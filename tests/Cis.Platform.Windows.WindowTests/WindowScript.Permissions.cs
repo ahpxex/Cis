@@ -6,8 +6,8 @@ namespace Cis.Platform.Windows.WindowTests;
 /// <summary>
 /// Permissions and Windows Hello through the platform: each permission reads as the consent store says, never
 /// undetermined, and a request answers at once with it, asking nothing; screen recording and accessibility are granted.
-/// Windows Hello was read off the UI thread as the platform started, and the launch waited for it, so it can ask as its
-/// verifier says by the time the script runs; a group policy broadcast reads it again; biometry only is unavailable at
+/// Windows Hello was read off the UI thread as the platform started (the launch doesn't wait for it), and once read it
+/// can ask as its verifier says; a group policy broadcast reads it again; biometry only is unavailable at
 /// once, as its prompt offers the PIN regardless; where it isn't set up (the VM has no PIN) asking reads again and answers
 /// unavailable, with no prompt. Where it is set up the prompt isn't shown: it waits for the user.
 /// </summary>
@@ -34,7 +34,9 @@ internal sealed partial class WindowScript
             Check(false, "Windows has Windows Hello");
             return;
         }
-        Check(hello.Started.IsCompletedSuccessfully, $"Windows Hello was read before the launch: {hello.Started.Status}");
+        // Read off the UI thread as the run started, which the launch didn't wait for.
+        await Until(() => hello.Started.IsCompleted, WinUserAuthentication.CheckTimeout * 2);
+        Check(hello.Started.IsCompletedSuccessfully, $"Windows Hello was read as the run started: {hello.Started.Status}");
         var availability = await WinUserAuthentication.ReadAvailabilityAsync();
         Check(availability is not null && hello.CanAuthenticate == (availability == UserConsent.Available), $"it can ask as its verifier says: {availability}");
 

@@ -67,8 +67,13 @@ public sealed partial class MacPlatform
             UpdateInputSettings();
             return;
         }
-        // The user may have changed one in System Settings meanwhile, which macOS doesn't announce (MacInputSettings).
-        if (selector == Sel.Get("applicationDidBecomeActive:")) UpdateInputSettings();
+        // The user may have changed one in System Settings meanwhile, which macOS doesn't announce (MacInputSettings,
+        // MacUserAuthentication).
+        if (selector == Sel.Get("applicationDidBecomeActive:"))
+        {
+            UpdateInputSettings();
+            _userAuthentication?.Update();
+        }
         if (Failed) return;
         SystemEvent e;
         if (selector == Sel.Get("cisWillSleep:")) e = SystemEvent.WillSleep;

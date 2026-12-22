@@ -29,12 +29,13 @@ namespace Cis.Platform.Windows;
 /// (milliseconds once it runs, longer while it starts), and the biometric service can be as slow. What
 /// <see cref="CanAuthenticate"/> and <see cref="Biometry"/> say is read off the UI thread (<see cref="ReadAsync"/>, on a
 /// thread-pool thread, in the multithreaded apartment, whose operation's agile handler completes it) as the run starts,
-/// before the launch where that is quick enough (the platform waits for <see cref="Started"/> a while), and they answer
-/// at once with what was last read: until the first read answered (and where Windows Hello doesn't say within
-/// <see cref="CheckTimeout"/>) the user can't be asked and there is no biometry, as on Linux. Windows says nothing when
+/// which the launch doesn't wait for (the service behind it may still be starting), and they answer at once with what
+/// was last read: until the first read answered (and where Windows Hello doesn't say within <see cref="CheckTimeout"/>)
+/// the user can't be asked and there is no biometry, as on Linux. Each read that changes what they say is told to the
+/// app (the platform's <c>changed</c>, <see cref="SystemEvent.UserAuthenticationChanged"/>). Windows says nothing when
 /// the user sets up or removes Windows Hello, so it is read again when that may have changed (<see cref="Refresh"/>):
-/// as the app becomes active (the user set it up in Settings, or another app, meanwhile), as the session is unlocked
-/// (a PIN reset from the lock screen), as a device comes or goes (a fingerprint reader or a face camera,
+/// as the app becomes active (the user set it up in Settings, or another app, meanwhile), as the session is unlocked (a
+/// PIN reset from the lock screen), as a device comes or goes (a fingerprint reader or a face camera,
 /// <c>DBT_DEVNODES_CHANGED</c>) and as the group policy is applied (which may turn Windows Hello off,
 /// <c>WM_SETTINGCHANGE</c> of <c>Policy</c>). <see cref="AuthenticateAsync"/> reads it again before asking.
 /// </para>
@@ -47,6 +48,7 @@ internal sealed partial class WinUserAuthentication : IUserAuthentication, IDisp
     private readonly Dispatcher _dispatcher;
     private readonly Func<Task<Reading>> _read;
     private readonly Func<nint?> _promptOwner;
+    private readonly Action _changed;
     private bool _canAuthenticate;
     private Biometry _biometry;
     private Task? _reading;
@@ -56,26 +58,28 @@ internal sealed partial class WinUserAuthentication : IUserAuthentication, IDisp
     /// <summary>What a read found: Windows Hello's availability (null where it didn't say) and the factors the user enrolled.</summary>
     internal readonly record struct Reading(int? Availability, uint Factors);
 
-    private WinUserAuthentication(Dispatcher dispatcher, Func<Task<Reading>> read, Func<nint?> promptOwner)
+    private WinUserAuthentication(Dispatcher dispatcher, Func<Task<Reading>> read, Func<nint?> promptOwner, Action changed)
     {
         _dispatcher = dispatcher;
         _read = read;
         _promptOwner = promptOwner;
+        _changed = changed;
     }
 
     /// <summary>Starts reading what Windows Hello says, on the UI thread (<paramref name="dispatcher"/>'s).</summary>
     /// <param name="dispatcher">The UI thread's.</param>
     /// <param name="promptOwner">The window the prompt sits over now; null where the app shows none.</param>
+    /// <param name="changed">Called on the UI thread when a read changed what the properties say.</param>
     /// <param name="read">Reads Windows Hello off the UI thread: <see cref="ReadAsync"/>, or the tests' stand-in.</param>
-    internal static WinUserAuthentication Start(Dispatcher dispatcher, Func<nint?> promptOwner, Func<Task<Reading>>? read = null)
+    internal static WinUserAuthentication Start(Dispatcher dispatcher, Func<nint?> promptOwner, Action changed, Func<Task<Reading>>? read = null)
     {
         dispatcher.VerifyAccess();
-        var authentication = new WinUserAuthentication(dispatcher, read ?? ReadAsync, promptOwner);
+        var authentication = new WinUserAuthentication(dispatcher, read ?? ReadAsync, promptOwner, changed);
         authentication.Started = authentication.Refresh();
         return authentication;
     }
 
-    /// <summary>Completes once the first read finished (whatever it found), so that the launch can wait for it.</summary>
+    /// <summary>Completes once the first read finished (whatever it found).</summary>
     internal Task Started { get; private set; } = Task.CompletedTask;
 
     /// <summary>How many reads were made, for the tests.</summary>
@@ -127,8 +131,10 @@ internal sealed partial class WinUserAuthentication : IUserAuthentication, IDisp
             Reads++;
             var reading = await _read().ConfigureAwait(true);
             if (_disposed) return;
+            var before = (CanAuthenticate, Biometry);
             _canAuthenticate = reading.Availability == UserConsent.Available;
             _biometry = BiometryOf(reading.Factors);
+            if ((CanAuthenticate, Biometry) != before) _changed();
         }
         while (_readAgain && !_disposed);
     }

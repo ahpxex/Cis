@@ -91,7 +91,7 @@ public static class SettingsWindow
             }));
 
     /// <summary>A row whose control is a switch, named as the row is.</summary>
-    private static void SwitchRow(string title, string? description, Signal<bool> value, Prop<bool>? enabled = null) =>
+    private static void SwitchRow(string title, Prop<string>? description, Signal<bool> value, Prop<bool>? enabled = null) =>
         FormRow(title, description: description ?? "", enabled: enabled, content: () => CheckBox(value, style: CheckBoxStyle.Switch, accessibilityLabel: title));
 
     // ---- The pages --------------------------------------------------------------------------------------------------
@@ -257,7 +257,8 @@ public static class SettingsWindow
             Screenshot(app, window);
             Group(header: "Start over", content: () =>
             {
-                SwitchRow("Confirm it's you", ConfirmResetText(app), p.ConfirmReset, enabled: app.CanAuthenticateUser);
+                // Whether the user can be asked, and with what, can change as the app runs (set up in the system's settings).
+                SwitchRow("Confirm it's you", Bind(() => ConfirmResetText(app)), p.ConfirmReset, enabled: Bind(() => app.CanAuthenticateUser));
                 FormRow("Reset all settings", description: "Put every setting back as it was when the app was installed.", content: () =>
                     Button("Reset…", enabled: Bind(() => !p.IsDefault), onClick: () => confirming.Value = true));
             });

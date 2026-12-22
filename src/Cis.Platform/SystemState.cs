@@ -72,6 +72,14 @@ public enum SystemEvent : byte
     /// underlining of access keys): <see cref="IPlatform.InputSettings"/> changed.
     /// </summary>
     InputSettingsChanged,
+
+    /// <summary>
+    /// Whether the user can be asked to authenticate, or the biometry they can authenticate with, changed:
+    /// <see cref="IUserAuthentication.CanAuthenticate"/> or <see cref="IUserAuthentication.Biometry"/> of
+    /// <see cref="IPlatform.UserAuthentication"/> (the user set up a password or a fingerprint, the system read what it
+    /// hadn't by the launch).
+    /// </summary>
+    UserAuthenticationChanged,
 }
 
 /// <summary>What powers the computer (<see cref="PowerState.Source"/>).</summary>

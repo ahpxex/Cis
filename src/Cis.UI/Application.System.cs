@@ -159,6 +159,7 @@ public partial class Application
         if (e == SystemEvent.ScreensChanged) _screens.Value = [.. platform.Screens];
         if (e == SystemEvent.ColorsChanged) _systemColors.Value++;
         if (e == SystemEvent.InputSettingsChanged) ReadInputSettings(platform);
+        if (e == SystemEvent.UserAuthenticationChanged) ReadUserAuthentication(platform);
         // The user may have cleared the list, opened documents with the app, or changed its login item meanwhile.
         if (e == SystemEvent.Activated)
         {
@@ -180,6 +181,7 @@ public partial class Application
         ReadLaunchAtLogin(platform);
         ReadState(platform);
         ReadInputSettings(platform);
+        ReadUserAuthentication(platform);
     }
 
     private void ReadState(IPlatform platform)

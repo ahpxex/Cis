@@ -417,6 +417,49 @@ public class SystemStateTests
     }
 
     [Fact]
+    public void What_the_user_can_authenticate_with_is_tracked_and_markup_reads_it_again_as_it_changes()
+    {
+        var (app, platform) = Launch(new HeadlessOptions { HasDevicePassword = false });
+        var computed = 0;
+        var said = new Computed<string>(() =>
+        {
+            computed++;
+            return app.CanAuthenticateUser ? $"Ask with {app.Biometry}" : "Nothing to ask with";
+        });
+        Assert.Equal("Nothing to ask with", said.Value);
+        var events = new List<SystemEvent>();
+        app.SystemEventOccurred += events.Add;
+
+        platform.UserAuthentication!.SetDevice(hasDevicePassword: true, Biometry.TouchId);
+        Assert.Equal("Ask with TouchId", said.Value);
+        Assert.Equal([SystemEvent.UserAuthenticationChanged], events);
+        platform.UserAuthentication.SetDevice(hasDevicePassword: true, Biometry.None);
+        Assert.Equal("Ask with None", said.Value);
+        Assert.Equal(3, computed);
+
+    }
+
+    [Fact]
+    public void Markup_bound_to_what_the_user_can_authenticate_with_follows_it()
+    {
+        Label? label = null;
+        Application? app = null;
+        app = new Application(() => Window("System", size: new Size(300, 200), content: () =>
+            label = Label(Bind(() => app!.CanAuthenticateUser ? $"Ask with {app.Biometry}" : "Nothing to ask with"))));
+        var platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions { HasDevicePassword = false }));
+        platform.Launch(app);
+        platform.RenderFrames();
+        Assert.Equal("Nothing to ask with", label!.Text);
+
+        platform.UserAuthentication!.SetDevice(hasDevicePassword: true, Biometry.TouchId);
+        platform.RenderFrames();
+        Assert.Equal("Ask with TouchId", label.Text);
+        platform.UserAuthentication.SetDevice(hasDevicePassword: false, Biometry.None);
+        platform.RenderFrames();
+        Assert.Equal("Nothing to ask with", label.Text);
+    }
+
+    [Fact]
     public void Quitting_asks_the_windows_and_running_on_without_any_is_kept_from_before_launch()
     {
         var app = new Application(() => Window("System", size: new Size(300, 200), content: () => Label("Hello")));

@@ -196,8 +196,9 @@ public sealed partial class WinPlatform : IPlatform
             StartTaskbar();
             StartNotificationArea();
             StartNotifications();
-            _userAuthentication = WinUserAuthentication.Start(_dispatcher, PromptOwner);
-            _ = _dispatcher.Observe(LaunchAsync(_userAuthentication.Started));
+            // Read off the UI thread, told once it answers: the launch doesn't wait for Windows Hello's service.
+            _userAuthentication = WinUserAuthentication.Start(_dispatcher, PromptOwner, () => Tell(SystemEvent.UserAuthenticationChanged));
+            _dispatcher.Post(OnLaunched);
             try
             {
                 MSG message;
@@ -259,21 +260,6 @@ public sealed partial class WinPlatform : IPlatform
     /// Once set, the process keeps it, so a later call fails harmlessly.
     /// </summary>
     internal static void EnablePerMonitorDpi() => _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-
-    /// <summary>
-    /// Launches the application once what it may read as it launches was read off the UI thread (whether Windows Hello
-    /// can ask, <see cref="WinUserAuthentication"/>), or after <see cref="s_launchWait"/> at the most, as on Linux;
-    /// the UI thread runs its messages meanwhile.
-    /// </summary>
-    private async Task LaunchAsync(Task read)
-    {
-        var dispatcher = _dispatcher!;
-        await Task.WhenAny(read, Task.Delay(s_launchWait)).ConfigureAwait(false);
-        dispatcher.Post(OnLaunched);
-    }
-
-    /// <summary>The longest the launch waits for what is read off the UI thread as the run starts (it takes tens of milliseconds).</summary>
-    private static readonly TimeSpan s_launchWait = TimeSpan.FromSeconds(1);
 
     private void OnLaunched()
     {
@@ -785,7 +771,8 @@ public sealed partial class WinPlatform : IPlatform
 
     /// <summary>
     /// Windows Hello's prompt (<see cref="WinUserAuthentication"/>), what it says read off the UI thread as the run
-    /// starts; null before the run starts and once it ends.
+    /// starts and told as it changes (<see cref="SystemEvent.UserAuthenticationChanged"/>); null before the run starts
+    /// and once it ends.
     /// </summary>
     public IUserAuthentication? UserAuthentication
     {

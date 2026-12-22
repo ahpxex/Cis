@@ -36,15 +36,17 @@ namespace Cis.Platform.Linux;
 /// unavailable, as on Windows.
 /// </para>
 /// <para>
-/// Nothing here waits on the UI thread: polkit and fprintd are services on the system bus that can be slow to start
-/// or not answer at all. What <see cref="CanAuthenticate"/> and <see cref="Biometry"/> say is read as the run starts,
-/// on the platform's system bus connection (delivering on the UI thread), before the launch where that is quick enough,
-/// and they answer at once with what was last read: until polkit first answered (and without a system bus or polkit)
-/// the user can't be asked and there is no biometry. It is read again when polkit says its actions or authorities
-/// changed (its <c>Changed</c> signal) or its name changes owner; the fingers again when fprintd starts (it is started
-/// as it is first called and exits when idle) and, as fprintd says nothing when fingers are enrolled or deleted, when
-/// <see cref="Biometry"/> is read, at most every <see cref="FingersInterval"/>, the property answering with the last
-/// read meanwhile. <see cref="AuthenticateAsync"/> checks again before asking.
+/// Nothing here waits on the UI thread, and the launch doesn't wait for it: polkit and fprintd are services on the
+/// system bus that can be slow to start or not answer at all. What <see cref="CanAuthenticate"/> and
+/// <see cref="Biometry"/> say is read as the run starts, on the platform's system bus connection (delivering on the UI
+/// thread), and they answer at once with what was last read: until polkit first answered (and without a system bus or
+/// polkit) the user can't be asked and there is no biometry. Each read that changes what they say is told to the app
+/// (the platform's <c>changed</c>, <see cref="SystemEvent.UserAuthenticationChanged"/>). It is read again when polkit
+/// says its actions or authorities changed (its <c>Changed</c> signal) or its name changes owner; the fingers again
+/// when fprintd starts (it is started as it is first called and exits when idle) and, as fprintd says nothing when
+/// fingers are enrolled or deleted, as the app becomes active (the user enrolled them in the desktop's settings
+/// meanwhile) and when <see cref="Biometry"/> is read, at most every <see cref="FingersInterval"/>, the property
+/// answering with the last read meanwhile. <see cref="AuthenticateAsync"/> checks again before asking.
 /// </para>
 /// <para>
 /// A check under way when the run ends is cancelled, its dialog closed, and completes as cancelled.
@@ -66,6 +68,7 @@ internal sealed class LinuxUserAuthentication : IUserAuthentication, IDisposable
     private readonly Dispatcher _dispatcher;
     private readonly Func<Task<DBusConnection?>> _systemBus;
     private readonly PamStack _pam;
+    private readonly Action _changed;
     private readonly List<IDisposable> _matches = [];
     private readonly HashSet<string> _pending = [];
     private readonly HashSet<string> _undeclared = [];
@@ -79,11 +82,12 @@ internal sealed class LinuxUserAuthentication : IUserAuthentication, IDisposable
     private bool _readFingersAgain;
     private long _fingersReadAt;
 
-    private LinuxUserAuthentication(Dispatcher dispatcher, string appId, Func<Task<DBusConnection?>> systemBus, PamStack pam)
+    private LinuxUserAuthentication(Dispatcher dispatcher, string appId, Func<Task<DBusConnection?>> systemBus, PamStack pam, Action changed)
     {
         _dispatcher = dispatcher;
         _systemBus = systemBus;
         _pam = pam;
+        _changed = changed;
         GeneralAction = appId + ".authenticate";
     }
 
@@ -94,10 +98,11 @@ internal sealed class LinuxUserAuthentication : IUserAuthentication, IDisposable
     /// <param name="appId">The app's identifier, which its actions are named by.</param>
     /// <param name="systemBus">The system bus connection, delivering on the UI thread, once connected; null without one.</param>
     /// <param name="pam">The PAM configuration.</param>
-    internal static LinuxUserAuthentication Start(Dispatcher dispatcher, string appId, Func<Task<DBusConnection?>> systemBus, PamStack pam)
+    /// <param name="changed">Called on the UI thread when a read changed what the properties say.</param>
+    internal static LinuxUserAuthentication Start(Dispatcher dispatcher, string appId, Func<Task<DBusConnection?>> systemBus, PamStack pam, Action changed)
     {
         dispatcher.VerifyAccess();
-        var authentication = new LinuxUserAuthentication(dispatcher, appId, systemBus, pam);
+        var authentication = new LinuxUserAuthentication(dispatcher, appId, systemBus, pam, changed);
         authentication.Started = dispatcher.Observe(authentication.WatchAsync());
         return authentication;
     }
@@ -105,7 +110,7 @@ internal sealed class LinuxUserAuthentication : IUserAuthentication, IDisposable
     /// <summary>The app's general action.</summary>
     internal string GeneralAction { get; }
 
-    /// <summary>Completes once the first read finished (or can't be made), so that the launch can wait for it.</summary>
+    /// <summary>Completes once the first read finished (or can't be made).</summary>
     internal Task Started { get; private set; } = Task.CompletedTask;
 
     /// <summary>How long reading <see cref="Biometry"/> leaves the fingers as last read before reading them again.</summary>
@@ -125,9 +130,34 @@ internal sealed class LinuxUserAuthentication : IUserAuthentication, IDisposable
         {
             _dispatcher.VerifyAccess();
             if (!_canAuthenticate) return Biometry.None;
-            if (Stopwatch.GetElapsedTime(_fingersReadAt) >= FingersInterval && _readingFingers is null or { IsCompleted: true }) ReadFingers();
+            ReadStaleFingers();
             return _hasFingers ? Biometry.Fingerprint : Biometry.None;
         }
+    }
+
+    /// <summary>The app became active: the user may have enrolled fingers or deleted them meanwhile.</summary>
+    internal void OnAppActivated()
+    {
+        _dispatcher.VerifyAccess();
+        if (!IsDisposed && _canAuthenticate) ReadStaleFingers();
+    }
+
+    /// <summary>Reads the fingers again where they were read longer than <see cref="FingersInterval"/> ago and no read is under way.</summary>
+    private void ReadStaleFingers()
+    {
+        if (Stopwatch.GetElapsedTime(_fingersReadAt) >= FingersInterval && _readingFingers is null or { IsCompleted: true }) ReadFingers();
+    }
+
+    /// <summary>What the properties say, without reading anything.</summary>
+    private (bool CanAuthenticate, bool Fingerprint) Said => (_canAuthenticate, _canAuthenticate && _hasFingers);
+
+    /// <summary>Takes what a read found, and tells the app if that changed what the properties say.</summary>
+    private void Take(bool canAuthenticate, bool hasFingers)
+    {
+        var before = Said;
+        _canAuthenticate = canAuthenticate;
+        _hasFingers = hasFingers;
+        if (Said != before) _changed();
     }
 
     /// <inheritdoc/>
@@ -206,7 +236,7 @@ internal sealed class LinuxUserAuthentication : IUserAuthentication, IDisposable
             _readAuthorityAgain = false;
             var can = await CheckAsync(_bus).ConfigureAwait(true);
             if (IsDisposed) return;
-            _canAuthenticate = can;
+            Take(can, _hasFingers);
             // Not waited for: fprintd not answering leaves polkit's word followed.
             if (can) _ = ReadFingers();
         }
@@ -247,7 +277,7 @@ internal sealed class LinuxUserAuthentication : IUserAuthentication, IDisposable
             _readFingersAgain = false;
             var has = await HasFingersAsync().ConfigureAwait(true);
             if (IsDisposed) return;
-            _hasFingers = has;
+            Take(_canAuthenticate, has);
             _fingersReadAt = Stopwatch.GetTimestamp();
         }
         while (_readFingersAgain && !IsDisposed);
@@ -301,7 +331,7 @@ internal sealed class LinuxUserAuthentication : IUserAuthentication, IDisposable
         if (IsDisposed) return AuthenticationResult.Cancelled;
         if (_canAuthenticate != can)
         {
-            _canAuthenticate = can;
+            Take(can, _hasFingers);
             if (can) _ = ReadFingers();
         }
         if (!can || bus is not { UniqueName: { } name }) return AuthenticationResult.Unavailable;

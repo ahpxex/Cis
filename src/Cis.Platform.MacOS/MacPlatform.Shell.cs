@@ -149,8 +149,11 @@ public sealed unsafe partial class MacPlatform
     IPermissions? IPlatform.Permissions => Permissions;
 
     /// <inheritdoc/>
-    /// <remarks>LocalAuthentication (<see cref="MacUserAuthentication"/>).</remarks>
-    public IUserAuthentication UserAuthentication => _userAuthentication ??= new MacUserAuthentication(this);
+    /// <remarks>
+    /// LocalAuthentication (<see cref="MacUserAuthentication"/>), read as it is first asked for and again as the app
+    /// becomes active, changes told (<see cref="SystemEvent.UserAuthenticationChanged"/>).
+    /// </remarks>
+    public IUserAuthentication UserAuthentication => _userAuthentication ??= new MacUserAuthentication(Dispatcher, () => TellSystem(SystemEvent.UserAuthenticationChanged));
 
     IUserAuthentication? IPlatform.UserAuthentication => UserAuthentication;
 

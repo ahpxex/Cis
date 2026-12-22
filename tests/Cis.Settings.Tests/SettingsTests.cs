@@ -365,6 +365,12 @@ public sealed class SettingsTests
         ui.Ui.WaitUntil(() => ui.Window.Toasts.Count > 0);
         Assert.StartsWith("Couldn't ask you to confirm it's you", Assert.Single(ui.Window.Toasts).Message);
         Assert.True(preferences.ConfirmReset.Peek());
+
+        // The user sets a password and Touch ID up in System Settings: the row says so and can be turned on.
+        ui.Platform.UserAuthentication!.SetDevice(hasDevicePassword: true, Biometry.TouchId);
+        ui.Ui.Frames();
+        Assert.True(ui.Driver.Has("Ask for Touch ID or your password before resetting.", AccessibilityRole.Text));
+        Assert.True(ui.IsEnabled("Confirm it's you", AccessibilityRole.Switch));
     }
 
     [Fact]
