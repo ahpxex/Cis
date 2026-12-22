@@ -127,6 +127,7 @@ internal sealed partial class WindowScript(InputDevices devices) : IApplication,
         await Resizing(view);
         await OutputScale(view);
         await OwnFrame();
+        await OwnedWindows();
         await Media();
         await Closing(view);
     }

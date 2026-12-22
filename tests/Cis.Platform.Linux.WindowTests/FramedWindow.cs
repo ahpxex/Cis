@@ -20,6 +20,12 @@ internal sealed class FramedWindow : IViewHandler
 
     public int Frames { get; private set; }
 
+    /// <summary>Whether its view closed, the handler told.</summary>
+    public bool Closed { get; private set; }
+
+    /// <summary>What it was told in order: shown, hidden, closed.</summary>
+    public List<string> Told { get; } = [];
+
     public WindowRegion HitTestWindow(Point position) =>
         View is { } view && position.Y < view.Metrics.SafeArea.Top ? WindowRegion.TitleBar : WindowRegion.Content;
 
@@ -35,12 +41,18 @@ internal sealed class FramedWindow : IViewHandler
 
     public void OnPointer(in PointerEvent e) => Pointers.Add(e);
 
-    public void OnVisibilityChanged(bool visible) => Visible = visible;
+    public void OnVisibilityChanged(bool visible)
+    {
+        Visible = visible;
+        Told.Add(visible ? "shown" : "hidden");
+    }
 
     public bool OnCloseRequested() => true;
 
     public void OnClosed()
     {
+        Closed = true;
+        Told.Add("closed");
     }
 
     public void OnMetricsChanged(in ViewMetrics metrics)
