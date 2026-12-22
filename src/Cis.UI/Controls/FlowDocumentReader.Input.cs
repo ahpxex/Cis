@@ -398,6 +398,12 @@ public sealed partial class FlowDocumentReader
 
     protected internal override bool UsesPresses => true;
 
+    /// <summary>A finger selects text after resting on it a moment, as on a phone; a quick drag turns the pages or scrolls the column.</summary>
+    private protected override TouchDrags DefaultTouchDrags => TouchDrags.AfterHold;
+
+    /// <summary>On pages, a finger swipes them either way (<see cref="OnScroll"/>); a scrolled column takes it itself.</summary>
+    protected internal override bool TakesTouchPan(Orientation axis) => _mode == ReadingMode.Paged && _layout is not null;
+
     protected internal override void OnPointerDown(PointerEventArgs e)
     {
         base.OnPointerDown(e);

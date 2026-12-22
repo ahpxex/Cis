@@ -134,7 +134,7 @@ public partial class Window
         }
         if (_overlay is not { IsPicking: true } overlay || !PickWithPointer(overlay, e))
         {
-            Reactive.Reactive.Batch((this, e), static state => state.Item1.DispatchPointer(state.e));
+            Reactive.Reactive.Batch((this, e), static state => state.Item1.DispatchInput(state.e));
         }
         UpdateCursor();
         // A press puts the tooltip away: once dispatched, so hover has found what it pressed even with no move before.
@@ -169,6 +169,22 @@ public partial class Window
         _cursor = cursor;
         _cursorView = view;
         view.SetCursor(cursor);
+    }
+
+    /// <summary>
+    /// A pointer event from the platform: a finger's goes through the window's touch gestures first (see
+    /// <see cref="DispatchTouch"/>), which deliver what is the elements'; a press of another pointer stops a finger's
+    /// scroll still coasting.
+    /// </summary>
+    private void DispatchInput(in PointerEvent e)
+    {
+        if (e.Type == PointerType.Touch)
+        {
+            DispatchTouch(e);
+            return;
+        }
+        if (e.Kind == PointerEventKind.Down) StopFling(e.Timestamp);
+        DispatchPointer(e);
     }
 
     private void DispatchPointer(in PointerEvent e)
@@ -486,10 +502,17 @@ public partial class Window
     private void DispatchScroll(in ScrollEvent e)
     {
         DismissToolTip();
+        // Another device's scroll stops a finger's coasting, as a new scroll stops the system's momentum.
+        StopFling(e.Timestamp);
         // Scrolling outside popups dismissed lightly closes them, and scrolls nothing.
         if (_popups.Count > 0 && DismissPopupsOutside(e.Position)) return;
-        var target = HitTest(e.Position);
-        if (target is null || !target.IsEffectivelyEnabled) return;
+        _ = RouteScroll(HitTest(e.Position), e);
+    }
+
+    /// <summary>Sends a scroll to <paramref name="target"/> and up through its ancestors until one takes it; returns whether one did.</summary>
+    private bool RouteScroll(Element? target, in ScrollEvent e)
+    {
+        if (target is null || target.Window != this || !target.IsEffectivelyEnabled) return false;
         var args = _dispatchDepth == 0 ? _scrollArgs : new ScrollEventArgs();
         args.Event = e;
         args.Source = target;
@@ -502,6 +525,7 @@ public partial class Window
                 element.OnScroll(args);
                 if (element.Window != this) break;
             }
+            return args.Handled;
         }
         finally
         {
@@ -517,8 +541,13 @@ public partial class Window
     {
         DismissToolTip();
         if (_popups.Count > 0 && DismissPopupsOutside(e.Position)) return;
-        var target = HitTest(e.Position);
-        if (target is null || !target.IsEffectivelyEnabled) return;
+        _ = RouteGesture(HitTest(e.Position), e);
+    }
+
+    /// <summary>Sends a gesture to <paramref name="target"/> and up through its ancestors until one takes it; returns whether one did.</summary>
+    private bool RouteGesture(Element? target, in GestureEvent e)
+    {
+        if (target is null || target.Window != this || !target.IsEffectivelyEnabled) return false;
         var args = _dispatchDepth == 0 ? _gestureArgs : new GestureEventArgs();
         args.Event = e;
         args.Source = target;
@@ -531,6 +560,7 @@ public partial class Window
                 element.OnGesture(args);
                 if (element.Window != this) break;
             }
+            return args.Handled;
         }
         finally
         {
@@ -1164,6 +1194,7 @@ public partial class Window
         _captures.Clear();
         _pointers.Clear();
         _dismissingPointers.Clear();
+        ForgetTouches();
         // A closed view hovers nowhere, and tells no one.
         foreach (var element in _hoverChanges)
         {

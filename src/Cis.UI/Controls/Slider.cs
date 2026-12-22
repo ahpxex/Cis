@@ -285,6 +285,9 @@ public class Slider : Element
 
     protected internal override bool UsesPresses => true;
 
+    /// <summary>A finger dragged across moves the value; one dragged up or down scrolls what the slider is in.</summary>
+    private protected override TouchDrags DefaultTouchDrags => TouchDrags.Horizontal;
+
     protected internal override void OnPointerDown(PointerEventArgs e)
     {
         base.OnPointerDown(e);

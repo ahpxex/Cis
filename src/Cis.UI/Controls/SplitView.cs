@@ -350,6 +350,9 @@ public sealed class SplitViewDivider : Element
 
     private bool Horizontal => _view.Orientation == Orientation.Horizontal;
 
+    /// <summary>A finger drags it across the split, as the mouse does, rather than scrolling what is around it.</summary>
+    private protected override TouchDrags DefaultTouchDrags => Horizontal ? TouchDrags.Horizontal : TouchDrags.Vertical;
+
     internal float LineOffset
     {
         set

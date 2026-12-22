@@ -963,6 +963,12 @@ public sealed partial class FlowDocumentReader : Element
             _reader.OnColumnScrolled(Offset.Y);
         }
 
+        /// <summary>
+        /// A finger pans the column up and down even where it fits the view, as the wheel scrolls it: pulled on at an
+        /// end, it goes past it (<see cref="FlowDocumentReader.TurnedPast"/>).
+        /// </summary>
+        protected internal override bool TakesTouchPan(Orientation axis) => axis == Orientation.Vertical;
+
         /// <summary>Scrolls, then lets the reader see whether that went on past an end (which stops an event here from bubbling to it).</summary>
         protected internal override void OnScroll(ScrollEventArgs e)
         {

@@ -1,20 +1,21 @@
 using System.Numerics;
 
-namespace Cis.Platform.Linux;
+namespace Cis.Platform;
 
 /// <summary>
-/// How fast a touchpad's fingers were scrolling as they lifted, from the motion of the gesture's last moments: the
-/// speed its momentum (<see cref="KineticScroll"/>) starts at.
+/// How fast fingers were scrolling as they lifted, from the motion of the gesture's last moments: the speed its
+/// momentum (<see cref="KineticScroll"/>) starts at. For scrolling whose inertia is made here rather than by the system:
+/// a touchpad's on Wayland, whose compositors pass the scroll on as the fingers move and say when they lift
+/// (<c>axis_stop</c>), leaving the inertia to the client as GTK and Qt make it; and a finger dragged on a touch screen,
+/// which the UI turns into scrolling itself.
 /// </summary>
 /// <remarks>
-/// Wayland's compositors pass a touchpad's scroll on as the fingers move and say when they lift (<c>axis_stop</c>),
-/// and leave the inertia after it to the client, as GTK and Qt make it. The speed is the motion of the last
-/// <see cref="Window"/> over the time it took (the first sample's motion is before that time, so it isn't counted);
+/// The speed is the motion of the last <see cref="Window"/> over the time it took (the first sample's motion is before that time, so it isn't counted);
 /// fingers that rested longer than <see cref="RestTime"/> before lifting, or that moved slower than
 /// <see cref="MinimumSpeed"/>, start none, and a flick faster than <see cref="MaximumSpeed"/> starts at that. The
 /// samples are kept in a ring of fixed size, so tracking allocates nothing.
 /// </remarks>
-internal sealed class ScrollVelocity
+public sealed class ScrollVelocity
 {
     /// <summary>How far back from the last motion the speed is measured.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromMilliseconds(100);
@@ -84,8 +85,9 @@ internal sealed class ScrollVelocity
 }
 
 /// <summary>
-/// The momentum of a touchpad's scroll after the fingers lift: from the speed they lifted at, slowing exponentially
-/// with GTK's friction, so a list thrown in a Cis app coasts as far as one thrown in a GTK app.
+/// The momentum of a scroll after the fingers lift (a touchpad's on Wayland, a touch screen's): from the speed they
+/// lifted at (<see cref="ScrollVelocity"/>), slowing exponentially with GTK's friction, which GTK gives touchpads and
+/// touch screens alike, so a list thrown in a Cis app coasts as far as one thrown in a GTK app.
 /// </summary>
 /// <remarks>
 /// The speed at time <c>t</c> after the start is <c>v₀·e^(−t/τ)</c> and the distance covered
@@ -93,7 +95,7 @@ internal sealed class ScrollVelocity
 /// last, so the motion depends only on time, not on how often it is stepped. It ends once the speed falls below
 /// <see cref="StopSpeed"/>.
 /// </remarks>
-internal sealed class KineticScroll
+public sealed class KineticScroll
 {
     /// <summary>The time the speed takes to fall to 1/e of what it was: GTK's kinetic scrolling's friction of 4 a second.</summary>
     public const double TimeConstant = 0.25;

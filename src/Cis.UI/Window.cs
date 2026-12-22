@@ -1203,6 +1203,8 @@ public partial class Window : IViewHandler
             // What waits for the next frame is done now: none comes until the view shows again.
             FlushAccessibilityLayout();
             _main.ForgetDrawnThatLeft();
+            // A finger's scroll coasting stops where it is: no frames move it on while hidden.
+            StopFling(_frameTime);
         }
         ShownChanged?.Invoke(visible);
     }

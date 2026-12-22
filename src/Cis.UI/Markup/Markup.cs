@@ -62,6 +62,7 @@ public static partial class Markup
         bool? focusOnPress,
         PointerCursor? cursor,
         bool? scalesText,
+        TouchDrags? touchDrags,
         bool movesWindow,
         bool autoFocus,
         bool modal,
@@ -119,6 +120,7 @@ public static partial class Markup
         if (focusOnPress is { } onPress) element.FocusOnPress = onPress;
         if (cursor is { } shape) element.Cursor = shape;
         if (scalesText is { } scales) element.ScalesText = scales;
+        if (touchDrags is { } drags) element.TouchDrags = drags;
         if (movesWindow) element.MovesWindow = true;
         if (autoFocus) Builder.FocusWhenBuilt(element);
         if (modal) element.IsModal = true;

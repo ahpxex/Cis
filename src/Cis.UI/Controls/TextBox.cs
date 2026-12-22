@@ -358,6 +358,12 @@ public partial class TextBox : Element
 
     protected internal override bool UsesPresses => true;
 
+    /// <summary>
+    /// A finger selects after resting on the text a moment, as on a phone; a quick drag scrolls what the box is in
+    /// (where nothing around it scrolls, every drag selects, as the mouse's does).
+    /// </summary>
+    private protected override TouchDrags DefaultTouchDrags => TouchDrags.AfterHold;
+
     // ---- Layout and drawing --------------------------------------------------------------------------------------
 
     protected override Size MeasureOverride(Size available)
