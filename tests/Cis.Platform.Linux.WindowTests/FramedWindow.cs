@@ -97,9 +97,10 @@ internal sealed class FramedWindow : IViewHandler
 
     public bool OnEditCommand(EditCommand command, bool perform) => false;
 
-    public void OnFocusChanged(bool focused)
-    {
-    }
+    public void OnFocusChanged(bool focused) => Focused = focused;
+
+    /// <summary>Whether the view has the keyboard, as last told.</summary>
+    public bool Focused { get; private set; }
 
     public IAccessibilityTree? Accessibility => null;
 }

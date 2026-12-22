@@ -28,6 +28,29 @@ internal sealed partial class WindowScript
             Check(owner.Visible && panel.Visible, "the owner and its panel show and draw");
             Check(panelView.IsMapped && panelView.Toplevel != 0, "the panel is a toplevel of its own, the owner's child");
 
+            Step("bringing a window forward");
+            // A press on the owner, as a user's: the token the app makes is for that input.
+            var at = await SwayRect(Title + ": owner", _ => true);
+            if (at is { } rect)
+            {
+                // Its corner: sway centers both, the panel over the middle of the owner.
+                devices.MoveTo((uint)rect.X + 10, (uint)rect.Y + 10, 1280, 800);
+                devices.Button(BTN_LEFT, down: true);
+                devices.Button(BTN_LEFT, down: false);
+                await Until(() => owner.Focused);
+                Check(owner.Focused && !panel.Focused, "the owner took the keyboard as it was pressed");
+                Check(panelView.TryActivate(), "the app asks to bring the panel forward");
+                await Until(() => panel.Focused);
+                Check(panel.Focused, "the compositor gave the panel the keyboard, with the token made for the press");
+                Check(ownerView.TryActivate(), "the app asks to bring the owner forward");
+                await Until(() => owner.Focused);
+                Check(owner.Focused, "the owner has the keyboard again");
+            }
+            else
+            {
+                NotChecked("bringing a window forward: sway didn't say where the owner is (no SWAYSOCK)");
+            }
+
             Step("owned windows: hiding the owner");
             Check(ownerView.TrySetHidden(true), "the owner hides");
             Check(!panelView.IsMapped && panelView.IsHiddenWithOwner && !panel.Visible, "the panel hid with its owner");

@@ -688,7 +688,15 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         return true;
     }
 
-    public bool TryActivate() => false;
+    public bool TryActivate()
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (Kind == WindowKind.Popup || _wayland.Activation == 0) return false;
+        // Shown first: a window mapped anew is activated as it maps, by the token made below.
+        if (_hidden && !TrySetHidden(false)) return false;
+        _platform.ActivateForApp(this);
+        return true;
+    }
 
     public bool TrySetRepresentedFile(string? path) => false;
 

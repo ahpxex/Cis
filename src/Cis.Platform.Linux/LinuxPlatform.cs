@@ -441,7 +441,14 @@ public sealed partial class LinuxPlatform : IPlatform
 
     public bool TryHide(bool hidden) => false;
 
-    public bool TryActivate() => false;
+    public bool TryActivate()
+    {
+        // The window the user was last in, else the newest shown (see ActivateForApp).
+        var view = _lastActivatedView is { IsMapped: true } last && _views.Contains(last) ? last : NewestMappedView();
+        if (view is null || _wayland is not { Activation: not 0 }) return false;
+        ActivateForApp(view);
+        return true;
+    }
 
     public bool QuitsWithLastView
     {

@@ -273,11 +273,13 @@ public interface IPlatformView : IDisposable
     /// Brings a desktop window to the front and gives it the keyboard, bringing the app forward with it: what clicking
     /// the window does. It is shown if hidden and brought back if minimized. While the user works in another app the
     /// system may keep that app in front (macOS 14 and later decides), the window then coming to the front of the app's
-    /// own windows only; its <see cref="IViewHandler.OnFocusChanged"/> says whether it got the keyboard.
+    /// own windows only; its <see cref="IViewHandler.OnFocusChanged"/> says whether it got the keyboard. On Linux the
+    /// request carries an xdg-activation token made for the user's latest input: the compositor decides (GNOME and KDE
+    /// bring it forward while the user is in the app, sway by default marks it urgent).
     /// </summary>
     /// <returns>
-    /// False where there is nothing to bring forward (a phone's app screen), and for a window that never takes the
-    /// keyboard (<see cref="WindowKind.Popup"/>).
+    /// False where there is nothing to bring forward (a phone's app screen), for a window that never takes the
+    /// keyboard (<see cref="WindowKind.Popup"/>), and where the compositor has no xdg-activation.
     /// </returns>
     bool TryActivate();
 
