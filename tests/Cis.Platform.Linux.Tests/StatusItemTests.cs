@@ -41,6 +41,43 @@ public sealed class StatusItemTests : IDisposable
     }
 
     [Fact]
+    public async Task In_a_sandbox_an_item_registers_by_its_connection_having_no_name_of_its_own()
+    {
+        _bus.Require();
+        await using var tray = await Tray.StartAsync(_bus);
+        await using var session = await ShellSession.StartAsync(_bus);
+        var item = (LinuxStatusItem)await session.Ui.Run(() =>
+        {
+            session.Platform.NamesStatusItems = false;
+            return session.Platform.CreateStatusItem(null);
+        });
+        await BusChecks.Until(() => session.Ui.Run(() => item.IsRegistered), "the item to register");
+        Assert.StartsWith(":", Assert.Single(tray.Registered), StringComparison.Ordinal);
+        Assert.Equal(LinuxApp.Id, (await tray.ItemPropertyAsync(item.ServiceName, "Id")).AsString());
+    }
+
+    /// <summary>
+    /// GNOME's tray reads an item before it can show a label, and then takes only one that differs: told again a moment
+    /// after registering, with an empty one between, an item's label shows whenever the tray read it.
+    /// </summary>
+    [Fact]
+    public async Task The_label_is_told_again_once_the_tray_has_settled()
+    {
+        _bus.Require();
+        await using var tray = await Tray.StartAsync(_bus);
+        await using var session = await ShellSession.StartAsync(_bus);
+        var item = (LinuxStatusItem)await session.Ui.Run(() =>
+        {
+            var made = session.Platform.CreateStatusItem(null);
+            made.Text = "3 due";
+            return made;
+        });
+        await BusChecks.Until(() => tray.Registered.Contains(item.ServiceName), "the item to register");
+        await BusChecks.Until(() => tray.Signals.Contains("XAyatanaNewLabel 3 due"), "the label to be told again");
+        Assert.Equal(["XAyatanaNewLabel", "XAyatanaNewLabel 3 due"], tray.Signals.Where(signal => signal.StartsWith("XAyatanaNewLabel", StringComparison.Ordinal)).TakeLast(2));
+    }
+
+    [Fact]
     public async Task The_tray_reads_the_items_title_label_tooltip_and_icon()
     {
         _bus.Require();

@@ -16,8 +16,11 @@ public sealed class HeadlessGlobalShortcuts : IGlobalShortcuts
     /// <summary>The shortcuts the app holds now, in the order it registered them.</summary>
     public IReadOnlyList<MenuShortcut> Registered => [.. _registered.Select(registration => registration.Shortcut)];
 
+    /// <summary>What the app says <paramref name="shortcut"/> does, as the user would be shown it; null when it says nothing, or doesn't hold it.</summary>
+    public string? DescriptionOf(MenuShortcut shortcut) => _registered.Find(registration => registration.Shortcut == shortcut)?.Description;
+
     /// <inheritdoc/>
-    public IGlobalShortcut? TryRegister(MenuShortcut shortcut, Action pressed, out GlobalShortcutStatus status)
+    public IGlobalShortcut? TryRegister(MenuShortcut shortcut, Action pressed, out GlobalShortcutStatus status, string? description = null)
     {
         ArgumentNullException.ThrowIfNull(pressed);
         GlobalShortcutRules.Check(shortcut);
@@ -28,7 +31,7 @@ public sealed class HeadlessGlobalShortcuts : IGlobalShortcuts
             : _elsewhere.Contains(shortcut) ? GlobalShortcutStatus.TakenByAnotherApp
             : GlobalShortcutStatus.Registered;
         if (status != GlobalShortcutStatus.Registered) return null;
-        var registration = new Registration(this, shortcut, pressed);
+        var registration = new Registration(this, shortcut, pressed, description);
         _registered.Add(registration);
         return registration;
     }
@@ -49,6 +52,20 @@ public sealed class HeadlessGlobalShortcuts : IGlobalShortcuts
     }
 
     /// <summary>
+    /// Refuses <paramref name="shortcut"/>, or takes it back, as a desktop does that asks its user (Linux's portal): the
+    /// app no longer holds it, and its registration says so (<see cref="IGlobalShortcut.Ended"/>), as app code.
+    /// </summary>
+    /// <returns>Whether the app held it.</returns>
+    public bool Refuse(MenuShortcut shortcut)
+    {
+        _platform.Dispatcher.VerifyAccess();
+        if (_registered.Find(registration => registration.Shortcut == shortcut) is not { } registration) return false;
+        _registered.Remove(registration);
+        _platform.RunAsApp(registration.End);
+        return true;
+    }
+
+    /// <summary>
     /// Has another app hold <paramref name="shortcut"/> as its own from now on: the app can't register it
     /// (<see cref="GlobalShortcutStatus.TakenByAnotherApp"/>), and one it registered before keeps it, as a real system
     /// gives a shortcut to whoever took it first.
@@ -64,11 +81,17 @@ public sealed class HeadlessGlobalShortcuts : IGlobalShortcuts
         foreach (var registration in _registered.ToArray()) registration.Dispose();
     }
 
-    private sealed class Registration(HeadlessGlobalShortcuts owner, MenuShortcut shortcut, Action pressed) : IGlobalShortcut
+    private sealed class Registration(HeadlessGlobalShortcuts owner, MenuShortcut shortcut, Action pressed, string? description) : IGlobalShortcut
     {
         public MenuShortcut Shortcut => shortcut;
 
         public Action Pressed => pressed;
+
+        public string? Description => description;
+
+        public event Action? Ended;
+
+        public void End() => Ended?.Invoke();
 
         public void Dispose() => owner._registered.Remove(this);
     }

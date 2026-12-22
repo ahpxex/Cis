@@ -104,6 +104,8 @@ public sealed class InstanceTests : IDisposable
         {
             var name = LinuxInstance.BusNameOf(id);
             Assert.Matches(@"^io\.github\.ahpxex\.Cis\.Instance\.I[0-9a-f]{16}$", name);
+            // In a Flatpak, under the application's id: the only names it lets the app own.
+            Assert.Matches(@"^org\.example\.Todo\.Instance\.I[0-9a-f]{16}$", LinuxInstance.BusNameOf(id, "org.example.Todo"));
         }
         Assert.NotEqual(LinuxInstance.BusNameOf("a"), LinuxInstance.BusNameOf("b"));
     }

@@ -65,6 +65,9 @@ internal sealed class PortalRequest : IDisposable
     public const string PortalPath = PortalSettings.PortalPath;
     public const string RequestInterface = "org.freedesktop.portal.Request";
 
+    /// <summary>What the names of the errors the portals define for themselves start with.</summary>
+    public const string ErrorPrefix = "org.freedesktop.portal.Error.";
+
     /// <summary>Where the portal puts its requests' objects: under it, the sender's name, then the token.</summary>
     public const string RequestPathPrefix = "/org/freedesktop/portal/desktop/request/";
 

@@ -1,3 +1,5 @@
+using Cis.Interop.Linux;
+
 namespace Cis.Platform.Linux;
 
 /// <summary>
@@ -59,9 +61,12 @@ public sealed partial class LinuxPlatform
     {
         var remembers = _portalSettings?.GetBoolean(LinuxRecentDocuments.PrivacyNamespace, LinuxRecentDocuments.RememberKey) != false;
         var maxAge = _portalSettings is { } settings && settings.TryGetValue(LinuxRecentDocuments.PrivacyNamespace, LinuxRecentDocuments.MaxAgeKey, out var value)
-            && value.Type == Interop.Linux.DBusType.Int32 ? value.AsInt32() : -1;
+            && value.Type == DBusType.Int32 ? value.AsInt32() : -1;
         return new RecentFilesSetting(remembers && maxAge != 0, maxAge);
     }
+
+    // Done once the app's desktop entry is as it should be, or this run writes none.
+    private Task _entryWritten = Task.CompletedTask;
 
     /// <summary>
     /// Writes the app's desktop entry and MIME package for the user, off the UI thread (<see cref="LinuxLinks.Register"/>),
@@ -72,19 +77,36 @@ public sealed partial class LinuxPlatform
         if (LinuxSystemRun.RegisteringExecutable() is { } executable)
         {
             var (name, id) = (LinuxApp.Name, LinuxApp.Id);
+            var written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _entryWritten = written.Task;
             _ = Task.Run(() =>
             {
                 try
                 {
-                    LinuxLinks.Register(name, id, executable, DeclaredDocumentTypes, DeclaredUrlSchemes, XdgDirectories.Current);
+                    LinuxLinks.Register(name, id, executable, DeclaredDocumentTypes, DeclaredUrlSchemes, XdgDirectories.Current, written.SetResult);
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
                 {
                     Console.Error.WriteLine($"cis: the app's desktop entry wasn't written: {e.Message}");
                 }
+                finally
+                {
+                    written.TrySetResult();
+                }
             });
         }
         if (SystemRunArguments is { } arguments) _ = OpenedBySystem(arguments, out _launchFiles, out _launchLinks);
+    }
+
+    /// <summary>
+    /// Names the app to the desktop portal for <paramref name="bus"/>, before anything else is asked of the portal on
+    /// it (<see cref="HostRegistry"/>): its dialogs and the jobs it hands on (a print's) then say which app asked.
+    /// Waits for the app's desktop entry, by which the portal knows the id; on a run after the first it is there.
+    /// </summary>
+    private async Task RegisterWithPortalAsync(DBusConnection bus)
+    {
+        await _entryWritten.ConfigureAwait(true);
+        await HostRegistry.RegisterAsync(bus, LinuxApp.Id).ConfigureAwait(true);
     }
 
     /// <summary>Tells the app what the desktop started this run to open, once it has launched: files first, as on macOS.</summary>

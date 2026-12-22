@@ -186,7 +186,7 @@ public abstract partial class Element
         Platform.AccessibilityRole.CheckBox or Platform.AccessibilityRole.Slider or Platform.AccessibilityRole.ProgressIndicator or
         Platform.AccessibilityRole.BusyIndicator or Platform.AccessibilityRole.Splitter or Platform.AccessibilityRole.SpinButton or
         Platform.AccessibilityRole.RadioButton or
-        Platform.AccessibilityRole.Switch or Platform.AccessibilityRole.ToggleButton or Platform.AccessibilityRole.PopUpButton or
+        Platform.AccessibilityRole.Switch or Platform.AccessibilityRole.ToggleButton or Platform.AccessibilityRole.PopUpButton or Platform.AccessibilityRole.MenuButton or
         Platform.AccessibilityRole.MenuItem or Platform.AccessibilityRole.Disclosure or Platform.AccessibilityRole.Link or
         Platform.AccessibilityRole.ColumnHeader;
 

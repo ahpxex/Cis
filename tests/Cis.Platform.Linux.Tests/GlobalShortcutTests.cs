@@ -34,7 +34,7 @@ public sealed class GlobalShortcutTests : IDisposable
         var presses = 0;
         var (registration, status) = await session.Ui.Run(() =>
         {
-            var held = shortcuts.TryRegister(s_quickEntry, () => presses++, out var status);
+            var held = shortcuts.TryRegister(s_quickEntry, () => presses++, out var status, "Add a note");
             return (held, status);
         });
         Assert.Equal(GlobalShortcutStatus.Registered, status);
@@ -42,6 +42,9 @@ public sealed class GlobalShortcutTests : IDisposable
         Assert.Equal("Ctrl+Alt+Space", await bound.Task.Within());
         var binding = Assert.Single(portal.Bindings);
         Assert.Equal("CTRL+ALT+space", binding.Trigger);
+        // What the desktop keeps the user's answer by, the same each run.
+        Assert.Equal("shortcut-CTRL-ALT-space", binding.Id);
+        Assert.Equal("Add a note", binding.Description);
 
         // The same shortcut again is the app's already.
         var again = await session.Ui.Run(() => (shortcuts.TryRegister(s_quickEntry, () => { }, out var second), second));
@@ -67,8 +70,29 @@ public sealed class GlobalShortcutTests : IDisposable
         Assert.Equal(GlobalShortcutStatus.Registered, third.held);
     }
 
+    /// <summary>
+    /// GNOME's portal answers so for an app without a desktop entry (a development build), in an error name of the
+    /// portals' own: the shortcuts are there all the same, and the desktop decides about each.
+    /// </summary>
     [Fact]
-    public async Task A_shortcut_the_user_refuses_is_said_and_held_until_given_up()
+    public async Task A_portal_that_finds_no_desktop_entry_of_the_app_still_binds_its_shortcuts()
+    {
+        _bus.Require();
+        await using var portal = await ShortcutsPortal.StartAsync(_bus);
+        portal.KnowsApp = false;
+        await using var session = await ShellSession.StartAsync(_bus);
+        var shortcuts = (LinuxGlobalShortcuts)(await session.Ui.Run(() => session.Platform.GlobalShortcuts))!;
+        Assert.Null(portal.RegisteredAppId);
+        var bound = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await session.Ui.Run(() => shortcuts.Bound += (_, trigger) => bound.TrySetResult(trigger));
+        await session.Ui.Run(() => shortcuts.TryRegister(s_quickEntry, () => { }, out _));
+        Assert.Equal("Ctrl+Alt+Space", await bound.Task.Within());
+        // Without words of its own, the app's name.
+        Assert.Equal(LinuxApp.Name, Assert.Single(portal.Bindings).Description);
+    }
+
+    [Fact]
+    public async Task A_shortcut_the_user_refuses_ends_and_can_be_asked_for_again()
     {
         _bus.Require();
         await using var portal = await ShortcutsPortal.StartAsync(_bus);
@@ -77,9 +101,20 @@ public sealed class GlobalShortcutTests : IDisposable
         var shortcuts = (LinuxGlobalShortcuts)(await session.Ui.Run(() => session.Platform.GlobalShortcuts))!;
         var bound = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         await session.Ui.Run(() => shortcuts.Bound += (_, trigger) => bound.TrySetResult(trigger));
-        var registration = await session.Ui.Run(() => shortcuts.TryRegister(s_quickEntry, () => { }, out _));
+        var ended = 0;
+        await session.Ui.Run(() => shortcuts.TryRegister(s_quickEntry, () => { }, out _)!.Ended += () => ended++);
         Assert.Null(await bound.Task.Within());
-        await session.Ui.Run(registration!.Dispose);
+        Assert.Equal(1, await session.Ui.Run(() => ended));
+        await BusChecks.Until(() => portal.ClosedSessions.Count == 1, "the session to close");
+
+        portal.RefuseBindings = false;
+        await session.Ui.Run(() =>
+        {
+            Assert.NotNull(shortcuts.TryRegister(s_quickEntry, () => { }, out var status));
+            Assert.Equal(GlobalShortcutStatus.Registered, status);
+        });
+        await BusChecks.Until(() => portal.Bindings.Count == 1, "the shortcut to be bound");
+        Assert.Equal(1, await session.Ui.Run(() => ended));
     }
 
     [Fact]
@@ -142,7 +177,7 @@ public sealed class GlobalShortcutTests : IDisposable
     private sealed class ShortcutsPortal : IAsyncDisposable
     {
         private readonly List<IDisposable> _objects = [];
-        private readonly List<(string Session, string Id, string Trigger)> _bindings = [];
+        private readonly List<(string Session, string Id, string Trigger, string Description)> _bindings = [];
         private readonly List<string> _closed = [];
 
         private ShortcutsPortal(DBusConnection connection) => Connection = connection;
@@ -151,12 +186,15 @@ public sealed class GlobalShortcutTests : IDisposable
 
         public string? RegisteredAppId { get; private set; }
 
+        /// <summary>Whether the portal finds a desktop entry of the app's id, by which it registers it.</summary>
+        public bool KnowsApp { get; set; } = true;
+
         public bool RefuseBindings { get; set; }
 
         /// <summary>Whether bindings are answered at all: when not, the request is taken and its response never comes.</summary>
         public bool AnswerBindings { get; set; } = true;
 
-        public IReadOnlyList<(string Session, string Id, string Trigger)> Bindings
+        public IReadOnlyList<(string Session, string Id, string Trigger, string Description)> Bindings
         {
             get
             {
@@ -187,7 +225,13 @@ public sealed class GlobalShortcutTests : IDisposable
                 methods: [new("Register", [new("app_id", "s"), new("options", "a{sv}")])]), call =>
                 {
                     var reader = call.GetReader();
-                    portal.RegisteredAppId = reader.ReadString();
+                    var appId = reader.ReadString();
+                    if (!portal.KnowsApp)
+                    {
+                        call.ReplyError("org.freedesktop.portal.Error.Failed", $"Could not register app ID: App info not found for '{appId}'");
+                        return true;
+                    }
+                    portal.RegisteredAppId = appId;
                     call.ReplyEmpty();
                     return true;
                 });
@@ -238,7 +282,7 @@ public sealed class GlobalShortcutTests : IDisposable
                         }
                         var id = shortcuts[0][0].AsString();
                         var trigger = Option(shortcuts[0][1], "preferred_trigger");
-                        lock (_bindings) _bindings.Add((session, id, trigger));
+                        lock (_bindings) _bindings.Add((session, id, trigger, Option(shortcuts[0][1], "description")));
                         if (!AnswerBindings) return true;
                         var described = DBusValue.Array("(sa{sv})", DBusValue.Struct(DBusValue.String(id),
                             DBusValue.Dictionary(new KeyValuePair<string, DBusValue>("trigger_description", DBusValue.String("Ctrl+Alt+Space")))));

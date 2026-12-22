@@ -13,7 +13,8 @@ namespace Cis.Platform.Linux;
 /// trigger (<see cref="TriggerOf"/>). The desktop decides: it may ask the user, who may take another key or refuse, and
 /// it says nothing of shortcuts other apps or the system hold. So <see cref="TryRegister"/> answers at once with
 /// <see cref="GlobalShortcutStatus.Registered"/>, or <see cref="GlobalShortcutStatus.TakenByThisApp"/> for a shortcut a
-/// registration of the app's holds; what the desktop bound, or that it refused, is said in the log. A press reaches the
+/// registration of the app's holds; that the desktop refused it, or ended it later, the registration tells
+/// (<see cref="IGlobalShortcut.Ended"/>), and what it bound instead of the trigger asked for is said in the log. A press reaches the
 /// app on the UI thread, with the activation token the portal gave for it kept, so a window the app shows for it comes
 /// forward.
 /// </para>
@@ -27,7 +28,6 @@ internal sealed class LinuxGlobalShortcuts : IGlobalShortcuts, IDisposable
     private readonly DBusConnection _connection;
     private readonly GlobalShortcutsPortal _portal;
     private readonly List<Registration> _held = [];
-    private int _registrations;
     private bool _disposed;
 
     /// <summary>Global shortcuts through <paramref name="portal"/>, on <paramref name="connection"/>, which this owns.</summary>
@@ -44,7 +44,7 @@ internal sealed class LinuxGlobalShortcuts : IGlobalShortcuts, IDisposable
     /// <summary>Raised when the portal bound a registration (with the trigger it describes) or refused it (null), for the tests.</summary>
     internal event Action<IGlobalShortcut, string?>? Bound;
 
-    public IGlobalShortcut? TryRegister(MenuShortcut shortcut, Action pressed, out GlobalShortcutStatus status)
+    public IGlobalShortcut? TryRegister(MenuShortcut shortcut, Action pressed, out GlobalShortcutStatus status, string? description = null)
     {
         ArgumentNullException.ThrowIfNull(pressed);
         _platform.Dispatcher.VerifyAccess();
@@ -59,7 +59,7 @@ internal sealed class LinuxGlobalShortcuts : IGlobalShortcuts, IDisposable
                 return null;
             }
         }
-        var registration = new Registration(this, shortcut, trigger, pressed, ++_registrations);
+        var registration = new Registration(this, shortcut, trigger, pressed, description);
         _held.Add(registration);
         _platform.Dispatcher.Observe(registration.BindAsync());
         status = GlobalShortcutStatus.Registered;
@@ -146,14 +146,18 @@ internal sealed class LinuxGlobalShortcuts : IGlobalShortcuts, IDisposable
         _connection.Dispose();
     }
 
-    private sealed class Registration(LinuxGlobalShortcuts owner, MenuShortcut shortcut, string trigger, Action pressed, int number) : IGlobalShortcut
+    private sealed class Registration(LinuxGlobalShortcuts owner, MenuShortcut shortcut, string trigger, Action pressed, string? description) : IGlobalShortcut
     {
         private GlobalShortcutsPortal.Session? _session;
         private bool _disposed;
 
         public MenuShortcut Shortcut => shortcut;
 
-        private string Id => "cis-shortcut-" + number.ToString(CultureInfo.InvariantCulture);
+        public event Action? Ended;
+
+        // The same each time the app runs, whatever it registers before: a desktop keeps by it what the user allowed, and
+        // the keys they chose instead, and asks again for one it doesn't know.
+        private string Id => "shortcut-" + trigger.Replace('+', '-');
 
         public async Task BindAsync()
         {
@@ -179,7 +183,10 @@ internal sealed class LinuxGlobalShortcuts : IGlobalShortcuts, IDisposable
             string bound;
             try
             {
-                bound = await session.BindAsync(Id, $"{LinuxApp.Name}: {trigger}", trigger).ConfigureAwait(true);
+                // Attached to the window the user is in, if any: a desktop that asks about the shortcut asks there.
+                var parent = await platform.Desktop.ActiveParentWindow().ConfigureAwait(true);
+                if (_disposed) return;
+                bound = await session.BindAsync(Id, string.IsNullOrWhiteSpace(description) ? LinuxApp.Name : description, trigger, parent).ConfigureAwait(true);
             }
             catch (DBusException e)
             {
@@ -196,6 +203,15 @@ internal sealed class LinuxGlobalShortcuts : IGlobalShortcuts, IDisposable
         {
             Console.Error.WriteLine($"cis: the global shortcut {trigger} isn't the app's: {e.Message}");
             owner.Bound?.Invoke(this, null);
+            End();
+        }
+
+        // The desktop gave it up, not the app: over here too, so the app can ask for the shortcut again.
+        private void End()
+        {
+            var ended = Ended;
+            Dispose();
+            if (!owner._platform.Failed) ended?.Invoke();
         }
 
         private void OnActivated(string id, string? token)
@@ -209,7 +225,9 @@ internal sealed class LinuxGlobalShortcuts : IGlobalShortcuts, IDisposable
 
         private void OnClosed()
         {
-            if (!_disposed) Console.Error.WriteLine($"cis: the desktop ended the global shortcut {trigger}.");
+            if (_disposed) return;
+            Console.Error.WriteLine($"cis: the desktop ended the global shortcut {trigger}.");
+            End();
         }
 
         public void Dispose()

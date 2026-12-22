@@ -33,10 +33,11 @@ public interface IMedia
     /// <summary>
     /// Starts showing <paramref name="camera"/> (the first of <see cref="Cameras"/> when null) in
     /// <paramref name="target"/>, a picture at a time as the camera takes them, written from the system's capture thread.
-    /// Stop it by disposing the session.
+    /// Stop it by disposing the session. Opening a camera may take a while: where the system opens it in its own time
+    /// (Linux), a camera that can't be opened stops the session (<see cref="ICameraSession.Stopped"/>) rather than throws.
     /// </summary>
     /// <exception cref="UnauthorizedAccessException">The user hasn't allowed the app the camera (<see cref="PermissionKind.Camera"/>).</exception>
-    /// <exception cref="InvalidOperationException">There is no camera, or it can't be opened (another app holds it).</exception>
+    /// <exception cref="InvalidOperationException">There is no camera, or the system says at once that it can't be opened (another app holds it).</exception>
     ICameraSession StartCamera(VideoSurface target, CameraDevice? camera = null);
 
     /// <summary>A recorder of the microphone, not recording yet. Dispose it when done.</summary>
@@ -58,10 +59,10 @@ public interface ICameraSession : IDisposable
     /// <summary>Where its pictures go.</summary>
     VideoSurface Target { get; }
 
-    /// <summary>Whether the camera runs: false once stopped, or once the system stopped it (<see cref="Error"/>).</summary>
+    /// <summary>Whether the camera runs, or is on its way to: false once stopped, or once the system stopped it (<see cref="Error"/>).</summary>
     bool IsRunning { get; }
 
-    /// <summary>Why the system stopped the camera (it was unplugged, another app took it); null while it runs or was stopped by the app.</summary>
+    /// <summary>Why the system stopped the camera (it couldn't be opened, it was unplugged, another app took it); null while it runs or was stopped by the app.</summary>
     string? Error { get; }
 
     /// <summary>The camera stopped running on its own (see <see cref="Error"/>). Raised on the UI thread.</summary>

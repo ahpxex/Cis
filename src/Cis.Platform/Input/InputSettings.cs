@@ -106,6 +106,12 @@ public sealed record InputSettings
     /// </summary>
     public bool UnderlinesAccessKeys { get; init; }
 
+    /// <summary>
+    /// Whether the middle button pastes the primary selection (<see cref="IPlatform.PrimarySelection"/>) where it is
+    /// clicked; says nothing where there is none. On GNOME the user's setting, off by default since GNOME 50.
+    /// </summary>
+    public bool PastesPrimarySelection { get; init; } = true;
+
     private static TimeSpan NotNegative(TimeSpan value) => value >= TimeSpan.Zero
         ? value
         : throw new ArgumentOutOfRangeException(nameof(value), value, "A delay isn't negative.");

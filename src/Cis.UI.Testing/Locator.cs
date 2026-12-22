@@ -477,8 +477,8 @@ public sealed class Locator
         });
 
     /// <summary>
-    /// Chooses <paramref name="option"/> in the one node: a pop-up button (a combo box) is opened and its menu item
-    /// read as the option clicked; in a list, a radio group, a tab group, a tree or a table, the item read as it is
+    /// Chooses <paramref name="option"/> in the one node: a pop-up button (a combo box) or a menu button is opened and its
+    /// menu item read as the option clicked; in a list, a radio group, a tab group, a tree or a table, the item read as it is
     /// clicked.
     /// </summary>
     /// <exception cref="ExpectationException">The node is none of those, or has no such option.</exception>
@@ -490,7 +490,7 @@ public sealed class Locator
             var (node, _) = Actionable("Choosing in", pointer: false, timeout: timeout);
             switch (node.Role)
             {
-                case AccessibilityRole.PopUpButton:
+                case AccessibilityRole.PopUpButton or AccessibilityRole.MenuButton:
                     Click(timeout: timeout);
                     Session.GetByRole(AccessibilityRole.MenuItem, option).Click(timeout: timeout);
                     return;
@@ -498,7 +498,7 @@ public sealed class Locator
                     GetByLabel(option).Click(timeout: timeout);
                     return;
                 default:
-                    throw new ExpectationException($"{WindowDriver.DescribeNode(node)} has no options to choose: choose in a pop-up button, list, radio group, tab group, tree or table.");
+                    throw new ExpectationException($"{WindowDriver.DescribeNode(node)} has no options to choose: choose in a pop-up button, menu button, list, radio group, tab group, tree or table.");
             }
         });
     }

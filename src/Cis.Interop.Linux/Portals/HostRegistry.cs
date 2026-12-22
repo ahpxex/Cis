@@ -7,8 +7,8 @@ namespace Cis.Interop.Linux;
 /// </summary>
 /// <remarks>
 /// The registration holds for the connection, and only as its first call to the portal: the portal decides who a
-/// connection is the first time it hears from it. That is why the portals that show the user something on the app's
-/// behalf (GlobalShortcuts, ScreenCast) are used on a connection of their own.
+/// connection is the first time it hears from it. The portal looks the id up among the desktop entries, so an app that
+/// writes its own as it starts registers once it is written.
 /// </remarks>
 internal static class HostRegistry
 {
@@ -17,8 +17,9 @@ internal static class HostRegistry
     /// <summary>
     /// Registers <paramref name="appId"/> (nothing for an empty one) for <paramref name="connection"/> where the portal
     /// keeps a registry. A portal before the registry (before 1.19), or one that knows the app already (sandboxed, or
-    /// registered), answers with an error that is let go of: it tells the app by other means (its desktop entry, its
-    /// systemd unit, or not at all). Fails with other <see cref="DBusException"/>s.
+    /// registered), or that finds no desktop entry of the id (a development build's), answers with an error that is let
+    /// go of: it tells the app by other means (its systemd unit, or not at all). Fails with other
+    /// <see cref="DBusException"/>s.
     /// </summary>
     public static async Task RegisterAsync(DBusConnection connection, string? appId, CancellationToken cancellationToken = default)
     {
@@ -32,7 +33,8 @@ internal static class HostRegistry
         {
             await connection.CallAsync(register, cancellationToken).ConfigureAwait(false);
         }
-        catch (DBusException exception) when (exception.IsAbsence || exception.ErrorName is DBusErrors.AccessDenied or DBusErrors.InvalidArgs or DBusErrors.Failed)
+        catch (DBusException exception) when (exception.IsAbsence || exception.ErrorName is DBusErrors.AccessDenied or DBusErrors.InvalidArgs or DBusErrors.Failed
+            || exception.ErrorName.StartsWith(PortalRequest.ErrorPrefix, StringComparison.Ordinal))
         {
         }
     }

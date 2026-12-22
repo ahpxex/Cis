@@ -22,12 +22,16 @@ public interface IGlobalShortcuts
     /// yet disposed), another app, or the system (one of its own shortcuts, as the user has them in the Keyboard
     /// settings).
     /// </param>
+    /// <param name="description">
+    /// What it does, in the user's language ("Add a reminder"), shown where the desktop asks the user about it or lists
+    /// it (Linux's portal); null for the app's name. macOS and Windows show nothing of it.
+    /// </param>
     /// <returns>The registration, which disposing gives up; null when the shortcut is held already.</returns>
     /// <exception cref="ArgumentException">
     /// The shortcut can't be a global one (<see cref="GlobalShortcutRules.Check"/>), or no key of the keyboard is
     /// its key.
     /// </exception>
-    IGlobalShortcut? TryRegister(MenuShortcut shortcut, Action pressed, out GlobalShortcutStatus status);
+    IGlobalShortcut? TryRegister(MenuShortcut shortcut, Action pressed, out GlobalShortcutStatus status, string? description = null);
 }
 
 /// <summary>A shortcut the app holds (<see cref="IGlobalShortcuts.TryRegister"/>); disposing it gives it up.</summary>
@@ -35,6 +39,15 @@ public interface IGlobalShortcut : IDisposable
 {
     /// <summary>The key and modifiers.</summary>
     MenuShortcut Shortcut { get; }
+
+    /// <summary>
+    /// Raised once, on the UI thread, when the app no longer holds the shortcut though it didn't give it up: where the
+    /// desktop asks the user, who refuses (Linux's portal, which answers after
+    /// <see cref="IGlobalShortcuts.TryRegister"/> did), or takes it back later. The registration is over then, and the
+    /// shortcut can be registered again. Never raised once disposed; never on macOS and Windows, where a shortcut
+    /// registered stays the app's.
+    /// </summary>
+    event Action? Ended;
 }
 
 /// <summary>How registering a global shortcut went (<see cref="IGlobalShortcuts.TryRegister"/>).</summary>

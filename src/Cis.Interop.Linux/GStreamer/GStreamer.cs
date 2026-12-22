@@ -56,6 +56,9 @@ internal static unsafe partial class GStreamer
     public const int SeekTypeNone = 0;
     public const int SeekTypeSet = 1;
 
+    /// <summary><c>GST_CORE_ERROR_MISSING_PLUGIN</c>, a core error's code: an element that is needed isn't installed.</summary>
+    public const int CoreErrorMissingPlugin = 12;
+
     // ---- GstMessageType ----
     public const uint MessageEos = 1u << 0;
     public const uint MessageError = 1u << 1;
@@ -237,6 +240,10 @@ internal static unsafe partial class GStreamer
     /// <summary>An error message's <c>GError</c> and debugging text, both the caller's.</summary>
     [LibraryImport(Library)]
     public static partial void gst_message_parse_error(nint message, nint* error, byte** debug);
+
+    /// <summary>The domain of GStreamer's core errors, <see cref="CoreErrorMissingPlugin"/> among them.</summary>
+    [LibraryImport(Library)]
+    public static partial uint gst_core_error_quark();
 
     [LibraryImport(Library)]
     public static partial void gst_message_parse_buffering(nint message, int* percent);

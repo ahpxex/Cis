@@ -15,7 +15,8 @@ public enum PrintOrientation : byte
 
 /// <summary>
 /// What is printed (<see cref="IPlatformView.PrintAsync"/>): a finished PDF document, whose pages the system's print
-/// panel shows and prints, each scaled to fit the paper the user picks.
+/// panel shows and prints, each scaled to fit the paper the user picks, or laid out again for it
+/// (<see cref="DocumentFor"/>).
 /// </summary>
 public sealed record PrintRequest
 {
@@ -27,6 +28,14 @@ public sealed record PrintRequest
 
     /// <summary>How the pages go on the paper, as the panel starts; the user may turn them there.</summary>
     public PrintOrientation Orientation { get; init; }
+
+    /// <summary>
+    /// Makes the document again for paper of the size given, in points as its pages lie on it (wider than tall for
+    /// landscape); null for a document that is only as it is. Called on the UI thread once the user printed, where the
+    /// system leaves the pages to the app (Linux: the desktop's dialog says which paper was chosen, and prints a PDF as
+    /// it comes). macOS and Windows turn and scale the pages themselves, as their panels show them, and don't call it.
+    /// </summary>
+    public Func<Size, Task<ReadOnlyMemory<byte>>>? DocumentFor { get; init; }
 
     /// <summary>Throws unless the request is a document to print.</summary>
     /// <exception cref="ArgumentException">The document is empty, or isn't a PDF (it doesn't start with <c>%PDF-</c>).</exception>

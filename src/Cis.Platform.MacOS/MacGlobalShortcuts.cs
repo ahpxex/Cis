@@ -43,7 +43,7 @@ internal sealed unsafe partial class MacGlobalShortcuts : IGlobalShortcuts
 
     internal MacGlobalShortcuts(MacPlatform platform) => _platform = platform;
 
-    public IGlobalShortcut? TryRegister(MenuShortcut shortcut, Action pressed, out GlobalShortcutStatus status)
+    public IGlobalShortcut? TryRegister(MenuShortcut shortcut, Action pressed, out GlobalShortcutStatus status, string? description = null)
     {
         ArgumentNullException.ThrowIfNull(pressed);
         GlobalShortcutRules.Check(shortcut);
@@ -205,6 +205,13 @@ internal sealed unsafe partial class MacGlobalShortcuts : IGlobalShortcuts
         public MenuShortcut Shortcut => shortcut;
 
         public Action Pressed => pressed;
+
+        // The system takes no shortcut back that it gave.
+        public event Action? Ended
+        {
+            add { }
+            remove { }
+        }
 
         public uint Id => id;
 

@@ -103,6 +103,7 @@ public sealed partial class LinuxPlatform
         try
         {
             connection = await ConnectSessionBusAsync().ConfigureAwait(true);
+            await _entryWritten.ConfigureAwait(true);
             var portal = await GlobalShortcutsPortal.OpenAsync(connection, LinuxApp.Id).ConfigureAwait(true);
             if (portal is null || _stopping)
             {

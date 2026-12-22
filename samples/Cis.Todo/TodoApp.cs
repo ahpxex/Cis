@@ -220,20 +220,32 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
             return GlobalShortcutStatus.Registered;
         }
         if (_quickAddShortcut is not null) return GlobalShortcutStatus.Registered;
-        _quickAddShortcut = TryRegisterGlobalShortcut(QuickAddShortcut, AddFromAnywhere, out var status);
+        _quickAddShortcut = TryRegisterGlobalShortcut(QuickAddShortcut, AddFromAnywhere, out var status, "Add a reminder from any app");
         _quickAdd.Value = _quickAddShortcut is not null;
-        if (_quickAddShortcut is null && MainWindow is { IsOpen: true } window)
+        var keys = QuickAddShortcut.Describe(Platform.KeyBindings);
+        if (_quickAddShortcut is { } shortcut)
         {
-            var keys = QuickAddShortcut.Describe(Platform.KeyBindings);
-            var why = status switch
+            // Where the desktop asks the user, it answers later, and may answer no.
+            shortcut.Ended += () =>
             {
-                GlobalShortcutStatus.TakenBySystem => $"{keys} is one of the system's shortcuts.",
-                GlobalShortcutStatus.TakenByAnotherApp => $"Another app uses {keys} already.",
-                _ => $"{keys} can't be used from other apps here.",
+                _quickAddShortcut = null;
+                _quickAdd.Value = false;
+                TellQuickAddIsOff($"The system didn't let the app have {keys}.");
             };
-            window.ShowToast(new Toast($"Quick Add is off. {why}") { Style = NoticeStyle.Warning });
+            return status;
         }
+        TellQuickAddIsOff(status switch
+        {
+            GlobalShortcutStatus.TakenBySystem => $"{keys} is one of the system's shortcuts.",
+            GlobalShortcutStatus.TakenByAnotherApp => $"Another app uses {keys} already.",
+            _ => $"{keys} can't be used from other apps here.",
+        });
         return status;
+    }
+
+    private void TellQuickAddIsOff(string why)
+    {
+        if (MainWindow is { IsOpen: true } window) window.ShowToast(new Toast($"Quick Add is off. {why}") { Style = NoticeStyle.Warning });
     }
 
     /// <summary>The quick-add panel while it is open; null otherwise.</summary>

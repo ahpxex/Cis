@@ -663,7 +663,7 @@ internal static class MarkupFunctions
                 new("Content? content = null", "The block that builds what it shows, when it has no text."),
             ]),
         new("MenuButton", "MenuButton",
-            "A button that opens a menu of commands below it (above where there is more room): a press opens it, nothing highlighted; Space, Enter or Down open it with the first item highlighted. The menu is built from <paramref name=\"menu\"/> each time it opens and disposed when it closes; focus comes back to the button before what a chosen item does runs. A chevron after its text says it opens a menu. It reads as a pop-up button, expanded while the menu is open.",
+            "A button that opens a menu of commands below it (above where there is more room): a press opens it, nothing highlighted; Space, Enter or Down open it with the first item highlighted. The menu is built from <paramref name=\"menu\"/> each time it opens and disposed when it closes; focus comes back to the button before what a chosen item does runs. A chevron after its text says it opens a menu. It reads as a menu button, expanded while the menu is open.",
             "NewMenuButton(menu, text, style, chevron, placement, theme)",
             [
                 new("[ContentBlock] Content menu", "The block that builds the menu's items (<c>MenuItem</c>) and separators (<c>MenuSeparator</c>), each time it opens."),

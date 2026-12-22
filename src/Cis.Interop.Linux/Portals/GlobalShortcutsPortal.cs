@@ -168,10 +168,11 @@ internal sealed class GlobalShortcutsPortal : IDisposable
         /// <summary>
         /// Binds the shortcut <paramref name="id"/>, described as <paramref name="description"/>, preferably to
         /// <paramref name="trigger"/> (in the XDG shortcuts format: <c>CTRL+ALT+a</c>); returns the trigger as the
-        /// desktop describes the one it bound (empty when it says none).
+        /// desktop describes the one it bound (empty when it says none). What the desktop asks the user is attached to
+        /// <paramref name="parentWindow"/>, a portal's window identifier, or empty for none.
         /// </summary>
         /// <exception cref="DBusException">The portal refused, or the user dismissed it.</exception>
-        public async Task<string> BindAsync(string id, string description, string trigger, CancellationToken cancellationToken = default)
+        public async Task<string> BindAsync(string id, string description, string trigger, string parentWindow = "", CancellationToken cancellationToken = default)
         {
             ObjectDisposedException.ThrowIf(_closed, this);
             var response = await _portal.RequestAsync("BindShortcuts", "oa(sa{sv})sa{sv}", call =>
@@ -186,7 +187,7 @@ internal sealed class GlobalShortcutsPortal : IDisposable
                 call.EndArray();
                 call.EndStruct();
                 call.EndArray();
-                call.WriteString("");
+                call.WriteString(parentWindow);
             }, [], cancellationToken).ConfigureAwait(false);
             if (!response.Results.TryGetValue("shortcuts", out var shortcuts)) return "";
             var bound = shortcuts.WithoutVariants();

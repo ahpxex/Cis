@@ -53,6 +53,8 @@ internal static class AtspiRoles
         // at-spi2-core before 2.56 has no switch role: GTK 4's switch reads as a toggle button there too, checked when on.
         AccessibilityRole.Switch or AccessibilityRole.ToggleButton => AtspiRole.ToggleButton,
         AccessibilityRole.PopUpButton => AtspiRole.ComboBox,
+        // As GTK's menu button and ARIA's aria-haspopup read: a button that has a popup, expanded while its menu is open.
+        AccessibilityRole.MenuButton => AtspiRole.PushButton,
         AccessibilityRole.Toolbar => AtspiRole.ToolBar,
         AccessibilityRole.TabGroup => AtspiRole.PageTabList,
         AccessibilityRole.Tab => AtspiRole.PageTab,
@@ -167,7 +169,7 @@ internal static class AtspiRoles
             case AccessibilityRole.Dialog:
                 set |= Bit(AtspiState.Modal);
                 break;
-            case AccessibilityRole.PopUpButton:
+            case AccessibilityRole.PopUpButton or AccessibilityRole.MenuButton:
                 set |= Bit(AtspiState.HasPopup);
                 break;
             case AccessibilityRole.Slider or AccessibilityRole.Splitter:
@@ -193,11 +195,11 @@ internal static class AtspiRoles
     /// <summary>The states <see cref="StatesOf"/> gives that don't follow the node's own: told on focus and layout, not with its states.</summary>
     public static ulong ElsewhereStates => Bit(AtspiState.Focused) | Bit(AtspiState.Showing);
 
-    /// <summary>Whether the node shows and hides something: a tree's item with items under it, a disclosure, a pop-up button, a submenu's item.</summary>
+    /// <summary>Whether the node shows and hides something: a tree's item with items under it, a disclosure, a pop-up or menu button, a submenu's item.</summary>
     public static bool IsExpandable(IAccessibilityNode node) => node.Role switch
     {
         AccessibilityRole.TreeItem => (node.States & AccessibilityStates.Expandable) != 0,
-        AccessibilityRole.Disclosure or AccessibilityRole.PopUpButton => true,
+        AccessibilityRole.Disclosure or AccessibilityRole.PopUpButton or AccessibilityRole.MenuButton => true,
         AccessibilityRole.MenuItem => (node.States & (AccessibilityStates.Expandable | AccessibilityStates.Expanded)) != 0,
         _ => false,
     };
@@ -343,6 +345,7 @@ internal static class AtspiRoles
                 AccessibilityRole.TableRow => "Chooses it",
             AccessibilityRole.ColumnHeader => "Sorts by the column",
             AccessibilityRole.PopUpButton => "Shows the choices",
+            AccessibilityRole.MenuButton => "Shows its commands",
             _ => "Presses it",
         },
         AccessibilityActions.Expand => "Shows what is under it",
@@ -355,11 +358,16 @@ internal static class AtspiRoles
         _ => "",
     };
 
+    /// <summary>Whether a node of <paramref name="role"/> says its value in words beside (or instead of) a number.</summary>
+    private static bool ReadsValueInWords(AccessibilityRole role) => role is AccessibilityRole.PopUpButton or AccessibilityRole.SpinButton
+        or AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator or AccessibilityRole.Splitter;
+
     // ---- attributes ---------------------------------------------------------------------------------------
 
     /// <summary>
     /// The node's object attributes, as Orca reads them: where an item is in its list (<c>posinset</c>,
-    /// <c>setsize</c>), a tree item's <c>level</c>, a column header's <c>sort</c>, and the toolkit.
+    /// <c>setsize</c>, which the list has too), a tree item's <c>level</c>, a column header's <c>sort</c>, the words of a value (<c>valuetext</c>:
+    /// a pop-up button's choice, a slider's "2×"), and the toolkit.
     /// </summary>
     public static void GetAttributes(IAccessibilityNode node, List<KeyValuePair<string, string>> attributes)
     {
@@ -371,10 +379,19 @@ internal static class AtspiRoles
             // The list, tree or table the item is in is its parent: a tree's items are its children, each with its level.
             if (node.Parent?.ItemCount is >= 0 and var count) attributes.Add(new("setsize", count.ToString(CultureInfo.InvariantCulture)));
         }
+        // The list says it of itself too: Orca reads "List with 20 items" from there, and without it counts the items it
+        // finds, which in a virtual list are only the rows on screen.
+        if (role is AccessibilityRole.List or AccessibilityRole.Tree && node.ItemCount is >= 0 and var items)
+        {
+            attributes.Add(new("setsize", items.ToString(CultureInfo.InvariantCulture)));
+        }
         if (role == AccessibilityRole.TreeItem && node.Level >= 0) attributes.Add(new("level", (node.Level + 1).ToString(CultureInfo.InvariantCulture)));
         if (role == AccessibilityRole.ColumnHeader && node.SortDirection != AccessibilitySortDirection.None)
         {
             attributes.Add(new("sort", node.SortDirection == AccessibilitySortDirection.Ascending ? "ascending" : "descending"));
         }
+        // ARIA's aria-valuetext, which Orca reads a combo box's, a slider's and a spin button's value from before all else:
+        // of a combo box without it, it reads what it finds selected in a list under it, which a pop-up button hasn't.
+        if (ReadsValueInWords(role) && node.Value is { Length: > 0 } value) attributes.Add(new("valuetext", value));
     }
 }

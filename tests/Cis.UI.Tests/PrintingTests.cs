@@ -174,6 +174,45 @@ public sealed partial class PrintingTests
     }
 
     [Fact]
+    public void A_printed_document_is_made_again_for_other_paper_and_kept_for_its_own()
+    {
+        using var ui = new UIHarness();
+        // Each row half of A4's height inside the margins: two a page upright, one on its side.
+        var document = new PrintDocument(() =>
+        {
+            for (var i = 0; i < 4; i++) Label("Milk", height: 360);
+        })
+        {
+            PaperSize = PaperSizes.A4,
+        };
+        var printed = Print(ui, document);
+        var request = ui.View.PrintRequest!;
+        Assert.Equal(2, PdfStructure.Read(request.Document.ToArray()).Pages().Count);
+
+        // The same paper, said in millimeters: what the panel showed.
+        var same = Make(new Size(595.2f, 841.9f));
+        Assert.Equal(request.Document, same);
+        var turned = Make(new Size(842, 595));
+        var pdf = PdfStructure.Read(turned.ToArray());
+        Assert.Equal(4, pdf.Pages().Count);
+        Assert.All(pdf.Pages(), page => Assert.Equal((842f, 595f), MediaBox(pdf, page)));
+
+        Assert.IsType<ArgumentException>(request.DocumentFor!(new Size(100, 100)).Exception!.InnerException);
+        ui.View.AnswerPrint();
+        ui.Platform.RunUntil(() => printed.Result is not null);
+
+        ReadOnlyMemory<byte> Make(Size paper)
+        {
+            ReadOnlyMemory<byte> made = default;
+            ui.Platform.RunAsApp(() => ui.Platform.Dispatcher.Observe(MakeAsync()));
+            ui.Platform.RunUntil(() => !made.IsEmpty);
+            return made;
+
+            async Task MakeAsync() => made = await request!.DocumentFor!(paper);
+        }
+    }
+
+    [Fact]
     public void A_print_whose_pdf_is_being_written_refuses_another()
     {
         using var ui = new UIHarness();

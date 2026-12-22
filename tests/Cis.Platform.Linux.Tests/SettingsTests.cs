@@ -27,6 +27,7 @@ public class SettingsTests
         Assert.Equal(1, settings.TextScale);
         Assert.Equal(ScrollBarStyle.Always, settings.ScrollBarStyle);
         Assert.Equal(InputSettings.Default.CaretBlink, settings.CaretBlink);
+        Assert.True(settings.PastesPrimarySelection);
     }
 
     [Theory]
@@ -93,6 +94,8 @@ public class SettingsTests
     public void The_caret_blinks_as_gnome_says()
     {
         Assert.Null(Read((Gnome, PortalSettings.CursorBlinkKey, DBusValue.Boolean(false))).CaretBlink);
+        Assert.False(Read((Gnome, PortalSettings.PrimaryPasteKey, DBusValue.Boolean(false))).PastesPrimarySelection);
+        Assert.True(Read((Gnome, PortalSettings.PrimaryPasteKey, DBusValue.Boolean(true))).PastesPrimarySelection);
         var blink = Read((Gnome, PortalSettings.CursorBlinkKey, DBusValue.Boolean(true)), (Gnome, PortalSettings.CursorBlinkTimeKey, DBusValue.Int32(1000))).CaretBlink;
         Assert.Equal(new CaretBlink(TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(500)), blink);
         // A cycle too short to be one is ignored.

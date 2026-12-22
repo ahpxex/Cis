@@ -183,13 +183,14 @@ public class SystemStateTests
         Assert.True(app.SupportsGlobalShortcuts);
         var heard = 0;
         var gesture = KeyGesture.Shortcut(Key.K, KeyModifiers.Shift);
-        var held = app.TryRegisterGlobalShortcut(gesture, () => heard++, out var status);
+        var held = app.TryRegisterGlobalShortcut(gesture, () => heard++, out var status, "Count one more");
         Assert.Equal(GlobalShortcutStatus.Registered, status);
         Assert.NotNull(held);
         Assert.Equal(gesture, held.Gesture);
         Assert.Same(held, Assert.Single(app.GlobalShortcuts));
         var shortcut = new MenuShortcut(Key.K, gesture.ModifiersFor(platform.KeyBindings));
-        Assert.True(platform.GlobalShortcuts!.Press(shortcut));
+        Assert.Equal("Count one more", platform.GlobalShortcuts!.DescriptionOf(shortcut));
+        Assert.True(platform.GlobalShortcuts.Press(shortcut));
         Assert.Equal(1, heard);
 
         Assert.Null(app.TryRegisterGlobalShortcut(gesture, () => { }, out status));
@@ -214,6 +215,34 @@ public class SystemStateTests
         Assert.False(bare.SupportsGlobalShortcuts);
         Assert.Null(bare.TryRegisterGlobalShortcut(gesture, () => { }, out status));
         Assert.Equal(GlobalShortcutStatus.NotSupported, status);
+    }
+
+    [Fact]
+    public void A_global_shortcut_the_desktop_refuses_later_ends_and_can_be_registered_again()
+    {
+        var (app, platform) = Launch(new HeadlessOptions());
+        var gesture = KeyGesture.Shortcut(Key.K, KeyModifiers.Shift);
+        var shortcut = new MenuShortcut(Key.K, gesture.ModifiersFor(platform.KeyBindings));
+        var held = app.TryRegisterGlobalShortcut(gesture, () => { }, out _)!;
+        var ended = 0;
+        held.Ended += () =>
+        {
+            ended++;
+            Assert.False(held.IsHeld);
+            Assert.Empty(app.GlobalShortcuts);
+        };
+        Assert.True(platform.GlobalShortcuts!.Refuse(shortcut));
+        Assert.Equal(1, ended);
+        Assert.False(platform.GlobalShortcuts.Refuse(shortcut));
+        Assert.False(platform.GlobalShortcuts.Press(shortcut));
+        held.Dispose();
+
+        // One the app gives up itself says nothing.
+        held = app.TryRegisterGlobalShortcut(gesture, () => { }, out var status)!;
+        Assert.Equal(GlobalShortcutStatus.Registered, status);
+        held.Ended += () => ended++;
+        held.Dispose();
+        Assert.Equal(1, ended);
     }
 
     [Fact]

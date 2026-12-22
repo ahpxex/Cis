@@ -370,11 +370,13 @@ public partial class TextBox
     /// A press of the middle button pastes the primary selection where it is pressed, as on Linux desktops (GTK's
     /// way): the box takes the keyboard, the caret goes to the press (a press inside the selection keeps it, which the
     /// paste replaces), and the text goes in once read. Not in a read-only box or a password's, nor where the platform
-    /// has no primary selection: there the press is left to others, as before.
+    /// has no primary selection or the user turned this off (<see cref="InputSettings.PastesPrimarySelection"/>): there
+    /// the press is left to others, as before.
     /// </summary>
     private bool PastePrimaryAt(PointerEventArgs e)
     {
-        if (_isReadOnly || _isPassword || !IsEffectivelyEnabled || Window?.PrimarySelection is not { } primary || ViewLayout() is not { } layout) return false;
+        if (_isReadOnly || _isPassword || !IsEffectivelyEnabled) return false;
+        if (Window is not { PrimarySelection: { } primary, InputSettingsNow.PastesPrimarySelection: true } || ViewLayout() is not { } layout) return false;
         if (!IsFocused) _ = Focus();
         var told = EndComposition();
         var hit = Hit(layout, e);

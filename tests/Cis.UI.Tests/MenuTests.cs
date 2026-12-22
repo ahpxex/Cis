@@ -365,13 +365,13 @@ public class MenuTests
         var wrap = new Signal<bool>(true);
         var (ui, button) = Edit(log, wrap);
         using var _ = ui;
-        var node = ui.Driver.Find("Edit", AccessibilityRole.PopUpButton);
+        var node = ui.Driver.Find("Edit", AccessibilityRole.MenuButton);
         Assert.Equal(AccessibilityStates.Expandable, node.States & (AccessibilityStates.Expandable | AccessibilityStates.Expanded));
         Assert.True(node.Perform(AccessibilityActions.Press));
         ui.Frames();
         Assert.True(button.IsMenuOpen);
         // While open, the menu is all there is to read: it holds focus, as a dialog does.
-        Assert.DoesNotContain(ui.Driver.Nodes(), n => n.Role == AccessibilityRole.PopUpButton);
+        Assert.DoesNotContain(ui.Driver.Nodes(), n => n.Role == AccessibilityRole.MenuButton);
         Assert.NotNull(ui.Driver.FindAll(role: AccessibilityRole.Menu).SingleOrDefault());
         // The items by their texts alone, without the keys after them; the separators not at all.
         Assert.Equal(["Undo", "Redo", "Cut", "Copy", "Paste", "Wrap Lines", "Transform"], ui.Driver.Labels(AccessibilityRole.MenuItem));
@@ -384,8 +384,8 @@ public class MenuTests
         ui.Frames();
         Assert.False(wrap.Value);
         Assert.False(button.IsMenuOpen);
-        Assert.True((ui.Driver.Find("Edit", AccessibilityRole.PopUpButton).States & AccessibilityStates.Expanded) == 0);
-        ui.Driver.Click("Edit", AccessibilityRole.PopUpButton);
+        Assert.True((ui.Driver.Find("Edit", AccessibilityRole.MenuButton).States & AccessibilityStates.Expanded) == 0);
+        ui.Driver.Click("Edit", AccessibilityRole.MenuButton);
         ui.Frames();
         Assert.True((ui.Driver.Find("Wrap Lines", AccessibilityRole.MenuItem).States & AccessibilityStates.Checked) == 0);
     }

@@ -446,6 +446,56 @@ public sealed class MediaTests
     }
 
     [Fact]
+    public async Task A_file_with_no_decoder_for_it_fails_naming_the_decoder()
+    {
+        RequireGStreamer("playbin", "wavparse");
+        using var ui = new UiThread();
+        var media = CreateMedia(ui);
+        var player = await ui.Run(media.CreatePlayer);
+        var file = Path.Combine(Path.GetTempPath(), $"cis-media-tests-{Environment.ProcessId}-{Guid.NewGuid():N}.wav");
+        try
+        {
+            await File.WriteAllBytesAsync(file, VoxwareWave(), TestContext.Current.CancellationToken);
+            await ui.Run(() => player.Open(new Uri(file)));
+            await Until(ui, () => player.State is not MediaState.Loading);
+            await ui.Run(() =>
+            {
+                Assert.True(player.State == MediaState.Failed, Describe(player));
+                Assert.Contains("Voxware", player.Error, StringComparison.Ordinal);
+            });
+        }
+        finally
+        {
+            File.Delete(file);
+            await ui.Run(player.Dispose);
+        }
+        ui.ThrowIfFailed();
+    }
+
+    // Half a second said to be Voxware AC8, which GStreamer knows by name and has no decoder for, in any of its plug-ins.
+    private static byte[] VoxwareWave()
+    {
+        const int Samples = 500;
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write("RIFF"u8);
+        writer.Write(4 + 8 + 16 + 8 + Samples);
+        writer.Write("WAVEfmt "u8);
+        writer.Write(16);
+        writer.Write((ushort)0x70);
+        writer.Write((ushort)1);
+        writer.Write(8000);
+        writer.Write(1000);
+        writer.Write((ushort)20);
+        writer.Write((ushort)1);
+        writer.Write("data"u8);
+        writer.Write(Samples);
+        writer.Write(new byte[Samples]);
+        writer.Flush();
+        return stream.ToArray();
+    }
+
+    [Fact]
     public async Task A_file_that_isnt_media_fails_with_gstreamers_reason_and_one_not_there_says_so()
     {
         RequireGStreamer("playbin");
@@ -569,16 +619,49 @@ public sealed class MediaTests
         ui.ThrowIfFailed();
     }
 
+    /// <summary>
+    /// A camera that can't be opened stops its session with GStreamer's reason, the UI thread never waiting on it; and
+    /// one disposed before its turn to open tells nothing.
+    /// </summary>
     [Fact]
-    public async Task A_camera_that_cant_be_opened_throws_with_gstreamers_reason()
+    public async Task A_camera_that_cant_be_opened_stops_its_session_with_gstreamers_reason()
     {
         RequireGStreamer("filesrc", "decodebin");
         using var ui = new UiThread();
         var media = CreateMedia(ui);
-        media.CameraSource = _ => $"filesrc location=\"/nonexistent/cis-media-tests-{Guid.NewGuid():N}\"";
+        using var asked = new ManualResetEventSlim();
+        media.CameraSource = _ =>
+        {
+            // As long as the system takes to open it: the UI thread goes on.
+            asked.Wait(TestContext.Current.CancellationToken);
+            return $"filesrc location=\"/nonexistent/cis-media-tests-{Guid.NewGuid():N}\"";
+        };
         var surface = new VideoSurface();
-        var refused = await ui.Run(() => Assert.Throws<InvalidOperationException>(() => media.StartCamera(surface, new CameraDevice("gone", "Gone", true))));
-        Assert.False(string.IsNullOrWhiteSpace(refused.Message));
+        var camera = new CameraDevice("gone", "Gone", true);
+        var stopped = 0;
+        var session = await ui.Run(() =>
+        {
+            var started = media.StartCamera(surface, camera);
+            started.Stopped += () => stopped++;
+            return started;
+        });
+        await ui.Run(() =>
+        {
+            Assert.True(session.IsRunning && session.Error is null, "it is on its way");
+            var dropped = media.StartCamera(surface, camera);
+            dropped.Stopped += () => stopped += 100;
+            dropped.Dispose();
+            Assert.False(dropped.IsRunning);
+        });
+        asked.Set();
+        await Until(ui, () => stopped > 0);
+        await ui.Run(() =>
+        {
+            Assert.False(session.IsRunning);
+            Assert.Contains("\"Gone\" can't be opened", session.Error, StringComparison.Ordinal);
+            session.Dispose();
+        });
+        Assert.Equal(1, await ui.Run(() => stopped));
         Assert.False(surface.HasFrame);
         ui.ThrowIfFailed();
     }

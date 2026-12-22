@@ -91,7 +91,7 @@ public class ToolbarTests
 
     private static Menu OpenMore(UIHarness ui)
     {
-        ui.Driver.Click(ui.Driver.Find("More", AccessibilityRole.PopUpButton));
+        ui.Driver.Click(ui.Driver.Find("More", AccessibilityRole.MenuButton));
         ui.Frames();
         return Assert.IsType<Menu>(Assert.Single(ui.Window.Popups).Content);
     }
@@ -158,7 +158,7 @@ public class ToolbarTests
         Assert.False(TheToolbar(ui).IsOverflowing);
         // An icon-only button named only by its tooltip reads by it, and has no help repeating it.
         Assert.Null(ui.Driver.Find("Share", AccessibilityRole.Button).Help);
-        Assert.Throws<InvalidOperationException>(() => ui.Driver.Find("More", AccessibilityRole.PopUpButton));
+        Assert.Throws<InvalidOperationException>(() => ui.Driver.Find("More", AccessibilityRole.MenuButton));
 
         var seen = new List<string>();
         var last = int.MaxValue;
@@ -286,7 +286,7 @@ public class ToolbarTests
         using var ui = Make(editor, width: 330);
         var toolbar = ui.Driver.Find("Editing", AccessibilityRole.Toolbar);
         Assert.Throws<InvalidOperationException>(() => ui.Driver.Find("Delete", AccessibilityRole.Button));
-        var more = ui.Driver.Find("More", AccessibilityRole.PopUpButton);
+        var more = ui.Driver.Find("More", AccessibilityRole.MenuButton);
         Assert.Same(toolbar, more.Parent);
         Assert.Equal(AccessibilityStates.Expandable, more.States & (AccessibilityStates.Expandable | AccessibilityStates.Expanded));
         ui.View.Resize(new Size(640, 200));
@@ -320,7 +320,7 @@ public class ToolbarTests
     {
         var editor = new Editor();
         using var ui = Make(editor);
-        ui.Driver.Click(ui.Driver.Find("Insert", AccessibilityRole.PopUpButton));
+        ui.Driver.Click(ui.Driver.Find("Insert", AccessibilityRole.MenuButton));
         ui.Frames();
         Assert.Single(ui.Window.Popups);
         ui.View.Resize(new Size(330, 200));

@@ -8,36 +8,53 @@ namespace Cis.Platform.Linux;
 /// <summary>
 /// A camera showing in a <see cref="VideoSurface"/> (<see cref="ICameraSession"/>): a GStreamer pipeline from the
 /// camera's source (the element its device provider makes: <c>pipewiresrc</c> for PipeWire's camera, <c>v4l2src</c>
-/// for a Video4Linux device) through <c>decodebin</c> (a camera giving JPEG pictures) and a conversion to BGRA, into an
-/// <c>appsink</c> that hands each picture over on the pipeline's streaming thread, where it is copied into the surface.
+/// for a Video4Linux device), asked for pictures (<see cref="PictureCaps"/>), through <c>decodebin</c> (a camera giving
+/// JPEG pictures) and a conversion to BGRA, into an <c>appsink</c> that hands each picture over on the pipeline's streaming thread, where it is copied into the surface.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The pipeline is started on the UI thread, where a camera that can't be opened throws with GStreamer's reason. An
-/// error, or the stream's end (the camera unplugged, or taken by another app), stops the session: the pipeline is let
-/// go of and the app told, in posted work.
+/// The pipeline is opened and closed on a thread the sessions share (<see cref="s_pipelines"/>), never on the UI thread:
+/// a camera's source goes to a daemon or the kernel, which may keep it waiting for as long as it likes (PipeWire's
+/// source waits 30 seconds for a format it isn't given), and stopping one joins its streaming threads. One at a time in
+/// the order asked for, a camera is closed before the session started after it opens it again.
 /// </para>
 /// <para>
-/// Disposing it stops the writes at once (each picture is written under a lock, checking first whether the session
-/// still writes) and stops the pipeline, which joins its streaming threads: no picture is written into the surface once
-/// <see cref="Dispose"/> returns.
+/// So a session runs from the moment it is started, and its pictures come once the camera gives them. A camera that
+/// can't be opened (another app holds it, it isn't connected), an error, or the stream's end (the camera unplugged)
+/// stops the session: the app is told, with GStreamer's reason, in posted work.
+/// </para>
+/// <para>
+/// Disposing it stops the writes at once: each picture is written under a lock, checking first whether the session
+/// still writes, so none is written into the surface once <see cref="Dispose"/> returns. The camera closes right after.
 /// </para>
 /// </remarks>
 internal sealed unsafe class LinuxCameraSession : ICameraSession
 {
     /// <summary>
-    /// After the camera's source: decoded where it gives encoded pictures (<c>decode</c>), converted to BGRA with square
+    /// What a camera is asked for: its pictures as they are, else encoded. A source is negotiated with before
+    /// <c>decodebin</c> says what it takes, which is anything: PipeWire's then offers a camera none of its formats, and
+    /// waits in vain for one to be chosen.
+    /// </summary>
+    internal const string PictureCaps = "video/x-raw; image/jpeg; video/x-h264; video/x-h265";
+
+    /// <summary>
+    /// After the camera's source: decoded where it gives encoded pictures, converted to BGRA with square
     /// pixels, into the sink.
     /// </summary>
     internal const string ConvertDescription =
-        "decodebin name=decode ! videoconvert ! videoscale ! " +
+        "decodebin ! videoconvert ! videoscale ! " +
         "appsink name=sink caps=\"video/x-raw,format=BGRA,pixel-aspect-ratio=1/1\" sync=false max-buffers=1 drop=true enable-last-sample=false";
+
+    // Where pipelines are opened and closed, for as long as the app runs: made with the first camera.
+    private static readonly Lazy<ExclusiveWorker<CameraPipelines>> s_pipelines = new(() => new ExclusiveWorker<CameraPipelines>(new CameraPipelines()));
 
     private readonly Dispatcher _dispatcher;
     private readonly Lock _gate = new();
+    // The pipeline's, used only on the pipelines' thread.
     private nint _pipeline;
     private nint _sink;
     private GstBusWatch? _watch;
+    // Under the gate.
     private bool _stopped;
     private bool _disposed;
 
@@ -70,24 +87,31 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
     public event Action? Stopped;
 
     /// <summary>
-    /// Opens <paramref name="camera"/> and starts it showing in <paramref name="target"/>; its source is the camera's
-    /// unless <paramref name="source"/> gives another (a test's description of a file's, as a machine without a camera
-    /// can't check the session otherwise). The app's permission is checked before (<see cref="LinuxMedia.StartCamera"/>).
+    /// Starts showing <paramref name="camera"/> in <paramref name="target"/>; its source is the camera's unless
+    /// <paramref name="source"/> gives another (a test's description of a file's, as a machine without a camera can't
+    /// check the session otherwise). The app's permission is checked before (<see cref="LinuxMedia.StartCamera"/>).
     /// </summary>
-    /// <exception cref="InvalidOperationException">The camera isn't connected, or can't be opened (another app holds it).</exception>
     internal static LinuxCameraSession Start(Dispatcher dispatcher, VideoSurface target, CameraDevice camera, Func<CameraDevice, string>? source)
     {
         var session = new LinuxCameraSession(dispatcher, target, camera);
+        dispatcher.Observe(s_pipelines.Value.Run(_ => session.OpenOrTell(source)));
+        return session;
+    }
+
+    // On the pipelines' thread: opens the camera, or tells the app why it can't be.
+    private void OpenOrTell(Func<CameraDevice, string>? source)
+    {
+        // Stopped before its turn came: the camera never turns on.
+        if (!IsRunning) return;
         try
         {
-            session.Open(source);
+            Open(source);
         }
-        catch
+        catch (InvalidOperationException e)
         {
-            session.Release();
-            throw;
+            Close();
+            _dispatcher.Post(() => StoppedOnItsOwn(e.Message));
         }
-        return session;
     }
 
     private void Open(Func<CameraDevice, string>? describeSource)
@@ -103,16 +127,16 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
             if (source == 0) throw new InvalidOperationException($"The camera \"{Camera.Name}\" isn't connected.");
             try
             {
-                _pipeline = Gst.ParsePipeline(ConvertDescription);
+                _pipeline = Gst.ParsePipeline($"capsfilter name=pictures caps=\"{PictureCaps}\" ! {ConvertDescription}");
                 _ = GStreamer.gst_bin_add(_pipeline, source);
-                var decode = Gst.ByName(_pipeline, "decode"u8);
+                var pictures = Gst.ByName(_pipeline, "pictures"u8);
                 try
                 {
-                    if (GStreamer.gst_element_link(source, decode) == 0) throw new InvalidOperationException($"The camera \"{Camera.Name}\" gives nothing that can be shown.");
+                    if (GStreamer.gst_element_link(source, pictures) == 0) throw new InvalidOperationException($"The camera \"{Camera.Name}\" gives nothing that can be shown.");
                 }
                 finally
                 {
-                    GStreamer.gst_object_unref(decode);
+                    GStreamer.gst_object_unref(pictures);
                 }
             }
             finally
@@ -136,13 +160,19 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
         if (_disposed) return;
         _dispatcher.VerifyAccess();
         _disposed = true;
-        Release();
+        Stop();
     }
 
-    // Stops the writes and the pipeline, which closes the camera.
-    private void Release()
+    // Stops the writes now, and closes the camera on the pipelines' thread.
+    private void Stop()
     {
         lock (_gate) _stopped = true;
+        _dispatcher.Observe(s_pipelines.Value.Run(_ => Close()));
+    }
+
+    // On the pipelines' thread; again does nothing.
+    private void Close()
+    {
         var watch = _watch;
         _watch = null;
         watch?.Stop();
@@ -173,13 +203,9 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
     private void StoppedOnItsOwn(string failure)
     {
         if (_disposed) return;
-        lock (_gate)
-        {
-            if (_stopped) return;
-            _stopped = true;
-        }
+        if (!IsRunning) return;
         Error = failure;
-        Release();
+        Stop();
         Stopped?.Invoke();
     }
 
@@ -218,6 +244,14 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
         catch (Exception e)
         {
             LinuxPlatform.ReportFailure(e);
+        }
+    }
+
+    /// <summary>What the sessions' shared thread owns: nothing of its own, as each session's pipeline is the session's.</summary>
+    private sealed class CameraPipelines : IDisposable
+    {
+        public void Dispose()
+        {
         }
     }
 }

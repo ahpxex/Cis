@@ -28,6 +28,12 @@ public sealed partial class LinuxPlatform
     /// <summary>Whether a tray's watcher owns its name on the session bus now.</summary>
     internal bool HasStatusWatcher => _hasStatusWatcher;
 
+    /// <summary>
+    /// Whether a status item may own a name on the session bus for the tray to know it by: not in a sandbox, which lets
+    /// the app own none but its own. For the tests to set.
+    /// </summary>
+    internal bool NamesStatusItems { get; set; } = !LinuxSandbox.IsSandboxed;
+
     /// <summary>The items created and not disposed, for the tests.</summary>
     internal IReadOnlyList<LinuxStatusItem> StatusItems => _statusItems;
 

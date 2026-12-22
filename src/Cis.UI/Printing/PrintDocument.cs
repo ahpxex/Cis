@@ -92,7 +92,8 @@ public sealed class PrintDocument
 
     /// <summary>
     /// The size of the paper, in points: wider than tall for landscape. The paper of the user's region
-    /// (<see cref="PaperSizes.ForCurrentRegion"/>) unless set. Printing scales each page to fit the paper the user picks.
+    /// (<see cref="PaperSizes.ForCurrentRegion"/>) unless set. Printed on other paper the user picks, each page is scaled to
+    /// fit it (macOS, Windows), or the document is made again for it (Linux), its block run or its pages drawn anew.
     /// </summary>
     public Size PaperSize { get; init; } = PaperSizes.ForCurrentRegion;
 
@@ -119,17 +120,20 @@ public sealed class PrintDocument
 
     /// <summary>Throws unless the document's pages can be made.</summary>
     /// <exception cref="ArgumentException">The paper has no size, or the margins leave no room on it.</exception>
-    internal void Validate()
+    internal void Validate() => Validate(PaperSize);
+
+    /// <summary><see cref="Validate()"/>, for the document on <paramref name="paper"/>.</summary>
+    internal void Validate(Size paper)
     {
-        if (!(PaperSize.Width > 0 && PaperSize.Height > 0) || !float.IsFinite(PaperSize.Width) || !float.IsFinite(PaperSize.Height))
+        if (!(paper.Width > 0 && paper.Height > 0) || !float.IsFinite(paper.Width) || !float.IsFinite(paper.Height))
         {
-            throw new ArgumentException($"A document's paper has a size: {PaperSize} has none.");
+            throw new ArgumentException($"A document's paper has a size: {paper} has none.");
         }
         if (Content is null) return;
         if (Margins.Left < 0 || Margins.Top < 0 || Margins.Right < 0 || Margins.Bottom < 0 ||
-            !(PaperSize.Width - Margins.Left - Margins.Right > 0) || !(PaperSize.Height - Margins.Top - Margins.Bottom > 0))
+            !(paper.Width - Margins.Left - Margins.Right > 0) || !(paper.Height - Margins.Top - Margins.Bottom > 0))
         {
-            throw new ArgumentException($"A document's margins leave room on its paper: {Margins} leave none on {PaperSize}.");
+            throw new ArgumentException($"A document's margins leave room on its paper: {Margins} leave none on {paper}.");
         }
         if (Spacing < 0 || !float.IsFinite(Spacing)) throw new ArgumentException($"The space between a document's elements is none or more: {Spacing}.");
     }

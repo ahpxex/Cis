@@ -469,10 +469,10 @@ audit
 press key=Escape
 wait "label=About this file" role=Group gone=true
 click label=Menu role=ListItem reveal=true
-click label=Edit role=PopUpButton
+click label=Edit role=MenuButton
 click label=Copy role=MenuItem
 wait "label=Copied. Lines wrap; zoomed to 100%." role=Text
-click label=Edit role=PopUpButton
+click label=Edit role=MenuButton
 click label=Zoom role=MenuItem                       # opens its submenu
 wait label=200% role=MenuItem
 audit

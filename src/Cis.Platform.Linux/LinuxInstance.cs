@@ -62,10 +62,14 @@ public sealed class LinuxInstance : IDisposable
 
     /// <summary>
     /// The bus name for <paramref name="id"/>: a hash of it, so any id makes a valid name, under the framework's own
-    /// prefix (64 bits of it tell apart the ids of one user's apps).
+    /// prefix (64 bits of it tell apart the ids of one user's apps). In a Flatpak (<paramref name="flatpakId"/>) it is
+    /// under the Flatpak's application id: a sandboxed app may own no names but those.
     /// </summary>
-    internal static string BusNameOf(string id) =>
-        "io.github.ahpxex.Cis.Instance.I" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..16];
+    internal static string BusNameOf(string id, string? flatpakId) =>
+        (flatpakId ?? "io.github.ahpxex.Cis") + ".Instance.I" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..16];
+
+    /// <summary>The bus name for <paramref name="id"/> where the app runs.</summary>
+    internal static string BusNameOf(string id) => BusNameOf(id, LinuxSandbox.IsFlatpak ? LinuxSandbox.AppId : null);
 
     /// <summary>
     /// Makes this run the one for <paramref name="id"/>, or hands <paramref name="arguments"/> and

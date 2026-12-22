@@ -64,6 +64,23 @@ public class ToastTests
     }
 
     [Fact]
+    public void A_message_too_long_for_a_line_wraps_and_the_action_beside_it_doesnt()
+    {
+        var (ui, _) = Open();
+        using var _ = ui;
+        var alone = ui.Window.ShowToast(new Toast("Done") { ActionText = "Show in Files", Action = () => { } });
+        ui.Frames();
+        var line = ActionOf(alone).Height;
+        alone.Close();
+        var toast = ui.Window.ShowToast(new Toast("Exported all of the reminders in every list to “Reminders.json”.") { ActionText = "Show in Files", Action = () => { } });
+        ui.Frames();
+        Assert.Equal(line, ActionOf(toast).Height);
+        Assert.True(ViewOf(ui, toast).BoundsInWindow.Height > line * 1.4f, ui.Window.DescribeLayout());
+
+        Rect ActionOf(Toast shown) => ViewOf(ui, shown).Children.ToArray().OfType<Button>().First().BoundsInWindow;
+    }
+
+    [Fact]
     public void An_error_is_read_out_at_once()
     {
         var (ui, _) = Open();

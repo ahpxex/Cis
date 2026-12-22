@@ -27,11 +27,16 @@ public partial class Application
     /// <param name="status">
     /// <see cref="GlobalShortcutStatus.Registered"/>, or why not: held already by the app, another app or the system,
     /// or the platform has no global shortcuts. Something to tell the user, who chose the shortcut and can choose another.
+    /// Where the desktop asks the user (Linux), their refusal comes later: <see cref="GlobalShortcut.Ended"/>.
+    /// </param>
+    /// <param name="description">
+    /// What it does, in the user's language ("Add a reminder"), shown where the desktop asks the user about it or lists
+    /// it (Linux's portal); null for the app's name. macOS and Windows show nothing of it.
     /// </param>
     /// <returns>The shortcut the app holds, which disposing gives up; null when it couldn't.</returns>
     /// <exception cref="ArgumentException">The gesture can't be a global shortcut (<see cref="GlobalShortcutRules.Check"/>).</exception>
     /// <exception cref="InvalidOperationException">The app hasn't launched yet.</exception>
-    public GlobalShortcut? TryRegisterGlobalShortcut(KeyGesture gesture, Action pressed, out GlobalShortcutStatus status)
+    public GlobalShortcut? TryRegisterGlobalShortcut(KeyGesture gesture, Action pressed, out GlobalShortcutStatus status, string? description = null)
     {
         ArgumentNullException.ThrowIfNull(pressed);
         if (_platform is not { } platform) throw new InvalidOperationException("The app hasn't launched yet.");
@@ -43,7 +48,7 @@ public partial class Application
             status = GlobalShortcutStatus.NotSupported;
             return null;
         }
-        if (shortcuts.TryRegister(shortcut, pressed, out status) is not { } held) return null;
+        if (shortcuts.TryRegister(shortcut, pressed, out status, description) is not { } held) return null;
         var registration = new GlobalShortcut(this, gesture, held);
         _globalShortcuts.Add(registration);
         return registration;
@@ -73,19 +78,35 @@ public sealed class GlobalShortcut : IDisposable
         _app = app;
         Gesture = gesture;
         _held = held;
+        held.Ended += OnEnded;
     }
 
     /// <summary>The key and modifiers, as registered.</summary>
     public KeyGesture Gesture { get; }
 
-    /// <summary>Whether the app still holds it: not disposed, and the app hasn't ended.</summary>
+    /// <summary>Whether the app still holds it: not disposed, not <see cref="Ended"/>, and the app hasn't ended.</summary>
     public bool IsHeld => !_disposed;
+
+    /// <summary>
+    /// Raised once when the desktop refused the shortcut or took it back (<see cref="IGlobalShortcut.Ended"/>), which on
+    /// Linux it may do after registering, as it asks the user. The app doesn't hold it any more: what says it is on
+    /// should say it is off. Not raised for <see cref="Dispose"/>.
+    /// </summary>
+    public event Action? Ended;
+
+    private void OnEnded()
+    {
+        if (_disposed) return;
+        Dispose();
+        Ended?.Invoke();
+    }
 
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
         _app.OnGlobalShortcutDisposed(this);
+        _held.Ended -= OnEnded;
         _held.Dispose();
     }
 }

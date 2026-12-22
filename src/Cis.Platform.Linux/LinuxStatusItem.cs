@@ -1,5 +1,6 @@
 using Cis.Graphics;
 using Cis.Interop.Linux;
+using Cis.Threading;
 
 namespace Cis.Platform.Linux;
 
@@ -14,7 +15,14 @@ namespace Cis.Platform.Linux;
 /// <c>org.kde.StatusNotifierItem-&lt;pid&gt;-&lt;n&gt;</c> and serves the item at <c>/StatusNotifierItem</c> and its
 /// menu at <c>/MenuBar</c>; the item is registered with the tray's <c>org.kde.StatusNotifierWatcher</c> by that name,
 /// again whenever a watcher appears (the panel started again), and goes from the tray as the connection closes, which
-/// disposing does: the watcher drops an item whose name is gone, and has no method to drop one otherwise.
+/// disposing does: the watcher drops an item whose name is gone, and has no method to drop one otherwise. A sandbox
+/// refuses the app such a name, so there the item registers by its connection's unique name, as Qt's do; a Flatpak
+/// reaches the tray where its manifest lets it talk to the watcher (<c>--talk-name=org.kde.StatusNotifierWatcher</c>).
+/// </para>
+/// <para>
+/// The label is told again a moment after each registration (<see cref="s_labelSettles"/>), as a new one: GNOME's
+/// AppIndicator extension starts showing an item before it can take its label, and from then on takes only a label that
+/// differs from the one it read, so one it read too early would never show.
 /// </para>
 /// <para>
 /// The icon is drawn as a template (its alpha) in the color the panel's own icons have, at the sizes trays ask for:
@@ -42,6 +50,9 @@ internal sealed class LinuxStatusItem : IStatusItem
 
     /// <summary>The sizes, in pixels, the icon is given at: a tray picks the one it needs.</summary>
     internal static readonly int[] IconSizes = [16, 22, 24, 32, 48, 64];
+
+    /// <summary>How long after registering the tray has long made what shows the item, so its label is told again.</summary>
+    private static readonly TimeSpan s_labelSettles = TimeSpan.FromSeconds(1);
 
     private static readonly DBusInterfaceInfo s_info = new(ItemInterface,
         methods:
@@ -97,6 +108,7 @@ internal sealed class LinuxStatusItem : IStatusItem
     private DBusConnection? _connection;
     private IDisposable? _itemRegistration;
     private DBusMenuExport? _menuExport;
+    private readonly DispatcherTimer _labelSettling;
     private bool _disposed;
 
     internal LinuxStatusItem(LinuxPlatform platform, int number, Action? pressed)
@@ -108,11 +120,12 @@ internal sealed class LinuxStatusItem : IStatusItem
         _menu = new LinuxShellMenuTree(platform.Dispatcher);
         _menu.LayoutChanged += OnMenuChanged;
         _iconIsLight = IconIsLight(platform.ColorScheme);
+        _labelSettling = platform.Dispatcher.CreateTimer(TellLabelAgain);
         platform.Dispatcher.Observe(ConnectAsync());
     }
 
-    /// <summary>The well-known name the item is served by and registered with the watcher as.</summary>
-    internal string ServiceName { get; }
+    /// <summary>The name the item is served by and registered with the watcher as: a well-known one, or in a sandbox the connection's own.</summary>
+    internal string ServiceName { get; private set; }
 
     /// <summary>The item's id among the tray's: the app id, with the item's number after the first.</summary>
     internal string Id { get; }
@@ -132,11 +145,7 @@ internal sealed class LinuxStatusItem : IStatusItem
             value ??= "";
             if (value == _text) return;
             _text = value;
-            Emit("XAyatanaNewLabel", "ss", signal =>
-            {
-                signal.WriteString(_text);
-                signal.WriteString("");
-            });
+            EmitLabel(_text);
             Emit("NewToolTip");
         }
     }
@@ -268,9 +277,16 @@ internal sealed class LinuxStatusItem : IStatusItem
             _itemRegistration = connection.RegisterObject(ItemPath, DBusObject.Of(new Interface(this)));
             _menuExport = new DBusMenuExport(connection, MenuPath, _menu, () => !_disposed && !_platform.Failed);
             _itemIsMenu = _menu.Root.HasVisibleEntries;
-            var reply = await connection.RequestNameAsync(ServiceName).ConfigureAwait(true);
-            if (reply is not (DBusRequestNameReply.PrimaryOwner or DBusRequestNameReply.AlreadyOwner))
-                throw new DBusException(DBusErrors.Failed, $"The name {ServiceName} is taken.");
+            if (!_platform.NamesStatusItems && connection.UniqueName is { } unique)
+            {
+                ServiceName = unique;
+            }
+            else
+            {
+                var reply = await connection.RequestNameAsync(ServiceName).ConfigureAwait(true);
+                if (reply is not (DBusRequestNameReply.PrimaryOwner or DBusRequestNameReply.AlreadyOwner))
+                    throw new DBusException(DBusErrors.Failed, $"The name {ServiceName} is taken.");
+            }
         }
         catch (DBusException e)
         {
@@ -292,7 +308,9 @@ internal sealed class LinuxStatusItem : IStatusItem
         try
         {
             await connection.CallAsync(call).ConfigureAwait(true);
-            if (!_disposed) IsRegistered = true;
+            if (_disposed) return;
+            IsRegistered = true;
+            _labelSettling.Start(s_labelSettles);
         }
         catch (DBusException e) when (e.ErrorName is DBusErrors.ServiceUnknown or DBusErrors.NameHasNoOwner or DBusErrors.Disconnected)
         {
@@ -303,6 +321,20 @@ internal sealed class LinuxStatusItem : IStatusItem
             if (!_disposed) Console.Error.WriteLine($"cis: the panel's tray refused the status item: {e.Message}");
         }
     }
+
+    // See the remarks: an empty label between makes the same one a new one.
+    private void TellLabelAgain()
+    {
+        if (_text.Length == 0) return;
+        EmitLabel("");
+        EmitLabel(_text);
+    }
+
+    private void EmitLabel(string label) => Emit("XAyatanaNewLabel", "ss", signal =>
+    {
+        signal.WriteString(label);
+        signal.WriteString("");
+    });
 
     private void OnMenuChanged()
     {
@@ -345,6 +377,7 @@ internal sealed class LinuxStatusItem : IStatusItem
         if (_disposed) return;
         _disposed = true;
         IsRegistered = false;
+        _labelSettling.Dispose();
         _menu.LayoutChanged -= OnMenuChanged;
         _menuExport?.Dispose();
         _itemRegistration?.Dispose();

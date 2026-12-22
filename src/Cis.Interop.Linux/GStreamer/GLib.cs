@@ -150,6 +150,15 @@ internal static unsafe partial class GLib
         return message;
     }
 
+    /// <summary>An error's domain and code, freeing it; null for null.</summary>
+    public static (uint Domain, int Code)? TakeErrorCode(nint error)
+    {
+        if (error == 0) return null;
+        var told = (((Error*)error)->Domain, ((Error*)error)->Code);
+        g_error_free(error);
+        return told;
+    }
+
     /// <summary>A UTF-8 string ending in a zero byte, or null.</summary>
     public static string? Utf8(byte* text) => text is null ? null : Marshal.PtrToStringUTF8((nint)text);
 
