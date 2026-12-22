@@ -824,6 +824,10 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
             case WM_MOVE:
                 OnMovedOrSized();
                 return 0;
+            case WM_SHOWWINDOW when wParam != 0 && lParam == SW_PARENTOPENING && (_hidden || _hiddenWithOwner || _hiddenWithApp):
+                // The owner is restored, and Windows shows again what it hid as the owner was minimized, even a window
+                // hidden since: left out of the default handling, it stays hidden.
+                return 0;
             case WM_SHOWWINDOW:
                 _platform.Dispatcher.Post(ReportVisibilityLater);
                 break;

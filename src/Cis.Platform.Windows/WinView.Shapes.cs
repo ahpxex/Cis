@@ -20,9 +20,10 @@ namespace Cis.Platform.Windows;
 /// </para>
 /// <para>
 /// An owned window is made with its owner as the window's owner: Windows keeps it above the owner, hides it while the
-/// owner is minimized, and keeps it off the taskbar. The rest of the contract is kept here: it moves with its owner (by
-/// as much as the owner moved), hides while the owner is hidden (<see cref="_hiddenWithOwner"/>), and closes before it
-/// (the owner closes what it owns before its own window goes, each render thread stopped before its window is destroyed).
+/// owner is minimized (showing it again only if it wasn't hidden meanwhile), and keeps it off the taskbar. The rest of
+/// the contract is kept here: it moves with its owner (by as much as the owner moved), hides while the owner is hidden
+/// (<see cref="_hiddenWithOwner"/>), and closes before it (the owner closes what it owns before its own window goes, each
+/// render thread stopped before its window is destroyed).
 /// </para>
 /// <para>
 /// A see-through window (<see cref="IsComposed"/>) has no surface of its own (<c>WS_EX_NOREDIRECTIONBITMAP</c>): its

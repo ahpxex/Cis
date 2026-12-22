@@ -202,6 +202,9 @@ internal static unsafe partial class User32
     public const int SW_SHOWNA = 8;
     public const int SW_RESTORE = 9;
 
+    // What a WM_SHOWWINDOW says of the window's owner: restored, after it was minimized.
+    public const int SW_PARENTOPENING = 3;
+
     public const uint SWP_NOSIZE = 0x0001;
     public const uint SWP_NOMOVE = 0x0002;
     public const uint SWP_NOZORDER = 0x0004;
