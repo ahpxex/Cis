@@ -441,7 +441,10 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
             : null;
     }
 
-    /// <summary>When the process <paramref name="pid"/> started, or null once it has ended.</summary>
+    /// <summary>
+    /// When the process <paramref name="pid"/> started, or null once it has ended: between finding it and asking it, it
+    /// can end, which macOS answers as information it can't retrieve (a <see cref="System.ComponentModel.Win32Exception"/>).
+    /// </summary>
     private static long? StartTicks(int pid)
     {
         try
@@ -449,7 +452,7 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
             using var process = Process.GetProcessById(pid);
             return process.StartTime.ToUniversalTime().Ticks;
         }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             return null;
         }
