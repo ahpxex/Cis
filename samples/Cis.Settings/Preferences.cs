@@ -26,7 +26,7 @@ public enum AccentColor
     /// <summary>The user's choice for the whole system (on macOS, in Appearance settings), kept readable on the app's surfaces.</summary>
     System,
 
-    /// <summary>A color the user picked in the system's color panel (<see cref="Preferences.CustomAccent"/>).</summary>
+    /// <summary>A color the user picked in the color panel (<see cref="Preferences.CustomAccent"/>).</summary>
     Custom,
 }
 

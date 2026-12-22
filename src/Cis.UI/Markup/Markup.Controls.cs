@@ -1049,6 +1049,26 @@ public static partial class Markup
         return slider;
     }
 
+    private static ColorPicker NewColorPicker(Binding<Color> color, Prop<bool>? showsAlpha, Action<Color>? onColorChanged)
+    {
+        var picker = new ColorPicker();
+        // Whether it picks opacity before the color: a translucent color given first would show as it is either way,
+        // but the picker reports colors it picks by whether it shows the opacity.
+        showsAlpha?.Apply(picker, static (p, v) => p.ShowsAlpha = v);
+        if (color.Apply(picker, static (p, v) => p.Color = v) is { } write) picker.ColorChanged += write;
+        if (onColorChanged is not null) picker.ColorChanged += onColorChanged;
+        return picker;
+    }
+
+    private static FontPicker NewFontPicker(Binding<FontChoice> font, Prop<string>? previewText, Action<FontChoice>? onFontChanged)
+    {
+        var picker = new FontPicker();
+        previewText?.Apply(picker, static (p, v) => p.PreviewText = v);
+        if (font.Apply(picker, static (p, v) => p.Font = v) is { } write) picker.FontChanged += write;
+        if (onFontChanged is not null) picker.FontChanged += onFontChanged;
+        return picker;
+    }
+
     private static FlowDocumentReader NewFlowDocumentReader(
         Prop<FlowDocumentLayout?> layout,
         Prop<ReadingMode>? mode,

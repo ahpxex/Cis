@@ -81,7 +81,7 @@ public class GalleryTests
             Assert.Equal("close", replies[^1].Step.Words[0]);
             ui.WaitUntil(() => ui.View.IsClosed);
             var shots = Directory.GetFiles(output, "*.png");
-            Assert.Equal(56, shots.Length);
+            Assert.Equal(58, shots.Length);
             var (width, height, _) = Png.Decode(File.ReadAllBytes(Path.Combine(output, "gallery-small.png")));
             Assert.Equal((1280, 960), (width, height));
         }
@@ -439,7 +439,11 @@ public class GalleryTests
         var platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions { Scale = 2, CheckDamage = true, CheckSceneLifetime = true }));
         var state = new GalleryState(GalleryPage.Label);
         var window = GalleryWindow.Create(state);
-        window.Open(platform, new FontLibrary(new SystemFontSource(platform.Fonts)));
+        var fonts = new FontLibrary(new SystemFontSource(platform.Fonts));
+        // Listed up front: else the font picker lists them once its load off the UI thread comes back, which may be
+        // after the first of the layouts compared and before the second.
+        _ = fonts.GetFamilyNames();
+        window.Open(platform, fonts);
         var view = platform.Views[^1];
         var standard = new Size(1280, 820);
         view.Resize(standard);

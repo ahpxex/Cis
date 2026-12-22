@@ -40,6 +40,10 @@ public static class Catalog
             "A value dragged, or stepped with the arrow keys, Page Up and Page Down, Home and End once Tab gives it focus.", ["Slider"]),
         new(GalleryPage.SwatchPicker, "Input", "Swatch picker", "One color chosen from a few, each worked out for the theme.",
             ["SwatchPicker", "Color"]),
+        new(GalleryPage.ColorPicker, "Input", "Color picker", "Any color, by eye or by its hex code, and the app's color panel.",
+            ["ColorPicker", "Color", "ColorPanel", "Hex"]),
+        new(GalleryPage.FontPicker, "Input", "Font picker", "A font from the installed ones: its family, a style it has, and a size.",
+            ["FontPicker", "Font", "FontPanel", "Typeface"]),
         new(GalleryPage.Calendar, "Dates and times", "Calendar", "A month to choose a day in, with the keyboard as with the pointer.",
             ["Calendar", "Date"]),
         new(GalleryPage.DatePicker, "Dates and times", "Date picker", "A date in a field, chosen from a calendar that opens from it.",
@@ -171,6 +175,12 @@ public static class Catalog
                 break;
             case GalleryPage.SwatchPicker:
                 SwatchPickerPage.Build();
+                break;
+            case GalleryPage.ColorPicker:
+                ColorPickerPage.Build();
+                break;
+            case GalleryPage.FontPicker:
+                FontPickerPage.Build();
                 break;
             case GalleryPage.Calendar:
                 CalendarPage.Build();

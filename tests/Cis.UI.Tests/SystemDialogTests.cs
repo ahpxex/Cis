@@ -89,7 +89,7 @@ public sealed class SystemDialogTests
     }
 
     [Fact]
-    public void The_font_panel_sets_the_signal_and_where_there_is_none_nothing_is_shown()
+    public void The_font_panel_sets_the_signal_and_where_the_system_has_none_the_app_draws_its_own()
     {
         var app = new Application(() => Window("Fonts", size: new Size(300, 200), content: () => Label("Body")));
         var platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions()));
@@ -102,9 +102,14 @@ public sealed class SystemDialogTests
         Assert.False(platform.FontPanel.IsOpen);
 
         var bare = new Application(() => Window("Fonts", size: new Size(300, 200), content: () => Label("Body")));
-        new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions { HasSystemPanels = false })).Launch(bare);
-        Assert.False(bare.HasColorPanel);
-        Assert.False(bare.HasFontPanel);
-        Assert.False(bare.ShowFontPanel(body));
+        var drawing = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions { HasSystemPanels = false }));
+        drawing.Launch(bare);
+        Assert.True(bare.HasColorPanel);
+        Assert.True(bare.HasFontPanel);
+        Assert.True(bare.ShowFontPanel(body));
+        Assert.Contains(bare.Windows, w => w is { Title: "Fonts", Kind: WindowKind.Utility, IsOpen: true });
+        bare.CloseFontPanel();
+        drawing.RunPending();
+        Assert.DoesNotContain(bare.Windows, w => w.Kind == WindowKind.Utility);
     }
 }

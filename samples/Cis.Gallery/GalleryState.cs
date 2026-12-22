@@ -21,6 +21,8 @@ public enum GalleryPage
     ComboBox,
     Slider,
     SwatchPicker,
+    ColorPicker,
+    FontPicker,
     Calendar,
     DatePicker,
     TimePicker,

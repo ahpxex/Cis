@@ -27,7 +27,7 @@ public enum BookFace
     /// <summary>The system's face without serifs.</summary>
     Sans,
 
-    /// <summary>A family the reader picked in the system's font panel (<see cref="ReadingPreferences.OtherFamily"/>).</summary>
+    /// <summary>A family the reader picked in the font panel (<see cref="ReadingPreferences.OtherFamily"/>).</summary>
     Other,
 }
 
@@ -72,7 +72,7 @@ public sealed class ReadingPreferences
     private string[] _otherFamilies = s_serif;
 
     /// <summary>
-    /// Takes a font the reader picked in the system's font panel: its family sets books from now on, at its size; its
+    /// Takes a font the reader picked in the font panel: its family sets books from now on, at its size; its
     /// weight and slant are the book's to say, as for the other faces.
     /// </summary>
     public void Pick(FontChoice font)
