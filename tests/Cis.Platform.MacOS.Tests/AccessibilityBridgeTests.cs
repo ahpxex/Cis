@@ -119,12 +119,15 @@ public class AccessibilityBridgeTests
         public List<Node> Top { get; } = [];
         public Func<Point, Node?> At { get; set; } = _ => null;
         public Node? FocusedNode { get; set; }
+        public Node? FocusedItemNode { get; set; }
 
         public void GetChildren(List<IAccessibilityNode> children) => children.AddRange(Top);
 
         public IAccessibilityNode? NodeAt(Point point) => At(point);
 
         public IAccessibilityNode? Focused => FocusedNode;
+
+        public IAccessibilityNode? FocusedItem => FocusedItemNode;
     }
 
     /// <summary>
@@ -205,6 +208,29 @@ public class AccessibilityBridgeTests
         bridge.Clear();
         Assert.Equal(3, host.Released.Count);
         Assert.Null(host.Made[2].Node);
+    }
+
+    /// <summary>AppKit's lists keep the focus while the keys move in them: only the focus itself moving is told as that.</summary>
+    [Fact]
+    public void Another_item_in_the_focused_node_is_not_told_as_focus_moving()
+    {
+        var host = new Host();
+        var bridge = new AccessibilityBridge(host);
+        var tree = new Tree();
+        host.Tree = tree;
+        var list = new Node(AccessibilityRole.List);
+        var other = new Node();
+        tree.FocusedNode = list;
+        tree.FocusedItemNode = new Node(AccessibilityRole.ListItem);
+        bridge.Notify(list, AccessibilityChanges.Focus);
+        tree.FocusedItemNode = new Node(AccessibilityRole.ListItem);
+        bridge.Notify(list, AccessibilityChanges.Focus);
+        Assert.Equal([(bridge.ElementOf(list), AccessibilityNotification.FocusChanged)], host.Posted);
+
+        tree.FocusedNode = other;
+        tree.FocusedItemNode = null;
+        bridge.Notify(other, AccessibilityChanges.Focus);
+        Assert.Equal((bridge.ElementOf(other), AccessibilityNotification.FocusChanged), host.Posted[^1]);
     }
 
     [Fact]

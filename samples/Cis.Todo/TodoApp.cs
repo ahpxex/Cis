@@ -43,7 +43,7 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
 
     /// <summary>
     /// Whether today's reminders are also at the right of the menu bar (their count, and a menu that ticks them off),
-    /// for this run: View &gt; Show Today in Menu Bar turns it on and off. Off at launch.
+    /// for this run: View &gt; Show Today in Menu Bar (in Notification Area on Windows) turns it on and off. Off at launch.
     /// </summary>
     public Signal<bool> ShowsToday { get; } = new(false);
 
@@ -86,7 +86,8 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
         Icon = AppIcon.Load();
         // Reminders dragged in from another copy of the app show as reminders, not only their titles.
         RegisterDataTypes(ReminderTransfer.DataType);
-        MenuBar = () => TodoMenus.Bar(_view, () => MainWindow, ShowsToday, QuickAddShortcut.Describe(Platform.KeyBindings), () => QuickAdd, () => SetQuickAdd(!_quickAdd.Peek()),
+        MenuBar = () => TodoMenus.Bar(_view, () => MainWindow, ShowsToday,
+            CultureInfo.InvariantCulture.TextInfo.ToTitleCase(Platform.SystemNames.StatusArea), QuickAddShortcut.Describe(Platform.KeyBindings), () => QuickAdd, () => SetQuickAdd(!_quickAdd.Peek()),
             Updates is null ? null : CheckForUpdates);
         var dueToday = new Computed<string?>(() => store.Count(SmartList.Today) is > 0 and var count
             ? count.ToString(CultureInfo.CurrentCulture) : null);

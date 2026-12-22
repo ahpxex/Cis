@@ -154,6 +154,14 @@ public abstract partial class Element
     /// </summary>
     protected internal virtual AccessibilitySortDirection AccessibilitySortDirection => AccessibilitySortDirection.None;
 
+    /// <summary>
+    /// For an element that is one stop for Tab and moves among what it holds with the keys (a list, a row of tabs, a
+    /// calendar): the descendant they act on now, which assistive technology reads as the one with focus; null (the
+    /// default) for none. It is read after each frame's layout, so a change needs no notice; one that isn't a node of
+    /// the tree (not made yet, hidden) reads as none.
+    /// </summary>
+    protected internal virtual Element? AccessibilityFocusedItem => null;
+
     /// <summary>Carries out one of <see cref="DefaultAccessibilityActions"/>; returns whether it did.</summary>
     protected internal virtual bool OnAccessibilityAction(AccessibilityActions action) => false;
 
@@ -178,7 +186,13 @@ public abstract partial class Element
     /// <summary>The element's role as a node, or null when it has none (it is left out, or hidden).</summary>
     internal AccessibilityRole? EffectiveAccessibilityRole =>
         _isAccessibilityHidden ? null
-        : _accessibilityRole ?? (ListItemIndex is not null ? ListItemRole : DefaultAccessibilityRole ?? (ActsModal ? Platform.AccessibilityRole.Dialog : null));
+        : _accessibilityRole ?? (ListItemIndex is not null ? ListItemRole : DefaultAccessibilityRole ?? (ActsModal && !HoldsDialog ? Platform.AccessibilityRole.Dialog : null));
+
+    /// <summary>
+    /// Whether the element, acting modal, only lies behind the dialog it holds (the dimmed window behind a
+    /// <see cref="Dialog"/>): then that is the dialog read, not a nameless one around it.
+    /// </summary>
+    internal virtual bool HoldsDialog => false;
 
     /// <summary>Whether a role ends the tree: what is inside is read as the node's label, not visited.</summary>
     internal static bool IsLeaf(AccessibilityRole role) => role is Platform.AccessibilityRole.Text or Platform.AccessibilityRole.Button or

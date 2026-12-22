@@ -190,6 +190,8 @@ internal sealed class FakeTree : IAccessibilityTree
     public IAccessibilityNode? NodeAt(Point point) => At(point);
 
     public IAccessibilityNode? Focused => FocusedNode;
+
+    public IAccessibilityNode? FocusedItem => null;
 }
 
 internal sealed class FakeNode(AccessibilityRole role, string? label = null) : IAccessibilityNode

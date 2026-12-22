@@ -132,7 +132,8 @@ public enum AccessibilityRole : byte
 
     /// <summary>
     /// A button showing the choice made among several, which pressing opens a <see cref="Menu"/> of: its label says
-    /// what is chosen (a country), its value the choice (the country chosen). A leaf.
+    /// what is chosen (a country), its value the choice (the country chosen). One that
+    /// opens a menu of commands instead is a <see cref="MenuButton"/>. A leaf.
     /// </summary>
     PopUpButton,
 
@@ -278,7 +279,10 @@ public enum AccessibilityStates : ushort
     /// </summary>
     Selected = 1 << 6,
 
-    /// <summary>It has items under it to show or hide (a <see cref="AccessibilityRole.TreeItem"/> with children).</summary>
+    /// <summary>
+    /// It has items under it to show or hide (a <see cref="AccessibilityRole.TreeItem"/> with children), or a menu of
+    /// commands (a <see cref="AccessibilityRole.MenuButton"/> or <see cref="AccessibilityRole.MenuItem"/>).
+    /// </summary>
     Expandable = 1 << 7,
 
     /// <summary>The items under it show (an <see cref="Expandable"/> <see cref="AccessibilityRole.TreeItem"/>).</summary>
@@ -369,7 +373,8 @@ public enum AccessibilityChanges : byte
 
     /// <summary>
     /// Keyboard focus moved to the node (to none when it is null): the <see cref="AccessibilityStates.Focused"/> state
-    /// of the node that had it and of the node that has it now changed.
+    /// of the node that had it and of the node that has it now changed. Told of the node that has focus already when
+    /// the keys went to another item in it (<see cref="IAccessibilityTree.FocusedItem"/>).
     /// </summary>
     Focus = 1 << 6,
 
@@ -407,6 +412,20 @@ public interface IAccessibilityTree
 
     /// <summary>The node that has keyboard focus, or null.</summary>
     IAccessibilityNode? Focused { get; }
+
+    /// <summary>
+    /// The node under <see cref="Focused"/> that the keys act on, where a control that is one stop for Tab moves among
+    /// what it holds: the current row of a list, a table or a tree, the chosen segment or tab, the day of a calendar.
+    /// Null for any other focused node, while nothing in it is current, and while the current item has no node (a row
+    /// scrolled out of sight).
+    /// </summary>
+    /// <remarks>
+    /// The states of neither say so: <see cref="AccessibilityStates.Focused"/> stays the focused node's. A platform whose
+    /// assistive technology follows focus alone (UI Automation's) tells the item as the one with focus, or moving
+    /// among them would be silent; one whose lists keep focus (AppKit's) tells the control, and the item by its
+    /// selection. A change is told with <see cref="AccessibilityChanges.Focus"/> on the focused node.
+    /// </remarks>
+    IAccessibilityNode? FocusedItem { get; }
 }
 
 /// <summary>A node of an <see cref="IAccessibilityTree"/>. Read only on the UI thread.</summary>

@@ -57,6 +57,9 @@ public class DialogTests
         Assert.True(dialog.IsOpen);
         // Read as a dialog named by its title, and nothing else in the window is.
         var node = ui.Driver.Find("Rename the list?", AccessibilityRole.Dialog);
+        // The one dialog read: the dimmed window it lies on isn't another around it.
+        Assert.Null(node.Parent);
+        Assert.Equal(["Rename the list?"], ui.Driver.Labels(AccessibilityRole.Dialog));
         Assert.False(ui.Driver.Has("Behind", AccessibilityRole.Button));
         Assert.Equal("Rename", FocusedName(ui));
         // Tab goes around what is in it.

@@ -69,7 +69,7 @@ internal sealed unsafe partial class UiaNode
         AccessibilityRole.Tree => UIA_TreeControlTypeId,
         AccessibilityRole.TreeItem => UIA_TreeItemControlTypeId,
         AccessibilityRole.CheckBox => UIA_CheckBoxControlTypeId,
-        // A pane that says it is a dialog (IsDialog), as a modal panel in a window reads.
+        // A pane that says it is a dialog (IsDialog, and by name: Narrator reads the name), as a browser's dialogs read.
         AccessibilityRole.Dialog => UIA_PaneControlTypeId,
         AccessibilityRole.Slider => UIA_SliderControlTypeId,
         AccessibilityRole.ProgressIndicator or AccessibilityRole.BusyIndicator => UIA_ProgressBarControlTypeId,
@@ -82,7 +82,7 @@ internal sealed unsafe partial class UiaNode
         // WinUI's ToggleSwitch and ToggleButton read so: buttons with the toggle pattern (a switch named so, LocalizedControlType).
         AccessibilityRole.Switch or AccessibilityRole.ToggleButton => UIA_ButtonControlTypeId,
         AccessibilityRole.PopUpButton => UIA_ComboBoxControlTypeId,
-        // WinUI's DropDownButton reads so: a button that expands and collapses.
+        // It opens commands, no choice among several: a button that expands, as WinUI's DropDownButton reads.
         AccessibilityRole.MenuButton => UIA_ButtonControlTypeId,
         AccessibilityRole.Toolbar => UIA_ToolBarControlTypeId,
         AccessibilityRole.TabGroup => UIA_TabControlTypeId,
@@ -95,6 +95,14 @@ internal sealed unsafe partial class UiaNode
         AccessibilityRole.TableRow or AccessibilityRole.Cell => UIA_DataItemControlTypeId,
         AccessibilityRole.ColumnHeader => UIA_HeaderItemControlTypeId,
         _ => UIA_GroupControlTypeId,
+    };
+
+    /// <summary>What a role is called where its control type's own name isn't it (<c>LocalizedControlType</c>), or null.</summary>
+    public static string? ControlTypeNameOf(AccessibilityRole role) => role switch
+    {
+        AccessibilityRole.Switch => "toggle switch",
+        AccessibilityRole.Dialog => "dialog",
+        _ => null,
     };
 
     /// <summary>Whether the node supports the pattern <paramref name="patternId"/>.</summary>

@@ -40,6 +40,7 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
     private readonly List<(IAccessibilityNode? Node, AccessibilityChanges Changes)> _pending = [];
     private List<IAccessibilityNode> _top = [];
     private IAccessibilityNode? _focused;
+    private IAccessibilityNode? _focusedItem;
 
     /// <summary>How many nodes the mirror knows.</summary>
     public int Count => _nodes.Count;
@@ -52,6 +53,7 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
         _top = Children(null);
         foreach (var node in _top) PullNew(node);
         _focused = tree.Focused;
+        _focusedItem = tree.FocusedItem;
     }
 
     /// <summary>Keeps a notice, applied at the next <see cref="Check"/>; throws for one no platform could act on.</summary>
@@ -83,6 +85,8 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
         }
         CompareChildren(null, _top, Children(null));
         if (!ReferenceEquals(_focused, tree.Focused)) throw Stale("focus", null, Describe(_focused), Describe(tree.Focused));
+        if (!ReferenceEquals(_focusedItem, tree.FocusedItem)) throw Stale("focused item", _focused, Describe(_focusedItem), Describe(tree.FocusedItem));
+        if (_focusedItem is not null && !_nodes.ContainsKey(_focusedItem)) throw new InvalidOperationException($"The focused item, {Describe(_focusedItem)}, isn't in the tree.");
     }
 
     private void Apply(IAccessibilityNode? node, AccessibilityChanges changes)
@@ -146,6 +150,7 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
         {
             if (_focused is not null && _nodes.TryGetValue(_focused, out var before)) before.States &= ~AccessibilityStates.Focused;
             _focused = node;
+            _focusedItem = tree.FocusedItem;
             if (node is not null && _nodes.TryGetValue(node, out var now)) now.States = (now.States & ~AccessibilityStates.Focused) | (node.States & AccessibilityStates.Focused);
         }
     }
@@ -156,6 +161,7 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
         if (!_nodes.Remove(node, out var snapshot)) return;
         foreach (var child in snapshot.Children) Forget(child);
         if (ReferenceEquals(_focused, node)) _focused = null;
+        if (ReferenceEquals(_focusedItem, node)) _focusedItem = null;
     }
 
     /// <summary>Reads a node the mirror hasn't seen, and the children it hasn't seen.</summary>

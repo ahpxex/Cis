@@ -128,8 +128,18 @@ internal sealed unsafe class UiaBridge
     /// <summary>The provider of the deepest node at a point on the screen (physical pixels), or null.</summary>
     public UiaNode? NodeAt(double x, double y) => Tree is { } tree ? NodeOf(tree.NodeAt(_view.FromScreen(x, y))) : null;
 
-    /// <summary>The provider of the focused node, or null.</summary>
-    public UiaNode? Focused() => NodeOf(Tree?.Focused);
+    /// <summary>
+    /// The node UI Automation is told has focus: in a control that moves among its items with the keys, the item they
+    /// act on, as in Windows' own lists, tabs and calendars; screen readers read what gets focus, and a control that
+    /// kept it would be silent while the user moves in it.
+    /// </summary>
+    private IAccessibilityNode? FocusNode => Tree is { } tree ? tree.FocusedItem ?? tree.Focused : null;
+
+    /// <summary>The provider of the node with focus (<see cref="FocusNode"/>), or null.</summary>
+    public UiaNode? Focused() => NodeOf(FocusNode);
+
+    /// <summary>Whether <paramref name="node"/> is the one with focus (<see cref="FocusNode"/>), whether or not the window has the keyboard.</summary>
+    public bool HasFocus(IAccessibilityNode node) => ReferenceEquals(node, FocusNode);
 
     /// <summary>Answers the window's <c>WM_GETOBJECT</c> for its root.</summary>
     public nint ReturnRoot(nint hwnd, nuint wParam, nint lParam)
@@ -213,7 +223,7 @@ internal sealed unsafe class UiaBridge
             return;
         }
         if (!UiaClientsAreListening()) return;
-        if ((changes & AccessibilityChanges.Focus) != 0 && _view.HasKeyboard && NodeOf(node) is { } focused)
+        if ((changes & AccessibilityChanges.Focus) != 0 && _view.HasKeyboard && Focused() is { } focused)
         {
             RaiseEvent(focused, UIA_AutomationFocusChangedEventId);
         }

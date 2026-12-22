@@ -203,6 +203,9 @@ public class TreeView : VirtualList
     /// <summary>Below the selected item's row, while it is made.</summary>
     internal override Rect? ContextMenuFocusArea => SelectedIndex >= 0 ? AreaOfItem(SelectedIndex) : null;
 
+    /// <summary>The selected item's row, which the arrows move from.</summary>
+    protected internal override Element? AccessibilityFocusedItem => SelectedIndex >= 0 ? RowOfItem(SelectedIndex) : null;
+
     protected internal override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);

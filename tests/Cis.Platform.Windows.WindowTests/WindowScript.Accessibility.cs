@@ -83,6 +83,18 @@ internal sealed partial class WindowScript
             NotChecked("announcements: this Windows has no notification events (before Windows 10 1709)");
         }
 
+        // A list keeps the focus while the keys move in it: clients hear, and find, the item they act on as the one with it.
+        events.Heard.Clear();
+        tree.Focus(tree.Files, tree.FileA);
+        tree.Focus(tree.Files, tree.FileB);
+        await Until(() => events.Heard.Contains("focus b.txt"), TimeSpan.FromSeconds(5));
+        heard = events.Heard.ToArray();
+        Check(heard.Contains("focus a.txt") && heard.Contains("focus b.txt") && !heard.Contains("focus Files"),
+            $"moving in a list is heard as its items getting the focus: {string.Join("; ", heard)}");
+        var focused = await Task.Run(() => (Item: HasFocus(found.FileB), Window: FocusedName(found.Automation)));
+        Check(focused.Item, "the item says it has the keyboard focus");
+        Check(focused.Window == "b.txt" || User32.GetFocus() != view.Handle, $"and is the focused element: {focused.Window}");
+
         Step("UI Automation from another process");
         // As Narrator reads it: a client in a process of its own, its calls and the events carried between the two.
         tree.Name.TextValue = "Hello brave world";
@@ -374,6 +386,34 @@ internal sealed partial class WindowScript
     /// <summary>The HRESULT of reading an element's name.</summary>
     private static unsafe int ReadName(nint element) => UiaClient.Property((void*)element, UIA_NamePropertyId, out _);
 
+    /// <summary>Whether an element says it has the keyboard focus.</summary>
+    private static unsafe bool HasFocus(nint element)
+    {
+        if (UiaClient.Property((void*)element, UIA_HasKeyboardFocusPropertyId, out var value) < 0) return false;
+        try
+        {
+            return value.VarType == VarEnum.VT_BOOL && value.As<bool>();
+        }
+        finally
+        {
+            value.Dispose();
+        }
+    }
+
+    /// <summary>The name of the element UI Automation says is focused.</summary>
+    private static unsafe string FocusedName(nint automation)
+    {
+        var element = UiaClient.FocusedElement((void*)automation);
+        try
+        {
+            return UiaClient.Name(element);
+        }
+        finally
+        {
+            UiaClient.Release(element);
+        }
+    }
+
     private static unsafe void Release(WindowRead read, Listening listening)
     {
         _ = listening;
@@ -453,10 +493,13 @@ internal sealed partial class WindowScript
 
         public IAccessibilityNode? Focused => _focused;
 
-        /// <summary>Moves the focus to <paramref name="node"/> and tells the view.</summary>
-        public void Focus(ScriptNode node)
+        public IAccessibilityNode? FocusedItem { get; private set; }
+
+        /// <summary>Moves the focus to <paramref name="node"/>, the keys acting on <paramref name="item"/> in it, and tells the view.</summary>
+        public void Focus(ScriptNode node, ScriptNode? item = null)
         {
             _focused = node;
+            FocusedItem = item;
             _view.NotifyAccessibilityChanged(node, AccessibilityChanges.Focus);
         }
     }

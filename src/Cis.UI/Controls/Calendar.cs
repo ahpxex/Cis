@@ -391,6 +391,9 @@ public class Calendar : Element
 
     protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.Group;
 
+    /// <summary>The day the arrows move from: the one <see cref="KeyDay"/> says.</summary>
+    protected internal override Element? AccessibilityFocusedItem => Array.Find(_days, static day => day.IsKeyDay);
+
     internal override void AddDetails(ElementDetails details)
     {
         details.Add("Month", ElementDetails.Quote(_title.Text));

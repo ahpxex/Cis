@@ -282,6 +282,9 @@ public class ListBox<T> : VirtualList<T>
     /// <summary>Below the current item's row, while it is made.</summary>
     internal override Rect? ContextMenuFocusArea => _hasCurrent && IndexOfItem(_current) is >= 0 and var index ? AreaOfItem(index) : null;
 
+    /// <summary>The current item's row, which the arrows move from.</summary>
+    protected internal override Element? AccessibilityFocusedItem => CurrentIndex is >= 0 and var index ? RowOfItem(index) : null;
+
     private protected override Element MakeRow(IReadOnlySignal<T> item, IReadOnlySignal<int> index) => new ListBoxRow<T>(this, item, index, MakeContent(item));
 
     /// <summary>Makes what a row shows for the item the signal holds: the function given, unless a list makes it itself.</summary>

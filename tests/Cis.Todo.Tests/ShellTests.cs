@@ -35,7 +35,7 @@ public class ShellTests
               ---
               "Search" Control+F
               ---
-              "Show Today in Menu Bar"
+              "Show Today in Notification Area"
               "Quick Add from Anywhere (Ctrl+Alt+Space)"
             "Reminder"
               "Completed" Shift, Control+C (disabled)
@@ -188,8 +188,8 @@ public class ShellTests
         var bar = ui.Platform.MenuBar!;
         Assert.Empty(ui.Platform.StatusItems);
 
-        bar.Find("View", "Show Today in Menu Bar")!.Choose();
-        Assert.True(bar.Find("View", "Show Today in Menu Bar")!.IsChecked);
+        bar.Find("View", "Show Today in Notification Area")!.Choose();
+        Assert.True(bar.Find("View", "Show Today in Notification Area")!.IsChecked);
         var item = Assert.Single(ui.Platform.StatusItems);
         Assert.Equal("5", item.Text);
         Assert.NotNull(item.Icon);
@@ -200,12 +200,12 @@ public class ShellTests
         Assert.Equal("4", item.Text);
         Assert.Equal(5, item.Menu.Count);
 
-        bar.Find("View", "Show Today in Menu Bar")!.Choose();
-        Assert.False(bar.Find("View", "Show Today in Menu Bar")!.IsChecked);
+        bar.Find("View", "Show Today in Notification Area")!.Choose();
+        Assert.False(bar.Find("View", "Show Today in Notification Area")!.IsChecked);
         Assert.Empty(ui.Platform.StatusItems);
         Assert.True(item.IsDisposed);
         // Shown again, it is back as it was left.
-        bar.Find("View", "Show Today in Menu Bar")!.Choose();
+        bar.Find("View", "Show Today in Notification Area")!.Choose();
         Assert.Equal("4", Assert.Single(ui.Platform.StatusItems).Text);
     }
 

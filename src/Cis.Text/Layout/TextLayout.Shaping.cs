@@ -143,11 +143,16 @@ public sealed partial class TextLayout
                 var typeface = !isObject && context.UnitFaces[i] >= 0 && Fonts.GetChain(itemStyle.Font, itemStyle.Language).TryGet(context.UnitFaces[i], out var entry)
                     ? Fonts.GetTypeface(entry, itemStyle.Font, itemStyle.Size)
                     : null;
+                // Text in a fallback face stands on a line of the font it was asked in (Extend).
+                var asked = context.UnitKinds[i] == ItemKind.Text && context.UnitFaces[i] > 0 &&
+                    Fonts.GetChain(itemStyle.Font, itemStyle.Language).TryGet(0, out var first)
+                    ? Fonts.GetTypeface(first, itemStyle.Font, itemStyle.Size)
+                    : null;
                 Grow(ref _items, _itemCount + 1);
                 var styleRun = styles[context.UnitStyles[i]];
                 _items[_itemCount] = new Item(paragraph.Start + i, paragraph.Start + j, script, level, itemStyle, typeface,
                     context.UnitKinds[i], TabInterval(typeface, itemStyle.Size), 0, 0, styleRun.Paint, styleRun.Decoration, styleRun.BaselineShift,
-                    isObject ? context.UnitFaces[i] : -1);
+                    isObject ? context.UnitFaces[i] : -1, asked);
                 _unitItems.AsSpan(paragraph.Start + i, j - i).Fill(_itemCount);
                 _itemCount++;
                 i = j;

@@ -201,6 +201,9 @@ public class TabBar : Element
 
     protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.TabGroup;
 
+    /// <summary>The chosen tab, which the arrows move from.</summary>
+    protected internal override Element? AccessibilityFocusedItem => SelectedItem;
+
     /// <summary>In a <see cref="TabView"/>, the view's name.</summary>
     protected internal override string? DefaultAccessibilityLabel => Parent is TabView view ? view.AccessibilityLabel : null;
 

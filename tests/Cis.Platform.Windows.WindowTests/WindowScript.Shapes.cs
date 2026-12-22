@@ -457,6 +457,7 @@ internal sealed partial class WindowScript
             popup.Dispose();
         }
         await PopupMovesAndClosesWithOwner(view);
+        await PopupHiddenWhileOwnerIsMinimized(view);
     }
 
     /// <summary>A popup window moves with its owner, and closes before it.</summary>
@@ -482,6 +483,46 @@ internal sealed partial class WindowScript
             Check(MathF.Abs(after.X - before.X - 25) < 1 && MathF.Abs(after.Y - before.Y + 15) < 1, $"the popup window moves with it: {after}, was {before}");
             owner.Dispose();
             Check(closings is ["popup", "owner"], $"closing the owner closes the popup window first: {string.Join(", ", closings)}");
+        }
+        finally
+        {
+            popup?.Dispose();
+            owner.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Windows hides the windows of a minimized owner and shows them again as it is restored: one the app hid meanwhile
+    /// (a menu closed because its window was minimized) stays hidden, and one it didn't comes back.
+    /// </summary>
+    private async Task PopupHiddenWhileOwnerIsMinimized(WinView view)
+    {
+        _ = Shape(new ViewOptions { Title = "Cis window tests (minimized owner)", Size = new Size(220, 160) }, out var owner, s_shapeGreen);
+        WinView? popup = null;
+        try
+        {
+            owner.TryMove(view.DesktopBounds!.Value.Position + new Point(30, 30));
+            var popupHandler = Shape(new ViewOptions { Title = "Cis window tests (popup of the minimized)", Size = new Size(100, 60), Kind = WindowKind.Popup, Owner = owner, Transparent = true },
+                out var made, s_shapeRed);
+            popup = made;
+            await Until(() => popupHandler.Frames > 0 && IsWindowVisible(made.Handle) != 0);
+
+            Check(owner.TrySetMinimized(true), "the popup window's owner is minimized");
+            await Until(() => IsIconic(owner.Handle) != 0 && IsWindowVisible(made.Handle) == 0);
+            Check(owner.TrySetMinimized(false), "the popup window's owner is restored");
+            await Until(() => IsIconic(owner.Handle) == 0 && IsWindowVisible(made.Handle) != 0);
+            Check(IsWindowVisible(popup.Handle) != 0, "a popup window comes back with its owner");
+
+            owner.TrySetMinimized(true);
+            await Until(() => IsIconic(owner.Handle) != 0 && IsWindowVisible(made.Handle) == 0);
+            Check(popup.TrySetHidden(true), "the popup window is hidden while its owner is minimized");
+            owner.TrySetMinimized(false);
+            await Until(() => IsIconic(owner.Handle) == 0);
+            await Delay(TimeSpan.FromMilliseconds(300));
+            Check(IsWindowVisible(popup.Handle) == 0, "a popup window hidden while its owner was minimized stays hidden as the owner is restored");
+            Check(popup.TrySetHidden(false), "it is shown again");
+            await Until(() => IsWindowVisible(made.Handle) != 0);
+            Check(IsWindowVisible(popup.Handle) != 0, "it shows once the app shows it");
         }
         finally
         {

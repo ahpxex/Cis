@@ -343,6 +343,8 @@ public class Dialog : Element
             Dispose();
         }
 
+        internal override bool HoldsDialog => true;
+
         protected internal override bool HitTestCore(Point point) => true;
 
         protected internal override void OnPointerDown(PointerEventArgs e)
