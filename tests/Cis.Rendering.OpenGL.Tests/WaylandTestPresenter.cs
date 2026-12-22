@@ -50,6 +50,8 @@ internal sealed unsafe class WaylandTestPresenter : IGLPresenter, ITestDisplay
 
     public int Height { get; private set; }
 
+    public float CornerRadius { get; set; }
+
     public bool Available { get; set; } = true;
 
     public int Presented { get; private set; }

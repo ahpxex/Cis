@@ -41,11 +41,14 @@ internal sealed unsafe class ShmWindowSurface : IRenderSurface
     private readonly List<ShmBuffer> _buffers = [];
 
     private readonly Func<bool> _presenting;
+    private readonly Func<float> _cornerRadius;
 
     /// <param name="presenting">Whether the frame being rendered may be committed (the window can be shown), read as each frame renders.</param>
-    public ShmWindowSurface(WaylandConnection wayland, nint surface, Func<bool> presenting)
+    /// <param name="cornerRadius">The radius the window's corners are cut to, in device pixels; read as each frame renders.</param>
+    public ShmWindowSurface(WaylandConnection wayland, nint surface, Func<bool> presenting, Func<float> cornerRadius)
     {
         _presenting = presenting;
+        _cornerRadius = cornerRadius;
         _display = wayland.Display;
         _surface = surface;
         _queue = WaylandClient.wl_display_create_queue(_display);
@@ -75,8 +78,9 @@ internal sealed unsafe class ShmWindowSurface : IRenderSurface
         if (TakeBuffer(width, height) is not { } buffer) return RenderResult.Skipped;
 
         // The buffer catches up with what changed while it wasn't used, and takes this frame's changes.
-        var copy = buffer.Stale.IsEmpty ? drawn : Union(buffer.Stale, drawn);
+        var copy = buffer.Stale.IsEmpty ? drawn : buffer.Stale.Union(drawn);
         Copy(buffer, copy, width);
+        WindowCorners.Cut(new Span<byte>((byte*)buffer.Memory, width * height * 4), width, height, copy, _cornerRadius());
         foreach (var other in _buffers)
         {
             if (other != buffer) other.Missed(drawn, width, height);
@@ -89,13 +93,6 @@ internal sealed unsafe class ShmWindowSurface : IRenderSurface
         WlSurface.Commit(_surface);
         _ = WaylandClient.wl_display_flush(_display);
         return result;
-    }
-
-    private static PixelRect Union(PixelRect a, PixelRect b)
-    {
-        var left = Math.Min(a.X, b.X);
-        var top = Math.Min(a.Y, b.Y);
-        return new PixelRect(left, top, Math.Max(a.X + a.Width, b.X + b.Width) - left, Math.Max(a.Y + a.Height, b.Y + b.Height) - top);
     }
 
     private void Copy(ShmBuffer buffer, PixelRect region, int width)
@@ -188,84 +185,5 @@ internal sealed unsafe class ShmWindowSurface : IRenderSurface
         WaylandClient.wl_proxy_wrapper_destroy(_shm);
         WaylandClient.wl_event_queue_destroy(_queue);
         _renderer.Dispose();
-    }
-
-    /// <summary>A buffer in shared memory: a <c>memfd</c> mapped into the process, which the compositor maps too.</summary>
-    private sealed class ShmBuffer : WlBuffer.IEvents, IDisposable
-    {
-        private int _fd;
-
-        private ShmBuffer(nint proxy, int fd, nint memory, int width, int height)
-        {
-            Proxy = proxy;
-            _fd = fd;
-            Memory = memory;
-            Width = width;
-            Height = height;
-            WlBuffer.Listen(proxy, this);
-        }
-
-        public nint Proxy { get; private set; }
-
-        public nint Memory { get; private set; }
-
-        public int Width { get; }
-
-        public int Height { get; }
-
-        private nuint Size => (nuint)Width * (nuint)Height * 4;
-
-        /// <summary>Whether the compositor may be reading it.</summary>
-        public bool Busy { get; set; }
-
-        /// <summary>What frames drew since it was last used, which it lacks: all of it when it is new.</summary>
-        public PixelRect Stale { get; set; }
-
-        /// <summary>
-        /// Notes a frame drawn into another buffer, <paramref name="drawn"/> of a <paramref name="width"/> by
-        /// <paramref name="height"/> frame: a frame of another size leaves none of this buffer's pixels current.
-        /// </summary>
-        public void Missed(PixelRect drawn, int width, int height) =>
-            Stale = width != Width || height != Height ? new PixelRect(0, 0, Width, Height)
-                : Stale.IsEmpty ? drawn
-                : Union(Stale, drawn);
-
-        public static ShmBuffer Create(nint shm, int width, int height)
-        {
-            var size = (long)width * height * 4;
-            var name = "cis-frame"u8;
-            int fd;
-            fixed (byte* n = name) fd = Libc.memfd_create(n, Libc.MFD_CLOEXEC | Libc.MFD_ALLOW_SEALING);
-            if (fd < 0) throw new InvalidOperationException($"No shared memory for a frame: {Libc.Describe(Libc.Errno)}.");
-            try
-            {
-                if (Libc.ftruncate(fd, size) != 0) throw new InvalidOperationException($"No shared memory for a frame: {Libc.Describe(Libc.Errno)}.");
-                // The compositor may rely on the size staying.
-                _ = Libc.fcntl(fd, Libc.F_ADD_SEALS, Libc.F_SEAL_SHRINK | Libc.F_SEAL_SEAL);
-                var memory = Libc.mmap(0, (nuint)size, Libc.PROT_READ | Libc.PROT_WRITE, Libc.MAP_SHARED, fd, 0);
-                if (memory == Libc.MAP_FAILED) throw new InvalidOperationException($"Shared memory for a frame can't be mapped: {Libc.Describe(Libc.Errno)}.");
-                var pool = WlShm.CreatePool(shm, fd, (int)size);
-                var proxy = WlShmPool.CreateBuffer(pool, 0, width, height, width * 4, WlShm.Format.Argb8888);
-                WlShmPool.Destroy(pool);
-                return new ShmBuffer(proxy, fd, memory, width, height) { Stale = new PixelRect(0, 0, width, height) };
-            }
-            catch
-            {
-                _ = Libc.close(fd);
-                throw;
-            }
-        }
-
-        void WlBuffer.IEvents.Release(nint proxy) => Busy = false;
-
-        public void Dispose()
-        {
-            if (Proxy != 0) WlBuffer.Destroy(Proxy);
-            Proxy = 0;
-            if (Memory != 0) _ = Libc.munmap(Memory, Size);
-            Memory = 0;
-            if (_fd >= 0) _ = Libc.close(_fd);
-            _fd = -1;
-        }
     }
 }

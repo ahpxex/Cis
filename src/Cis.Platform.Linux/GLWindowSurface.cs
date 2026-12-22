@@ -43,9 +43,10 @@ internal sealed class GLWindowSurface : IRenderSurface
     /// context can be made on the connection's display.
     /// </summary>
     /// <param name="presenting">Whether the frame being rendered may be shown (the window can be), read as each frame renders.</param>
-    public static GLWindowSurface? TryCreate(WaylandConnection wayland, nint surface, Func<bool> presenting)
+    /// <param name="cornerRadius">The radius the window's corners are cut to, in device pixels; read as each frame renders.</param>
+    public static GLWindowSurface? TryCreate(WaylandConnection wayland, nint surface, Func<bool> presenting, Func<float> cornerRadius)
     {
-        var presenter = new WindowPresenter(wayland.Display, surface, presenting);
+        var presenter = new WindowPresenter(wayland.Display, surface, presenting, cornerRadius);
         GLRenderer? renderer;
         try
         {
@@ -113,11 +114,13 @@ internal sealed class GLWindowSurface : IRenderSurface
     private sealed class WindowPresenter : IGLPresenter
     {
         private readonly Func<bool> _presenting;
+        private readonly Func<float> _cornerRadius;
         private nint _window;
 
-        public WindowPresenter(nint display, nint surface, Func<bool> presenting)
+        public WindowPresenter(nint display, nint surface, Func<bool> presenting, Func<float> cornerRadius)
         {
             _presenting = presenting;
+            _cornerRadius = cornerRadius;
             NativeDisplay = display;
             _window = WaylandEgl.wl_egl_window_create(surface, 1, 1);
             if (_window == 0) throw new InvalidOperationException("wl_egl_window_create failed.");
@@ -131,6 +134,8 @@ internal sealed class GLWindowSurface : IRenderSurface
         public int Width { get; private set; }
 
         public int Height { get; private set; }
+
+        public float CornerRadius => _cornerRadius();
 
         public void Resize(int width, int height)
         {

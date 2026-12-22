@@ -49,6 +49,14 @@ internal interface IGLPresenter : IDisposable
     int Height { get; }
 
     /// <summary>
+    /// The radius the window's corners are cut to, in pixels, 0 for square ones: outside it the window's pixels are
+    /// transparent. The frame itself stays whole (<see cref="GLRenderer"/>'s pixels as read back): the corners are cut
+    /// as it is copied into the window. Read for each frame shown; a frame shown only for a new radius must be asked to
+    /// draw something, as one with no damage isn't shown.
+    /// </summary>
+    float CornerRadius { get; }
+
+    /// <summary>
     /// Makes the window's buffers <paramref name="width"/> x <paramref name="height"/> pixels from the next frame drawn
     /// (<c>wl_egl_window_resize</c>), after which <see cref="Width"/> and <see cref="Height"/> say so.
     /// </summary>

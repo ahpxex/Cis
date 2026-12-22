@@ -294,6 +294,7 @@ internal static unsafe partial class GL
     private static delegate* unmanaged<uint, int, float, float, void> s_glProgramUniform2f;
     private static delegate* unmanaged<uint, int, uint, void> s_glProgramUniform1ui;
     private static delegate* unmanaged<uint, int, int, void> s_glProgramUniform1i;
+    private static delegate* unmanaged<uint, int, float, void> s_glProgramUniform1f;
     private static delegate* unmanaged<uint, uint, byte*, uint> s_glGetProgramResourceIndex;
     private static delegate* unmanaged<uint, uint, uint, int, uint*, int, int*, int*, void> s_glGetProgramResourceiv;
     private static delegate* unmanaged<uint, uint, byte*, int> s_glGetProgramResourceLocation;
@@ -378,6 +379,7 @@ internal static unsafe partial class GL
         s_glProgramUniform2f = (delegate* unmanaged<uint, int, float, float, void>)get("glProgramUniform2f");
         s_glProgramUniform1ui = (delegate* unmanaged<uint, int, uint, void>)get("glProgramUniform1ui");
         s_glProgramUniform1i = (delegate* unmanaged<uint, int, int, void>)get("glProgramUniform1i");
+        s_glProgramUniform1f = (delegate* unmanaged<uint, int, float, void>)get("glProgramUniform1f");
         s_glGetProgramResourceIndex = (delegate* unmanaged<uint, uint, byte*, uint>)get("glGetProgramResourceIndex");
         s_glGetProgramResourceiv = (delegate* unmanaged<uint, uint, uint, int, uint*, int, int*, int*, void>)get("glGetProgramResourceiv");
         s_glGetProgramResourceLocation = (delegate* unmanaged<uint, uint, byte*, int>)get("glGetProgramResourceLocation");
@@ -470,6 +472,7 @@ internal static unsafe partial class GL
     [MethodImpl(MethodImplOptions.AggressiveInlining)] public static void glProgramUniform2f(uint program, int location, float x, float y) => s_glProgramUniform2f(program, location, x, y);
     [MethodImpl(MethodImplOptions.AggressiveInlining)] public static void glProgramUniform1ui(uint program, int location, uint value) => s_glProgramUniform1ui(program, location, value);
     [MethodImpl(MethodImplOptions.AggressiveInlining)] public static void glProgramUniform1i(uint program, int location, int value) => s_glProgramUniform1i(program, location, value);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] public static void glProgramUniform1f(uint program, int location, float value) => s_glProgramUniform1f(program, location, value);
     [MethodImpl(MethodImplOptions.AggressiveInlining)] public static uint glGetProgramResourceIndex(uint program, uint programInterface, byte* name) => s_glGetProgramResourceIndex(program, programInterface, name);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -244,15 +244,19 @@ internal sealed partial class WindowScript
     }
 
     /// <summary>
-    /// Reads the output back with <c>grim</c> and checks each point (in the output's layout) shows the color given,
-    /// near enough; not checked where grim can't read it.
+    /// Checks each point of the output (in its layout) shows the color given, near enough; see
+    /// <see cref="OnScreen(string, ValueTuple{int, int, Func{Color, bool}, string, string}[])"/>.
     /// </summary>
+    private Task OnScreen(string what, params (int X, int Y, Color Color, string Where)[] points) =>
+        OnScreen(what, [.. points.Select(p => (p.X, p.Y, (Func<Color, bool>)(seen => Near(seen, p.Color)), p.Where, $"{p.Color}"))]);
+
     /// <summary>
-    /// Checks the output's pixels at <paramref name="points"/>, from grim's screenshots until they all match or the
-    /// patience runs out: sway draws a change once every client it involves answered it (a transaction), so what is on
-    /// the output trails what sway says by up to its timeout, longer while windows of an earlier step are still going.
+    /// Checks the output's pixels at <paramref name="points"/> (in the output's layout), from <c>grim</c>'s screenshots
+    /// until they all hold or the patience runs out: sway draws a change once every client it involves answered it (a
+    /// transaction), so what is on the output trails what sway says by up to its timeout, longer while windows of an
+    /// earlier step are still going. Not checked where grim can't read the output.
     /// </summary>
-    private async Task OnScreen(string what, params (int X, int Y, Color Color, string Where)[] points)
+    private async Task OnScreen(string what, (int X, int Y, Func<Color, bool> Holds, string Where, string Expected)[] points)
     {
         var file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"cis-popups-{Environment.ProcessId}.png");
         var deadline = Stopwatch.GetTimestamp() + (long)(s_patience.TotalSeconds * Stopwatch.Frequency);
@@ -269,13 +273,13 @@ internal sealed partial class WindowScript
                 }
                 var shot = PngDecoder.Decode(File.ReadAllBytes(file));
                 var seen = points.Select(point => shot.GetPixel(point.X, point.Y)).ToArray();
-                var matches = points.Select((point, i) => Near(seen[i], point.Color)).ToArray();
+                var matches = points.Select((point, i) => point.Holds(seen[i])).ToArray();
                 if (matches.All(match => match) || Stopwatch.GetTimestamp() > deadline)
                 {
                     for (var i = 0; i < points.Length; i++)
                     {
-                        var (x, y, color, where) = points[i];
-                        Check(matches[i], $"{what}: {where} at ({x}, {y}) is {color}: {seen[i]}");
+                        var (x, y, _, where, expected) = points[i];
+                        Check(matches[i], $"{what}: {where} at ({x}, {y}) is {expected}: {seen[i]}");
                     }
                     return;
                 }
@@ -286,8 +290,8 @@ internal sealed partial class WindowScript
         {
             File.Delete(file);
         }
-
-        static bool Near(Color seen, Color color) =>
-            MathF.Abs(seen.R - color.R) < 0.05f && MathF.Abs(seen.G - color.G) < 0.05f && MathF.Abs(seen.B - color.B) < 0.05f;
     }
+
+    private static bool Near(Color seen, Color color) =>
+        MathF.Abs(seen.R - color.R) < 0.05f && MathF.Abs(seen.G - color.G) < 0.05f && MathF.Abs(seen.B - color.B) < 0.05f;
 }

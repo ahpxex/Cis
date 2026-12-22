@@ -636,6 +636,20 @@ internal sealed partial class WindowScript(InputDevices devices) : IApplication,
             Check(at is { X: 20, Y: 20 }, $"sway put the window at (20, 20): {at}");
             if (at is not { } start) return;
 
+            // The corners are cut round: what is behind the window (sway's background, or the tests' own window) shows
+            // in them, under its shadow, instead of its colors.
+            Check(view.IsRounded, "a floating window that draws its own frame has rounded corners");
+            var strip = (Func<Color, bool>)(seen => Near(seen, FramedWindow.Strip));
+            var content = (Func<Color, bool>)(seen => Near(seen, FramedWindow.Content));
+            var behind = (Func<Color, bool>)(seen => !strip(seen) && !content(seen));
+            await OnScreen("the window's rounded corners",
+            [
+                (21, 21, behind, "the top left corner", "what is behind it"), (318, 21, behind, "the top right corner", "what is behind it"),
+                (21, 218, behind, "the bottom left corner", "what is behind it"), (318, 218, behind, "the bottom right corner", "what is behind it"),
+                (26, 26, strip, "inside the top left corner", "the strip"), (313, 213, content, "inside the bottom right corner", "the content"),
+                (170, 20, strip, "the top edge", "the strip"), (20, 120, content, "the left edge", "the content"),
+            ]);
+
             Step("moving the window by its title bar");
             framed.Pointers.Clear();
             Point(start.X + 60, start.Y + 12);

@@ -18,6 +18,9 @@ internal sealed class FramedWindow : IViewHandler
 
     public bool Visible { get; private set; }
 
+    /// <summary>The colors of the title bar's strip and of the rest: like nothing else on the output.</summary>
+    public static readonly Color Strip = Color.FromRgba(200, 40, 160, 255), Content = Color.FromRgba(240, 220, 60, 255);
+
     public int Frames { get; private set; }
 
     /// <summary>Whether its view closed, the handler told.</summary>
@@ -33,8 +36,8 @@ internal sealed class FramedWindow : IViewHandler
     {
         Frames++;
         var metrics = View!.Metrics;
-        _context.FillRectangle(new Rect(0, 0, metrics.Size.Width, metrics.Size.Height), Color.FromRgba(230, 230, 230, 255));
-        _context.FillRectangle(new Rect(0, 0, metrics.Size.Width, metrics.SafeArea.Top), Color.FromRgba(60, 60, 60, 255));
+        _context.FillRectangle(new Rect(0, 0, metrics.Size.Width, metrics.Size.Height), Content);
+        _context.FillRectangle(new Rect(0, 0, metrics.Size.Width, metrics.SafeArea.Top), Strip);
         _context.FinishScene(target, Colors.White);
         return null;
     }

@@ -112,6 +112,9 @@ internal static class Shaders
     /// <summary>The location of <c>flipRows</c>: whether the target is the window's framebuffer, shown bottom row first.</summary>
     public const int FlipRowsUniform = 2;
 
+    /// <summary>The location of <c>cornerRadius</c>, the replacing program's: the radius the window's corners are cut to, 0 for none.</summary>
+    public const int CornerRadiusUniform = 3;
+
     public const string Source = """
         layout(location = 0) uniform vec2 targetSize;
         layout(location = 1) uniform uint baseInstance;
@@ -195,14 +198,19 @@ internal static class Shaders
 
         // The replacing pipeline's fragment shader (see the remarks): what main below computes for the only instances
         // drawn replacing, full coverage with no clip, painted with a solid color (the frame's background) or a texture
-        // (the finished frame copied to the window).
+        // (the finished frame copied to the window, whose corners are cut to a radius: the coverage of the disc at each
+        // by its distance, the same in WindowCorners).
+        layout(location = 3) uniform float cornerRadius;
+
         void main() {
             Instance i = instances[instanceIndex];
             ivec2 row = ivec2(floor(gl_FragCoord.xy));
             if (flipRows) row.y = int(targetSize.y) - 1 - row.y;
             ivec2 pixel = row - i.offset;
             vec4 color = (i.kind >> 8u) == PAINT_TEXTURE ? texelFetch(images, pixel - i.tex.xy, 0) : i.color0;
-            fragColor = color * i.opacity;
+            vec2 past = abs(gl_FragCoord.xy - targetSize * 0.5) - (targetSize * 0.5 - cornerRadius);
+            float inside = past.x > 0 && past.y > 0 ? clamp(cornerRadius - length(past) + 0.5, 0, 1) : 1;
+            fragColor = color * i.opacity * inside;
         }
 
         #endif
