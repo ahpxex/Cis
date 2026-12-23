@@ -3,8 +3,9 @@ using Cis.Platform;
 namespace Cis.UI;
 
 /// <summary>
-/// Builds the menus a window's menu bar opens (<see cref="MenuBarStrip"/>) from the app's menu bar as the window draws
-/// it (<see cref="MenuBarModel"/>): each time one opens, as a menu button's are. What an entry shows (its text, check,
+/// Builds the menus a window's menu bar opens (<see cref="WindowMenuBar"/>) from the app's menu bar as the window draws
+/// it (<see cref="MenuBarModel"/>), one for each title or one for all of them (<see cref="BuildMain"/>): each time one
+/// opens, as a menu button's are. What an entry shows (its text, check,
 /// keys, whether it is enabled and shown) follows the app's changes while the menu is open; the entries themselves are
 /// those there when it opened.
 /// </summary>
@@ -51,6 +52,33 @@ internal static class WindowMenus
         }
     }
 
+    /// <summary>
+    /// The one menu that stands for the whole of <paramref name="model"/> (<see cref="MenuBarButton"/>): a submenu for each
+    /// of the app's menus, in order, or the commands themselves where there is only one menu; and after a line, the app's
+    /// commands in the application menu. Without the platform's Edit menu: its commands are where the text is, in its
+    /// context menu and their keys, and a menu opened from the title bar isn't where the desktops' apps have them.
+    /// </summary>
+    public static Menu BuildMain(MenuBarModel model, Window window)
+    {
+        var menu = new Menu();
+        var shown = new List<MenuBarModel.Item>();
+        foreach (var item in model.Menus.Items.Peek())
+        {
+            if (IsInMainMenu(item) && item.IsVisible) shown.Add(item);
+        }
+        if (shown is [{ Submenu: { } only, IsEnabled: true }]) Add(menu, only, window);
+        else foreach (var item in shown) Add(menu, item, window);
+        if (HasShown(model.ApplicationItems))
+        {
+            if (shown.Count > 0) menu.Add(new MenuSeparator());
+            Add(menu, model.ApplicationItems, window);
+        }
+        return menu;
+    }
+
+    /// <summary>Whether <paramref name="item"/>, one of the bar's menus, is in the one menu for all of them (<see cref="BuildMain"/>): a menu of the app's, or a command.</summary>
+    public static bool IsInMainMenu(MenuBarModel.Item item) => item.Kind is NativeMenuItemKind.Submenu or NativeMenuItemKind.Command;
+
     /// <summary>The text the title of <paramref name="item"/> shows, one of the bar's menus: the app's, or the Edit menu's, which the platform names.</summary>
     public static string TitleOf(MenuBarModel.Item item) => item.Kind == NativeMenuItemKind.EditMenu ? "Edit" : item.Text;
 
@@ -67,9 +95,10 @@ internal static class WindowMenus
         return false;
     }
 
-    private static bool HasShown(MenuBarModel.Menu menu)
+    /// <summary>Whether <paramref name="menu"/> has an entry to show besides lines; tracked.</summary>
+    public static bool HasShown(MenuBarModel.Menu menu)
     {
-        foreach (var item in menu.Items.Peek())
+        foreach (var item in menu.Items)
         {
             if (item.IsVisible && item.Kind != NativeMenuItemKind.Separator) return true;
         }
@@ -79,55 +108,58 @@ internal static class WindowMenus
     /// <summary>Adds an entry to <paramref name="menu"/> for each of <paramref name="source"/>'s.</summary>
     private static void Add(Menu menu, MenuBarModel.Menu source, Window window)
     {
-        foreach (var item in source.Items.Peek())
+        foreach (var item in source.Items.Peek()) Add(menu, item, window);
+    }
+
+    /// <summary>Adds the entry for <paramref name="item"/> to <paramref name="menu"/>.</summary>
+    private static void Add(Menu menu, MenuBarModel.Item item, Window window)
+    {
+        switch (item.Kind)
         {
-            switch (item.Kind)
-            {
-                case NativeMenuItemKind.Separator:
+            case NativeMenuItemKind.Separator:
+                {
+                    var separator = new MenuSeparator();
+                    separator.Bind(() => item.IsVisible, shown => separator.IsVisible = shown);
+                    menu.Add(separator);
+                    break;
+                }
+            case NativeMenuItemKind.Command:
+                {
+                    var entry = Entry(item);
+                    entry.Bind(() => item.IsChecked, isChecked => entry.IsChecked = isChecked);
+                    entry.Bind(() => item.Shortcut, shortcut => entry.Shortcut = shortcut is { } keys ? new KeyGesture(keys.Key, keys.Modifiers) : null);
+                    entry.Click += () => item.Chosen?.Invoke();
+                    menu.Add(entry);
+                    break;
+                }
+            case NativeMenuItemKind.Submenu:
+                {
+                    var entry = Entry(item);
+                    var submenu = item.Submenu!;
+                    entry.Submenu = () =>
                     {
-                        var separator = new MenuSeparator();
-                        separator.Bind(() => item.IsVisible, shown => separator.IsVisible = shown);
-                        menu.Add(separator);
-                        break;
-                    }
-                case NativeMenuItemKind.Command:
+                        var built = new Menu();
+                        Add(built, submenu, window);
+                        return built;
+                    };
+                    menu.Add(entry);
+                    break;
+                }
+            case NativeMenuItemKind.EditMenu:
+                {
+                    // Only the bar's own menus are the platform's Edit menu; one further in is a submenu of it.
+                    var entry = new MenuItem("Edit")
                     {
-                        var entry = Entry(item);
-                        entry.Bind(() => item.IsChecked, isChecked => entry.IsChecked = isChecked);
-                        entry.Bind(() => item.Shortcut, shortcut => entry.Shortcut = shortcut is { } keys ? new KeyGesture(keys.Key, keys.Modifiers) : null);
-                        entry.Click += () => item.Chosen?.Invoke();
-                        menu.Add(entry);
-                        break;
-                    }
-                case NativeMenuItemKind.Submenu:
-                    {
-                        var entry = Entry(item);
-                        var submenu = item.Submenu!;
-                        entry.Submenu = () =>
+                        Submenu = () =>
                         {
                             var built = new Menu();
-                            Add(built, submenu, window);
+                            AddEditCommands(built, window);
                             return built;
-                        };
-                        menu.Add(entry);
-                        break;
-                    }
-                case NativeMenuItemKind.EditMenu:
-                    {
-                        // Only the bar's own menus are the platform's Edit menu; one further in is a submenu of it.
-                        var entry = new MenuItem("Edit")
-                        {
-                            Submenu = () =>
-                            {
-                                var built = new Menu();
-                                AddEditCommands(built, window);
-                                return built;
-                            },
-                        };
-                        menu.Add(entry);
-                        break;
-                    }
-            }
+                        },
+                    };
+                    menu.Add(entry);
+                    break;
+                }
         }
     }
 

@@ -56,7 +56,7 @@ internal sealed class WindowButtons : Element
     /// </summary>
     public void FollowAppearance()
     {
-        if (_window.Appearance is { } scheme && scheme != _window.Theme.ColorScheme) Theme = Theme.For(scheme);
+        if (_window.StripAppearance is { } scheme) Theme = Theme.For(scheme);
         else ClearTheme();
     }
 

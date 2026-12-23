@@ -158,7 +158,7 @@ public sealed class WindowTitleBarTests
         };
         using var ui = AppSession.Launch(app, new AppSessionOptions
         {
-            Platform = TestSystemFonts.With(new HeadlessOptions { HasMenuBar = false, MenuBarInWindows = true, HandlerDrawsTitleBars = true, OverlayTitleBarHeight = 36 }),
+            Platform = TestSystemFonts.With(new HeadlessOptions { HasMenuBar = false, MenusInWindows = WindowMenuStyle.Titles, HandlerDrawsTitleBars = true, OverlayTitleBarHeight = 36 }),
         });
         var band = ui.Window.MenuBarBand;
         Assert.True(band > 0);

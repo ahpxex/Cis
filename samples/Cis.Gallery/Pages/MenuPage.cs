@@ -92,13 +92,18 @@ public static class MenuPage
                 StackPanel(spacing: 10, content: () =>
                 {
                     // The gallery's own menu bar, placed here: on Windows its titles open its menus; where the menu bar
-                    // is the system's, along the top of the screen, it is hidden and takes no room.
+                    // is one button beside the window's (Linux) or the system's, along the top of the screen (macOS), it
+                    // is hidden and takes no room.
                     AppMenuBar();
-                    Note(UseWindow().Application?.Platform is { MenuBarInWindows: true }
-                        ? "The gallery's menu bar, placed here by the app. Its window draws none of its own, since its title bar is the app's: " +
-                            "an app puts the menu bar where it wants it, or leaves it out and its commands' shortcuts still work."
-                        : "Where the app's menu bar is the system's, along the top of the screen (on a Mac), the bar placed here is hidden. " +
-                            "On Windows and Linux it shows here, its titles opening the gallery's menus.");
+                    Note(MenusInWindow() switch
+                    {
+                        WindowMenuStyle.Titles => "The gallery's menu bar, placed here by the app. Its window draws none of its own, since its title bar is the app's: " +
+                            "an app puts the menu bar where it wants it, or leaves it out and its commands' shortcuts still work.",
+                        WindowMenuStyle.Button => "Here the app's menus are one button in the title bar, beside the window's own: the app declares the same menu bar " +
+                            "everywhere, and the bar placed here is hidden. On Windows it shows here, as a row of titles.",
+                        _ => "Where the app's menu bar is the system's, along the top of the screen (on a Mac), the bar placed here is hidden. " +
+                            "On Windows it shows here, its titles opening the gallery's menus; on Linux the menus are one button in the title bar.",
+                    });
                 });
             });
             Keyboard(
@@ -108,7 +113,9 @@ public static class MenuPage
                 ("A letter", "Goes to the next item starting with it."),
                 ("Enter or Space", "Runs the item: the menu closes, the keyboard goes back where it was, then the item runs."),
                 ("Shift+F10 or the Menu key", "Opens the context menu of what has the keyboard, under it."),
-                ("Alt or F10 (Windows)", "Moves the keyboard to the app's menu bar; Alt and a title's underlined letter opens its menu."));
+                MenusInWindow() == WindowMenuStyle.Button
+                    ? ("F10", "Opens the app's main menu, in the title bar.")
+                    : ("Alt or F10 (Windows)", "Moves the keyboard to the app's menu bar; Alt and a title's underlined letter opens its menu."));
             ScreenReader("A menu button reads as a menu button; the menu reads as a menu of menu items, " +
                 "ticked ones as ticked, with their shortcuts. VoiceOver's Show Menu opens an element's context menu.",
                 windows: "A menu button reads as a button that is collapsed or expanded; the menu reads as a menu of menu " +
@@ -118,4 +125,7 @@ public static class MenuPage
                     "ones as check menu items, checked. Shift+F10 or the Menu key opens the focused element's context " +
                     "menu, and so does the show-menu action tools call through AT-SPI.");
         });
+
+    /// <summary>How the app's menu bar shows in its windows on the system the gallery runs on.</summary>
+    private static WindowMenuStyle MenusInWindow() => UseWindow().Application?.Platform?.MenusInWindows ?? WindowMenuStyle.None;
 }

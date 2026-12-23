@@ -4,11 +4,9 @@ using Cis.Platform;
 namespace Cis.UI;
 
 /// <summary>
-/// The app's menu bar as a window draws it, where it belongs in the windows (<see cref="IPlatform.MenuBarInWindows"/>,
-/// Windows): a row of the menus' titles, each opening its menu (<see cref="WindowMenus"/>) below it. Part of the window's
-/// chrome (<see cref="WindowChrome"/>), where the window draws it itself (<see cref="Window.MenuBarVisibility"/>): in the
-/// title bar's strip, before the window's buttons, where the title bar is overlaid; else a row of its own along the top,
-/// above the content (<see cref="BandHeight"/>). Or where the app placed it in the content (<see cref="AppMenuBar"/>).
+/// The app's menu bar as a row of the menus' titles (<see cref="WindowMenuStyle.Titles"/>, Windows), each opening its
+/// menu (<see cref="WindowMenus"/>) below it. In the window's chrome, it is in the title bar's strip, before the window's
+/// buttons, where the title bar is overlaid; else a row of its own along the top.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -25,14 +23,9 @@ namespace Cis.UI;
 /// The access keys (each title's first letter or digit no title before it has) are underlined while Alt is held or the
 /// keyboard is at the bar. Escape in an open menu goes back to the bar at its title.
 /// </para>
-/// <para>
-/// Focus stays with what had it while a menu is open: the menu keeps its focus (<see cref="Popup.FocusKeeper"/>), so
-/// the element isn't told it lost focus, and what an item does runs with focus back there. While a modal shown in the
-/// window that isn't one of the bar's menus is open (a dialog), the bar is disabled and inert: it isn't hit or read.
-/// It reads as a menu bar of menu items, the one whose menu is open expanded.
-/// </para>
+/// <para>It reads as a menu bar of menu items, the one whose menu is open expanded.</para>
 /// </remarks>
-internal sealed class MenuBarStrip : Element
+internal sealed class MenuBarStrip : WindowMenuBar
 {
     /// <summary>The space before the first title.</summary>
     private const float LeadingSpace = 4;
@@ -40,11 +33,8 @@ internal sealed class MenuBarStrip : Element
     /// <summary>The space above and below the titles, inside the row.</summary>
     private const float TitleInset = 3;
 
-    private readonly Window _window;
-    private readonly MenuBarModel _model;
     private readonly List<MenuBarTitle> _titles = new();
     private readonly MenuBarTitle _more;
-    private bool _hasOwnRow;
     // The title whose menu is open, the menu and the popup it shows in.
     private MenuBarTitle? _open;
     private Menu? _openMenu;
@@ -62,52 +52,19 @@ internal sealed class MenuBarStrip : Element
     private bool _alwaysCues;
 
     public MenuBarStrip(Window window, MenuBarModel model)
+        : base(window, model)
     {
-        _window = window;
-        _model = model;
         _more = new MenuBarTitle(this, item: null) { AccessibilityLabel = "More" };
         _more.Text = "\u2026";
         _more.IsPutAway = true;
         AddChild(_more);
-        Bind(() => Titled(_model.Menus), Follow);
+        Bind(() => Titled(Model.Menus), Follow);
         Bind(() => window.InputSettings.UnderlinesAccessKeys, always =>
         {
             _alwaysCues = always;
             ApplyCues();
         });
     }
-
-    /// <summary>
-    /// How tall the bar's own row is in <paramref name="theme"/>, where it isn't in the title bar: a line of the theme's
-    /// text, at the size it shows at for the user's <paramref name="textScale"/>, with room above and below, as a
-    /// control's height is.
-    /// </summary>
-    public static float BandHeight(Theme theme, float textScale) => BandHeightFor(TextScaling.Apply(theme.FontSize, textScale));
-
-    /// <summary>The height of the bar's own row as the bar is now, its text at the size it shows at.</summary>
-    private float OwnBandHeight => BandHeightFor(ScaleFontSize(Theme.FontSize));
-
-    /// <summary>The height of a row holding a line of text of <paramref name="textSize"/>.</summary>
-    private static float BandHeightFor(float textSize) => (2 * textSize) + 4;
-
-    /// <summary>
-    /// Whether it is a row of its own along the top of the window, under the title bar (the window's background, a line
-    /// under it), rather than laid out in the title bar's strip or where the content placed it (<see cref="AppMenuBar"/>),
-    /// with no background of its own.
-    /// </summary>
-    public bool HasOwnRow
-    {
-        get => _hasOwnRow;
-        set
-        {
-            if (_hasOwnRow == value) return;
-            _hasOwnRow = value;
-            InvalidateVisual();
-        }
-    }
-
-    /// <summary>The app's menu bar it draws.</summary>
-    internal MenuBarModel Model => _model;
 
     /// <summary>The titles of the app's menus, in order, shown or not; the "More" title is apart.</summary>
     internal IReadOnlyList<MenuBarTitle> Titles => _titles;
@@ -128,7 +85,7 @@ internal sealed class MenuBarStrip : Element
     internal bool ShowsAccessKeys => _cues || _alwaysCues;
 
     /// <summary>Whether the bar is in use: a menu of it is open, or the keyboard is at it.</summary>
-    internal bool IsActive => _open is not null || _selected is not null;
+    internal override bool IsActive => _open is not null || _selected is not null;
 
     /// <summary>The items of <paramref name="menu"/> the bar shows a title for, in order; tracked, so the bar follows the menus coming, going and moving.</summary>
     private static MenuBarModel.Item[] Titled(MenuBarModel.Menu menu)
@@ -241,7 +198,7 @@ internal sealed class MenuBarStrip : Element
     internal void Open(MenuBarTitle title, bool keyboard)
     {
         if (title.IsPutAway && title != _more) title = _more;
-        if (title.Window != _window || !title.IsVisible || !title.IsEffectivelyEnabled || IsInert) return;
+        if (title.Window != Host || !title.IsVisible || !title.IsEffectivelyEnabled || IsInert) return;
         if (_openPopup is { } current)
         {
             _switching = true;
@@ -249,7 +206,7 @@ internal sealed class MenuBarStrip : Element
             {
                 current.Close();
                 // Back where it was, now: the new menu keeps that element's focus, which then never left it.
-                _window.SettleModalFocus();
+                Host.SettleModalFocus();
             }
             finally
             {
@@ -263,7 +220,7 @@ internal sealed class MenuBarStrip : Element
             command.Chosen?.Invoke();
             return;
         }
-        var menu = title == _more ? BuildMore() : WindowMenus.Build(_model, title.Item!, _window);
+        var menu = title == _more ? BuildMore() : WindowMenus.Build(Model, title.Item!, Host);
         if (menu is null) return;
         menu.CrossStep = step => Step(title, step, open: true);
         // Told before it opens: opening it moves focus, whose handlers may close it at once.
@@ -272,7 +229,7 @@ internal sealed class MenuBarStrip : Element
         _openMenu = menu;
         _openedByKeyboard = keyboard;
         if (keyboard) ShowCues(true);
-        var keeper = _window.FocusHolder ?? _window.FocusedElement;
+        var keeper = Host.FocusHolder ?? Host.FocusedElement;
         var popup = menu.OpenKeepingFocus(title, keeper, highlightFirst: keyboard);
         if (!ReferenceEquals(_openMenu, menu)) return;
         _openPopup = popup;
@@ -288,7 +245,7 @@ internal sealed class MenuBarStrip : Element
             if (!title.IsPutAway || !title.WantsVisible || title.Item is not { } item) continue;
             var entry = new MenuItem(title.Text) { IsEnabled = title.IsEnabled };
             if (item.Kind == NativeMenuItemKind.Command) entry.Click += () => item.Chosen?.Invoke();
-            else entry.Submenu = () => WindowMenus.Build(_model, item, _window) ?? new Menu();
+            else entry.Submenu = () => WindowMenus.Build(Model, item, Host) ?? new Menu();
             menu.Add(entry);
         }
         return menu;
@@ -305,16 +262,16 @@ internal sealed class MenuBarStrip : Element
             // Escape goes back to the bar, at the title, as on Windows; anything else ends the bar's use.
             if (!_switching)
             {
-                if (reason == PopupCloseReason.Escape && title.Window == _window && title.IsVisible && !IsInert) Select(title);
+                if (reason == PopupCloseReason.Escape && title.Window == Host && title.IsVisible && !IsInert) Select(title);
                 else EndKeyboard();
             }
         }
         // Not while what closed it may still be running in it (a key it handles).
-        _window.Dispatcher.Post(menu.Dispose);
+        Host.Dispatcher.Post(menu.Dispose);
     }
 
     /// <summary>Closes the menu open from the bar, if any, and ends the keyboard being at the bar.</summary>
-    internal void Deactivate()
+    internal override void Deactivate()
     {
         _openPopup?.Close();
         EndKeyboard();
@@ -366,7 +323,7 @@ internal sealed class MenuBarStrip : Element
     /// A press on <paramref name="hit"/> while one of the bar's menus is open: on another title, opens its menu at once
     /// rather than only closing the one open, as Windows' menu bars do. Whether it did, and the press goes no further.
     /// </summary>
-    internal bool SwitchOnPress(Element? hit)
+    internal override bool SwitchOnPress(Element? hit)
     {
         if (_open is null || hit is not MenuBarTitle title || title.Parent != this || title == _open) return false;
         Open(title, keyboard: false);
@@ -380,14 +337,14 @@ internal sealed class MenuBarStrip : Element
     }
 
     /// <summary>A press anywhere in the window: the keyboard leaves the bar, and Alt let go now isn't alone.</summary>
-    internal void OnPointerPressed()
+    internal override void OnPointerPressed()
     {
         _altAlone = false;
         if (_selected is not null) EndKeyboard();
     }
 
     /// <summary>The window lost the keyboard: the bar's use ends (an open menu closes as the window turns away).</summary>
-    internal void OnWindowDeactivated()
+    internal override void OnWindowDeactivated()
     {
         EndKeyboard();
         ShowCues(false);
@@ -397,7 +354,7 @@ internal sealed class MenuBarStrip : Element
     /// A key, before the focused element has it: Alt let go alone moves the keyboard to the bar (or away); while the
     /// keyboard is at it, the keys move along it and open its menus. Whether the bar took the key.
     /// </summary>
-    internal bool OnKeyBeforeElements(in KeyEvent e)
+    internal override bool OnKeyBeforeElements(in KeyEvent e)
     {
         var alt = e.Key is Key.AltLeft or Key.AltRight;
         if (e.Kind == KeyEventKind.Up)
@@ -459,7 +416,7 @@ internal sealed class MenuBarStrip : Element
     }
 
     /// <summary>A key the elements left: Alt and an access key opens that title's menu, and F10 moves the keyboard to the bar. Whether the bar took it.</summary>
-    internal bool OnKeyAfterElements(in KeyEvent e)
+    internal override bool OnKeyAfterElements(in KeyEvent e)
     {
         if (e.Kind != KeyEventKind.Down || IsInert) return false;
         if (e.Modifiers == KeyModifiers.Alt && TitleFor(e.Key) is { } title)
@@ -474,20 +431,6 @@ internal sealed class MenuBarStrip : Element
             return true;
         }
         return false;
-    }
-
-    /// <summary>
-    /// The modals shown in the window changed: while one that isn't the bar's own menu is in charge (a dialog), the bar
-    /// is disabled and inert.
-    /// </summary>
-    internal void UpdateBlocked()
-    {
-        var modal = _window.ActiveModal;
-        var blocked = modal is not null && !Window.IsLogicallyWithin(modal, this);
-        if (blocked == IsInert) return;
-        if (blocked) Deactivate();
-        IsInert = blocked;
-        IsEnabled = !blocked;
     }
 
     protected override void OnDisposed()
@@ -538,7 +481,7 @@ internal sealed class MenuBarStrip : Element
             var away = !fitting;
             if (title.IsPutAway == away) continue;
             // In use as it goes (the window narrowed): the bar's use ends, once the layout is done.
-            if (away && (title == _open || title == _selected)) _window.Dispatcher.Post(Deactivate);
+            if (away && (title == _open || title == _selected)) Host.Dispatcher.Post(Deactivate);
             title.IsPutAway = away;
         }
         _more.IsPutAway = !overflows;
@@ -555,22 +498,12 @@ internal sealed class MenuBarStrip : Element
         }
     }
 
-    protected override void OnRender(DrawingContext context)
-    {
-        if (!_hasOwnRow) return;
-        // A row of its own: the window's background, a line under it.
-        var theme = Theme;
-        var line = 1 / LayoutScale;
-        context.FillRectangle(new Rect(0, 0, Bounds.Width, Bounds.Height), theme.Background);
-        context.FillRectangle(new Rect(0, Bounds.Height - line, Bounds.Width, line), theme.Border);
-    }
-
     protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.MenuBar;
 
     internal override void AddDetails(ElementDetails details)
     {
         details.Add("Titles", ElementDetails.Number(_titles.Count));
-        details.Add("OwnRow", ElementDetails.Bool(_hasOwnRow));
+        details.Add("OwnRow", ElementDetails.Bool(HasOwnRow));
         if (_open is not null) details.Add("Open", ElementDetails.Quote(_open.Text));
         if (_selected is not null) details.Add("Selected", ElementDetails.Quote(_selected.Text));
     }

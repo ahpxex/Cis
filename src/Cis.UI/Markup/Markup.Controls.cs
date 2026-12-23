@@ -42,8 +42,9 @@ public static partial class Markup
     /// <param name="transparent">Whether what is behind it shows through; see <see cref="Cis.UI.Window.Transparent"/>.</param>
     /// <param name="backdrop">A material of the system's under it; see <see cref="Cis.UI.Window.Backdrop"/>.</param>
     /// <param name="menuBar">
-    /// Whether it draws the app's menu bar itself, where the platform puts menus in the windows (Windows): under the
-    /// system's title bar by default, not in an overlaid one (place <c>AppMenuBar()</c> there instead); see
+    /// Whether it draws the app's menu bar itself, where the platform puts menus in the windows (Windows, Linux): by default as
+    /// one button beside the window's own on Linux, and on Windows under the system's title bar, not in an overlaid one
+    /// (place <c>AppMenuBar()</c> there instead); see
     /// <see cref="Cis.UI.Window.MenuBarVisibility"/>.
     /// </param>
     /// <param name="onClosed">Called once it closed.</param>
@@ -94,8 +95,9 @@ public static partial class Markup
     /// <param name="transparent">Whether what is behind it shows through; see <see cref="Cis.UI.Window.Transparent"/>.</param>
     /// <param name="backdrop">A material of the system's under it; see <see cref="Cis.UI.Window.Backdrop"/>.</param>
     /// <param name="menuBar">
-    /// Whether it draws the app's menu bar itself, where the platform puts menus in the windows (Windows): under the
-    /// system's title bar by default, not in an overlaid one (place <c>AppMenuBar()</c> there instead); see
+    /// Whether it draws the app's menu bar itself, where the platform puts menus in the windows (Windows, Linux): by default as
+    /// one button beside the window's own on Linux, and on Windows under the system's title bar, not in an overlaid one
+    /// (place <c>AppMenuBar()</c> there instead); see
     /// <see cref="Cis.UI.Window.MenuBarVisibility"/>.
     /// </param>
     /// <param name="onClosed">Called once it closed.</param>
@@ -149,7 +151,7 @@ public static partial class Markup
     /// <param name="transparent">Whether what is behind it shows through; see <see cref="Cis.UI.Window.Transparent"/>.</param>
     /// <param name="backdrop">A material of the system's under it; see <see cref="Cis.UI.Window.Backdrop"/>.</param>
     /// <param name="menuBar">
-    /// Whether it draws the app's menu bar itself, where the platform puts menus in the windows (Windows); see
+    /// Whether it draws the app's menu bar itself, where the platform puts menus in the windows (Windows, Linux); see
     /// <see cref="Cis.UI.Window.MenuBarVisibility"/>.
     /// </param>
     /// <param name="onClosed">Called once it closed.</param>

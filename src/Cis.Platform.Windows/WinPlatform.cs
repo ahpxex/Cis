@@ -540,15 +540,15 @@ public sealed partial class WinPlatform : IPlatform
     }
 
     /// <inheritdoc/>
-    /// <remarks>Null: an app's menus are drawn in its windows on Windows (<see cref="MenuBarInWindows"/>).</remarks>
+    /// <remarks>Null: an app's menus are drawn in its windows on Windows (<see cref="MenusInWindows"/>).</remarks>
     public INativeMenuBar? MenuBar => null;
 
     /// <inheritdoc/>
     /// <remarks>
-    /// True, as Windows apps show their menus in their windows. The views give their handlers Alt and F10 alone, and
+    /// A row of titles, as Windows apps show their menus. The views give their handlers Alt and F10 alone, and
     /// never open the window's system menu for them (<c>SC_KEYMENU</c> without a key is dropped).
     /// </remarks>
-    public bool MenuBarInWindows => true;
+    public WindowMenuStyle MenusInWindows => WindowMenuStyle.Titles;
 
     /// <inheritdoc/>
     /// <remarks>The user's Credential Manager (<see cref="WinSecretStore"/>).</remarks>

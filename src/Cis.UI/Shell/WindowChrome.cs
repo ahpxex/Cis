@@ -6,11 +6,12 @@ namespace Cis.UI;
 /// What a window draws of itself rather than the system, over its content and its popups: its minimize, maximize and
 /// close buttons, where the system draws none over an overlaid title bar (<see cref="IPlatformView.HandlerDrawsWindowButtons"/>),
 /// its whole title bar under them where the system draws none at all (<see cref="WindowTitleBar"/>,
-/// <see cref="IPlatformView.HandlerDrawsTitleBar"/>), and the app's menu bar, where it belongs in the windows (<see cref="IPlatform.MenuBarInWindows"/>) and the window
+/// <see cref="IPlatformView.HandlerDrawsTitleBar"/>), and the app's menu bar, where it belongs in the windows (<see cref="IPlatform.MenusInWindows"/>) and the window
 /// draws it itself (<see cref="Window.MenuBarVisibility"/>). A root of the
 /// window's of its own, laid out across the title bar's strip (the top of the safe area), the buttons at its right end
-/// and the menu bar before them; where the title bar isn't overlaid, the menu bar is a row of its own under the strip
-/// (<see cref="Window.MenuBarBand"/>), which the content is laid out below.
+/// and the menu bar before them (one button is just before them, a row of titles from the strip's start); where the
+/// menu bar doesn't go in the strip, it is a row of its own under it (<see cref="Window.MenuBarBand"/>), which the
+/// content is laid out below.
 /// </summary>
 /// <remarks>
 /// It is the window's, not the app's: it never takes focus, and assistive technology reads what is in it after the
@@ -52,7 +53,7 @@ internal sealed class WindowChrome : Element
     public WindowButtons? Buttons { get; }
 
     /// <summary>The app's menu bar, while the window shows one.</summary>
-    public MenuBarStrip? MenuBar { get; private set; }
+    public WindowMenuBar? MenuBar { get; private set; }
 
     private void ShowMenuBar(MenuBarModel? model)
     {
@@ -67,8 +68,10 @@ internal sealed class WindowChrome : Element
         }
         if (model is not null)
         {
-            MenuBar = new MenuBarStrip(_window, model);
-            InsertChild(0, MenuBar);
+            MenuBar = WindowMenuBar.Create(_window, model);
+            MenuBar.FollowAppearance();
+            // Over the title bar the window draws, before the window's buttons.
+            InsertChild(TitleBar is null ? 0 : 1, MenuBar);
         }
         _window.OnMenuBarChanged();
     }
@@ -89,19 +92,38 @@ internal sealed class WindowChrome : Element
         InvalidateMeasure();
     }
 
+    /// <summary>
+    /// The window's theme or appearance changed: what is drawn over the title bar's strip is drawn in what is under it,
+    /// the window's theme or the other of light and dark (<see cref="Window.Appearance"/>).
+    /// </summary>
+    public void FollowAppearance()
+    {
+        Buttons?.FollowAppearance();
+        MenuBar?.FollowAppearance();
+    }
+
+    /// <summary>The window got or lost the keyboard: what fades without it is drawn again.</summary>
+    public void UpdateActive()
+    {
+        TitleBar?.UpdateActive();
+        MenuBar?.UpdateActive();
+    }
+
     protected override Size MeasureOverride(Size available)
     {
         Buttons?.Measure(new Size(float.PositiveInfinity, _strip.Height));
-        if (TitleBar is { } titleBar)
-        {
-            titleBar.ButtonsWidth = Buttons?.DesiredSize.Width ?? 0;
-            titleBar.Measure(_strip.Size);
-        }
+        var taken = Buttons?.DesiredSize.Width ?? 0;
         if (MenuBar is { } bar)
         {
             bar.HasOwnRow = _band.Height > 0;
-            var buttons = Buttons?.DesiredSize.Width ?? 0;
-            bar.Measure(!bar.HasOwnRow ? new Size(MathF.Max(0, _strip.Width - buttons), _strip.Height) : _band.Size);
+            bar.Measure(!bar.HasOwnRow ? new Size(MathF.Max(0, _strip.Width - taken), _strip.Height) : _band.Size);
+            // One button is before the window's, and the title clear of it too.
+            if (bar is MenuBarButton { HasOwnRow: false }) taken += bar.DesiredSize.Width;
+        }
+        if (TitleBar is { } titleBar)
+        {
+            titleBar.ButtonsWidth = taken;
+            titleBar.Measure(_strip.Size);
         }
         return new Size(MathF.Max(_strip.Right, _band.Right), MathF.Max(_strip.Bottom, _band.Bottom));
     }
@@ -116,7 +138,9 @@ internal sealed class WindowChrome : Element
             buttons.Arrange(new Rect(_strip.Right - buttonsWidth, _strip.Y, buttonsWidth, _strip.Height));
         }
         if (MenuBar is not { } bar) return;
-        if (!bar.HasOwnRow) bar.Arrange(new Rect(_strip.X, _strip.Y, MathF.Max(0, _strip.Width - buttonsWidth), _strip.Height));
-        else bar.Arrange(_band);
+        var room = MathF.Max(0, _strip.Width - buttonsWidth);
+        if (bar.HasOwnRow) bar.Arrange(_band);
+        else if (bar is MenuBarButton) bar.Arrange(new Rect(_strip.X + room - bar.DesiredSize.Width, _strip.Y, bar.DesiredSize.Width, _strip.Height));
+        else bar.Arrange(new Rect(_strip.X, _strip.Y, room, _strip.Height));
     }
 }

@@ -413,7 +413,8 @@ public sealed partial class LinuxPlatform : IPlatform
 
     public INativeMenuBar? MenuBar => null;
 
-    public bool MenuBarInWindows => true;
+    /// <summary>One button in the title bar, as the desktops' own apps have it (a main menu, no row of titles).</summary>
+    public WindowMenuStyle MenusInWindows => WindowMenuStyle.Button;
 
 
     /// <summary>True: popup windows are <c>xdg_popup</c>s (see <see cref="LinuxView"/>), which the compositor places.</summary>

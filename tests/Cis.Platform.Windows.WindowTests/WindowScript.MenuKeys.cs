@@ -5,7 +5,7 @@ namespace Cis.Platform.Windows.WindowTests;
 
 /// <summary>
 /// Alt and F10, which on Windows are the keys of the menus an app draws in its windows (the platform's
-/// <see cref="IPlatform.MenuBarInWindows"/>): through the message loop, as the system posts them, a key the handler used
+/// <see cref="IPlatform.MenusInWindows"/>): through the message loop, as the system posts them, a key the handler used
 /// with Alt is never a mnemonic for the system (its <c>WM_SYSCHAR</c> goes no further, so no menu is asked for and
 /// nothing beeps), Alt or F10 alone opens no menu loop of the system's whether the handler uses it or not, Alt and
 /// Space the handler leaves still asks for the window's system menu, and keys let go inside the system's loop go up for

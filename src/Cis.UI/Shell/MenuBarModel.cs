@@ -8,20 +8,40 @@ namespace Cis.UI;
 /// be there, kept in memory. A window offers its commands' shortcuts the keys its elements leave (<see cref="Perform"/>),
 /// as the system's menu bar takes them on a Mac, so an app declares a command and its keys once, in
 /// <see cref="Application.MenuBar"/>, and they work wherever it runs. Where the menu bar belongs in the windows
-/// (<see cref="IPlatform.MenuBarInWindows"/>), each window draws it from this: what it holds is tracked (the menus in
+/// (<see cref="IPlatform.MenusInWindows"/>), each window draws it from this: what it holds is tracked (the menus in
 /// <see cref="Menu.Items"/>, each entry's properties in signals), so every window's bar follows the app's changes.
 /// </summary>
-internal sealed class MenuBarModel : INativeMenuBar
+/// <param name="style">How the windows draw it.</param>
+internal sealed class MenuBarModel(WindowMenuStyle style) : INativeMenuBar
 {
+    /// <summary>How the windows draw it: a row of titles, or one button.</summary>
+    public WindowMenuStyle Style { get; } = style;
+
     public Menu Menus { get; } = new();
 
     public Menu ApplicationItems { get; } = new();
 
     /// <summary>
-    /// Whether a window's bar has a title to show: a menu, the Edit menu or a command, shown. Tracked. Without one (the
-    /// app's commands all in the application menu, say), windows draw no bar.
+    /// Whether a window has something to draw it for, tracked; without it, windows draw none. For a row of titles, one of
+    /// them: a menu, the Edit menu or a command, shown (so none where the app's commands are all in the application
+    /// menu). For one button, a command of the app's: a menu or a command, shown, or one in the application menu; not the
+    /// Edit menu, whose commands the button's menu leaves out (<see cref="WindowMenus.BuildMain"/>).
     /// </summary>
-    public bool HasTitles
+    public bool HasMenus => Style == WindowMenuStyle.Button ? HasCommands : HasTitles;
+
+    private bool HasCommands
+    {
+        get
+        {
+            foreach (var item in Menus.Items)
+            {
+                if (WindowMenus.IsInMainMenu(item) && item.IsVisible) return true;
+            }
+            return WindowMenus.HasShown(ApplicationItems);
+        }
+    }
+
+    private bool HasTitles
     {
         get
         {

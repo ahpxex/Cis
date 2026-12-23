@@ -26,7 +26,7 @@ public partial class Application : IApplication
     private NativeMenuMirror? _menuBarMirror;
     // The menu bar kept for its shortcuts alone, where the platform shows none.
     private MenuBarModel? _menuBarModel;
-    // The menu bar the windows draw, where it belongs in them (IPlatform.MenuBarInWindows); a signal, so each window's
+    // The menu bar the windows draw, where it belongs in them (IPlatform.MenusInWindows); a signal, so each window's
     // bar follows it being built again (the app setting MenuBar, hot reload) or taken down.
     private readonly Signal<MenuBarModel?> _windowMenuBar = new(null);
 
@@ -239,7 +239,7 @@ public partial class Application : IApplication
 
     /// <summary>
     /// The app's menu bar as each window draws it, where the platform puts it in the windows
-    /// (<see cref="IPlatform.MenuBarInWindows"/>); null where it doesn't, or the app has none. Tracked.
+    /// (<see cref="IPlatform.MenusInWindows"/>); null where it doesn't, or the app has none. Tracked.
     /// </summary>
     internal MenuBarModel? WindowMenuBar => _windowMenuBar.Value;
 
@@ -252,12 +252,12 @@ public partial class Application : IApplication
         _builtMenuBar = null;
         _menuBarModel = null;
         if (_platform is null || _menuBar is not { } block) return;
-        var bar = _platform.MenuBar ?? (_menuBarModel = new MenuBarModel());
+        var bar = _platform.MenuBar ?? (_menuBarModel = new MenuBarModel(_platform.MenusInWindows));
         _builtMenuBar = ShellMenus.Build(block);
         try
         {
             _menuBarMirror = new NativeMenuMirror(_builtMenuBar, bar.Menus, _platform.KeyBindings, bar.ApplicationItems);
-            if (_platform.MenuBarInWindows) _windowMenuBar.Value = _menuBarModel;
+            if (_platform.MenusInWindows != WindowMenuStyle.None) _windowMenuBar.Value = _menuBarModel;
         }
         catch
         {

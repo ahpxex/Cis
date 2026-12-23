@@ -9,14 +9,14 @@ using static Cis.UI.Testing.Expectations;
 namespace Cis.UI.Tests;
 
 /// <summary>
-/// The app's menu bar drawn in each window where the platform puts it there (<see cref="IPlatform.MenuBarInWindows"/>,
-/// Windows): its row or its place in the title bar, its menus, the pointer and the keyboard on it, the Edit menu, and
+/// The app's menu bar drawn in each window where the platform puts it there (<see cref="IPlatform.MenusInWindows"/>,
+/// as titles: Windows): its row or its place in the title bar, its menus, the pointer and the keyboard on it, the Edit menu, and
 /// how it keeps out of the way of the content and of modals.
 /// </summary>
 public sealed class WindowMenuBarTests
 {
     private static HeadlessOptions Options(bool drawsButtons = false) =>
-        TestSystemFonts.With(new HeadlessOptions { HasMenuBar = false, MenuBarInWindows = true, HandlerDrawsWindowButtons = drawsButtons, OverlayTitleBarHeight = 32 });
+        TestSystemFonts.With(new HeadlessOptions { HasMenuBar = false, MenusInWindows = WindowMenuStyle.Titles, HandlerDrawsWindowButtons = drawsButtons, OverlayTitleBarHeight = 32 });
 
     /// <summary>A notes app: a text box with focus, and a menu bar with File, Edit, View, Format and the platform's Window menu.</summary>
     private sealed class NotesApp
@@ -81,7 +81,7 @@ public sealed class WindowMenuBarTests
     private static AppSession Launch(NotesApp app, bool drawsButtons = false) =>
         AppSession.Launch(app.App, new AppSessionOptions { Platform = Options(drawsButtons) });
 
-    private static MenuBarStrip Strip(AppSession ui) => ui.Window.MenuBarStrip ?? throw new InvalidOperationException("The window shows no menu bar.");
+    private static MenuBarStrip Strip(AppSession ui) => ui.Window.OwnMenuBar as MenuBarStrip ?? throw new InvalidOperationException("The window shows no menu bar.");
 
     private static Locator Title(AppSession ui, string text) => ui.GetByRole(AccessibilityRole.MenuBar).GetByRole(AccessibilityRole.MenuItem, text);
 
@@ -486,20 +486,20 @@ public sealed class WindowMenuBarTests
             bare.Open(app.App);
         });
         ui.Frames();
-        Assert.NotNull(second!.MenuBarStrip);
+        Assert.NotNull(second!.OwnMenuBar);
         // Secondary windows carry no menus, as on Windows; nor does a window whose app draws all of it.
         foreach (var window in new[] { panel!, owned!, bare! })
         {
-            Assert.Null(window.MenuBarStrip);
+            Assert.Null(window.OwnMenuBar);
             Assert.Equal(0, window.MenuBarBand);
         }
         // Both bars follow the app's menus.
         app.ViewTitle.Value = "Look";
         ui.Frames();
-        Assert.Contains(second.MenuBarStrip!.Titles, t => t.Text == "Look");
+        Assert.Contains(((MenuBarStrip)second.OwnMenuBar!).Titles, t => t.Text == "Look");
         Assert.Contains(Strip(ui).Titles, t => t.Text == "Look");
         // A closed window's bar follows nothing more.
-        var closed = second.MenuBarStrip!;
+        var closed = second.OwnMenuBar!;
         ui.Step("close the second window", second.Close);
         ui.Frames();
         Assert.True(closed.IsDisposed);
@@ -513,7 +513,7 @@ public sealed class WindowMenuBarTests
         var app = new NotesApp(TitleBarStyle.Overlay);
         using var ui = Launch(app, drawsButtons: true);
         // Its app draws the top of the window: nothing put there, and nothing read.
-        Assert.Null(ui.Window.MenuBarStrip);
+        Assert.Null(ui.Window.OwnMenuBar);
         Assert.Equal(0, ui.Window.MenuBarBand);
         Expect(ui.GetByRole(AccessibilityRole.MenuBar)).ToHaveCount(0);
         IViewHandler handler = ui.Window;
@@ -532,7 +532,7 @@ public sealed class WindowMenuBarTests
     {
         var app = new NotesApp(menuBar: MenuBarVisibility.Hidden);
         using var ui = Launch(app);
-        Assert.Null(ui.Window.MenuBarStrip);
+        Assert.Null(ui.Window.OwnMenuBar);
         Assert.Equal(0, ui.Window.MenuBarBand);
         Assert.Equal(new Size(500, 300), ui.View.Metrics.Size);
         ui.Press(Key.N, KeyModifiers.Control);
@@ -557,7 +557,7 @@ public sealed class WindowMenuBarTests
     {
         var app = new NotesApp(TitleBarStyle.Overlay, placesBar: true);
         using var ui = Launch(app, drawsButtons: true);
-        Assert.Null(ui.Window.MenuBarStrip);
+        Assert.Null(ui.Window.OwnMenuBar);
         Assert.Equal(0, ui.Window.MenuBarBand);
         Expect(ui.GetByRole(AccessibilityRole.MenuBar)).ToHaveCount(1);
         var file = ui.Driver.Find("File", AccessibilityRole.MenuItem);
@@ -575,7 +575,7 @@ public sealed class WindowMenuBarTests
 
         // Alt alone moves the keyboard to it; an access key opens a menu.
         ui.Press(Key.AltLeft, KeyModifiers.Alt);
-        var placed = ui.Window.KeyboardMenuBar!;
+        var placed = (MenuBarStrip)ui.Window.KeyboardMenuBar!;
         Assert.Equal("File", placed.SelectedTitle?.Text);
         ui.Press(Key.Escape);
         Assert.Null(placed.SelectedTitle);
@@ -600,29 +600,29 @@ public sealed class WindowMenuBarTests
     {
         var app = new NotesApp(placesBar: true);
         using var ui = Launch(app);
-        Assert.Null(ui.Window.MenuBarStrip);
+        Assert.Null(ui.Window.OwnMenuBar);
         Assert.Equal(0, ui.Window.MenuBarBand);
         Expect(ui.GetByRole(AccessibilityRole.MenuBar)).ToHaveCount(1);
 
         // The placed one goes: the window's own row comes back, under the title bar.
         ui.Step("take the placed bar away", () => app.PlacesBar.Value = false);
         ui.Frames();
-        Assert.NotNull(ui.Window.MenuBarStrip);
+        Assert.NotNull(ui.Window.OwnMenuBar);
         Assert.Equal(MenuBarStrip.BandHeight(ui.Window.Theme, ui.Window.TextScale), ui.Window.MenuBarBand);
         Expect(ui.GetByRole(AccessibilityRole.MenuBar)).ToHaveCount(1);
         ui.Press(Key.AltLeft, KeyModifiers.Alt);
-        Assert.Same(ui.Window.MenuBarStrip, ui.Window.KeyboardMenuBar);
+        Assert.Same(ui.Window.OwnMenuBar, ui.Window.KeyboardMenuBar);
         ui.Press(Key.Escape);
 
         ui.Step("place it again", () => app.PlacesBar.Value = true);
         ui.Frames();
-        Assert.Null(ui.Window.MenuBarStrip);
+        Assert.Null(ui.Window.OwnMenuBar);
         Assert.Equal(0, ui.Window.MenuBarBand);
 
         // Visible draws the window's own as well.
         ui.Step("ask for the window's own", () => ui.Window.MenuBarVisibility = MenuBarVisibility.Visible);
         ui.Frames();
-        Assert.NotNull(ui.Window.MenuBarStrip);
+        Assert.NotNull(ui.Window.OwnMenuBar);
         Expect(ui.GetByRole(AccessibilityRole.MenuBar)).ToHaveCount(2);
         Expect(ui).ToHaveNoLayoutProblems();
     }
@@ -649,7 +649,7 @@ public sealed class WindowMenuBarTests
         bare.MenuBar = () => ApplicationMenu(() => MenuItem("About", onClick: () => { }));
         using var none = AppSession.Launch(bare, new AppSessionOptions { Platform = Options() });
         Expect(none.GetByRole(AccessibilityRole.MenuBar)).ToHaveCount(0);
-        Assert.Null(none.Window.MenuBarStrip);
+        Assert.Null(none.Window.OwnMenuBar);
         Assert.Equal(0, none.Window.MenuBarBand);
         Assert.Equal(new Size(300, 200), none.View.Metrics.Size);
     }
