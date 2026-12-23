@@ -39,7 +39,8 @@ public interface ISpellingDocument : IDisposable
     /// <summary>
     /// The words of <paramref name="text"/> it doesn't know, as ranges of UTF-16 code units in order, in
     /// <paramref name="language"/> (one of <see cref="ISpellChecker.Languages"/>), or in the languages the system tells
-    /// in the text where null. Checked off the UI thread; the task completes on it. Nothing once disposed.
+    /// in the text where null. A word in a script the language isn't written in (Chinese, checked in English) is none of
+    /// its words, and isn't marked. Checked off the UI thread; the task completes on it. Nothing once disposed.
     /// </summary>
     Task<IReadOnlyList<TextRange>> CheckAsync(string text, string? language);
 

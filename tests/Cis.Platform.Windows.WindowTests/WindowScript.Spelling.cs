@@ -3,7 +3,7 @@ namespace Cis.Platform.Windows.WindowTests;
 /// <summary>
 /// The system's spell checker: its languages are the user's it checks, a text is checked in English and in the user's
 /// languages, a word repeated isn't a misspelling, suggestions, a word ignored in one document and still marked in
-/// another, a language it doesn't check. Teaching it a word changes the user's dictionary, which every app shares, so
+/// another, a language it doesn't check, a text in a script the language isn't written in. Teaching it a word changes the user's dictionary, which every app shares, so
 /// that part runs only where asked (<c>CIS_TEST_USER_DICTIONARY=1</c>, on a machine of its own, as the VM): it teaches
 /// a word no dictionary has, sees it marked nowhere and unlearned, and puts the dictionary's files back as they were.
 /// </summary>
@@ -42,6 +42,15 @@ internal sealed partial class WindowScript
                 var toldGuesses = document.Suggest(SpellingText, misspelled[1], null);
                 Check(toldGuesses.Contains("misspelled"), $"and in the user's languages: {string.Join(", ", toldGuesses)}");
             }
+            // The system's English checker marks every word of these by itself.
+            foreach (var foreign in (string[])["今日はいい天気ですね。", "你好，世界", "Привет, мир"])
+            {
+                var marked = await document.CheckAsync(foreign, english);
+                Check(marked.Count == 0, $"English marks nothing in a text of another script, {foreign}: {string.Join(", ", marked)}");
+            }
+            const string Mixed = "我用helo写house。";
+            var mixed = await document.CheckAsync(Mixed, english);
+            Check(mixed.Count == 1 && mixed[0] == new TextRange(2, 6), $"but the English in it is checked: {string.Join(", ", mixed)}");
             document.Ignore("ths");
             var ignored = await document.CheckAsync(SpellingText, english);
             Check(Words(ignored) == "mispelled", $"an ignored word, whatever its case, is no longer marked in its document: {Words(ignored)}");

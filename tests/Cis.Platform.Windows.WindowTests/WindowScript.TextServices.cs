@@ -7,10 +7,10 @@ namespace Cis.Platform.Windows.WindowTests;
 /// <summary>
 /// The text services framework's input methods editing the view's text through its store, as an input method does:
 /// edit sessions on the view's context, made with the platform's client id (an input method's own is no different to
-/// the store), inserting text, starting a composition, composing in it, committing its first part, ending it, taking
-/// committed text back into a composition, and where the candidates go; a read-only editable and a password, which
-/// refuse compositions, the password's window having the document with the keyboard's input methods off instead; and no
-/// editable, for which the window has the document with no text.
+/// the store), inserting text, starting a composition, composing in it, committing its first part, ending it, saying
+/// which clause it converts, taking committed text back into a composition, and where the candidates go; a read-only
+/// editable and a password, which refuse compositions, the password's window having the document with the keyboard's
+/// input methods off instead; and no editable, for which the window has the document with no text.
 /// </summary>
 internal sealed unsafe partial class WindowScript
 {
@@ -88,6 +88,8 @@ internal sealed unsafe partial class WindowScript
         Check(composed.SequenceEqual(["abにほ|[2, 4)", "ab日本|[2, 4)", "ab日本|[3, 4)", "ab日本|"]),
             $"what is composed is the client's composition, converted in place, its first part committed, then all of it: {string.Join(", ", composed)}");
 
+        TargetClause(services, context, editable);
+
         var reconverted = "";
         var candidates = new User32.RECT();
         _ = Edit(services, context, cookie =>
@@ -142,6 +144,131 @@ internal sealed unsafe partial class WindowScript
             Check(none == (nint)services.Empty, "with no editable, the window's document is the one with no text: input methods are off");
         else
             NotChecked("the document with the keyboard: the view hasn't the keyboard");
+    }
+
+    /// <summary>
+    /// The clause an input method converts, which it says in the text's display attributes with only a caret selected: the
+    /// client selects it, as text input's contract asks, while the input method is still given its own caret. The
+    /// attributes are those of an input method installed; with none that has them, this isn't checked.
+    /// </summary>
+    private void TargetClause(WinTextServices services, ITfContext* context, Editable editable)
+    {
+        if (DisplayAttribute(services, TextServices.TF_ATTR_TARGET_CONVERTED) is not { } target
+            || DisplayAttribute(services, TextServices.TF_ATTR_CONVERTED) is not { } converted)
+        {
+            NotChecked("the clause an input method converts: none installed has display attributes for it");
+            return;
+        }
+        var start = editable.Length;
+        ITfComposition* composition = null;
+        ITfRange* range = null;
+        var carets = new List<TextRange>();
+        var shown = new List<string>();
+        try
+        {
+            _ = Edit(services, context, cookie =>
+            {
+                var compositions = Query<ITfContextComposition>(context, ITfContext.IID_ITfContextComposition);
+                var at = Selection(context, cookie);
+                ITfComposition* made = null;
+                ITfRange* all = null;
+                _ = compositions->StartComposition(cookie, at, s_compositionSink, &made);
+                if (made is not null)
+                {
+                    _ = made->GetRange(&all);
+                    fixed (char* text = "私は日本語を")
+                    {
+                        _ = all->SetText(cookie, 0, text, 6);
+                    }
+                }
+                composition = made;
+                range = all;
+                Com.Release(ref at);
+                Com.Release(ref compositions);
+            });
+            if (composition is null || range is null)
+            {
+                Fail("a composition starts for its clauses");
+                return;
+            }
+            // The first clause, then the second, then none (back to typing).
+            foreach (var (first, second) in new[] { (target, converted), (converted, target), (converted, converted) })
+            {
+                _ = Edit(services, context, cookie =>
+                {
+                    Attribute(context, cookie, range, 0, 2, first);
+                    Attribute(context, cookie, range, 2, 6, second);
+                    Caret(context, cookie, range);
+                });
+                shown.Add($"{editable.Selection.Start - start}..{editable.Selection.End - start}");
+                _ = Edit(services, context, cookie =>
+                {
+                    var selected = Selection(context, cookie);
+                    if (ITfRange.Extent(selected, out var from, out var length)) carets.Add(new TextRange(from - start, from - start + length));
+                    Com.Release(ref selected);
+                });
+            }
+            _ = Edit(services, context, cookie => _ = composition->EndComposition(cookie));
+        }
+        finally
+        {
+            Com.Release(ref range);
+            Com.Release(ref composition);
+        }
+        Check(shown.SequenceEqual(["0..2", "2..6", "6..6"]), $"the client selects the clause being converted, then the caret with none: {string.Join(", ", shown)}");
+        Check(carets.Count == 3 && carets.TrueForAll(static c => c == TextRange.Caret(6)), $"while the input method is given its own caret: {string.Join(", ", carets)}");
+        Check(editable.Composition is null && editable.Selection == TextRange.Caret(start + 6), $"and the caret follows the text once it is committed: {editable.Selection}");
+        editable.CommitText("", new TextRange(start, start + 6));
+        _view!.NotifyTextInputChanged(TextInputChanges.Text | TextInputChanges.Selection);
+    }
+
+    /// <summary>The atom of a display attribute of an installed input method that says text is <paramref name="kind"/> (<c>TF_DA_ATTR_INFO</c>); null if none does.</summary>
+    private static uint? DisplayAttribute(WinTextServices services, int kind)
+    {
+        IEnumTfDisplayAttributeInfo* all = null;
+        if (services.DisplayAttributes is null || services.Categories is null || services.DisplayAttributes->EnumDisplayAttributeInfo(&all) < 0 || all is null) return null;
+        uint? found = null;
+        ITfDisplayAttributeInfo* info = null;
+        while (found is null && all->Next(&info))
+        {
+            TextServices.TF_DISPLAYATTRIBUTE attribute;
+            Guid id;
+            uint atom;
+            if (info->GetAttributeInfo(&attribute) >= 0 && attribute.bAttr == kind && info->GetGuid(&id) >= 0 && services.Categories->RegisterGuid(&id, &atom) >= 0) found = atom;
+            Com.Release(ref info);
+        }
+        Com.Release(ref all);
+        return found;
+    }
+
+    /// <summary>Gives <paramref name="from"/> to <paramref name="to"/> of <paramref name="range"/> a display attribute, as its input method does.</summary>
+    private static void Attribute(ITfContext* context, uint cookie, ITfRange* range, int from, int to, uint atom)
+    {
+        var id = TextServices.GUID_PROP_ATTRIBUTE;
+        ITfProperty* property = null;
+        ITfRange* part = null;
+        int moved;
+        if (context->GetProperty(&id, &property) >= 0 && range->Clone(&part) >= 0)
+        {
+            _ = part->Collapse(cookie, TextServices.TF_ANCHOR_START);
+            _ = part->ShiftEnd(cookie, to, &moved, null);
+            _ = part->ShiftStart(cookie, from, &moved, null);
+            var value = TextServices.Variant.Int32((int)atom);
+            _ = property->SetValue(cookie, part, &value);
+        }
+        Com.Release(ref part);
+        Com.Release(ref property);
+    }
+
+    /// <summary>Puts the caret at the end of <paramref name="range"/>.</summary>
+    private static void Caret(ITfContext* context, uint cookie, ITfRange* range)
+    {
+        ITfRange* end = null;
+        _ = range->Clone(&end);
+        _ = end->Collapse(cookie, TextServices.TF_ANCHOR_END);
+        var selection = new TextServices.TF_SELECTION { range = end, ase = TextServices.TS_AE_END };
+        _ = context->SetSelection(cookie, 1, &selection);
+        Com.Release(ref end);
     }
 
     // What an input method hears of its compositions ended by others (the test's never are): one for all of them.

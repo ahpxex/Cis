@@ -12,10 +12,12 @@ namespace Cis.Platform.Windows;
 /// <para>
 /// Its languages are the user's (Settings' language list, <c>GlobalizationPreferences.Languages</c>, in its order) that
 /// the system has a checker of, as BCP 47 tags ("en-US"). Windows doesn't tell the language of a text, so where none is
-/// given a word is marked when every one of the user's languages marks it: a word any of them knows, as in a sentence
-/// mixing two, is left alone, much as macOS checks a text in the languages it tells in it. Suggestions then come from the
-/// first of them that doesn't know the word. A word repeated is reported by the checker too, as something to delete: no
-/// misspelling, and not marked.
+/// given a word is marked when every one of the user's languages written in its script marks it: a word any of them
+/// knows, as in a sentence mixing two, is left alone, much as macOS checks a text in the languages it tells in it.
+/// Suggestions then come from the first of them that doesn't know the word. The checkers themselves mark whatever they
+/// don't know, whole sentences of Chinese in English, so each sees only the text in its language's script
+/// (<see cref="SpellingScripts"/>), whether the language is given or not. A word repeated is reported by the checker
+/// too, as something to delete: no misspelling, and not marked.
 /// </para>
 /// <para>
 /// The checkers live on a thread of their own in the multithreaded apartment (one for the process: the checkers and the
@@ -263,15 +265,14 @@ internal sealed unsafe class SystemSpellCheckers : IDisposable
     }
 
     /// <summary>The words of <paramref name="text"/> (not empty) marked in <paramref name="language"/>, or in all the user's languages for null.</summary>
-    public List<TextRange> Check(string text, string? language)
+    public List<TextRange> Check(string text, string? language) =>
+        SpellingScripts.Check(language is null ? Languages() : [language], text, Marked);
+
+    /// <summary>The words of <paramref name="text"/> each of <paramref name="languages"/> marks.</summary>
+    private List<TextRange> Marked(IReadOnlyList<string> languages, string text)
     {
-        if (language is not null)
-        {
-            var checker = Checker(language);
-            return checker is null ? [] : Errors(checker, text);
-        }
         List<TextRange>? marked = null;
-        foreach (var each in Languages())
+        foreach (var each in languages)
         {
             var checker = Checker(each);
             if (checker is null) continue;
@@ -321,6 +322,7 @@ internal sealed unsafe class SystemSpellCheckers : IDisposable
         }
         foreach (var each in Languages())
         {
+            if (!SpellingScripts.Covers(SpellingScripts.Of(each), word)) continue;
             var checker = Checker(each);
             if (checker is not null && Suggestions(checker, word) is { } suggestions) return suggestions;
         }

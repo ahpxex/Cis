@@ -467,24 +467,40 @@ public partial class TextBox : Element
         }
     }
 
-    /// <summary>Underlines a composition: thinly, and thickly under the clause the input method selects in it.</summary>
+    /// <summary>
+    /// Underlines a composition: thinly, and thickly under the clause the input method selects in it (the one it
+    /// converts), which stays apart from the text on its sides.
+    /// </summary>
     private void Underline(DrawingContext context, TextLayout layout, Point origin, TextRange composition, TextRange selection, Brush brush)
     {
         var scale = Window!.LayoutScale;
         var thin = MathF.Max(1, MathF.Round(scale)) / scale;
-        DrawUnderlines(context, layout, origin, composition, brush, thin);
         var start = Math.Max(selection.Start, composition.Start);
         var end = Math.Min(selection.End, composition.End);
-        if (end > start) DrawUnderlines(context, layout, origin, new TextRange(start, end), brush, thin * 2);
+        if (end <= start)
+        {
+            DrawUnderlines(context, layout, origin, composition, brush, thin);
+            return;
+        }
+        if (start > composition.Start) DrawUnderlines(context, layout, origin, new TextRange(composition.Start, start), brush, thin);
+        DrawUnderlines(context, layout, origin, new TextRange(start, end), brush, thin * 2);
+        if (end < composition.End) DrawUnderlines(context, layout, origin, new TextRange(end, composition.End), brush, thin);
     }
 
     private void DrawUnderlines(DrawingContext context, TextLayout layout, Point origin, TextRange range, Brush brush, float thickness)
     {
         _rects.Clear();
         layout.GetSelectionBounds(ToShown(range.Start), ToShown(range.End), _rects);
-        foreach (var rect in _rects)
+        for (var i = 0; i < _rects.Count; i++)
         {
-            // A little inside each run's ends, so that the clauses side by side stay apart.
+            var rect = _rects[i];
+            // Runs side by side (kana and kanji, of two fonts) are one line: only the clause's own ends show.
+            while (i + 1 < _rects.Count && _rects[i + 1] is var next && next.Y == rect.Y && MathF.Abs(next.X - rect.Right) < 0.01f)
+            {
+                rect = new Rect(rect.X, rect.Y, next.Right - rect.X, rect.Height);
+                i++;
+            }
+            // A little inside the ends, so that the clauses side by side stay apart.
             var inset = MathF.Min(1, rect.Width / 4);
             context.FillRectangle(new Rect(origin.X + rect.X + inset, origin.Y + rect.Bottom - thickness, rect.Width - inset * 2, thickness), brush);
         }

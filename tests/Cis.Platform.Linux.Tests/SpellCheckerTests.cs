@@ -102,6 +102,44 @@ public sealed partial class SpellCheckerTests : IDisposable
         Assert.Empty(await Check(checker, Text, "qq_QQ"));
     }
 
+    [Theory]
+    [InlineData("今日はいい天気ですね。")]
+    [InlineData("你好，世界")]
+    [InlineData("Привет, мир")]
+    [InlineData("한국어 ภาษาไทย العربية")]
+    public async Task A_text_in_another_script_is_none_of_the_languages_words(string text)
+    {
+        RequireEnglish();
+        var checker = Create(English);
+        Assert.Empty(await Check(checker, text, null));
+        Assert.Empty(await Check(checker, text, English));
+    }
+
+    [Fact]
+    public async Task Words_of_a_language_in_a_text_of_another_script_are_still_checked()
+    {
+        RequireEnglish();
+        WriteOwnDictionary();
+        var checker = Create(English, Own);
+        const string Text = "我用tset写house，再写bonjour和flrn。";
+        Assert.Equal(["tset", "flrn"], Words(Text, await Check(checker, Text, null)));
+        Assert.Equal(["tset", "bonjour", "flrn"], Words(Text, await Check(checker, Text, English)));
+    }
+
+    [Fact]
+    public async Task A_word_in_another_script_has_no_suggestions_and_is_taught_to_no_language()
+    {
+        RequireEnglish();
+        var checker = Create(English);
+        await _ui.Run(() => checker.Learn("привет"));
+        Assert.False(checker.HasLearned("привет"));
+        Assert.Empty(await _ui.Run(() =>
+        {
+            using var document = checker.OpenDocument();
+            return document.Suggest("привет", new TextRange(0, 6), null);
+        }));
+    }
+
     [Fact]
     public async Task Suggestions_come_from_the_language_given_or_the_first_of_the_users_that_doesnt_know_the_word()
     {

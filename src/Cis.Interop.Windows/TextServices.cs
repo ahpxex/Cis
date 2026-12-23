@@ -17,6 +17,16 @@ internal static class TextServices
     /// <summary>A context's compartment that, set to 1, says the context has no text for the input methods (<c>GUID_COMPARTMENT_EMPTYCONTEXT</c>).</summary>
     public static readonly Guid GUID_COMPARTMENT_EMPTYCONTEXT = new(0xD7487DBF, 0x804E, 0x41C5, 0x89, 0x4D, 0xAD, 0x96, 0xFD, 0x4E, 0xEA, 0x13);
 
+    public static readonly Guid CLSID_TF_CategoryMgr = new(0xA4B544A1, 0x438D, 0x4B41, 0x93, 0x25, 0x86, 0x95, 0x23, 0xE2, 0xD6, 0xC7);
+
+    public static readonly Guid CLSID_TF_DisplayAttributeMgr = new(0x3CE74DE4, 0x53D3, 0x4D74, 0x8B, 0x83, 0x43, 0x1B, 0x38, 0x28, 0xBA, 0x53);
+
+    /// <summary>
+    /// The property of composed text saying how it is to look (<c>GUID_PROP_ATTRIBUTE</c>): its value an atom, for the id
+    /// of a display attribute (<see cref="ITfDisplayAttributeInfo"/>), which also says what the text is to the input method.
+    /// </summary>
+    public static readonly Guid GUID_PROP_ATTRIBUTE = new(0x34B45670, 0x7526, 0x11D2, 0xA1, 0x47, 0x00, 0x10, 0x5A, 0x27, 0x99, 0xB5);
+
     public static readonly Guid IID_ITextStoreACPSink = new(0x22D44C94, 0xA419, 0x4542, 0xA2, 0x72, 0xAE, 0x26, 0x09, 0x3E, 0xCE, 0xCF);
 
     // TS_E_* and TS_S_ASYNC: MAKE_HRESULT(severity, FACILITY_ITF, code).
@@ -150,6 +160,31 @@ internal static class TextServices
         public static Variant Int32(int value) => new() { vt = VT_I4, value = value };
     }
 
+    // What composed text is to its input method (TF_DA_ATTR_INFO): the clause it converts, converted already or not yet, or another converted already.
+    public const int TF_ATTR_TARGET_CONVERTED = 1;
+    public const int TF_ATTR_CONVERTED = 2;
+    public const int TF_ATTR_TARGET_NOTCONVERTED = 3;
+
+    /// <summary>A color of a display attribute: none, a system color's index or an RGB value.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct TF_DA_COLOR
+    {
+        public int type;
+        public uint value;
+    }
+
+    /// <summary>How composed text is to look, and what it is to the input method (<c>TF_DISPLAYATTRIBUTE</c>).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct TF_DISPLAYATTRIBUTE
+    {
+        public TF_DA_COLOR crText;
+        public TF_DA_COLOR crBk;
+        public int lsStyle;
+        public int fBoldLine;
+        public TF_DA_COLOR crLine;
+        public int bAttr;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     public unsafe struct TF_SELECTION
     {
@@ -215,6 +250,8 @@ internal unsafe struct ITfContext
     public static readonly Guid IID_ITfContextOwnerCompositionServices = new(0x86462810, 0x593B, 0x4916, 0x97, 0x64, 0x19, 0xC0, 0x8E, 0x9C, 0xE1, 0x10);
     public static readonly Guid IID_ITfCompartmentMgr = new(0x7DCF57AC, 0x18AD, 0x438B, 0x82, 0x4D, 0x97, 0x9B, 0xFF, 0xB7, 0x4B, 0x7C);
 
+    public static readonly Guid IID_ITfSource = new(0x4EA48A35, 0x60AE, 0x446F, 0x8F, 0xD6, 0xE6, 0xA8, 0xD8, 0x24, 0x59, 0xF7);
+
     /// <summary>Runs <paramref name="session"/> (an <c>ITfEditSession</c>) under the store's lock, as an input method edits.</summary>
     public int RequestEditSession(uint clientId, void* session, uint flags, int* sessionResult) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<ITfContext*, uint, void*, uint, int*, int>)Com.Slot(ref this, 3))(Com.This(ref this), clientId, session, flags, sessionResult);
@@ -228,6 +265,100 @@ internal unsafe struct ITfContext
     /// <summary>The context's one view (<c>GetActiveView</c>), where its text is shown.</summary>
     public int GetActiveView(ITfContextView** view) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<ITfContext*, ITfContextView**, int>)Com.Slot(ref this, 9))(Com.This(ref this), view);
+
+    /// <summary>What <paramref name="id"/> says of parts of the context's text (<see cref="TextServices.GUID_PROP_ATTRIBUTE"/>).</summary>
+    public int GetProperty(Guid* id, ITfProperty** property) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ITfContext*, Guid*, ITfProperty**, int>)Com.Slot(ref this, 12))(Com.This(ref this), id, property);
+}
+
+/// <summary>What an object tells its sinks (<c>ITfSource</c>).</summary>
+internal unsafe struct ITfSource
+{
+    /// <summary>Tells <paramref name="sink"/>, by its interface <paramref name="iid"/>, until <see cref="UnadviseSink"/>; the system holds a reference to it.</summary>
+    public int AdviseSink(Guid* iid, void* sink, uint* cookie) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ITfSource*, Guid*, void*, uint*, int>)Com.Slot(ref this, 3))(Com.This(ref this), iid, sink, cookie);
+
+    public int UnadviseSink(uint cookie) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ITfSource*, uint, int>)Com.Slot(ref this, 4))(Com.This(ref this), cookie);
+}
+
+/// <summary>A property of a context's text (<c>ITfProperty</c>, after the <c>ITfReadOnlyProperty</c> it extends): a value for each part that has one.</summary>
+internal unsafe struct ITfProperty
+{
+    /// <summary>The parts of the text with a value, within <paramref name="target"/> (null for all of it).</summary>
+    public int EnumRanges(uint editCookie, IEnumTfRanges** ranges, ITfRange* target) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ITfProperty*, uint, IEnumTfRanges**, ITfRange*, int>)Com.Slot(ref this, 4))(Com.This(ref this), editCookie, ranges, target);
+
+    public int GetValue(uint editCookie, ITfRange* range, TextServices.Variant* value) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ITfProperty*, uint, ITfRange*, TextServices.Variant*, int>)Com.Slot(ref this, 5))(Com.This(ref this), editCookie, range, value);
+
+    /// <summary>Gives <paramref name="range"/> a value, as the input method that composes it does.</summary>
+    public int SetValue(uint editCookie, ITfRange* range, TextServices.Variant* value) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ITfProperty*, uint, ITfRange*, TextServices.Variant*, int>)Com.Slot(ref this, 9))(Com.This(ref this), editCookie, range, value);
+
+    public int Clear(uint editCookie, ITfRange* range) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ITfProperty*, uint, ITfRange*, int>)Com.Slot(ref this, 10))(Com.This(ref this), editCookie, range);
+}
+
+/// <summary>Ranges, one after another (<c>IEnumTfRanges</c>).</summary>
+internal unsafe struct IEnumTfRanges
+{
+    /// <summary>The next one, owned; false after the last.</summary>
+    public bool Next(ITfRange** range)
+    {
+        uint fetched = 0;
+        return ((delegate* unmanaged[Stdcall, MemberFunction]<IEnumTfRanges*, uint, ITfRange**, uint*, int>)Com.Slot(ref this, 4))(Com.This(ref this), 1, range, &fetched) >= 0
+            && fetched == 1;
+    }
+}
+
+/// <summary>The text services' categories (<c>ITfCategoryMgr</c>), which also give ids short atoms.</summary>
+internal unsafe struct ITfCategoryMgr
+{
+    public static readonly Guid IID = new(0xC3ACEFB5, 0xF69D, 0x4905, 0x93, 0x8F, 0xFC, 0xAD, 0xCF, 0x4B, 0xE8, 0x30);
+
+    /// <summary>The atom that stands for <paramref name="id"/>.</summary>
+    public int RegisterGuid(Guid* id, uint* atom) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ITfCategoryMgr*, Guid*, uint*, int>)Com.Slot(ref this, 14))(Com.This(ref this), id, atom);
+
+    /// <summary>The id <paramref name="atom"/> stands for.</summary>
+    public int GetGuid(uint atom, Guid* id) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ITfCategoryMgr*, uint, Guid*, int>)Com.Slot(ref this, 15))(Com.This(ref this), atom, id);
+}
+
+/// <summary>The display attributes the input methods register (<c>ITfDisplayAttributeMgr</c>).</summary>
+internal unsafe struct ITfDisplayAttributeMgr
+{
+    public static readonly Guid IID = new(0x8DED7393, 0x5DB1, 0x475C, 0x9E, 0x71, 0xA3, 0x91, 0x11, 0xB0, 0xFF, 0x67);
+
+    public int EnumDisplayAttributeInfo(IEnumTfDisplayAttributeInfo** attributes) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ITfDisplayAttributeMgr*, IEnumTfDisplayAttributeInfo**, int>)Com.Slot(ref this, 4))(Com.This(ref this), attributes);
+
+    /// <summary>The attribute <paramref name="id"/>, owned, and the input method it is of.</summary>
+    public int GetDisplayAttributeInfo(Guid* id, ITfDisplayAttributeInfo** info, Guid* owner) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ITfDisplayAttributeMgr*, Guid*, ITfDisplayAttributeInfo**, Guid*, int>)Com.Slot(ref this, 5))(Com.This(ref this), id, info, owner);
+}
+
+/// <summary>Display attributes, one after another (<c>IEnumTfDisplayAttributeInfo</c>).</summary>
+internal unsafe struct IEnumTfDisplayAttributeInfo
+{
+    /// <summary>The next one, owned; false after the last.</summary>
+    public bool Next(ITfDisplayAttributeInfo** info)
+    {
+        uint fetched = 0;
+        return ((delegate* unmanaged[Stdcall, MemberFunction]<IEnumTfDisplayAttributeInfo*, uint, ITfDisplayAttributeInfo**, uint*, int>)Com.Slot(ref this, 4))(Com.This(ref this), 1, info, &fetched) >= 0
+            && fetched == 1;
+    }
+}
+
+/// <summary>One display attribute (<c>ITfDisplayAttributeInfo</c>).</summary>
+internal unsafe struct ITfDisplayAttributeInfo
+{
+    public int GetGuid(Guid* id) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ITfDisplayAttributeInfo*, Guid*, int>)Com.Slot(ref this, 3))(Com.This(ref this), id);
+
+    public int GetAttributeInfo(TextServices.TF_DISPLAYATTRIBUTE* attribute) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ITfDisplayAttributeInfo*, TextServices.TF_DISPLAYATTRIBUTE*, int>)Com.Slot(ref this, 5))(Com.This(ref this), attribute);
 }
 
 /// <summary>A range of a context's text (<c>ITfRange</c>, and <c>ITfRangeACP</c> after it, which says it in offsets).</summary>

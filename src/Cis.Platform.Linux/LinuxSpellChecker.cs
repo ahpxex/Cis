@@ -18,8 +18,10 @@ namespace Cis.Platform.Linux;
 /// where Enchant has no dictionary of the territory ("en_GB" checked with "en"). Where none of them has a dictionary,
 /// "en_US" is checked, or else the first dictionary there is, as gspell does; where Enchant has no dictionary at all
 /// the platform has no spell checker. Enchant doesn't tell the language of a text, so where none is given a word is
-/// marked when none of the user's languages knows it: a word any of them knows, as in a sentence mixing two, is left
-/// alone, as on Windows. Suggestions then come from the first of them that doesn't know it.
+/// marked when none of the user's languages written in its script knows it: a word any of them knows, as in a sentence
+/// mixing two, is left alone, as on Windows. Suggestions then come from the first of them that doesn't know it. A
+/// dictionary knows nothing of other scripts, so each sees only the text in its language's (<see cref="SpellingScripts"/>):
+/// English marks no Chinese.
 /// </para>
 /// <para>
 /// Enchant finds no words in a text itself; the words are found as its own tool (<c>enchant-2 -l</c>) finds them and
@@ -341,21 +343,26 @@ internal sealed unsafe class EnchantDictionaries(IReadOnlyList<string> userLangu
         }
     }
 
-    /// <summary>The dictionaries of <paramref name="language"/>, or the user's languages' for null, in order.</summary>
-    private List<nint> DictionariesOf(string? language)
-    {
-        Start();
-        if (language is not null) return Request(language) is var dict and not 0 ? [dict] : [];
-        return [.. _languages.Select(tag => _byTag[tag])];
-    }
+    /// <summary>The dictionaries of <paramref name="languages"/> there are, in order.</summary>
+    private List<nint> DictionariesOf(IEnumerable<string> languages) => [.. languages.Select(Request).Where(static dict => dict != 0)];
+
+    /// <summary>The dictionaries of the user's languages that have a say in <paramref name="word"/>, written in its script, in order.</summary>
+    private List<nint> DictionariesFor(string word) => DictionariesOf(Languages.Where(tag => SpellingScripts.Covers(SpellingScripts.Of(tag), word)));
 
     /// <summary>
     /// The words of <paramref name="text"/> none of the dictionaries of <paramref name="language"/> (or of the user's
-    /// languages, for null) knows, found by the first one's word characters.
+    /// languages, for null) knows.
     /// </summary>
-    public List<TextRange> Check(string text, string? language)
+    public List<TextRange> Check(string text, string? language) =>
+        SpellingScripts.Check(language is null ? Languages : [language], text, Unknown);
+
+    /// <summary>
+    /// The words of <paramref name="text"/> none of the dictionaries of <paramref name="languages"/> knows, found by the
+    /// first one's word characters.
+    /// </summary>
+    private List<TextRange> Unknown(IReadOnlyList<string> languages, string text)
     {
-        var dictionaries = DictionariesOf(language);
+        var dictionaries = DictionariesOf(languages);
         var marked = new List<TextRange>();
         if (dictionaries.Count == 0) return marked;
         foreach (var (token, core) in Words(dictionaries[0], text))
@@ -458,7 +465,7 @@ internal sealed unsafe class EnchantDictionaries(IReadOnlyList<string> userLangu
     /// </summary>
     public List<string> Suggest(string word, string? language)
     {
-        foreach (var dict in DictionariesOf(language))
+        foreach (var dict in language is null ? DictionariesFor(word) : DictionariesOf([language]))
         {
             if (Knows(dict, word)) continue;
             return Suggestions(dict, word);
@@ -496,7 +503,7 @@ internal sealed unsafe class EnchantDictionaries(IReadOnlyList<string> userLangu
         var bytes = Utf8(Spelled(word));
         fixed (byte* pointer = bytes)
         {
-            foreach (var dict in DictionariesOf(null))
+            foreach (var dict in DictionariesOf(Languages))
             {
                 if (Enchant.enchant_dict_is_added(dict, pointer, bytes.Length - 1) != 0) return true;
             }
@@ -504,12 +511,12 @@ internal sealed unsafe class EnchantDictionaries(IReadOnlyList<string> userLangu
         return false;
     }
 
-    /// <summary>Adds <paramref name="word"/> in each of the user's languages whose dictionary doesn't know it; whether any did.</summary>
+    /// <summary>Adds <paramref name="word"/> in each of the user's languages of its script whose dictionary doesn't know it; whether any did.</summary>
     public bool Learn(string word)
     {
         var bytes = Utf8(Spelled(word));
         var added = false;
-        foreach (var dict in DictionariesOf(null))
+        foreach (var dict in DictionariesFor(word))
         {
             if (Knows(dict, word)) continue;
             fixed (byte* pointer = bytes)
@@ -524,7 +531,7 @@ internal sealed unsafe class EnchantDictionaries(IReadOnlyList<string> userLangu
     {
         var bytes = Utf8(Spelled(word));
         var removed = false;
-        foreach (var dict in DictionariesOf(null))
+        foreach (var dict in DictionariesOf(Languages))
         {
             fixed (byte* pointer = bytes)
             {

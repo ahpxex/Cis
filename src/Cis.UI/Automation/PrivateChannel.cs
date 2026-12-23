@@ -222,8 +222,18 @@ internal static class PrivateChannel
 
         public override async Task<Stream> AcceptAsync(CancellationToken cancellation)
         {
-            var client = await _socket.AcceptAsync(cancellation).ConfigureAwait(false);
-            return new NetworkStream(client, ownsSocket: true);
+            try
+            {
+                var client = await _socket.AcceptAsync(cancellation).ConfigureAwait(false);
+                return new NetworkStream(client, ownsSocket: true);
+            }
+            catch (SocketException e)
+            {
+                // Cancelled and closed at once, the socket may answer with the system's own error (ECANCELED).
+                cancellation.ThrowIfCancellationRequested();
+                ObjectDisposedException.ThrowIf(IsDisposed, this);
+                throw new IOException(e.Message, e);
+            }
         }
 
         protected override void Close() => _socket.Dispose();
@@ -375,9 +385,13 @@ internal abstract class PrivateListener(string path) : IDisposable
     /// <summary>The channel's path.</summary>
     public string Path { get; } = path;
 
+    /// <summary>Whether <see cref="Dispose"/> began: set before what waits hears of it.</summary>
+    protected bool IsDisposed => Volatile.Read(ref _disposed) != 0;
+
     /// <summary>Waits for the next connection.</summary>
     /// <exception cref="OperationCanceledException">Cancelled.</exception>
     /// <exception cref="ObjectDisposedException">Disposed while waiting, or before.</exception>
+    /// <exception cref="IOException">The system takes no more connections here.</exception>
     public abstract Task<Stream> AcceptAsync(CancellationToken cancellation);
 
     /// <summary>Stops taking connections; those taken go on.</summary>

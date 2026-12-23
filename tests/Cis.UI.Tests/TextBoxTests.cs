@@ -100,6 +100,23 @@ public class TextBoxTests
         Assert.Equal(TextInputChanges.Text | TextInputChanges.Selection, ui.View.TakeTextInputChanges() & ~TextInputChanges.Geometry);
     }
 
+    /// <summary>
+    /// A composition's underline breaks only at the clause being converted, which is thicker: not where the font changes
+    /// within a clause (Latin and Chinese here, as kana and kanji in Japanese).
+    /// </summary>
+    [Fact]
+    public void A_composition_is_underlined_whole_but_for_the_clause_being_converted()
+    {
+        var stack = new StackPanel { new TextBox() };
+        stack.Padding = 12;
+        using var ui = new UIHarness(stack, new Size(200, 56));
+        Assert.True(((TextBox)stack.Children[0]).Focus());
+        ui.View.SendText("say ");
+        ui.View.SendComposition("ab日本cd中文", new TextRange(2, 6));
+        ui.Frames();
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "text-box-composition");
+    }
+
     [Fact]
     public void A_box_that_selects_all_on_focus_does_so_from_Tab_and_the_app_but_a_press_places_the_caret()
     {
