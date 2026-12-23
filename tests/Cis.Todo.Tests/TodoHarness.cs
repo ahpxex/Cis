@@ -52,12 +52,14 @@ internal sealed class TodoHarness : IDisposable
     /// <param name="supportsPrinting">Whether the platform prints (shows its print panel).</param>
     /// <param name="names">What the platform says the system is called: the headless platform's (Windows') unless given.</param>
     /// <param name="contrast">What the user asks of contrast: the standard look unless given.</param>
+    /// <param name="menus">How the app's menus show in its window, as on Windows or Linux, which leave the window's buttons to it too; none has them along the top of the screen.</param>
     public TodoHarness(TodoStore? store = null, Size? size = null, TodoStorage? storage = null, bool checkFrames = true,
         ColorScheme colorScheme = ColorScheme.Light, KeyBindingStyle keyBindings = KeyBindingStyle.Pc,
         bool followClock = false, DateTimeOffset? startTime = null, bool alerts = false, bool grantsNotifications = true,
         IReadOnlyList<MenuShortcut>? systemShortcuts = null, bool fileBookmarks = true,
         IReadOnlyList<string>? spellingWords = null, CrashReporter? crashReporter = null, UpdateCenter? updates = null,
-        bool supportsPrinting = true, SystemNames? names = null, ContrastPreference contrast = default)
+        bool supportsPrinting = true, SystemNames? names = null, ContrastPreference contrast = default,
+        WindowMenuStyle menus = WindowMenuStyle.None)
     {
         App = new TodoApp(store ?? Sample(), storage, followClock, alerts) { CrashReporter = crashReporter, Updates = updates };
         _checkFrames = checkFrames;
@@ -79,6 +81,9 @@ internal sealed class TodoHarness : IDisposable
                 UpdateAppPath = "/Applications/Cis Todo.app",
                 SupportsPrinting = supportsPrinting,
                 SystemNames = names ?? SystemNames.Windows,
+                HasMenuBar = menus == WindowMenuStyle.None,
+                MenusInWindows = menus,
+                HandlerDrawsWindowButtons = menus != WindowMenuStyle.None,
             }),
             Size = size,
             CheckFrames = checkFrames,
