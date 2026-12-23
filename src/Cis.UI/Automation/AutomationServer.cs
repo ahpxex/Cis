@@ -88,7 +88,7 @@ public sealed class AutomationServer : IDisposable
             {
                 client = await _listener.AcceptAsync(_stop.Token).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException or IOException)
+            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or IOException)
             {
                 return;
             }
