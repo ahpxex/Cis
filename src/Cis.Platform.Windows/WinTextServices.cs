@@ -30,6 +30,9 @@ internal sealed unsafe class WinTextServices : IDisposable
     private ITfDocumentMgr* _empty;
     private ITfDocumentMgr* _disabled;
     private ITfContext* _disabledContext;
+    // Made when an input method first composes.
+    private ITfCategoryMgr* _categories;
+    private ITfDisplayAttributeMgr* _attributes;
 
     private WinTextServices(ITfThreadMgr* manager, uint clientId)
     {
@@ -112,6 +115,119 @@ internal sealed unsafe class WinTextServices : IDisposable
         }
     }
 
+    /// <summary>The atoms that stand for ids; null where the system wouldn't give it.</summary>
+    internal ITfCategoryMgr* Categories
+    {
+        get
+        {
+            if (_categories is null) _categories = Create<ITfCategoryMgr>(TextServices.CLSID_TF_CategoryMgr, ITfCategoryMgr.IID);
+            return _categories;
+        }
+    }
+
+    /// <summary>The input methods' display attributes; null where the system wouldn't give them.</summary>
+    internal ITfDisplayAttributeMgr* DisplayAttributes
+    {
+        get
+        {
+            if (_attributes is null) _attributes = Create<ITfDisplayAttributeMgr>(TextServices.CLSID_TF_DisplayAttributeMgr, ITfDisplayAttributeMgr.IID);
+            return _attributes;
+        }
+    }
+
+    private static T* Create<T>(Guid clsid, Guid iid)
+        where T : unmanaged
+    {
+        T* made = null;
+        return Ole32.CoCreateInstance(&clsid, null, Ole32.CLSCTX_INPROC_SERVER, &iid, (void**)&made) < 0 ? null : made;
+    }
+
+    /// <summary>
+    /// The clause the input method converts in <paramref name="context"/>, read with <paramref name="cookie"/>: the text
+    /// its display attributes call the target, converted or not yet; null while there is none (kana or pinyin still
+    /// being typed).
+    /// </summary>
+    public TextRange? TargetClause(ITfContext* context, uint cookie)
+    {
+        var id = TextServices.GUID_PROP_ATTRIBUTE;
+        ITfProperty* property = null;
+        IEnumTfRanges* ranges = null;
+        TextRange? target = null;
+        try
+        {
+            if (context->GetProperty(&id, &property) < 0 || property is null) return null;
+            if (property->EnumRanges(cookie, &ranges, null) < 0 || ranges is null) return null;
+            ITfRange* range = null;
+            while (ranges->Next(&range))
+            {
+                try
+                {
+                    var value = new TextServices.Variant();
+                    if (property->GetValue(cookie, range, &value) != 0 || value.vt != TextServices.Variant.VT_I4 || !IsTarget((uint)value.value)) continue;
+                    if (!ITfRange.Extent(range, out var start, out var length) || length <= 0) continue;
+                    // One clause may be given in parts.
+                    target = target is { } found
+                        ? new TextRange(Math.Min(found.Start, start), Math.Max(found.End, start + length))
+                        : new TextRange(start, start + length);
+                }
+                finally
+                {
+                    Com.Release(ref range);
+                }
+            }
+            return target;
+        }
+        finally
+        {
+            Com.Release(ref ranges);
+            Com.Release(ref property);
+        }
+    }
+
+    /// <summary>Whether the display attribute <paramref name="atom"/> stands for is that of the clause being converted.</summary>
+    private bool IsTarget(uint atom)
+    {
+        if (Categories is null || DisplayAttributes is null) return false;
+        Guid id, owner;
+        if (Categories->GetGuid(atom, &id) < 0) return false;
+        ITfDisplayAttributeInfo* info = null;
+        try
+        {
+            // By id the system answers only for the input methods registered to give theirs so; it lists the others' too.
+            if (DisplayAttributes->GetDisplayAttributeInfo(&id, &info, &owner) < 0 || info is null) info = Listed(id);
+            TextServices.TF_DISPLAYATTRIBUTE attribute;
+            return info is not null
+                && info->GetAttributeInfo(&attribute) >= 0
+                && attribute.bAttr is TextServices.TF_ATTR_TARGET_CONVERTED or TextServices.TF_ATTR_TARGET_NOTCONVERTED;
+        }
+        finally
+        {
+            Com.Release(ref info);
+        }
+    }
+
+    /// <summary>The display attribute of <paramref name="id"/> among all the system lists, owned; null where it isn't.</summary>
+    private ITfDisplayAttributeInfo* Listed(Guid id)
+    {
+        IEnumTfDisplayAttributeInfo* all = null;
+        if (DisplayAttributes->EnumDisplayAttributeInfo(&all) < 0 || all is null) return null;
+        try
+        {
+            ITfDisplayAttributeInfo* info = null;
+            while (all->Next(&info))
+            {
+                Guid each;
+                if (info->GetGuid(&each) >= 0 && each == id) return info;
+                Com.Release(ref info);
+            }
+            return null;
+        }
+        finally
+        {
+            Com.Release(ref all);
+        }
+    }
+
     /// <summary>
     /// Makes <paramref name="document"/> (null for <see cref="Empty"/>) the one TSF gives the keyboard whenever
     /// <paramref name="window"/> has it, and gives it the keyboard now if the window has it.
@@ -143,6 +259,8 @@ internal sealed unsafe class WinTextServices : IDisposable
         Com.Release(ref _disabledContext);
         Com.Release(ref _disabled);
         Com.Release(ref _empty);
+        Com.Release(ref _attributes);
+        Com.Release(ref _categories);
         _ = _manager->Deactivate();
         Com.Release(ref _manager);
     }

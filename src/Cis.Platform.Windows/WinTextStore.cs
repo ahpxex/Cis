@@ -7,7 +7,7 @@ namespace Cis.Platform.Windows;
 /// <summary>
 /// A view's text store (<c>ITextStoreACP</c>): the editable with the view's focus as the text services read and edit
 /// it, in UTF-16 offsets of its whole text, and what the view's context hears of the compositions input methods make
-/// in it (<c>ITfContextOwnerCompositionSink</c>).
+/// in it (<c>ITfContextOwnerCompositionSink</c>) and of their edit sessions' ends (<c>ITfTextEditSink</c>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -28,12 +28,18 @@ namespace Cis.Platform.Windows;
 /// into it, as characters.
 /// </para>
 /// <para>
+/// A client's selection in a composition is the clause being converted (<see cref="ITextInputClient.SetComposition"/>),
+/// but an input method here selects only a caret and says which clause that is in the text's display attributes. They
+/// are read as each of its edit sessions ends: while there is such a clause the client selects it, and TSF is still
+/// given the caret the input method put.
+/// </para>
+/// <para>
 /// Each edit is told back as the range it replaced and the length the client's text changed by, which also holds
 /// when the client folds line breaks out of single-line text (<see cref="TextInputOptions.ToSingleLine"/>).
 /// </para>
 /// </remarks>
 [GeneratedComClass]
-internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwnerCompositionSink
+internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwnerCompositionSink, ITfTextEditSink
 {
     // The one view TSF is told of.
     private const uint ViewCookie = 1;
@@ -58,6 +64,10 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
     private int _knownLength;
     // Whether an input method's composition is under way in the context.
     private bool _composing;
+    // The input method's own selection, while the client's is the clause it converts.
+    private TextRange? _caret;
+    // What the context's edit sessions are told by (ITfSource).
+    private uint _editCookie;
     // Whether the client is being edited for TSF: what it tells of that is TSF's own doing.
     private bool _applying;
     // Whether the app is ending the composition, which the client already did.
@@ -94,6 +104,7 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
             store._context = context;
             document = null;
             context = null;
+            store.ListenToEdits(unknown);
         }
         finally
         {
@@ -104,6 +115,29 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
         }
         services.Associate(view.Handle, null);
         return store;
+    }
+
+    /// <summary>Has the context tell the store of its edit sessions' ends; without it, the clause being converted isn't marked.</summary>
+    private void ListenToEdits(void* self)
+    {
+        var iid = ITfContext.IID_ITfSource;
+        ITfSource* source = null;
+        if (((IUnknown*)_context)->QueryInterface(&iid, (void**)&source) < 0) return;
+        var sink = typeof(ITfTextEditSink).GUID;
+        uint cookie = 0;
+        if (source->AdviseSink(&sink, self, &cookie) >= 0) _editCookie = cookie;
+        Com.Release(ref source);
+    }
+
+    private void StopListening()
+    {
+        if (_editCookie == 0 || _context is null) return;
+        var iid = ITfContext.IID_ITfSource;
+        ITfSource* source = null;
+        if (((IUnknown*)_context)->QueryInterface(&iid, (void**)&source) < 0) return;
+        _ = source->UnadviseSink(_editCookie);
+        _editCookie = 0;
+        Com.Release(ref source);
     }
 
     /// <summary>The store's context, which input methods edit the text in.</summary>
@@ -130,6 +164,7 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
         var same = ReferenceEquals(client, _client) && options == _options;
         var kindChanged = options.Kind != _options.Kind;
         if (_composing && !ReferenceEquals(client, _client)) EndComposition();
+        if (!ReferenceEquals(client, _client)) _caret = null;
         _client = client;
         _options = options;
         _inputScope.Kind = options.Kind;
@@ -154,6 +189,8 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
     {
         if (_applying) changes &= ~(TextInputChanges.Text | TextInputChanges.Selection);
         if (changes == TextInputChanges.None) return;
+        // The app's selection now, not the input method's.
+        if ((changes & (TextInputChanges.Text | TextInputChanges.Selection | TextInputChanges.CompositionEnded)) != 0) _caret = null;
         if (_lock != 0)
         {
             _deferred |= changes;
@@ -170,6 +207,7 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
     public void Close()
     {
         _client = null;
+        StopListening();
         _services.Dissociate(_view.Handle);
         if (_document is not null) _ = _document->Pop(TF_POPF_ALL);
         Com.Release(ref _context);
@@ -212,6 +250,9 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
 
     private bool IsWritable => _client is not null && !_options.IsReadOnly;
 
+    /// <summary>The selection as the input method made it, which the client's isn't while that is the clause being converted.</summary>
+    private TextRange Selected => _caret ?? _client?.Selection ?? default;
+
     private string Fold(string text) => _options.IsMultiline ? text : TextInputOptions.ToSingleLine(text);
 
     /// <summary>
@@ -222,6 +263,7 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
     {
         var client = _client!;
         var before = client.Length;
+        _caret = null;
         _applying = true;
         try
         {
@@ -265,7 +307,8 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
     {
         var client = _client!;
         var text = client.GetText(range);
-        var selection = client.Selection;
+        var selection = Selected;
+        _caret = null;
         var start = Math.Clamp(selection.Start - range.Start, 0, text.Length);
         var end = Math.Clamp(selection.End - range.Start, start, text.Length);
         _applying = true;
@@ -405,8 +448,8 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
         *fetched = 0;
         if (!CanRead) return TS_E_NOLOCK;
         if (index != 0 && index != TS_DEFAULT_SELECTION) return Ole32.E_INVALIDARG;
-        if (count == 0 || _client is not { } client) return Ole32.NOERROR;
-        var range = client.Selection;
+        if (count == 0 || _client is null) return Ole32.NOERROR;
+        var range = Selected;
         *selection = new TS_SELECTION_ACP { acpStart = range.Start, acpEnd = range.End, ase = TS_AE_END };
         *fetched = 1;
         return Ole32.NOERROR;
@@ -417,16 +460,22 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
         if (count != 1 || selection is null) return Ole32.E_INVALIDARG;
         if (!CanWrite) return TS_E_NOLOCK;
         if (!IsRange(selection->acpStart, selection->acpEnd)) return TS_E_INVALIDPOS;
+        _caret = null;
+        Select(_client!, new TextRange(selection->acpStart, selection->acpEnd));
+        return Ole32.NOERROR;
+    }
+
+    private void Select(ITextInputClient client, TextRange selection)
+    {
         _applying = true;
         try
         {
-            _client!.SetSelection(new TextRange(selection->acpStart, selection->acpEnd));
+            client.SetSelection(selection);
         }
         finally
         {
             _applying = false;
         }
-        return Ole32.NOERROR;
     }
 
     public int GetText(int start, int end, char* plain, uint plainWanted, uint* plainGiven, TS_RUNINFO* runs, uint runsWanted, uint* runsGiven, int* next)
@@ -485,7 +534,7 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
         {
             if (!CanRead) return TS_E_NOLOCK;
             if (start is null || end is null) return Ole32.E_INVALIDARG;
-            var selection = _client?.Selection ?? default;
+            var selection = Selected;
             *start = selection.Start;
             *end = selection.End;
             return Ole32.NOERROR;
@@ -493,7 +542,7 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
         if (!CanWrite) return TS_E_NOLOCK;
         if (!IsWritable) return TS_E_READONLY;
         if (change is null || ((flags & TS_IAS_NOQUERY) == 0 && (start is null || end is null))) return Ole32.E_INVALIDARG;
-        var at = _client!.Selection;
+        var at = Selected;
         var made = Edit(at.Start, at.End, new string(text, 0, (int)count));
         *change = made;
         if ((flags & TS_IAS_NOQUERY) == 0)
@@ -663,8 +712,28 @@ internal sealed unsafe partial class WinTextStore : ITextStoreACP, ITfContextOwn
         return Ole32.NOERROR;
     }
 
+    // ---- ITfTextEditSink ----------------------------------------------------------------------------------------
+
+    public int OnEndEdit(ITfContext* context, uint readCookie, void* record)
+    {
+        if (!_composing || context is null || _client is not { Composition: { } composition } client) return Ole32.NOERROR;
+        if (_services.TargetClause(context, readCookie) is { } clause && Math.Max(clause.Start, composition.Start) < Math.Min(clause.End, composition.End))
+        {
+            var shown = new TextRange(Math.Max(clause.Start, composition.Start), Math.Min(clause.End, composition.End));
+            _caret ??= client.Selection;
+            if (client.Selection != shown) Select(client, shown);
+        }
+        else if (_caret is { } caret)
+        {
+            _caret = null;
+            Select(client, caret);
+        }
+        return Ole32.NOERROR;
+    }
+
     private void Finish(ITextInputClient client)
     {
+        _caret = null;
         _applying = true;
         try
         {

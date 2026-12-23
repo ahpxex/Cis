@@ -264,6 +264,17 @@ internal unsafe partial interface ITfContextOwnerCompositionSink
 }
 
 /// <summary>
+/// What hears each edit session's end on a context (<c>ITfTextEditSink</c>), with a cookie to read what it left.
+/// </summary>
+[GeneratedComInterface(ExceptionToUnmanagedMarshaller = typeof(ComCallFailure))]
+[Guid("8127D409-CCD3-4683-967A-B43D5B482BF7")]
+internal unsafe partial interface ITfTextEditSink
+{
+    [PreserveSig]
+    int OnEndEdit(ITfContext* context, uint readCookie, void* record);
+}
+
+/// <summary>
 /// What a document's text is (<c>ITfInputScope</c>), the value of its <c>GUID_PROP_INPUTSCOPE</c> attribute: input
 /// methods and the touch keyboard read it to choose their mode and layout.
 /// </summary>
