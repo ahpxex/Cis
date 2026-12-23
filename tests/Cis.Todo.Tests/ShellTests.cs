@@ -11,6 +11,31 @@ namespace Cis.Todo.Tests;
 public class ShellTests
 {
     [Fact]
+    public void On_linux_every_command_is_in_the_button_beside_the_windows_own()
+    {
+        using var ui = new TodoHarness(names: SystemNames.Gnome, menus: WindowMenuStyle.Button);
+        // No row of titles over the sidebar: one button, whose menu has them.
+        Expect(ui.Ui.GetByRole(AccessibilityRole.MenuBar)).ToHaveCount(0);
+        ui.Ui.GetByRole(AccessibilityRole.MenuButton, "Main Menu").Click();
+        var items = ui.Ui.GetByRole(AccessibilityRole.Menu).GetByRole(AccessibilityRole.MenuItem);
+        Expect(items).ToHaveLabels("File", "View", "Reminder");
+        ui.Ui.GetByRole(AccessibilityRole.MenuItem, "File").Click();
+        // Printing is only in the menus.
+        Expect(ui.Ui.GetByRole(AccessibilityRole.MenuItem, "Print…")).ToBeVisible();
+        Expect(ui.Ui).ToMatchScreenshot("reminders-main-menu");
+        ui.Ui.GetByRole(AccessibilityRole.MenuItem, "New Reminder").Click();
+        Assert.True(ui.App.View!.Selected.Peek()!.IsBlank);
+    }
+
+    [Fact]
+    public void On_windows_the_menus_are_a_row_of_titles_over_the_sidebar()
+    {
+        using var ui = new TodoHarness(menus: WindowMenuStyle.Titles);
+        Expect(ui.Ui.GetByRole(AccessibilityRole.MenuBar).GetByRole(AccessibilityRole.MenuItem)).ToHaveLabels("File", "Edit", "View", "Reminder");
+        Expect(ui.Ui.GetByRole(AccessibilityRole.MenuButton, "Main Menu")).ToHaveCount(0);
+    }
+
+    [Fact]
     public void The_menu_bar_has_File_Edit_View_Reminder_and_Window()
     {
         using var ui = new TodoHarness();

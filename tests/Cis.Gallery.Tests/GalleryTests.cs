@@ -372,7 +372,12 @@ public class GalleryTests
                 KeyBindings = mac ? KeyBindingStyle.Apple : KeyBindingStyle.Pc,
                 // The menu bar is the app's, in its windows, on Windows and Linux.
                 HasMenuBar = mac,
-                MenuBarInWindows = !mac,
+                MenusInWindows = system switch
+                {
+                    DescribedSystem.Windows => WindowMenuStyle.Titles,
+                    DescribedSystem.Linux => WindowMenuStyle.Button,
+                    _ => WindowMenuStyle.None,
+                },
             }),
         });
         string[] macs = ["VoiceOver", "VO-", "⌘", "Command-", "Control-click", "Option "];

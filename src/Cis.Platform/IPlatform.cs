@@ -224,17 +224,17 @@ public interface IPlatform
 
     /// <summary>
     /// The menus along the top of the screen while the app is in front; null where the platform has no such bar: phones,
-    /// and where the app's menu bar belongs in its windows (<see cref="MenuBarInWindows"/>).
+    /// and where the app's menu bar belongs in its windows (<see cref="MenusInWindows"/>).
     /// </summary>
     INativeMenuBar? MenuBar { get; }
 
     /// <summary>
-    /// Whether the app's menu bar shows in each of its windows, along their tops, drawn by the app (Windows): the
-    /// platform draws none itself (<see cref="MenuBar"/> is null), and its own keys for one (Alt and F10, which on Windows
-    /// would open the window's system menu otherwise) reach the views' handlers. False where the system shows the menu
-    /// bar (macOS) and where there is none (phones).
+    /// How the app's menu bar shows in each of its windows, drawn by the app: a row of titles (Windows) or one button in
+    /// the title bar (Linux). The platform draws none itself then (<see cref="MenuBar"/> is null), and its own keys for one
+    /// (Alt and F10, which on Windows would open the window's system menu otherwise) reach the views' handlers.
+    /// <see cref="WindowMenuStyle.None"/> where the system shows the menu bar (macOS) and where there is none (phones).
     /// </summary>
-    bool MenuBarInWindows { get; }
+    WindowMenuStyle MenusInWindows { get; }
 
     /// <summary>The app's icon where the system shows the running app (the Dock on macOS), and what it shows on it; null where there is none.</summary>
     IAppTile? AppTile { get; }

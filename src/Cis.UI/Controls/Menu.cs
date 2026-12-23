@@ -130,12 +130,13 @@ public class Menu : Element, IEnumerable<Element>
     /// <summary>
     /// Shows the menu below <paramref name="anchor"/>, as <see cref="Open"/> does, with <paramref name="keeper"/> keeping
     /// focus to the app while it is open (<see cref="Popup.FocusKeeper"/>): a menu of a window's menu bar, which leaves
-    /// focus where it was, as Windows' menus do. Pressed up against the anchor, as a menu bar's menus hang from its row.
+    /// focus where it was, as Windows' menus do. Pressed up against the anchor, as a menu bar's menus hang from its row,
+    /// and level with its start or its end (<paramref name="alignment"/>).
     /// </summary>
-    internal Popup OpenKeepingFocus(Element anchor, Element? keeper, bool highlightFirst)
+    internal Popup OpenKeepingFocus(Element anchor, Element? keeper, bool highlightFirst, PopupAlignment alignment = PopupAlignment.Start)
     {
         if (anchor.Window is not { IsOpen: true } window) throw new InvalidOperationException("A menu opens beside an element in an open window.");
-        var popup = window.ShowPopup(this, anchor, PopupPlacement.Below, takesFocus: true, lightDismiss: true, gap: 1);
+        var popup = window.ShowPopup(this, anchor, PopupPlacement.Below, takesFocus: true, lightDismiss: true, alignment: alignment, gap: 1);
         popup.FocusKeeper = keeper;
         return Opened(popup, highlightFirst, highlight: null);
     }

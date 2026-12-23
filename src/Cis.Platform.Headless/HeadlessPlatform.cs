@@ -338,11 +338,11 @@ public sealed record HeadlessOptions
     public bool HasMenuBar { get; init; } = true;
 
     /// <summary>
-    /// Whether the app's menu bar shows in its windows, drawn by the app, as on Windows
-    /// (<see cref="IPlatform.MenuBarInWindows"/>); with it, the platform has no menu bar of its own
+    /// How the app's menu bar shows in its windows, drawn by the app: as on Windows or on Linux
+    /// (<see cref="IPlatform.MenusInWindows"/>); with either, the platform has no menu bar of its own
     /// (<see cref="HasMenuBar"/> must be false).
     /// </summary>
-    public bool MenuBarInWindows { get; init; }
+    public WindowMenuStyle MenusInWindows { get; init; }
 
     /// <summary>Whether the platform shows the app's icon while it runs (<see cref="IPlatform.AppTile"/>).</summary>
     public bool HasAppTile { get; init; } = true;
@@ -425,8 +425,8 @@ public sealed partial class HeadlessPlatform : IPlatform
         Dispatcher = new Dispatcher(WakeUp, _clock);
         _context = new DispatcherSynchronizationContext(Dispatcher);
         _runPending = () => Dispatcher.RunPending();
-        if (Options.MenuBarInWindows && Options.HasMenuBar)
-            throw new ArgumentException("The app's menu bar shows in its windows or along the top of the screen, not both: give HasMenuBar = false with MenuBarInWindows.", nameof(options));
+        if (Options.MenusInWindows != WindowMenuStyle.None && Options.HasMenuBar)
+            throw new ArgumentException("The app's menu bar shows in its windows or along the top of the screen, not both: give HasMenuBar = false with MenusInWindows.", nameof(options));
         if (Options.HasMenuBar) MenuBar = new HeadlessMenuBar(this);
         if (Options.HasAppTile) AppTile = new HeadlessAppTile(this);
         if (Options.NotificationsAvailable) Notifications = new HeadlessNotifications(this);
@@ -493,7 +493,7 @@ public sealed partial class HeadlessPlatform : IPlatform
     INativeMenuBar? IPlatform.MenuBar => MenuBar;
 
     /// <inheritdoc/>
-    public bool MenuBarInWindows => Options.MenuBarInWindows;
+    public WindowMenuStyle MenusInWindows => Options.MenusInWindows;
 
     /// <summary>The app's icon, kept in memory; null without <see cref="HeadlessOptions.HasAppTile"/>.</summary>
     public HeadlessAppTile? AppTile { get; }

@@ -43,7 +43,8 @@ public static class TodoWindow
             ReminderPane.Build(view, column: 1);
             // On Windows, the app's menus in the strip along the top of the sidebar, where the title bar is: some of its
             // commands (printing, exporting again, Quick Add from anywhere, today in the notification area) are only
-            // there. Where the menu bar is the system's (macOS), it is hidden and takes no room.
+            // there. Where the window has them in a button beside its own (Linux) or the menu bar is the system's
+            // (macOS), it is hidden and takes no room.
             AppMenuBar(column: 0, verticalAlignment: Alignment.Start, height: Bind(() => window.SafeArea.Top), margin: new Thickness(4, 0, 0, 0));
         });
     }

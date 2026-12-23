@@ -258,8 +258,8 @@ public sealed partial class MacPlatform : IPlatform
     public INativeMenuBar? MenuBar => _menuBar;
 
     /// <inheritdoc/>
-    /// <remarks>False: the system shows the app's menus along the top of the screen (<see cref="MenuBar"/>).</remarks>
-    public bool MenuBarInWindows => false;
+    /// <remarks>None: the system shows the app's menus along the top of the screen (<see cref="MenuBar"/>).</remarks>
+    public WindowMenuStyle MenusInWindows => WindowMenuStyle.None;
 
     /// <inheritdoc/>
     public IAppTile? AppTile => _appTile;

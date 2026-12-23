@@ -19,18 +19,30 @@ public partial class Window
 
     /// <summary>
     /// Whether the window draws the app's menu bar (<see cref="Application.MenuBar"/>) of itself, where the platform
-    /// puts the menus in the windows rather than along the top of the screen (<see cref="IPlatform.MenuBarInWindows"/>:
-    /// Windows). <see cref="MenuBarVisibility.Automatic"/>, as at first, draws it as a row under the system's title bar
-    /// (<see cref="TitleBarStyle.Standard"/>), as a Windows app's main window has it, and not in a window whose title bar
-    /// is overlaid: its app draws the top of the window itself, and puts the menu bar there itself, with
-    /// <see cref="Markup.AppMenuBar"/>, if it wants one. Nor where the content has a menu bar placed already. The app's
-    /// commands' shortcuts work either way, the menu bar drawn or not. Followed as it changes.
+    /// puts the menus in the windows rather than along the top of the screen (<see cref="IPlatform.MenusInWindows"/>).
+    /// <see cref="MenuBarVisibility.Automatic"/>, as at first, draws it as the platform's apps have it. The app's commands'
+    /// shortcuts work either way, the menu bar drawn or not. Followed as it changes.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// On Windows (<see cref="WindowMenuStyle.Titles"/>), that is a row of titles under the system's title bar
+    /// (<see cref="TitleBarStyle.Standard"/>), as a Windows app's main window has it, and none in a window whose title bar
+    /// is overlaid: its app draws the top of the window itself, and puts the menu bar there itself, with
+    /// <see cref="Markup.AppMenuBar"/>, if it wants one. Nor where the content has a menu bar placed already.
+    /// </para>
+    /// <para>
+    /// On Linux (<see cref="WindowMenuStyle.Button"/>), it is one button just before the window's buttons, the title bar
+    /// overlaid or not, whether the content places a menu bar or not (which hides then); an app with something of its own
+    /// there hides it, and places it elsewhere. Where there is no strip to put it in (the system draws the title bar, or
+    /// the window is full screen), it is at the end of a row along the top; where the system draws the title bar, only
+    /// while the content places none.
+    /// </para>
+    /// <para>
     /// Only standard windows of the app's own draw it: windows that belong to another (<see cref="Owner"/>: a dialog, a
     /// palette, an inspector), panels, windows over other apps, borderless windows and windows without a title bar
     /// (<see cref="TitleBarStyle.None"/>) never do, whatever this says. On macOS, the menu bar is the system's, along the
     /// top of the screen, and windows draw none.
+    /// </para>
     /// </remarks>
     public MenuBarVisibility MenuBarVisibility
     {
@@ -42,14 +54,23 @@ public partial class Window
         }
     }
 
+    /// <summary>How the platform's apps have their menus in their windows, while the window is open.</summary>
+    private WindowMenuStyle MenuStyle => _platform?.MenusInWindows ?? WindowMenuStyle.None;
+
+    /// <summary>
+    /// Light or dark where what is under the title bar's strip is the other of the two than the window's theme
+    /// (<see cref="Appearance"/>); null where it is the theme's.
+    /// </summary>
+    internal ColorScheme? StripAppearance => Appearance is { } scheme && scheme != Theme.ColorScheme ? scheme : null;
+
     /// <summary>
     /// Whether the window may draw the app's menu bar at all, in its chrome or where its content places it: the platform
     /// puts menus in the windows, and this is a standard window of the app of its own with a title bar of the system's
-    /// (overlaid or not), as Windows apps carry their menus in their main windows. Windows that belong to another
+    /// (overlaid or not), as apps carry their menus in their main windows. Windows that belong to another
     /// (<see cref="Owner"/>), panels, windows over other apps, popups, borderless windows and windows without a title
     /// bar (<see cref="TitleBarStyle.None"/>) draw none.
     /// </summary>
-    private bool MayShowMenuBar => _platform is { MenuBarInWindows: true } && Kind == WindowKind.Standard && Owner is null && !Borderless
+    private bool MayShowMenuBar => MenuStyle != WindowMenuStyle.None && Kind == WindowKind.Standard && Owner is null && !Borderless
         && TitleBar != TitleBarStyle.None && Application is not null;
 
     /// <summary>
@@ -57,7 +78,15 @@ public partial class Window
     /// <see cref="AppMenuBar"/>), while it is open in an app that has one with a title to show and may draw it; null
     /// otherwise. Tracked.
     /// </summary>
-    internal MenuBarModel? DrawableMenuBar => _menuBarApplication.Value?.WindowMenuBar is { HasTitles: true } bar ? bar : null;
+    internal MenuBarModel? DrawableMenuBar => _menuBarApplication.Value?.WindowMenuBar is { HasMenus: true } bar ? bar : null;
+
+    /// <summary>
+    /// The app's menu bar as one placed in the content draws it (<see cref="AppMenuBar"/>), null where that shows none: a
+    /// row of titles shows wherever it is placed; the one button isn't shown twice, where the window's chrome has it.
+    /// Tracked.
+    /// </summary>
+    internal MenuBarModel? PlaceableMenuBar =>
+        DrawableMenuBar is { } bar && !(bar.Style == WindowMenuStyle.Button && DrawsOwnMenuBar) ? bar : null;
 
     /// <summary>
     /// Whether the window's chrome draws the menu bar, as <see cref="MenuBarVisibility"/> has it: tracked, so the chrome
@@ -67,24 +96,25 @@ public partial class Window
     {
         MenuBarVisibility.Visible => true,
         MenuBarVisibility.Hidden => false,
+        _ when MenuStyle == WindowMenuStyle.Button && (TitleBar == TitleBarStyle.Overlay || DrawsTitleBar) => true,
         _ => TitleBar == TitleBarStyle.Standard && _placedMenuBarCount.Value == 0,
     };
 
     /// <summary>The app's menu bar as the window's chrome draws it, while it draws one.</summary>
-    internal MenuBarStrip? MenuBarStrip => _chrome?.MenuBar;
+    internal WindowMenuBar? OwnMenuBar => _chrome?.MenuBar;
 
     /// <summary>
     /// The menu bar the keyboard reaches (Alt, F10, an access key): the one the window's chrome draws, else the first
     /// placed in the content that is shown; null where there is none.
     /// </summary>
-    internal MenuBarStrip? KeyboardMenuBar
+    internal WindowMenuBar? KeyboardMenuBar
     {
         get
         {
             if (_chrome?.MenuBar is { } own) return own;
             foreach (var placed in _placedMenuBars)
             {
-                if (placed.Strip is { } strip && IsShownInTree(strip)) return strip;
+                if (placed.Bar is { } bar && IsShownInTree(bar)) return bar;
             }
             return null;
         }
@@ -94,12 +124,12 @@ public partial class Window
     private bool HasMenuBars => _chrome?.MenuBar is not null || _placedMenuBars.Count > 0;
 
     /// <summary>Each menu bar the window has: its chrome's and those placed in its content, shown or not.</summary>
-    private void ForEachMenuBar<TState>(TState state, Action<MenuBarStrip, TState> action)
+    private void ForEachMenuBar<TState>(TState state, Action<WindowMenuBar, TState> action)
     {
         if (_chrome?.MenuBar is { } own) action(own, state);
         for (var i = 0; i < _placedMenuBars.Count; i++)
         {
-            if (_placedMenuBars[i].Strip is { } strip) action(strip, state);
+            if (_placedMenuBars[i].Bar is { } bar) action(bar, state);
         }
     }
 
@@ -112,7 +142,7 @@ public partial class Window
         if (_chrome?.MenuBar is { } own) taken = own.SwitchOnPress(hit);
         for (var i = 0; i < _placedMenuBars.Count && !taken; i++)
         {
-            if (_placedMenuBars[i].Strip is { } strip) taken = strip.SwitchOnPress(hit);
+            if (_placedMenuBars[i].Bar is { } bar) taken = bar.SwitchOnPress(hit);
         }
         return taken;
     }
@@ -133,15 +163,18 @@ public partial class Window
 
     /// <summary>
     /// The height of the row the app's menu bar takes along the top of the window, under the title bar's strip, where
-    /// the window's chrome draws the menu bar and the title bar isn't overlaid (with one, the menu bar is in its strip,
-    /// before the window's buttons): the content is laid out below it (<see cref="ContentArea"/>), and the sizes the
+    /// the window's chrome draws the menu bar and it isn't in the strip (<see cref="MenuBarInTitleBar"/>): the content is laid out below it (<see cref="ContentArea"/>), and the sizes the
     /// window asks of the platform (<see cref="InitialSize"/>, <see cref="MinSize"/>, <see cref="MaxSize"/>) are its
     /// content's, the row added. 0 without one.
     /// </summary>
     internal float MenuBarBand => _menuBarBand;
 
-    /// <summary>Whether the menu bar goes in the overlaid title bar's strip rather than a row of its own.</summary>
-    private bool MenuBarInTitleBar => TitleBar == TitleBarStyle.Overlay && !Borderless && (_view is null || _metrics.SafeArea.Top > 0);
+    /// <summary>
+    /// Whether the menu bar goes in the title bar's strip rather than a row of its own: in one overlaid; and the one
+    /// button in one the window draws itself too, which has no room for titles beside the window's.
+    /// </summary>
+    private bool MenuBarInTitleBar => !Borderless && (TitleBar == TitleBarStyle.Overlay || (DrawsTitleBar && MenuStyle == WindowMenuStyle.Button))
+        && (_view is null || _metrics.SafeArea.Top > 0);
 
     /// <summary>The height of the menu bar's row as things are now (whole device pixels, rounded up), not tracked.</summary>
     private float CurrentMenuBarBand()
@@ -149,10 +182,10 @@ public partial class Window
         if (MenuBarInTitleBar) return 0;
         var drawn = _chrome is { } chrome
             ? chrome.MenuBar is not null
-            : MayShowMenuBar && Reactive.Reactive.Untracked(() => DrawsOwnMenuBar && Application?.WindowMenuBar is { HasTitles: true });
+            : MayShowMenuBar && Reactive.Reactive.Untracked(() => DrawsOwnMenuBar && Application?.WindowMenuBar is { HasMenus: true });
         if (!drawn) return 0;
         var scale = LayoutScale;
-        return MathF.Ceiling(UI.MenuBarStrip.BandHeight(_theme.Peek(), _textScale.Peek()) * scale) / scale;
+        return MathF.Ceiling(UI.WindowMenuBar.BandHeight(_theme.Peek(), _textScale.Peek()) * scale) / scale;
     }
 
     /// <summary>The menu bar's row may have come, gone or changed height: the content's area follows, and the sizes asked of the platform.</summary>

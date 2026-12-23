@@ -658,7 +658,7 @@ public partial class Window
 
     /// <summary>
     /// Whether the Edit menu's <paramref name="command"/> does something for what has focus now, for an Edit menu the
-    /// window draws (<see cref="MenuBarStrip"/>): the text being edited, as its options allow and as it is (Cut and Copy
+    /// window draws (<see cref="WindowMenuBar"/>): the text being edited, as its options allow and as it is (Cut and Copy
     /// with a selection, Paste with a clipboard, Select All with text); else the focused element, asked as the system's
     /// Edit menu asks it (<see cref="Element.OnEditCommand"/>).
     /// </summary>
@@ -736,7 +736,7 @@ public partial class Window
             ForEachMenuBar(0, static (bar, _) => bar.OnWindowDeactivated());
         }
         _viewFocused = focused;
-        _chrome?.TitleBar?.UpdateActive();
+        _chrome?.UpdateActive();
         UpdateToastTimers();
         // The anchor holding focus has it, to the app, as much as the element in its popup does.
         if (_focusHolder is { } holder)
