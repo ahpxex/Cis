@@ -127,6 +127,7 @@ internal sealed partial class WindowScript(InputDevices devices) : IApplication,
         await PrimarySelection();
         await DragAndDrop(view);
         await Resizing(view);
+        await WindowTraits(view);
         await OutputScale(view);
         await OwnFrame();
         await OwnedWindows();
