@@ -25,7 +25,7 @@ public sealed class SettingsApp(Preferences preferences, PreferencesStorage? sto
     public Preferences Preferences => preferences;
 
     /// <summary>The section shown; kept outside the window's content, so it stays when hot reload builds it again.</summary>
-    public Signal<Section> Section { get; } = new(Settings.Section.General);
+    public Signal<Section> Section { get; } = new(Cis.Settings.Section.General);
 
     protected override void OnStarted()
     {
