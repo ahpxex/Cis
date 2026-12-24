@@ -464,6 +464,12 @@ public interface IPlatform
     IDefaultApps DefaultApps { get; }
 
     /// <summary>
+    /// The computer's printers, and printing on one without the system's dialog; null where an app can't (in a sandbox on
+    /// Linux, where the desktop's dialog is the only way, or without the printing system). Called on the UI thread.
+    /// </summary>
+    IPrinters? Printers { get; }
+
+    /// <summary>
     /// Moves the file or folder at <paramref name="path"/> into the trash (the Recycle Bin on Windows), from where the
     /// user can put it back, renamed there if the trash holds one of the same name. The move happens off the UI thread;
     /// the task completes in work posted to the UI dispatcher.

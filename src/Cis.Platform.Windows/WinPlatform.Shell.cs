@@ -40,6 +40,7 @@ public sealed partial class WinPlatform
     private WinShellWorker? _shellWorker;
     private WinFileImages? _fileImages;
     private WinDefaultApps? _defaultApps;
+    private WinPrinters? _printers;
 
     private WinShellWorker ShellWorker() => _shellWorker ??= new WinShellWorker();
 
@@ -62,6 +63,10 @@ public sealed partial class WinPlatform
         WinSystemRun.ThisExecutable(), WinSystemRun.RegisteringExecutable() is not null, static target => target.IsScheme
             ? DeclaredUrlSchemes.Contains(target.Name)
             : WinDocumentTypes.Declared(AppContext.GetData, Identity.Name).Any(type => type.Extensions.Contains(target.Name)));
+
+    /// <inheritdoc/>
+    /// <remarks>The print spooler's (<see cref="WinPrinters"/>).</remarks>
+    public IPrinters? Printers => _printers ??= new WinPrinters(Dispatcher);
 
     private static void CheckFullPath(string path)
     {

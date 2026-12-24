@@ -18,6 +18,7 @@ public sealed partial class HeadlessPlatform
     private HeadlessMedia? _media;
     private HeadlessFileImages? _fileImages;
     private HeadlessDefaultApps? _defaultApps;
+    private HeadlessPrinters? _printers;
 
     /// <summary>The files and folders the app showed in the file manager (<see cref="IPlatform.RevealFile"/>), in order.</summary>
     public IReadOnlyList<string> RevealedFiles => _revealedFiles;
@@ -62,6 +63,11 @@ public sealed partial class HeadlessPlatform
     public HeadlessDefaultApps DefaultApps => _defaultApps ??= new HeadlessDefaultApps(this);
 
     IDefaultApps IPlatform.DefaultApps => DefaultApps;
+
+    /// <summary>The computer's printers, for the test to install; null without <see cref="HeadlessOptions.HasPrinters"/>.</summary>
+    public HeadlessPrinters? Printers => Options.HasPrinters ? _printers ??= new HeadlessPrinters(this) : null;
+
+    IPrinters? IPlatform.Printers => Printers;
 
     /// <inheritdoc/>
     /// <remarks>

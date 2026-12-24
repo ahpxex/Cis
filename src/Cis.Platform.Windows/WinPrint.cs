@@ -128,18 +128,19 @@ internal sealed unsafe partial class WinPrint
     }
 
     /// <summary>For the tests: <see cref="PrintWithoutDialog"/>, the job's output to memory: the PDF <see cref="PdfPrinter"/> wrote.</summary>
-    internal static (PrintResult Result, byte[] Output, int? Told) PrintToMemory(PrintRequest request, string title) =>
-        PrintWithoutDialog(request, title, toMemory: true);
+    internal static (PrintResult Result, byte[] Output, int? Told) PrintToMemory(PrintRequest request, string title, byte[]? settings = null) =>
+        PrintWithoutDialog(request, title, toMemory: true, settings);
 
     /// <summary>
     /// For the tests: prints all of <paramref name="request"/>'s document on <see cref="PdfPrinter"/> (never another
-    /// printer: a test can't reach the default one, which may be real) with its default settings and no print dialog,
+    /// printer: a test can't reach the default one, which may be real) with <paramref name="settings"/> (its defaults for
+    /// null) and no print dialog,
     /// on a thread of its own in the multithreaded apartment; the job's output to memory with
     /// <paramref name="toMemory"/>, otherwise to the printer's port, where the printer asks where to save it. What came
     /// of it, the output (a PDF), and how the job told it ended (<c>PrintDocumentPackageCompletion_*</c>), null where it
     /// told nothing.
     /// </summary>
-    internal static (PrintResult Result, byte[] Output, int? Told) PrintWithoutDialog(PrintRequest request, string title, bool toMemory)
+    internal static (PrintResult Result, byte[] Output, int? Told) PrintWithoutDialog(PrintRequest request, string title, bool toMemory, byte[]? settings = null)
     {
         (PrintResult, byte[], int?)? done = null;
         Exception? failure = null;
@@ -157,7 +158,7 @@ internal sealed unsafe partial class WinPrint
                     return;
                 }
                 if (toMemory) Com.ThrowIfFailed(Ole32.CreateStreamOnHGlobal(0, 1, &output), "CreateStreamOnHGlobal");
-                var result = Print(document, count, new Choice(PdfPrinter, null, null), title, request.Orientation, output, out var told);
+                var result = Print(document, count, new Choice(PdfPrinter, settings, null), title, request.Orientation, output, out var told);
                 done = (result, output is null ? [] : output->ReadAll(), told);
             }
             catch (Exception e)
@@ -441,37 +442,65 @@ internal sealed unsafe partial class WinPrint
     /// </summary>
     internal static (nint DevMode, nint DevNames) Preset(string printer, PrintOrientation orientation)
     {
+        if (SettingsFor(printer, orientation, null, PrintSides.PrinterDefault) is not { } settings) return (0, 0);
+        var devMode = Kernel32.GlobalAlloc(Kernel32.GMEM_MOVEABLE | Kernel32.GMEM_ZEROINIT, (nuint)settings.Length);
+        if (devMode == 0) return (0, 0);
+        settings.CopyTo(new Span<byte>(Kernel32.GlobalLock(devMode), settings.Length));
+        _ = Kernel32.GlobalUnlock(devMode);
+        return (devMode, DevNamesOf(printer));
+    }
+
+    /// <summary>
+    /// The settings (a <c>DEVMODEW</c>) <paramref name="printer"/> has by default, with the orientation, copies (whole,
+    /// one after another) and sides given, each left as it is where it isn't, as the printer's driver takes them: what it
+    /// can't do it leaves out. Null where the printer can't be reached.
+    /// </summary>
+    internal static byte[]? SettingsFor(string printer, PrintOrientation orientation, int? copies, PrintSides sides)
+    {
         nint handle;
-        if (Printing.OpenPrinterW(printer, &handle, null) == 0) return (0, 0);
-        nint devMode = 0;
-        byte[]? defaults = null;
+        if (Printing.OpenPrinterW(printer, &handle, null) == 0) return null;
         try
         {
             var size = Printing.DocumentPropertiesW(0, handle, printer, null, null, 0);
-            if (size < Printing.DevModeSize) return (0, 0);
-            defaults = new byte[size];
+            if (size < Printing.DevModeSize) return null;
+            var defaults = new byte[size];
+            var merged = new byte[size];
             fixed (byte* read = defaults)
+            fixed (byte* taken = merged)
             {
-                if (Printing.DocumentPropertiesW(0, handle, printer, read, null, Printing.DM_OUT_BUFFER) < 0) return (0, 0);
-                *(uint*)(read + Printing.DevModeFieldsOffset) |= Printing.DM_ORIENTATION;
-                *(short*)(read + Printing.DevModeOrientationOffset) = orientation == PrintOrientation.Landscape ? Printing.DMORIENT_LANDSCAPE : Printing.DMORIENT_PORTRAIT;
-                devMode = Kernel32.GlobalAlloc(Kernel32.GMEM_MOVEABLE | Kernel32.GMEM_ZEROINIT, (nuint)size);
-                if (devMode == 0) return (0, 0);
-                var merged = Kernel32.GlobalLock(devMode);
-                var hr = Printing.DocumentPropertiesW(0, handle, printer, merged, read, Printing.DM_IN_BUFFER | Printing.DM_OUT_BUFFER);
-                _ = Kernel32.GlobalUnlock(devMode);
-                if (hr < 0)
+                if (Printing.DocumentPropertiesW(0, handle, printer, read, null, Printing.DM_OUT_BUFFER) < 0) return null;
+                if (orientation != PrintOrientation.Automatic)
                 {
-                    _ = Kernel32.GlobalFree(devMode);
-                    return (0, 0);
+                    Set(read, Printing.DM_ORIENTATION, Printing.DevModeOrientationOffset,
+                        orientation == PrintOrientation.Landscape ? Printing.DMORIENT_LANDSCAPE : Printing.DMORIENT_PORTRAIT);
                 }
+                if (copies is { } count)
+                {
+                    Set(read, Printing.DM_COPIES, Printing.DevModeCopiesOffset, (short)count);
+                    Set(read, Printing.DM_COLLATE, Printing.DevModeCollateOffset, Printing.DMCOLLATE_TRUE);
+                }
+                if (sides != PrintSides.PrinterDefault)
+                {
+                    Set(read, Printing.DM_DUPLEX, Printing.DevModeDuplexOffset, sides switch
+                    {
+                        PrintSides.LongEdge => Printing.DMDUP_VERTICAL,
+                        PrintSides.ShortEdge => Printing.DMDUP_HORIZONTAL,
+                        _ => Printing.DMDUP_SIMPLEX,
+                    });
+                }
+                return Printing.DocumentPropertiesW(0, handle, printer, taken, read, Printing.DM_IN_BUFFER | Printing.DM_OUT_BUFFER) < 0 ? null : merged;
             }
         }
         finally
         {
             _ = Printing.ClosePrinter(handle);
         }
-        return (devMode, DevNamesOf(printer));
+
+        static void Set(byte* devMode, uint field, int offset, short value)
+        {
+            *(uint*)(devMode + Printing.DevModeFieldsOffset) |= field;
+            *(short*)(devMode + offset) = value;
+        }
     }
 
     /// <summary>A <c>DEVNAMES</c> naming <paramref name="printer"/> (its driver <c>winspool</c>, no port) in movable memory.</summary>

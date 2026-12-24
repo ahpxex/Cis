@@ -50,6 +50,9 @@ public sealed record HeadlessOptions
     /// <summary>Whether the system shows previews of files (<see cref="IFileImages.CanShowPreview"/>).</summary>
     public bool HasFilePreview { get; init; } = true;
 
+    /// <summary>Whether the app can print without the system's dialog (<see cref="IPlatform.Printers"/>).</summary>
+    public bool HasPrinters { get; init; } = true;
+
     /// <summary>Whether the system says which app opens what (<see cref="IDefaultApps.CanFind"/>).</summary>
     public bool FindsDefaultApps { get; init; } = true;
 

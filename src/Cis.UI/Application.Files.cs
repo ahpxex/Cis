@@ -5,7 +5,7 @@ using Cis.Reactive;
 namespace Cis.UI;
 
 // The app's files with the system: showing them in the file manager, opening them with the system's app, the trash,
-// and the documents the user opened lately.
+// the documents the user opened lately, and the printers.
 public partial class Application
 {
     private readonly Signal<IReadOnlyList<string>> _recentDocuments = new([], ReferenceEqualityComparer.Instance);
@@ -138,6 +138,14 @@ public partial class Application
     /// doesn't declare it, or isn't run as an app of its own.
     /// </exception>
     public Task<DefaultAppChange> MakeDefaultAppAsync(DefaultAppTarget target) => Launched.DefaultApps.MakeDefaultAsync(target);
+
+    /// <summary>
+    /// The computer's printers now, for the user to choose one the app then prints on by itself
+    /// (<see cref="Window.PrintAsync(PrintDocument, PrintJobOptions)"/>), keeping its <see cref="Printer.Id"/>; none where
+    /// there are none, or the system leaves printing to its dialog.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The app hasn't launched yet.</exception>
+    public Task<IReadOnlyList<Printer>> GetPrintersAsync() => Launched.Printers?.ListAsync() ?? Task.FromResult<IReadOnlyList<Printer>>([]);
 
     private IPlatform Launched => _platform ?? throw new InvalidOperationException("The app hasn't launched yet.");
 }

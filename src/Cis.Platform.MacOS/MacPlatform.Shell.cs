@@ -1,4 +1,5 @@
 using Cis.Interop.ObjC;
+using Cis.Platform.Printing;
 
 namespace Cis.Platform.MacOS;
 
@@ -23,6 +24,7 @@ public sealed unsafe partial class MacPlatform
     private bool _recentDocumentsChecked;
     private MacFileImages? _fileImages;
     private MacDefaultApps? _defaultApps;
+    private CupsPrinters? _printers;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -67,6 +69,14 @@ public sealed unsafe partial class MacPlatform
     /// <inheritdoc/>
     /// <remarks>Launch Services', through the workspace (<see cref="MacDefaultApps"/>).</remarks>
     public IDefaultApps DefaultApps => _defaultApps ??= new MacDefaultApps(this);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The printing system's (<see cref="CupsPrinters"/>). AppKit's print operation without its panel runs on the main
+    /// thread until the job is spooled, holding the windows; this doesn't. In a sandbox it takes the entitlement
+    /// <c>com.apple.security.print</c>, as the panel does.
+    /// </remarks>
+    public IPrinters? Printers => _printers ??= Cups.Load("/usr/lib/libcups.2.dylib") is { } cups ? new CupsPrinters(Dispatcher, cups) : null;
 
     /// <inheritdoc/>
     /// <remarks>

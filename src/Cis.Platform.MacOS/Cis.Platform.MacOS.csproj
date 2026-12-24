@@ -7,6 +7,11 @@
     <!-- macOS-only: see Properties/AssemblyInfo.cs ([assembly: SupportedOSPlatform("macos")]). -->
   </PropertyGroup>
 
+  <!-- The printing system macOS and Linux share, compiled into each: its library's functions are its only code of either. -->
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs" LinkBase="Printing" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Cis.Platform.MacOS.Tests" />
     <InternalsVisibleTo Include="Cis.Platform.MacOS.WindowTests" />

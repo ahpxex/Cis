@@ -32,7 +32,7 @@ public partial class Window
     private bool _preparingPrint;
 
     /// <summary>
-    /// Whether the window can print (<see cref="PrintAsync"/>): it is open, on a system that prints. Exporting a PDF
+    /// Whether the window can print (<see cref="PrintAsync(PrintDocument)"/>): it is open, on a system that prints. Exporting a PDF
     /// (<see cref="ExportPdfAsync"/>) needs no printing.
     /// </summary>
     public bool SupportsPrinting => _view?.SupportsPrinting ?? false;
@@ -81,6 +81,40 @@ public partial class Window
         if (!SupportsPrinting) return Task.FromResult(PrintResult.Failed("This system can't print."));
         var title = document.Title ?? Title;
         return PrintPagesAsync(dispatcher, document, PrintPages.Make(this, document), title.Length > 0 ? title : null);
+    }
+
+    /// <summary>Whether the window can print without the system's dialog (<see cref="PrintAsync(PrintDocument, PrintJobOptions)"/>): it is open, and the system lets an app.</summary>
+    public bool SupportsPrintingDirectly => _view is not null && _platform?.Printers is not null;
+
+    /// <summary>
+    /// Prints <paramref name="document"/> on a printer without asking the user: for labels, receipts and tickets, whose
+    /// printer they chose in the app once (<see cref="Application.GetPrintersAsync"/>). What a user prints now and then goes
+    /// through the system's panel (<see cref="PrintAsync(PrintDocument)"/>), where they see where it goes and can stop it.
+    /// </summary>
+    /// <param name="document">What to print; its pages are scaled to the printer's paper.</param>
+    /// <param name="options">On which printer, how many copies and on which sides.</param>
+    /// <returns>
+    /// What came of it, on the UI thread: printed once the job is in the printer's queue, or failed: there is no such
+    /// printer, its queue takes no jobs, or the system leaves printing to its dialog (<see cref="SupportsPrintingDirectly"/>).
+    /// The window closing meanwhile stops nothing.
+    /// </returns>
+    /// <exception cref="ArgumentException">The document has no room on its paper, or the options can't be printed.</exception>
+    /// <exception cref="InvalidOperationException">The window isn't open.</exception>
+    public Task<PrintResult> PrintAsync(PrintDocument document, PrintJobOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
+        var dispatcher = OpenDispatcher();
+        if (_platform?.Printers is not { } printers) return Task.FromResult(PrintResult.Failed("This system prints only through its dialog."));
+        var title = document.Title ?? Title;
+        return PrintDirectlyAsync(PrintPages.Make(this, document));
+
+        async Task<PrintResult> PrintDirectlyAsync(PrintPages pages)
+        {
+            var pdf = await PdfAsync(dispatcher, pages);
+            return await printers.PrintAsync(new PrintRequest { Document = pdf, Title = title.Length > 0 ? title : null, Orientation = document.Orientation }, options);
+        }
     }
 
     private async Task<PrintResult> PrintPagesAsync(Dispatcher dispatcher, PrintDocument document, PrintPages pages, string? title)

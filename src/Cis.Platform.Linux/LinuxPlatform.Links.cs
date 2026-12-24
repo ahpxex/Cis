@@ -1,4 +1,5 @@
 using Cis.Interop.Linux;
+using Cis.Platform.Printing;
 
 namespace Cis.Platform.Linux;
 
@@ -58,6 +59,8 @@ public sealed partial class LinuxPlatform
 
     private LinuxFileImages? _fileImages;
     private LinuxDefaultApps? _defaultApps;
+    private CupsPrinters? _printers;
+    private bool _looksForPrinters = true;
 
     /// <inheritdoc/>
     /// <remarks>The user's icon theme, and the thumbnails their file managers keep (<see cref="LinuxFileImages"/>).</remarks>
@@ -67,6 +70,18 @@ public sealed partial class LinuxPlatform
     /// <remarks>By the desktop's lists of MIME types' apps (<see cref="LinuxDefaultApps"/>).</remarks>
     public IDefaultApps DefaultApps => _defaultApps ??= new LinuxDefaultApps(Dispatcher, XdgDirectories.Current, LinuxApp.DesktopFileId,
         LinuxSystemRun.ThisExecutable() is not null, LinuxSandbox.IsSandboxed, name => DeclaredDocumentTypes.MimeTypeOf(name), FileImagesOfTheme);
+
+    /// <inheritdoc/>
+    /// <remarks>The printing system's (<see cref="CupsPrinters"/>), whose library the desktops' toolkits bring; a sandbox keeps an app from it.</remarks>
+    public IPrinters? Printers
+    {
+        get
+        {
+            if (_looksForPrinters && !LinuxSandbox.IsSandboxed && Cups.Load("libcups.so.2") is { } cups) _printers = new CupsPrinters(Dispatcher, cups);
+            _looksForPrinters = false;
+            return _printers;
+        }
+    }
 
     private LinuxFileImages FileImagesOfTheme => _fileImages ??= new LinuxFileImages(Dispatcher, XdgDirectories.Current,
         new LinuxIconTheme(XdgDirectories.Current, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), IconThemeName, name => DeclaredDocumentTypes.MimeTypeOf(name));
