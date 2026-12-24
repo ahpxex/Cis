@@ -164,6 +164,26 @@ public sealed partial class SoundTests
         }
     });
 
+    /// <summary>A connection is made to be handed over at once: PipeWire's own thread for it, just started, must end all the same.</summary>
+    [Fact]
+    public Task Connections_are_made_one_after_another_without_waiting_for_each_other() => WithPipeWireAsync(static pipeWire =>
+    {
+        var made = 0;
+        var worker = new Thread(() =>
+        {
+            for (; made < 2000; made++)
+            {
+                using var connection = PipeWire.Connect();
+                if (connection is null) return;
+            }
+        });
+        worker.IsBackground = true;
+        worker.Start();
+        Assert.True(worker.Join(6 * Waits.Timeout), $"Connection {made} never came.");
+        Assert.Equal(2000, made);
+        return Task.CompletedTask;
+    });
+
     private static unsafe string? NameOf(nint device) => GLib.TakeUtf8(GStreamer.gst_device_get_display_name(device));
 
     /// <summary>Runs <paramref name="test"/> with a PipeWire of its own that the process's GStreamer finds; skipped where none is installed.</summary>

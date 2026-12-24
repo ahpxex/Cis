@@ -60,7 +60,23 @@ internal static unsafe partial class PipeWire
     public static partial void pw_thread_loop_stop(nint loop);
 
     [LibraryImport(Library)]
-    public static partial nint pw_context_new(nint loop, nint properties, nuint userDataSize);
+    private static partial nint pw_context_new(nint loop, nint properties, nuint userDataSize);
+
+    /// <summary>Properties written as text, the caller's until they are given away.</summary>
+    [LibraryImport(Library)]
+    private static partial nint pw_properties_new_string(byte* text);
+
+    /// <summary>A context on <paramref name="loop"/>, which may be destroyed at any time; 0 where it can't be made.</summary>
+    /// <remarks>
+    /// Up to PipeWire 1.0 a context starts its data thread as it is made, and ends it by a flag it sets from the thread
+    /// that destroys the context as long as the data thread hasn't entered its loop. One that enters it in that moment
+    /// has read the flag already, waits for events that never come, and is waited for without end. A thread that is
+    /// cancelled, which <c>loop.cancel</c> asks for, ends wherever it is.
+    /// </remarks>
+    public static nint NewContext(nint loop)
+    {
+        fixed (byte* properties = "loop.cancel = true"u8) return pw_context_new(loop, pw_properties_new_string(properties), 0);
+    }
 
     [LibraryImport(Library)]
     public static partial void pw_context_destroy(nint context);
@@ -91,7 +107,7 @@ internal static unsafe partial class PipeWire
         // Its loop never runs: the client that connects, only to hand the connection over, never gets to say anything.
         var loop = pw_thread_loop_new(null, 0);
         if (loop == 0) return null;
-        var context = pw_context_new(pw_thread_loop_get_loop(loop), 0, 0);
+        var context = NewContext(pw_thread_loop_get_loop(loop));
         try
         {
             if (context == 0) return null;

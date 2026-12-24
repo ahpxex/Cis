@@ -111,7 +111,7 @@ internal sealed unsafe class PipeWireNodes : IDisposable
     private void Connect(SafeFileHandle socket)
     {
         fixed (byte* name = "Cis PipeWire"u8) _loop = Made(PipeWire.pw_thread_loop_new(name, 0));
-        _context = Made(PipeWire.pw_context_new(PipeWire.pw_thread_loop_get_loop(_loop), 0, 0));
+        _context = Made(PipeWire.NewContext(PipeWire.pw_thread_loop_get_loop(_loop)));
         var fd = (int)socket.DangerousGetHandle();
         socket.SetHandleAsInvalid();
         _core = (PipeWire.Interface*)Made((nint)PipeWire.pw_context_connect_fd(_context, fd, 0, 0));
