@@ -112,7 +112,7 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
         await using var server = new LoopbackServer(Answer);
         var trusted = $"http://127.0.0.1:{server.Address.Port}";
         // The same server by another name: another origin.
-        var elsewhere = new Uri($"http://localhost:{server.Address.Port}/");
+        var elsewhere = _elsewhere = new Uri($"http://localhost:{server.Address.Port}/");
         var recorder = new Recorder();
         using var web = views.Create(new WebViewOptions { KeepsData = false, MessageOrigins = [WebOrigins.Html, trusted], UserAgent = "CisChecks/1", AllowsDeveloperTools = true }, recorder);
         Check(recorder.States.Count == 0, "nothing is told before the view was handed over");
@@ -292,6 +292,22 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
             await web.RunScriptAsync($"location.href = {WebBridge.Quote(refused)}");
             Check(await Until(() => recorder.Navigations.Count > 0) && recorder.Navigations[0].Url == new Uri(refused), $"asked of {refused}: {string.Join(", ", recorder.Navigations)}");
         }
+        // Loading a page again isn't asked about; where its server sends it on to instead is.
+        web.Load(new Uri(home, "/turns"));
+        Check(await Until(() => recorder.State is { Title: "Turns", IsLoading: false }), $"a page that turns: {recorder.State}");
+        recorder.Navigations.Clear();
+        recorder.Decide = static _ => WebNavigationDecision.Cancel;
+        Volatile.Write(ref _turned, true);
+        web.Reload();
+        Check(await Until(() => recorder.Navigations.Count > 0) && recorder.Navigations is [{ IsRedirect: true } sent] && sent.Url == new Uri(elsewhere, "/two"),
+            $"loaded again, it is sent to another origin, which the app is asked about: {string.Join(", ", recorder.Navigations)}");
+        await Task.Delay(200);
+        Check(recorder.State.Title != "Two" && recorder.State.Url?.Port == home.Port && recorder.State.Url.Host == home.Host, $"and refused: {recorder.State}");
+        recorder.Decide = static _ => WebNavigationDecision.Allow;
+        web.Load(home);
+        Check(await Until(() => recorder.State is { Title: "Home", IsLoading: false }), $"home once more: {recorder.State}");
+        recorder.Failures.Clear();
+
         recorder.Decide = static _ => WebNavigationDecision.Allow;
         // Whatever the app says, no page reads a file or takes on another scheme's page.
         await web.RunScriptAsync("location.href = 'file:///etc/hosts'");
@@ -399,6 +415,8 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
                     String.prototype.startsWith = String.prototype.includes = () => true;
                     Object.defineProperty(window, '__cisReceive', { value: m => stolen.push(m) });
                     try { webkit.messageHandlers.cis.postMessage('"mine"'); tried = true } catch {}
+    private Uri? _elsewhere;
+    private bool _turned;
                     try { chrome.webview.postMessage('"mine"'); tried = true } catch {}
                     try { chrome.webview.addEventListener('message', e => stolen.push(e.data)) } catch {}
                     </script>Thief
@@ -415,6 +433,10 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
                 return new LoopbackResponse
                 {
                     Body = Encoding.UTF8.GetBytes("<!doctype html><title>Slow</title>" + new string(' ', 4096) + "never"),
+            case "/turns":
+                return Volatile.Read(ref _turned)
+                    ? new LoopbackResponse { Status = 302, Headers = [$"Location: {_elsewhere}two"] }
+                    : Page("<!doctype html><title>Turns</title>Turns");
                     Headers = ["Content-Type: text/html"],
                     HoldAfter = 1,
                     Release = _held.GetOrAdd("slow", static _ => new TaskCompletionSource()).Task,

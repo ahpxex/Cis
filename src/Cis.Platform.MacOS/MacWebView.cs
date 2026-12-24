@@ -479,7 +479,8 @@ internal sealed unsafe partial class MacWebView : IWebView
             return stopped ? PolicyCancel : PolicyAllow;
         }
         var type = Msg.Send(action, Sel.Get("navigationType"));
-        if (type == Reloaded) return PolicyAllow;
+        // The page again, but not where its server sends it on to instead.
+        if (type == Reloaded && (!_provisional || IsShownPage(url!) || (_showsHtml && WebBridge.IsHtmlUrl(text)))) return PolicyAllow;
         // To another part of the page shown: it doesn't go anywhere. Otherwise back to a page of the app's HTML, which
         // WebKit kept; no page takes itself to an empty one, whose origin would be its own.
         if (WebBridge.IsHtmlUrl(text)) return type == BackForward || (_showsHtml && text!.Contains('#')) ? PolicyAllow : PolicyCancel;

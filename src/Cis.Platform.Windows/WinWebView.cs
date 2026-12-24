@@ -480,7 +480,8 @@ internal sealed unsafe partial class WinWebView : IWebView
                 return !stopped;
             }
         }
-        if (kind == WebView2.NavigationReload)
+        // The page again, but not where its server sends it on to instead.
+        if (kind == WebView2.NavigationReload && !redirected)
         {
             if (_showsHtml) _htmlNavigation = id;
             return true;
