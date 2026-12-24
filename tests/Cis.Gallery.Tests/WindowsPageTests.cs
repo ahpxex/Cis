@@ -60,6 +60,45 @@ public class WindowsPageTests
     }
 
     [Fact]
+    public void How_the_window_shows_is_asked_of_the_system_and_put_back_as_the_page_goes()
+    {
+        using var ui = Launch();
+        var view = ui.View;
+        ShowPage(ui);
+        void Switch(string label) => ui.GetByRole(AccessibilityRole.Switch, label).Click();
+        ui.GetByRole(AccessibilityRole.Slider, "Window opacity").Focus();
+        ui.Press(Key.Home);
+        Assert.Equal(0.3f, view.Opacity);
+        Switch("Keep its proportions");
+        Switch("Keep it out of captures");
+        Switch("On every desktop");
+        Switch("In the taskbar and Alt+Tab");
+        Switch("Its title bar buttons");
+        Assert.True(ui.Window.AspectRatio is not null && view.IsContentProtected && view.IsOnAllDesktops && !view.IsListed && !view.ShowsWindowButtons);
+        ui.GetByRole(AccessibilityRole.Button, "Kiosk Mode").Click();
+        Assert.True(view.IsKiosk);
+        Expect(ui.GetByRole(AccessibilityRole.Button, "Leave Kiosk Mode")).ToBeVisible();
+
+        ui.GetByRole(AccessibilityRole.ListItem, "Label").Click();
+        Assert.True(ui.Window.AspectRatio is null && !view.IsContentProtected && !view.IsOnAllDesktops && view.IsListed && view.ShowsWindowButtons && !view.IsKiosk);
+        Assert.Equal(1, view.Opacity);
+    }
+
+    [Fact]
+    public void What_the_system_doesnt_give_an_app_stays_as_it_was_and_the_page_says_so()
+    {
+        using var ui = AppSession.Launch(new GalleryApp(null),
+            new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions { Scale = 2, WindowTraits = HeadlessWindowTraits.None }) });
+        ShowPage(ui);
+        var protect = ui.GetByRole(AccessibilityRole.Switch, "Keep it out of captures");
+        protect.Click();
+        Expect(protect).Not.ToBeChecked();
+        var said = ui.GetByText("doesn't give an app that here: Keep it out of captures", LabelMatch.Contains);
+        said.ScrollIntoView();
+        Expect(said).ToBeVisible();
+    }
+
+    [Fact]
     public void Where_the_system_shows_no_file_or_unsaved_changes_with_a_window_the_page_says_so_instead_of_offering_them()
     {
         using var ui = AppSession.Launch(new GalleryApp(null),

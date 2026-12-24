@@ -517,6 +517,11 @@ audit
 screenshot path=${OUT}/gallery-windows.png
 click label=Resize role=CheckBox                     # back, before the walk resizes the window
 wait label=Resize role=CheckBox checked=true
+click "label=Keep its proportions" role=Switch reveal=true
+wait "label=Keep its proportions" role=Switch checked=true
+screenshot path=${OUT}/gallery-windows-shows.png
+click "label=Keep its proportions" role=Switch       # back, for the same reason
+wait "label=Keep its proportions" role=Switch checked=false
 
 click label=Drawing role=ListItem reveal=true
 click "label=Pause animation"
@@ -524,6 +529,12 @@ wait "label=Resume animation" role=Button
 screenshot path=${OUT}/gallery-drawing.png
 click "label=Resume animation"
 wait "label=Pause animation" role=Button
+
+click label=Pointer role=ListItem reveal=true
+audit
+screenshot path=${OUT}/gallery-pointer.png
+scroll label=Exposure role=TextField dy=0 reveal=true
+screenshot path=${OUT}/gallery-pointer-held.png
 
 click label=Animation role=ListItem reveal=true
 click "label=Move across"

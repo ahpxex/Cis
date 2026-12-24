@@ -86,6 +86,7 @@ public class RenderBudgetTests(ITestOutputHelper output)
         [GalleryPage.AskFirst] = 6,
         [GalleryPage.Windows] = 6,
         [GalleryPage.Drawing] = 19,
+        [GalleryPage.Cursor] = 7,
         [GalleryPage.Animation] = 6,
         [GalleryPage.DocumentReader] = 11,
     };
