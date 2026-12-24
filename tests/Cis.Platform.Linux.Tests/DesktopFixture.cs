@@ -31,6 +31,9 @@ internal sealed class DesktopFixture : IDisposable
     /// <summary>The responses to notifications told, with their tokens.</summary>
     public ConcurrentQueue<(NotificationResponse Response, string? Token)> Responses { get; } = new();
 
+    /// <summary>The notifications told as dismissed.</summary>
+    public ConcurrentQueue<string> Dismissed { get; } = new();
+
     /// <summary>The activation token the host hands out; null for none.</summary>
     public string? Token { get; set; }
 
@@ -58,6 +61,7 @@ internal sealed class DesktopFixture : IDisposable
             IsSandboxed = sandboxed,
             Logger = (what, e) => Logged.Enqueue((what, e)),
             NotificationResponded = (response, token) => Responses.Enqueue((response, token)),
+            NotificationDismissed = Dismissed.Enqueue,
             ActivationToken = () => Task.FromResult(Token),
             ActiveParentWindow = () => Task.FromResult("wayland:test-window"),
         };

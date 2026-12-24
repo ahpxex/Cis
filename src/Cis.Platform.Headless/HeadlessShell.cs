@@ -492,6 +492,7 @@ public sealed class HeadlessNotifications : INotifications
     public Task PostAsync(Notification notification)
     {
         ArgumentNullException.ThrowIfNull(notification);
+        notification.Validate();
         _platform.Dispatcher.VerifyAccess();
         if (Access != NotificationAccess.Granted) return Task.CompletedTask;
         PostCount++;
@@ -515,8 +516,7 @@ public sealed class HeadlessNotifications : INotifications
     /// <exception cref="InvalidOperationException">No notification with <paramref name="id"/> is posted, or it has no such button.</exception>
     public void Respond(string id, string? actionId = null)
     {
-        var notification = _posted.Find(n => n.Id == id)
-            ?? throw new InvalidOperationException($"No notification \"{id}\" is posted; posted: {string.Join(", ", _posted.Select(n => $"\"{n.Id}\""))}.");
+        var notification = Find(id);
         if (actionId is not null && !notification.Actions.Any(a => a.Id == actionId))
         {
             throw new InvalidOperationException($"Notification \"{id}\" has no button \"{actionId}\"; it has {string.Join(", ", notification.Actions.Select(a => $"\"{a.Id}\""))}.");
@@ -524,4 +524,29 @@ public sealed class HeadlessNotifications : INotifications
         _posted.Remove(notification);
         _platform.TellNotificationResponse(new NotificationResponse(id, actionId));
     }
+
+    /// <summary>
+    /// Types <paramref name="text"/> into a posted notification's field and sends it, as the user would: the system takes the
+    /// notification away, and the application is told. Null for a system without such fields, whose user pressed the
+    /// reply's button instead.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No notification with <paramref name="id"/> is posted, or it takes no reply.</exception>
+    public void Reply(string id, string? text)
+    {
+        var notification = Find(id);
+        if (notification.Reply is not { } reply) throw new InvalidOperationException($"Notification \"{id}\" takes no reply.");
+        _posted.Remove(notification);
+        _platform.TellNotificationResponse(new NotificationResponse(id, reply.Id, text));
+    }
+
+    /// <summary>Dismisses a posted notification as the user would, without responding: the system takes it away, and the application is told.</summary>
+    /// <exception cref="InvalidOperationException">No notification with <paramref name="id"/> is posted.</exception>
+    public void Dismiss(string id)
+    {
+        _posted.Remove(Find(id));
+        _platform.TellNotificationDismissed(id);
+    }
+
+    private Notification Find(string id) => _posted.Find(n => n.Id == id)
+        ?? throw new InvalidOperationException($"No notification \"{id}\" is posted; posted: {string.Join(", ", _posted.Select(n => $"\"{n.Id}\""))}.");
 }

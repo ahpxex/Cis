@@ -84,8 +84,20 @@ internal static unsafe partial class WinNotificationActivator
         {
             var arguments = invokedArgs is null ? null : new string(invokedArgs);
             // Arguments the app's toasts didn't carry (another program's activation of the class) answer nothing.
-            if (WinNotifications.ResponseOf(arguments) is { } response) responded(response);
+            if (WinNotifications.ResponseOf(arguments, Typed(data, count)) is { } response) responded(response);
             return 0;
+        }
+
+        /// <summary>What the toast's field held (<see cref="WinNotifications.ReplyInput"/>); null for a toast without one.</summary>
+        private static string? Typed(NOTIFICATION_USER_INPUT_DATA* data, uint count)
+        {
+            if (data is null) return null;
+            for (var i = 0u; i < count; i++)
+            {
+                if (data[i].Key is null || new string(data[i].Key) != WinNotifications.ReplyInput) continue;
+                return data[i].Value is null ? "" : new string(data[i].Value);
+            }
+            return null;
         }
     }
 

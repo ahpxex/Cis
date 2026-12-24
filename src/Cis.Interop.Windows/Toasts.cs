@@ -224,6 +224,25 @@ internal unsafe struct IToastNotificationFactory
 /// <summary>A toast (<c>IToastNotification</c>, its default interface); its tag and group are on <see cref="IToastNotification2"/>.</summary>
 internal unsafe struct IToastNotification
 {
+    /// <summary><c>TypedEventHandler&lt;ToastNotification, ToastDismissedEventArgs&gt;</c>, the handler <see cref="AddDismissed"/> takes.</summary>
+    public const string DismissedHandlerIid = "61C2402F-0ED0-5A18-AB69-59F4AA99A368";
+
+    /// <summary>Hears the toast go without being pressed (<see cref="DismissedHandlerIid"/>): why is its <see cref="IToastDismissedEventArgs"/>. Slot 9.</summary>
+    public int AddDismissed(void* handler, long* token) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IToastNotification*, void*, long*, int>)Com.Slot(ref this, 9))(Com.This(ref this), handler, token);
+}
+
+/// <summary>Why a toast went (<c>IToastDismissedEventArgs</c>).</summary>
+internal unsafe struct IToastDismissedEventArgs
+{
+    public static Guid Iid => new(0x3F89D935, 0xD9CB, 0x4538, 0xA0, 0xF0, 0xFF, 0xE7, 0x65, 0x99, 0x38, 0xF8);
+
+    /// <summary>The user closed it (<c>ToastDismissalReason.UserCanceled</c>), rather than the app hiding it (1) or its time running out (2).</summary>
+    public const int UserCanceled = 0;
+
+    /// <summary>Slot 6.</summary>
+    public int GetReason(int* reason) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IToastDismissedEventArgs*, int*, int>)Com.Slot(ref this, 6))(Com.This(ref this), reason);
 }
 
 /// <summary>A toast's tag and group, which say which it is (<c>IToastNotification2</c>).</summary>
@@ -246,6 +265,10 @@ internal unsafe struct IToastNotification2
     /// <summary>Slot 9: an HSTRING the caller deletes.</summary>
     public int GetGroup(nint* group) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<IToastNotification2*, nint*, int>)Com.Slot(ref this, 9))(Com.This(ref this), group);
+
+    /// <summary>Whether it goes to the notification center without a banner. Slot 10.</summary>
+    public int SetSuppressPopup(byte suppress) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IToastNotification2*, byte, int>)Com.Slot(ref this, 10))(Com.This(ref this), suppress);
 }
 
 /// <summary>Makes toasts shown at a time (<c>IScheduledToastNotificationFactory</c>).</summary>
@@ -279,6 +302,10 @@ internal unsafe struct IScheduledToastNotification2
     /// <summary>Slot 8; at most 63 characters.</summary>
     public int SetGroup(nint group) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<IScheduledToastNotification2*, nint, int>)Com.Slot(ref this, 8))(Com.This(ref this), group);
+
+    /// <summary>Whether it goes to the notification center without a banner. Slot 10.</summary>
+    public int SetSuppressPopup(byte suppress) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IScheduledToastNotification2*, byte, int>)Com.Slot(ref this, 10))(Com.This(ref this), suppress);
 }
 
 /// <summary>The toasts the notification center keeps (<c>IToastNotificationHistory</c>).</summary>

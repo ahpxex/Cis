@@ -545,6 +545,14 @@ public sealed partial class HeadlessPlatform : IPlatform
         application.OnNotificationResponse(response);
     }
 
+    /// <summary>Tells the application the user dismissed one of its notifications.</summary>
+    internal void TellNotificationDismissed(string id)
+    {
+        var application = Application;
+        using var app = EnterAppCode();
+        application.OnNotificationDismissed(id);
+    }
+
     /// <summary>An in-memory clipboard shared by the platform's views.</summary>
     public HeadlessClipboard Clipboard { get; } = new();
 

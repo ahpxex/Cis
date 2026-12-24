@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Security.Cryptography;
 using System.Text;
 using Cis.Interop.Windows;
@@ -21,6 +23,8 @@ namespace Cis.Platform.Windows;
 /// <para>
 /// The notification's id and the button's travel in the toast's arguments (<see cref="ArgumentsOf"/>), which Windows
 /// gives the app's activator when the user responds (<see cref="WinNotificationActivator"/>), even in a later run.
+/// That the user closed one is told only by the toast itself, so each shown at once is held until it is dismissed,
+/// removed or replaced (<see cref="_showing"/>); Windows has nothing to say of one cleared from the notification center.
 /// </para>
 /// <para>
 /// Windows never asks the user: the app's toasts show unless the user (or a policy) turned them off, so access is never
@@ -51,13 +55,18 @@ internal sealed unsafe class WinNotifications : INotifications
     private IToastNotificationFactory* _toastFactory;
     private IScheduledToastNotificationFactory* _scheduledFactory;
     private volatile string? _lastFailure;
+    // The toasts shown whose dismissal is still to hear, by tag: the worker's own, each a reference it holds.
+    private readonly Dictionary<string, nint> _showing = new(StringComparer.Ordinal);
+    private readonly Action<string>? _dismissed;
 
     /// <param name="appId">The app's user model id, whose toasts these are.</param>
     /// <param name="post">Runs an action on the UI thread, where the tasks complete.</param>
-    internal WinNotifications(string appId, Action<Action> post)
+    /// <param name="dismissed">Told on the UI thread the id of a notification the user closed.</param>
+    internal WinNotifications(string appId, Action<Action> post, Action<string>? dismissed = null)
     {
         _appId = appId;
         _post = post;
+        _dismissed = dismissed;
         _thread = new Thread(Work) { IsBackground = true, Name = "Cis notifications" };
         _thread.SetApartmentState(ApartmentState.MTA);
         _thread.Start();
@@ -78,15 +87,18 @@ internal sealed unsafe class WinNotifications : INotifications
     public Task PostAsync(Notification notification)
     {
         ArgumentNullException.ThrowIfNull(notification);
-        var xml = XmlOf(notification);
+        notification.Validate();
+        var xml = XmlOf(notification, HasUrgentToasts);
+        var id = notification.Id;
+        var quiet = notification.Urgency == NotificationUrgency.Low;
         var tag = TagOf(notification.Id);
         var at = notification.DeliverAt;
         return Run(() =>
         {
             RemoveTag(tag);
             // A time past (or about to be by the time the service has it) shows at once: the schedule refuses one past.
-            if (at is { } time && time > DateTimeOffset.Now.AddSeconds(1)) Schedule(xml, tag, time);
-            else Show(xml, tag);
+            if (at is { } time && time > DateTimeOffset.Now.AddSeconds(1)) Schedule(xml, tag, time, quiet);
+            else Show(xml, tag, id, quiet);
             return true;
         });
     }
@@ -140,44 +152,71 @@ internal sealed unsafe class WinNotifications : INotifications
     /// <summary>The tag of the toast of the notification <paramref name="id"/>: 16 hexadecimal digits of its SHA-256.</summary>
     internal static string TagOf(string id) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)), 0, 8);
 
+    /// <summary>Whether this Windows has urgent toasts, which show through Do Not Disturb where the user lets them (Windows 11 from build 22546).</summary>
+    private static bool HasUrgentToasts => Environment.OSVersion.Version.Build >= 22546;
+
+    /// <summary>The id of a toast's field, by which Windows gives what was typed in it.</summary>
+    internal const string ReplyInput = "reply";
+
+    /// <summary>The arguments of the button that sends what is typed in a notification's field: its own, marked as the answer's.</summary>
+    internal static string ReplyArgumentsOf(string id, NotificationReply reply) => ArgumentsOf(id, reply.Id) + "&r=1";
+
     /// <summary>The arguments a toast (or its button <paramref name="actionId"/>) gives the app's activator when the user presses it.</summary>
     internal static string ArgumentsOf(string id, string? actionId) =>
         actionId is null ? $"{ArgumentsPrefix}n={Uri.EscapeDataString(id)}" : $"{ArgumentsPrefix}n={Uri.EscapeDataString(id)}&a={Uri.EscapeDataString(actionId)}";
 
-    /// <summary>The response the arguments of one of the app's toasts say (<see cref="ArgumentsOf"/>); null for arguments that aren't such.</summary>
-    internal static NotificationResponse? ResponseOf(string? arguments)
+    /// <summary>
+    /// The response the arguments of one of the app's toasts say (<see cref="ArgumentsOf"/>); null for arguments that
+    /// aren't such. <paramref name="typed"/> is what the toast's field held, given with whichever button was pressed: it
+    /// is the response's text only for the one that sends it.
+    /// </summary>
+    internal static NotificationResponse? ResponseOf(string? arguments, string? typed = null)
     {
         if (arguments is null || !arguments.StartsWith(ArgumentsPrefix, StringComparison.Ordinal)) return null;
         string? id = null;
         string? action = null;
+        var replies = false;
         foreach (var part in arguments[ArgumentsPrefix.Length..].Split('&'))
         {
             if (part.StartsWith("n=", StringComparison.Ordinal)) id = Uri.UnescapeDataString(part[2..]);
             else if (part.StartsWith("a=", StringComparison.Ordinal)) action = Uri.UnescapeDataString(part[2..]);
+            else if (part == "r=1") replies = true;
             else return null;
         }
-        return string.IsNullOrEmpty(id) ? null : new NotificationResponse(id, action);
+        return string.IsNullOrEmpty(id) ? null : new NotificationResponse(id, action, replies ? typed ?? "" : null);
     }
 
     /// <summary>
     /// The toast of <paramref name="notification"/> as Windows reads it: the generic template's lines (title, subtitle,
-    /// body), its first <see cref="MaxActions"/> buttons (a destructive one in the system's critical style), and silence
-    /// unless it plays a sound, as a toast plays the default one otherwise.
+    /// body) and picture, its field with the button beside it that sends what is typed, its first buttons (a destructive
+    /// one in the system's critical style; <see cref="MaxActions"/> in all), and silence unless it plays a sound, as a
+    /// toast plays the default one otherwise. One of high urgency is urgent where <paramref name="hasUrgent"/> says Windows
+    /// has such.
     /// </summary>
-    internal static string XmlOf(Notification notification)
+    internal static string XmlOf(Notification notification, bool hasUrgent = false)
     {
-        var actions = notification.Actions.Take(MaxActions).ToList();
+        var reply = notification.Reply;
+        var actions = notification.Actions.Take(reply is null ? MaxActions : MaxActions - 1).ToList();
         var xml = new StringBuilder();
         xml.Append("<toast launch=\"").Append(Escape(ArgumentsOf(notification.Id, null))).Append('"');
         if (actions.Exists(a => a.IsDestructive)) xml.Append(" useButtonStyle=\"true\"");
+        if (hasUrgent && notification.Urgency == NotificationUrgency.High) xml.Append(" scenario=\"urgent\"");
         xml.Append("><visual><binding template=\"ToastGeneric\">");
         xml.Append("<text>").Append(Escape(notification.Title)).Append("</text>");
         if (notification.Subtitle.Length > 0) xml.Append("<text>").Append(Escape(notification.Subtitle)).Append("</text>");
         if (notification.Body.Length > 0) xml.Append("<text>").Append(Escape(notification.Body)).Append("</text>");
+        if (notification.ImagePath is { } image) xml.Append("<image src=\"").Append(Escape(new Uri(image).AbsoluteUri)).Append("\"/>");
         xml.Append("</binding></visual>");
-        if (actions.Count > 0)
+        if (actions.Count > 0 || reply is not null)
         {
             xml.Append("<actions>");
+            if (reply is not null)
+            {
+                xml.Append("<input id=\"").Append(ReplyInput).Append("\" type=\"text\"");
+                if (reply.Placeholder.Length > 0) xml.Append(" placeHolderContent=\"").Append(Escape(reply.Placeholder)).Append('"');
+                xml.Append("/><action content=\"").Append(Escape(reply.Title)).Append("\" arguments=\"")
+                    .Append(Escape(ReplyArgumentsOf(notification.Id, reply))).Append("\" activationType=\"foreground\" hint-inputId=\"").Append(ReplyInput).Append("\"/>");
+            }
             foreach (var action in actions)
             {
                 xml.Append("<action content=\"").Append(Escape(action.Title)).Append("\" arguments=\"")
@@ -187,7 +226,7 @@ internal sealed unsafe class WinNotifications : INotifications
             }
             xml.Append("</actions>");
         }
-        if (!notification.PlaysSound) xml.Append("<audio silent=\"true\"/>");
+        if (!notification.PlaysSound || notification.Urgency == NotificationUrgency.Low) xml.Append("<audio silent=\"true\"/>");
         return xml.Append("</toast>").ToString();
     }
 
@@ -276,6 +315,8 @@ internal sealed unsafe class WinNotifications : INotifications
         }
         finally
         {
+            foreach (var toast in _showing.Values) _ = ((IUnknown*)toast)->Release();
+            _showing.Clear();
             Com.Release(ref _notifier);
             Com.Release(ref _history);
             Com.Release(ref _history2);
@@ -364,7 +405,7 @@ internal sealed unsafe class WinNotifications : INotifications
         }
     }
 
-    private void Show(string xml, string tag)
+    private void Show(string xml, string tag, string id, bool quiet)
     {
         _toastFactory = _toastFactory is not null ? _toastFactory : Factory<IToastNotificationFactory>(ToastClass, IToastNotificationFactory.Iid);
         var document = Document(xml);
@@ -377,7 +418,11 @@ internal sealed unsafe class WinNotifications : INotifications
             Com.ThrowIfFailed(((IUnknown*)toast)->QueryInterface(&iid, (void**)&identity), "QueryInterface (IToastNotification2)");
             using (var tagText = new HString(tag)) Com.ThrowIfFailed(identity->SetTag(tagText.Handle), "IToastNotification2::put_Tag");
             using (var group = new HString(ToastGroup)) Com.ThrowIfFailed(identity->SetGroup(group.Handle), "IToastNotification2::put_Group");
+            if (quiet) Com.ThrowIfFailed(identity->SetSuppressPopup(1), "IToastNotification2::put_SuppressPopup");
+            if (_dismissed is not null) HearDismissed(toast, tag, id);
             Com.ThrowIfFailed(Notifier->Show(toast), "IToastNotifier::Show");
+            _ = ((IUnknown*)toast)->AddRef();
+            _showing[tag] = (nint)toast;
         }
         finally
         {
@@ -387,7 +432,39 @@ internal sealed unsafe class WinNotifications : INotifications
         }
     }
 
-    private void Schedule(string xml, string tag, DateTimeOffset at)
+    /// <summary>
+    /// Has <paramref name="toast"/> say when it goes: the user closing it is told, and however it goes, the worker lets it
+    /// go. Windows calls on a thread of its own.
+    /// </summary>
+    private void HearDismissed(IToastNotification* toast, string tag, string id)
+    {
+        var shown = (nint)toast;
+        var handler = ComObjects.InterfaceOf<IToastDismissedHandler>(new ToastDismissedHandler(byUser =>
+        {
+            _ = Enqueue(() =>
+            {
+                // Another may show under the tag by now.
+                if (_showing.TryGetValue(tag, out var showing) && showing == shown) LetGo(tag);
+            });
+            if (byUser) _post(() => _dismissed!(id));
+        }));
+        try
+        {
+            long token;
+            Com.ThrowIfFailed(toast->AddDismissed(handler, &token), "IToastNotification::add_Dismissed");
+        }
+        finally
+        {
+            _ = ((IUnknown*)handler)->Release();
+        }
+    }
+
+    private void LetGo(string tag)
+    {
+        if (_showing.Remove(tag, out var toast)) _ = ((IUnknown*)toast)->Release();
+    }
+
+    private void Schedule(string xml, string tag, DateTimeOffset at, bool quiet)
     {
         _scheduledFactory = _scheduledFactory is not null ? _scheduledFactory : Factory<IScheduledToastNotificationFactory>(ScheduledToastClass, IScheduledToastNotificationFactory.Iid);
         var document = Document(xml);
@@ -400,6 +477,7 @@ internal sealed unsafe class WinNotifications : INotifications
             Com.ThrowIfFailed(((IUnknown*)toast)->QueryInterface(&iid, (void**)&identity), "QueryInterface (IScheduledToastNotification2)");
             using (var tagText = new HString(tag)) Com.ThrowIfFailed(identity->SetTag(tagText.Handle), "IScheduledToastNotification2::put_Tag");
             using (var group = new HString(ToastGroup)) Com.ThrowIfFailed(identity->SetGroup(group.Handle), "IScheduledToastNotification2::put_Group");
+            if (quiet) Com.ThrowIfFailed(identity->SetSuppressPopup(1), "IScheduledToastNotification2::put_SuppressPopup");
             Com.ThrowIfFailed(Notifier->AddToSchedule(toast), "IToastNotifier::AddToSchedule");
         }
         finally
@@ -413,6 +491,7 @@ internal sealed unsafe class WinNotifications : INotifications
     /// <summary>Takes the app's toasts of <paramref name="tag"/> off the schedule and out of the notification center.</summary>
     private void RemoveTag(string tag)
     {
+        LetGo(tag);
         foreach (var (toast, scheduledTag) in Scheduled())
         {
             if (scheduledTag == tag) RemoveScheduled(toast);
@@ -496,5 +575,27 @@ internal sealed unsafe class WinNotifications : INotifications
             Com.Release(ref list);
         }
         return tags;
+    }
+}
+
+/// <summary>Hears a toast go (<c>TypedEventHandler&lt;ToastNotification, ToastDismissedEventArgs&gt;</c>, <see cref="IToastNotification.DismissedHandlerIid"/>).</summary>
+[GeneratedComInterface(ExceptionToUnmanagedMarshaller = typeof(ComCallFailure))]
+[Guid(IToastNotification.DismissedHandlerIid)]
+internal unsafe partial interface IToastDismissedHandler
+{
+    [PreserveSig]
+    int Invoke(void* sender, void* args);
+}
+
+/// <summary>Says a toast went, and whether the user closed it, on the thread the system tells it on.</summary>
+[GeneratedComClass]
+internal sealed unsafe partial class ToastDismissedHandler(Action<bool> dismissed) : IToastDismissedHandler, IAgileObject
+{
+    public int Invoke(void* sender, void* args)
+    {
+        var reason = -1;
+        if (args is not null) _ = ((IToastDismissedEventArgs*)args)->GetReason(&reason);
+        dismissed(reason == IToastDismissedEventArgs.UserCanceled);
+        return Ole32.NOERROR;
     }
 }

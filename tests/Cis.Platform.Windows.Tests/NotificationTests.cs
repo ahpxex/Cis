@@ -57,6 +57,37 @@ public sealed class NotificationTests : IDisposable
     }
 
     [Fact]
+    public void A_toast_has_its_picture_its_field_with_the_button_that_sends_it_and_its_urgency_where_windows_has_it()
+    {
+        var notification = new Notification("lunch", "Lunch?")
+        {
+            ImagePath = @"C:\Users\me\a picture.png",
+            Reply = new("answer", "Reply & send", "Your \"answer\""),
+            Actions = [new("no", "No")],
+            Urgency = NotificationUrgency.High,
+            PlaysSound = true,
+        };
+        var xml = XElement.Parse(WinNotifications.XmlOf(notification, hasUrgent: true));
+        Assert.Equal("urgent", (string?)xml.Attribute("scenario"));
+        Assert.Null(xml.Element("audio"));
+        Assert.Equal("file:///C:/Users/me/a%20picture.png", (string?)xml.Descendants("image").Single().Attribute("src"));
+        var input = xml.Element("actions")!.Elements().First();
+        Assert.Equal(("input", "text", "Your \"answer\""), (input.Name.LocalName, (string?)input.Attribute("type"), (string?)input.Attribute("placeHolderContent")));
+        var buttons = xml.Element("actions")!.Elements("action").ToList();
+        Assert.Equal(["Reply & send", "No"], buttons.Select(b => (string?)b.Attribute("content")));
+        Assert.Equal((string?)input.Attribute("id"), (string?)buttons[0].Attribute("hint-inputId"));
+
+        // Windows gives the field with whichever button was pressed: it is the answer only with the one that sends it.
+        Assert.Equal(new NotificationResponse("lunch", "answer", "At one"), WinNotifications.ResponseOf((string?)buttons[0].Attribute("arguments"), "At one"));
+        Assert.Equal(new NotificationResponse("lunch", "no"), WinNotifications.ResponseOf((string?)buttons[1].Attribute("arguments"), "At one"));
+
+        Assert.Null(XElement.Parse(WinNotifications.XmlOf(notification)).Attribute("scenario"));
+        var low = XElement.Parse(WinNotifications.XmlOf(notification with { Urgency = NotificationUrgency.Low }, hasUrgent: true));
+        Assert.Null(low.Attribute("scenario"));
+        Assert.Equal("true", (string?)low.Element("audio")!.Attribute("silent"));
+    }
+
+    [Fact]
     public void A_toast_shows_at_most_five_buttons_and_drops_characters_xml_cant_hold()
     {
         var actions = Enumerable.Range(1, 7).Select(i => new NotificationAction($"a{i}", $"Action {i}")).ToList();

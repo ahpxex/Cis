@@ -947,6 +947,10 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     {
     }
 
+    public void OnNotificationDismissed(string notificationId)
+    {
+    }
+
     public void OnOpenFiles(IReadOnlyList<PickedFile> files) => _opened.Add([.. files.Select(f => f.Path!)]);
 
     public void OnOpenUrls(IReadOnlyList<Uri> urls) => _opened.Add([.. urls.Select(url => "link " + url.AbsoluteUri)]);

@@ -336,6 +336,10 @@ public sealed partial class MacPlatform : IPlatform
         _dispatcher?.Post(() => TellOnceLaunched(() => _application.OnNotificationResponse(response)));
     }
 
+    /// <summary>The user dismissed one of the app's notifications: told as a response is.</summary>
+    internal void PostNotificationDismissed(string id) =>
+        _dispatcher?.Post(() => TellOnceLaunched(() => _application.OnNotificationDismissed(id)));
+
     /// <summary>
     /// The system asks the app to open <paramref name="urls"/> (an <c>NSArray</c> of <c>NSURL</c>; on the main thread,
     /// before AppKit finishes launching when they launched the app): their files, then the links of the schemes the

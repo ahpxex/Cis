@@ -59,6 +59,8 @@ internal sealed class SingleInstanceApplication(IApplication app, IInstanceHold 
 
     public void OnNotificationResponse(NotificationResponse response) => app.OnNotificationResponse(response);
 
+    public void OnNotificationDismissed(string notificationId) => app.OnNotificationDismissed(notificationId);
+
     public void OnOpenFiles(IReadOnlyList<PickedFile> files) => app.OnOpenFiles(files);
 
     public void OnOpenUrls(IReadOnlyList<Uri> urls) => app.OnOpenUrls(urls);

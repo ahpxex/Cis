@@ -35,9 +35,11 @@ public sealed class NotificationCenter
     /// Posts <paramref name="notification"/>, replacing one posted with the same id: shown at once or at its
     /// <see cref="Notification.DeliverAt"/>, while the user lets the app post them; nothing where it can't.
     /// </summary>
+    /// <exception cref="ArgumentException">It isn't one the systems can show (<see cref="Notification.Validate"/>).</exception>
     public Task PostAsync(Notification notification)
     {
         ArgumentNullException.ThrowIfNull(notification);
+        notification.Validate();
         return Platform?.PostAsync(notification) ?? Task.CompletedTask;
     }
 

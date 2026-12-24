@@ -18,8 +18,12 @@ namespace Cis.Platform.MacOS;
 /// app is in front too (as a banner, in the list, with their sound), as the app posted them to be seen.
 /// </para>
 /// <para>
-/// Buttons are offered through categories, which the center keeps for the whole app: each set of buttons a
-/// notification has is a category named after it, registered the first time a notification has it.
+/// Buttons and the reply field are offered through categories, which the center keeps for the whole app: each set of
+/// them a notification has is a category named after it, registered the first time a notification has it. One without
+/// any has a category too, as the center tells of a dismissal only where the category asks for it.
+/// </para>
+/// <para>
+/// A picture is an attachment of a copy of the file: the center moves an attachment's file into its own store.
 /// </para>
 /// <para>
 /// The center answers on threads of its own: each answer is posted to the UI thread, where the task completes.
@@ -32,6 +36,11 @@ internal sealed unsafe class MacNotifications : INotifications
 
     // UNNotificationPresentationOptionSound, List, Banner.
     private const nuint PresentationOptions = (1 << 1) | (1 << 3) | (1 << 4);
+
+    // UNNotificationCategoryOptionCustomDismissAction: the delegate is told of a dismissal too.
+    private const nuint TellsDismissals = 1;
+
+    private const string DismissActionIdentifier = "com.apple.UNNotificationDismissActionIdentifier";
 
     private const string DefaultActionIdentifier = "com.apple.UNNotificationDefaultActionIdentifier";
 
@@ -125,6 +134,7 @@ internal sealed unsafe class MacNotifications : INotifications
     public Task PostAsync(Notification notification)
     {
         ArgumentNullException.ThrowIfNull(notification);
+        notification.Validate();
         Dispatcher.VerifyAccess();
         using var pool = AutoreleasePool.Push();
         var content = Msg.Send(Msg.Send(ObjCRuntime.GetClass("UNMutableNotificationContent"), Sel.Get("alloc")), Sel.Get("init"));
@@ -134,11 +144,15 @@ internal sealed unsafe class MacNotifications : INotifications
             if (notification.Subtitle.Length > 0) Msg.SendVoid(content, Sel.Get("setSubtitle:"), NSString.Create(notification.Subtitle));
             Msg.SendVoid(content, Sel.Get("setBody:"), NSString.Create(notification.Body));
             if (notification.Group.Length > 0) Msg.SendVoid(content, Sel.Get("setThreadIdentifier:"), NSString.Create(notification.Group));
-            if (notification.PlaysSound)
+            // UNNotificationInterruptionLevelPassive and TimeSensitive; active is a content's own.
+            if (notification.Urgency != NotificationUrgency.Normal)
+                Msg.SendVoid(content, Sel.Get("setInterruptionLevel:"), notification.Urgency == NotificationUrgency.Low ? 0 : 2);
+            if (notification.PlaysSound && notification.Urgency != NotificationUrgency.Low)
             {
                 Msg.SendVoid(content, Sel.Get("setSound:"), Msg.Send(ObjCRuntime.GetClass("UNNotificationSound"), Sel.Get("defaultSound")));
             }
-            if (notification.Actions.Count > 0) Msg.SendVoid(content, Sel.Get("setCategoryIdentifier:"), NSString.Create(CategoryFor(notification.Actions)));
+            Msg.SendVoid(content, Sel.Get("setCategoryIdentifier:"), NSString.Create(CategoryFor(notification.Actions, notification.Reply)));
+            var copy = notification.ImagePath is { } image ? AttachImage(content, image) : null;
             nint trigger = 0;
             if (notification.DeliverAt is { } at)
             {
@@ -153,7 +167,7 @@ internal sealed unsafe class MacNotifications : INotifications
             var request = Msg.Send(ObjCRuntime.GetClass("UNNotificationRequest"), Sel.Get("requestWithIdentifier:content:trigger:"),
                 NSString.Create(notification.Id), content, trigger);
             var pending = new Pending<bool>(Dispatcher);
-            var block = EscapingBlock.Create((nint)(delegate* unmanaged<nint, nint, void>)&Added, pending);
+            var block = EscapingBlock.Create((nint)(delegate* unmanaged<nint, nint, void>)&Added, new Adding(pending, copy));
             try
             {
                 Msg.SendVoid(_center, Sel.Get("addNotificationRequest:withCompletionHandler:"), request, block);
@@ -181,17 +195,73 @@ internal sealed unsafe class MacNotifications : INotifications
     }
 
     /// <summary>
-    /// The category offering <paramref name="actions"/>, named after them, registered with the center the first time:
-    /// every action brings the app forward (the app is told of it as it is of a press on the notification).
+    /// Attaches a copy of the picture at <paramref name="path"/> to <paramref name="content"/>; the copy's path, null when
+    /// there is no picture the center takes there (said in the log).
     /// </summary>
-    private string CategoryFor(IReadOnlyList<NotificationAction> actions)
+    private static string? AttachImage(nint content, string path)
+    {
+        // The center goes by the file's extension.
+        var copy = Path.Combine(Path.GetTempPath(), $"cis-notification-{Guid.NewGuid():N}{Path.GetExtension(path)}");
+        try
+        {
+            File.Copy(path, copy);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"cis: a notification's picture can't be read: {e.Message}");
+            return null;
+        }
+        nint error = 0;
+        var url = Msg.Send(ObjCRuntime.GetClass("NSURL"), Sel.Get("fileURLWithPath:"), NSString.Create(copy));
+        var attachment = ((delegate* unmanaged<nint, nint, nint, nint, nint, nint*, nint>)Msg.Handle)(ObjCRuntime.GetClass("UNNotificationAttachment"),
+            Sel.Get("attachmentWithIdentifier:URL:options:error:"), NSString.Create(""), url, 0, &error);
+        if (attachment == 0)
+        {
+            var why = error == 0 ? "" : NSString.ToManaged(Msg.Send(error, Sel.Get("localizedDescription")));
+            Console.Error.WriteLine($"cis: the system doesn't take a notification's picture (\"{path}\"): {why}");
+            DeleteCopy(copy);
+            return null;
+        }
+        Msg.SendVoid(content, Sel.Get("setAttachments:"), Msg.Send(ObjCRuntime.GetClass("NSArray"), Sel.Get("arrayWithObject:"), attachment));
+        return copy;
+    }
+
+    private static void DeleteCopy(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // In the temporary folder, which the system clears.
+        }
+    }
+
+    /// <summary>A request the center was given: what waits for its answer, and the copy of its picture, which the center moves away if it takes the request.</summary>
+    private sealed record Adding(Pending<bool> Pending, string? ImageCopy);
+
+    /// <summary>
+    /// The category offering <paramref name="reply"/> and <paramref name="actions"/>, named after them, registered with the
+    /// center the first time: every button brings the app forward (the app is told of it as it is of a press on the
+    /// notification), and an answer typed doesn't.
+    /// </summary>
+    private string CategoryFor(IReadOnlyList<NotificationAction> actions, NotificationReply? reply)
     {
         var name = new StringBuilder("cis");
         foreach (var action in actions) name.Append('|').Append(action.Id).Append('=').Append(action.Title).Append(action.IsDestructive ? "!" : "");
+        if (reply is not null) name.Append("|reply|").Append(reply.Id).Append('=').Append(reply.Title).Append('=').Append(reply.Placeholder);
         var key = name.ToString();
         if (_categories.ContainsKey(key)) return key;
         using var pool = AutoreleasePool.Push();
         var array = Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("array"));
+        if (reply is not null)
+        {
+            var field = ((delegate* unmanaged<nint, nint, nint, nint, nuint, nint, nint, nint>)Msg.Handle)(ObjCRuntime.GetClass("UNTextInputNotificationAction"),
+                Sel.Get("actionWithIdentifier:title:options:textInputButtonTitle:textInputPlaceholder:"),
+                NSString.Create(reply.Id), NSString.Create(reply.Title), 0, NSString.Create(reply.Title), NSString.Create(reply.Placeholder));
+            Msg.SendVoid(array, Sel.Get("addObject:"), field);
+        }
         foreach (var action in actions)
         {
             // UNNotificationActionOptionForeground, and Destructive.
@@ -202,7 +272,7 @@ internal sealed unsafe class MacNotifications : INotifications
         }
         var empty = Msg.Send(ObjCRuntime.GetClass("NSArray"), Sel.Get("array"));
         var category = ((delegate* unmanaged<nint, nint, nint, nint, nint, nuint, nint>)Msg.Handle)(ObjCRuntime.GetClass("UNNotificationCategory"),
-            Sel.Get("categoryWithIdentifier:actions:intentIdentifiers:options:"), NSString.Create(key), array, empty, 0);
+            Sel.Get("categoryWithIdentifier:actions:intentIdentifiers:options:"), NSString.Create(key), array, empty, TellsDismissals);
         _categories[key] = ObjCRuntime.objc_retain(category);
         var set = Msg.Send(ObjCRuntime.GetClass("NSMutableSet"), Sel.Get("set"));
         foreach (var registered in _categories.Values) Msg.SendVoid(set, Sel.Get("addObject:"), registered);
@@ -252,7 +322,8 @@ internal sealed unsafe class MacNotifications : INotifications
     {
         try
         {
-            var pending = (Pending<bool>)EscapingBlock.GetTarget(block);
+            var (pending, imageCopy) = (Adding)EscapingBlock.GetTarget(block);
+            if (imageCopy is not null) DeleteCopy(imageCopy);
             if (error == 0)
             {
                 pending.Complete(true);
@@ -295,7 +366,7 @@ internal sealed unsafe class MacNotifications : INotifications
         }
     }
 
-    /// <summary>The user pressed a notification of the app's, or one of its buttons: the app is told on the UI thread.</summary>
+    /// <summary>The user pressed a notification of the app's or one of its buttons, answered it, or dismissed it: the app is told on the UI thread.</summary>
     [UnmanagedCallersOnly]
     private static void DidReceive(nint self, nint cmd, nint center, nint response, nint completion)
     {
@@ -306,7 +377,16 @@ internal sealed unsafe class MacNotifications : INotifications
                 var request = Msg.Send(Msg.Send(response, Sel.Get("notification")), Sel.Get("request"));
                 var id = NSString.ToManaged(Msg.Send(request, Sel.Get("identifier")));
                 var action = NSString.ToManaged(Msg.Send(response, Sel.Get("actionIdentifier")));
-                notifications._platform.PostNotificationResponse(new NotificationResponse(id, action == DefaultActionIdentifier ? null : action));
+                if (action == DismissActionIdentifier)
+                {
+                    notifications._platform.PostNotificationDismissed(id);
+                }
+                else
+                {
+                    var text = Msg.SendBool(response, Sel.Get("isKindOfClass:"), ObjCRuntime.GetClass("UNTextInputNotificationResponse"))
+                        ? NSString.ToManaged(Msg.Send(response, Sel.Get("userText"))) : null;
+                    notifications._platform.PostNotificationResponse(new NotificationResponse(id, action == DefaultActionIdentifier ? null : action, text));
+                }
             }
         }
         catch (Exception ex)

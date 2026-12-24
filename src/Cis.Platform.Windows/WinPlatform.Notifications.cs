@@ -35,7 +35,7 @@ public sealed partial class WinPlatform
         {
             Console.Error.WriteLine($"cis: the app's notifications weren't registered: {e.Message}");
         }
-        _notifications = new WinNotifications(appId, _dispatcher!.Post);
+        _notifications = new WinNotifications(appId, _dispatcher!.Post, OnNotificationDismissed);
         _activator = WinNotificationActivator.Register(WinNotificationActivator.ClassIdOf(appId), OnNotificationResponse);
     }
 
@@ -65,6 +65,12 @@ public sealed partial class WinPlatform
         {
             if (!Failed && !_exited) _application.OnNotificationResponse(response);
         });
+    }
+
+    /// <summary>The user closed one of the toasts this run showed (posted work on the UI thread): told to the app, which launched before it could post one.</summary>
+    private void OnNotificationDismissed(string id)
+    {
+        if (!Failed && !_exited && _launched) _application.OnNotificationDismissed(id);
     }
 
     /// <summary>Tells the app the responses that came before it launched, in order.</summary>

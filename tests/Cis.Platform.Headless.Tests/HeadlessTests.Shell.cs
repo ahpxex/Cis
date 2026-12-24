@@ -150,6 +150,39 @@ public partial class HeadlessTests
     }
 
     [Fact]
+    public async Task A_notifications_reply_reaches_the_app_with_its_text_and_a_dismissal_with_its_id()
+    {
+        var app = new RecordingApplication();
+        var platform = new HeadlessPlatform(new HeadlessOptions { NotificationAccess = NotificationAccess.Granted });
+        platform.Launch(app);
+        var notifications = platform.Notifications!;
+        var asking = new Notification("n", "Lunch?") { Reply = new("answer", "Reply", "Your answer") };
+
+        await notifications.PostAsync(asking);
+        notifications.Reply("n", "Yes, at one");
+        // A system without a field: the button alone.
+        await notifications.PostAsync(asking);
+        notifications.Reply("n", null);
+        await notifications.PostAsync(new Notification("m", "No field"));
+        Assert.Throws<InvalidOperationException>(() => notifications.Reply("m", "What?"));
+        notifications.Dismiss("m");
+        Assert.Empty(notifications.Posted);
+        Assert.Throws<InvalidOperationException>(() => notifications.Dismiss("m"));
+
+        Assert.Equal(["notification n answer \"Yes, at one\"", "notification n answer", "dismissed m"], app.Calls.Where(c => c.StartsWith("notification", StringComparison.Ordinal) || c.StartsWith("dismissed", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task A_notification_no_system_can_show_is_refused_before_it_is_posted()
+    {
+        var notifications = new HeadlessPlatform(new HeadlessOptions { NotificationAccess = NotificationAccess.Granted }).Notifications!;
+        await Assert.ThrowsAsync<ArgumentException>(() => notifications.PostAsync(new Notification("n", "N") { ImagePath = "picture.png" }));
+        await Assert.ThrowsAsync<ArgumentException>(() => notifications.PostAsync(new Notification("n", "N") { Actions = [new("a", "A")], Reply = new("a", "Reply") }));
+        await Assert.ThrowsAsync<ArgumentException>(() => notifications.PostAsync(new Notification("n", "N") { Actions = [new("", "A")] }));
+        Assert.Empty(notifications.Posted);
+    }
+
+    [Fact]
     public void Links_of_the_schemes_the_app_declares_reach_it_once_it_launched_in_order_with_files()
     {
         var folder = Directory.CreateTempSubdirectory("cis-open-");

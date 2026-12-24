@@ -83,6 +83,18 @@ public interface IApplication
     void OnNotificationResponse(NotificationResponse response);
 
     /// <summary>
+    /// The user dismissed the app's notification <paramref name="notificationId"/> without responding to it: closed it, or
+    /// cleared it from the system's list. On the UI thread, after <see cref="OnLaunched"/>. Its banner going by itself, or the
+    /// app removing or replacing it, isn't told.
+    /// </summary>
+    /// <remarks>
+    /// Told on macOS; on Windows, for a notification this run posted to show at once, when its banner is closed (not when it
+    /// is cleared from the notification center later); on Linux by the desktop's notification server, not in a sandbox. So
+    /// treat it as a hint (not to remind again soon), never as the only way something ends.
+    /// </remarks>
+    void OnNotificationDismissed(string notificationId);
+
+    /// <summary>
     /// The system asked the app to open <paramref name="files"/>: on macOS, the user opened documents of a type the app
     /// declares (double-clicked them in the Finder, chose the app in Open With) or dropped them on its Dock icon; on
     /// Windows, the same in Explorer, which starts a run of the app for each file (with a single instance, that run hands

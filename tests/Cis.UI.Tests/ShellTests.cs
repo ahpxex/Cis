@@ -573,6 +573,25 @@ public class ShellTests
     }
 
     [Fact]
+    public async Task What_the_user_answers_in_a_notification_and_which_they_dismiss_reach_the_app()
+    {
+        var responses = new List<NotificationResponse>();
+        var dismissed = new List<string>();
+        var app = App();
+        app.NotificationResponded += responses.Add;
+        app.NotificationDismissed += dismissed.Add;
+        var platform = Launch(app, new HeadlessOptions { NotificationAccess = NotificationAccess.Granted });
+
+        await app.Notifications.PostAsync(new Notification("lunch", "Lunch?") { Reply = new("answer", "Reply"), Urgency = NotificationUrgency.High });
+        await app.Notifications.PostAsync(new Notification("later", "Stand up") { Urgency = NotificationUrgency.Low });
+        platform.Notifications!.Reply("lunch", "At one");
+        platform.Notifications.Dismiss("later");
+        Assert.Equal([new NotificationResponse("lunch", "answer", "At one")], responses);
+        Assert.Equal(["later"], dismissed);
+        await Assert.ThrowsAsync<ArgumentException>(() => app.Notifications.PostAsync(new Notification("x", "X") { ImagePath = "relative.png" }));
+    }
+
+    [Fact]
     public async Task Where_the_app_cant_post_notifications_they_read_as_denied_and_show_nothing()
     {
         var app = App();
