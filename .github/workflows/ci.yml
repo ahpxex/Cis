@@ -52,7 +52,8 @@ jobs:
           done
 
       # The packages as an app gets them, and an app's end-to-end tests written against them alone (no project
-      # references, no internals): what Cis and Cis.UI.Testing.Xunit carry must be enough to test an app.
+      # references, no internals): what Cis and Cis.UI.Testing.Xunit carry must be enough to test an app. And the apps
+      # dotnet new makes from Cis.Templates: built, tested, and made into a disk image by one command.
       - name: Pack
         run: dotnet pack Cis.slnx -c Release --no-build
 
@@ -76,7 +77,10 @@ jobs:
       # The same smoke run from the Gallery compiled ahead of time to a native executable, which must load only the
       # system's libraries.
       - name: Publish native
-        run: dotnet publish samples/Cis.Gallery -c Release -r osx-arm64
+        run: dotnet publish samples/Cis.Gallery -c Release -r osx-arm64 -p:CisPackages=true
+
+      - name: Check the disk image
+        run: hdiutil verify artifacts/publish/Cis.Gallery/packages/*.dmg
 
       - name: Native smoke run
         timeout-minutes: 3
@@ -164,8 +168,8 @@ jobs:
       - name: Publish native
         shell: bash
         run: |
-          dotnet publish samples/Cis.Counter -c Release -r win-x64
-          dotnet publish samples/Cis.Counter -c Release -r win-arm64
+          dotnet publish samples/Cis.Counter -c Release -r win-x64 -p:CisPackages=true
+          dotnet publish samples/Cis.Counter -c Release -r win-arm64 -p:CisPackages=true
           ls -l artifacts/publish/Cis.Counter/release_win-x64 artifacts/publish/Cis.Counter/release_win-arm64
 
       - name: Check the executables
@@ -173,6 +177,25 @@ jobs:
         env:
           CIS_WINDOWS_EXECUTABLES: ${{ github.workspace }}\artifacts\publish\Cis.Counter\release_win-x64\Cis.Counter.exe;${{ github.workspace }}\artifacts\publish\Cis.Counter\release_win-arm64\Cis.Counter.exe
         run: dotnet test tests/Cis.Counter.Tests -c Release -- --filter-method '*Windows_executables*' --minimum-expected-tests 1
+
+      # An installer runs from Downloads, where a file named as a system library may lie: the executable it is made of
+      # must have its libraries come from the system's folder (the linker's flags, read from the real thing).
+      - name: Check where the executable's libraries come from
+        shell: bash
+        env:
+          CIS_PUBLISHED_WINDOWS_APP: ${{ github.workspace }}\artifacts\publish\Cis.Counter\release_win-x64\Cis Counter\Cis.Counter.exe
+        run: dotnet test tests/Cis.PackageTool.Tests -c Release -- --filter-method '*published_executable*' --minimum-expected-tests 1
+
+      # The installer itself, silent, into a folder of the job's: it unpacks the app and says it did.
+      - name: Install
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem artifacts/publish/Cis.Counter/packages/*-x64-Setup.exe).FullName
+          $app = "$env:RUNNER_TEMP\Cis Counter"
+          $run = Start-Process $setup -ArgumentList '--silent', '--folder', "`"$app`"" -PassThru -Wait
+          if ($run.ExitCode -ne 0) { throw "The installer ended with $($run.ExitCode)." }
+          if (-not (Test-Path "$app\Cis.Counter.exe")) { throw "The app isn't in $app." }
 
   # The gallery's smoke run and short soak on Windows (Direct3D 11 on WARP), then its smoke run published with NativeAOT,
   # once on Direct3D 11 and once on the CPU renderer, as the macOS job runs them: a job of its own, so the soak runs with
@@ -463,7 +486,7 @@ jobs:
         run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --soak 3
 
       - name: Publish native
-        run: dotnet publish samples/Cis.Gallery -c Release -r linux-x64
+        run: dotnet publish samples/Cis.Gallery -c Release -r linux-x64 -p:CisPackages=true
 
       # The app's folder, as it ships: the executable, its description (cis-app.json, which its updates check), its
       # desktop entry and icon (share/), and no library beside it (the system's it loads from where they are installed).
@@ -485,6 +508,19 @@ jobs:
         env:
           CIS_RENDERER: software
         run: '"artifacts/publish/Cis.Gallery/release_linux-x64/Cis Gallery/Cis.Gallery" --smoke'
+
+      # The packages a user gets: the .deb installed with what it depends on, unchanged by it, run by its name and taken
+      # out whole; the .AppImage run as it is, unpacked rather than mounted (the runner has no FUSE).
+      - name: Install and run the packages
+        timeout-minutes: 5
+        run: |
+          packages="$PWD/artifacts/publish/Cis.Gallery/packages"
+          sudo apt-get install -y -q --no-install-recommends "$packages"/*.deb
+          dpkg --verify cis.gallery
+          Cis.Gallery --smoke
+          sudo apt-get remove -y -q cis.gallery
+          test ! -e /usr/lib/cis.gallery
+          APPIMAGE_EXTRACT_AND_RUN=1 "$packages"/*.AppImage --smoke
 
       - name: Keep the compositor's log
         if: failure()
