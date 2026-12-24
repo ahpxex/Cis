@@ -1336,7 +1336,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     private Action? _cancelDialog;
     private TaskCompletionSource<IReadOnlyList<PickedFile>>? _openFiles;
     private TaskCompletionSource<SaveDestination?>? _saveFile;
-    private TaskCompletionSource<PickedFolder?>? _openFolder;
+    private TaskCompletionSource<IReadOnlyList<PickedFolder>>? _openFolder;
 
     /// <summary>
     /// Whether a dialog of the view is up: <see cref="OpenFileRequest"/>, <see cref="SaveFileRequest"/>,
@@ -1358,7 +1358,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     public SaveFileOptions? SaveFileRequest { get; private set; }
 
     /// <summary>
-    /// The folder dialog up now (<see cref="IPlatformView.OpenFolderAsync"/>), or null: answer it with
+    /// The folder dialog up now (<see cref="IPlatformView.OpenFoldersAsync"/>), or null: answer it with
     /// <see cref="AnswerFolder"/> or <see cref="CancelDialog"/>.
     /// </summary>
     public OpenFolderOptions? OpenFolderRequest { get; private set; }
@@ -1382,10 +1382,10 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     }
 
     /// <inheritdoc/>
-    public Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options)
+    public Task<IReadOnlyList<PickedFolder>> OpenFoldersAsync(OpenFolderOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var result = BeginDialog<PickedFolder?>(null, () => OpenFolderRequest = options);
+        var result = BeginDialog<IReadOnlyList<PickedFolder>>([], () => OpenFolderRequest = options);
         _openFolder = result;
         return result.Task;
     }
@@ -1585,18 +1585,27 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     }
 
     /// <summary>
-    /// Chooses the folder at <paramref name="path"/> in the folder dialog up now, as the user would, and closes it; the
+    /// Chooses the folders at <paramref name="paths"/> in the folder dialog up now, as the user would, and closes it; the
     /// task completes in posted work, as for <see cref="AnswerOpenFiles(string[])"/>.
     /// </summary>
-    /// <param name="path">The full path of a folder that exists, as a real dialog only offers those.</param>
-    /// <exception cref="InvalidOperationException">No folder dialog is up, or the path is not a folder that exists.</exception>
-    public void AnswerFolder(string path)
+    /// <param name="paths">
+    /// The full paths of folders that exist, as a real dialog only offers those: one, or several where the dialog allows
+    /// them (<see cref="OpenFolderOptions.AllowMultiple"/>). To choose none, cancel (<see cref="CancelDialog"/>).
+    /// </param>
+    /// <exception cref="InvalidOperationException">No folder dialog is up, or a real one couldn't give this answer.</exception>
+    public void AnswerFolder(params string[] paths)
     {
-        ArgumentNullException.ThrowIfNull(path);
-        if (OpenFolderRequest is null) throw new InvalidOperationException(DialogMismatch("a folder dialog"));
-        if (!System.IO.Path.IsPathFullyQualified(path) || !Directory.Exists(path))
-            throw new InvalidOperationException($"\"{path}\" is not the full path of a folder: a folder dialog only offers folders that exist.");
-        EndDialog(_openFolder!, new PickedFolder(path));
+        ArgumentNullException.ThrowIfNull(paths);
+        var request = OpenFolderRequest ?? throw new InvalidOperationException(DialogMismatch("a folder dialog"));
+        if (paths.Length == 0) throw new InvalidOperationException("Choosing nothing is cancelling: call CancelDialog.");
+        if (paths.Length > 1 && !request.AllowMultiple)
+            throw new InvalidOperationException($"The dialog lets the user choose one folder, not {paths.Length} (AllowMultiple is false).");
+        foreach (var path in paths)
+        {
+            if (!System.IO.Path.IsPathFullyQualified(path) || !Directory.Exists(path))
+                throw new InvalidOperationException($"\"{path}\" is not the full path of a folder: a folder dialog only offers folders that exist.");
+        }
+        EndDialog(_openFolder!, Array.ConvertAll(paths, path => new PickedFolder(path)));
     }
 
     /// <summary>Cancels the dialog up now, as the user would: its task completes with nothing, as posted work.</summary>

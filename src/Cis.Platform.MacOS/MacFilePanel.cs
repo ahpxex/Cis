@@ -5,7 +5,7 @@ namespace Cis.Platform.MacOS;
 
 /// <summary>
 /// An <c>NSOpenPanel</c> or <c>NSSavePanel</c> shown as a sheet on a view's window, for the view's file dialogs
-/// (<see cref="IPlatformView.OpenFilesAsync"/>, <see cref="IPlatformView.OpenFolderAsync"/>,
+/// (<see cref="IPlatformView.OpenFilesAsync"/>, <see cref="IPlatformView.OpenFoldersAsync"/>,
 /// <see cref="IPlatformView.SaveFileAsync"/>): the window takes no input while it is up, the app's other windows still
 /// do, and nothing waits in a nested event loop.
 /// </summary>
@@ -54,14 +54,13 @@ internal abstract unsafe class MacFilePanel
         Msg.SendVoid(panel, Sel.Get("setCanChooseDirectories:"), false);
         Msg.SendVoid(panel, Sel.Get("setAllowsMultipleSelection:"), options.AllowMultiple);
         Msg.SendVoid(panel, Sel.Get("setResolvesAliases:"), true);
-        SetMessage(panel, options.Title);
-        SetStartFolder(panel, start);
+        Prepare(panel, options, start);
         if (contentTypes != 0) Msg.SendVoid(panel, Sel.Get("setAllowedContentTypes:"), contentTypes);
-        return Begin(new MacFilePanel<IReadOnlyList<PickedFile>>(platform, panel, [], p => FilesAt(Msg.Send(p, Sel.Get("URLs")))), window);
+        return Begin(new MacFilePanel<IReadOnlyList<PickedFile>>(platform, panel, [], p => PathsAt(Msg.Send(p, Sel.Get("URLs"))).ConvertAll(path => new PickedFile(path))), window);
     }
 
-    /// <summary>An open panel for one folder, in which the user may make one, shown as a sheet on <paramref name="window"/>.</summary>
-    public static MacFilePanel<PickedFolder?> ShowFolder(MacPlatform platform, nint window, OpenFolderOptions options)
+    /// <summary>An open panel for a folder (or several), in which the user may make one, shown as a sheet on <paramref name="window"/>.</summary>
+    public static MacFilePanel<IReadOnlyList<PickedFolder>> ShowFolders(MacPlatform platform, nint window, OpenFolderOptions options)
     {
         using var pool = AutoreleasePool.Push();
         var start = FolderUrl(options.StartFolder);
@@ -69,11 +68,10 @@ internal abstract unsafe class MacFilePanel
         Msg.SendVoid(panel, Sel.Get("setCanChooseFiles:"), false);
         Msg.SendVoid(panel, Sel.Get("setCanChooseDirectories:"), true);
         Msg.SendVoid(panel, Sel.Get("setCanCreateDirectories:"), true);
-        Msg.SendVoid(panel, Sel.Get("setAllowsMultipleSelection:"), false);
+        Msg.SendVoid(panel, Sel.Get("setAllowsMultipleSelection:"), options.AllowMultiple);
         Msg.SendVoid(panel, Sel.Get("setResolvesAliases:"), true);
-        SetMessage(panel, options.Title);
-        SetStartFolder(panel, start);
-        return Begin(new MacFilePanel<PickedFolder?>(platform, panel, null, p => PathOf(Msg.Send(Msg.Send(p, Sel.Get("URLs")), Sel.Get("firstObject"))) is { } path ? new PickedFolder(path) : null), window);
+        Prepare(panel, options, start);
+        return Begin(new MacFilePanel<IReadOnlyList<PickedFolder>>(platform, panel, [], p => PathsAt(Msg.Send(p, Sel.Get("URLs"))).ConvertAll(path => new PickedFolder(path))), window);
     }
 
     /// <summary>
@@ -87,17 +85,24 @@ internal abstract unsafe class MacFilePanel
         var start = FolderUrl(options.StartFolder);
         var panel = ObjCRuntime.objc_retain(Msg.Send(ObjCRuntime.GetClass("NSSavePanel"), Sel.Get("savePanel")));
         Msg.SendVoid(panel, Sel.Get("setCanCreateDirectories:"), true);
-        SetMessage(panel, options.Title);
-        SetStartFolder(panel, start);
+        Prepare(panel, options, start);
         if (contentTypes != 0) Msg.SendVoid(panel, Sel.Get("setAllowedContentTypes:"), contentTypes);
         if (options.SuggestedName.Length > 0) Msg.SendVoid(panel, Sel.Get("setNameFieldStringValue:"), NSString.Create(options.SuggestedName));
         return Begin(new MacFilePanel<SaveDestination?>(platform, panel, null, p => PathOf(Msg.Send(p, Sel.Get("URL"))) is { } path ? new SaveDestination(path) : null), window);
     }
 
-    // A sheet shows no title: the message, above the files, says what the panel is for.
-    private static void SetMessage(nint panel, string title)
+    /// <summary>
+    /// What every panel is told, before it shows: its service takes what is set later only when it pleases.
+    /// </summary>
+    /// <param name="folderUrl">The folder it starts in (<see cref="FolderUrl"/>), or 0.</param>
+    private static void Prepare(nint panel, FileDialogOptions options, nint folderUrl)
     {
-        if (title.Length > 0) Msg.SendVoid(panel, Sel.Get("setMessage:"), NSString.Create(title));
+        // A sheet shows no title: the message, above the files, says what the panel is for.
+        var message = options.Message.Length > 0 ? options.Message : options.Title;
+        if (message.Length > 0) Msg.SendVoid(panel, Sel.Get("setMessage:"), NSString.Create(message));
+        if (options.AcceptLabel.Length > 0) Msg.SendVoid(panel, Sel.Get("setPrompt:"), NSString.Create(options.AcceptLabel));
+        if (options.ShowsHiddenFiles) Msg.SendVoid(panel, Sel.Get("setShowsHiddenFiles:"), true);
+        if (folderUrl != 0) Msg.SendVoid(panel, Sel.Get("setDirectoryURL:"), folderUrl);
     }
 
     /// <summary>A file URL of <paramref name="folder"/> (autoreleased), or 0 for none.</summary>
@@ -107,12 +112,6 @@ internal abstract unsafe class MacFilePanel
         if (folder is null) return 0;
         if (!Path.IsPathFullyQualified(folder)) throw new ArgumentException($"The folder to start in, \"{folder}\", isn't a full path.");
         return Msg.Send(ObjCRuntime.GetClass("NSURL"), Sel.Get("fileURLWithPath:"), NSString.Create(folder));
-    }
-
-    // Before the panel shows: its service takes what is set later only when it pleases.
-    private static void SetStartFolder(nint panel, nint folderUrl)
-    {
-        if (folderUrl != 0) Msg.SendVoid(panel, Sel.Get("setDirectoryURL:"), folderUrl);
     }
 
     private static T Begin<T>(T sheet, nint window) where T : MacFilePanel
@@ -195,16 +194,16 @@ internal abstract unsafe class MacFilePanel
         }
     }
 
-    /// <summary>The files at <paramref name="urls"/>, an <c>NSArray</c> of <c>NSURL</c>s (or nil): each file URL's path.</summary>
-    internal static List<PickedFile> FilesAt(nint urls)
+    /// <summary>The paths of <paramref name="urls"/>, an <c>NSArray</c> of <c>NSURL</c>s (or nil): each file URL's.</summary>
+    internal static List<string> PathsAt(nint urls)
     {
         var count = urls == 0 ? 0 : Msg.Send(urls, Sel.Get("count"));
-        var files = new List<PickedFile>((int)count);
+        var paths = new List<string>((int)count);
         for (nint i = 0; i < count; i++)
         {
-            if (PathOf(Msg.Send(urls, Sel.Get("objectAtIndex:"), i)) is { } path) files.Add(new PickedFile(path));
+            if (PathOf(Msg.Send(urls, Sel.Get("objectAtIndex:"), i)) is { } path) paths.Add(path);
         }
-        return files;
+        return paths;
     }
 
     /// <summary>The path of <paramref name="url"/>, a file <c>NSURL</c> (its escapes decoded); null for nil or another URL.</summary>

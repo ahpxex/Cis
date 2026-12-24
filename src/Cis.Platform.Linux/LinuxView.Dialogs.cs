@@ -45,10 +45,10 @@ internal sealed partial class LinuxView
         return Show((host, parent, closing) => PortalFileChooser.SaveFileAsync(host, parent, options, closing));
     }
 
-    public Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options)
+    public Task<IReadOnlyList<PickedFolder>> OpenFoldersAsync(OpenFolderOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return Show((host, parent, closing) => PortalFileChooser.OpenFolderAsync(host, parent, options, closing));
+        return Show((host, parent, closing) => PortalFileChooser.OpenFoldersAsync(host, parent, options, closing));
     }
 
     /// <inheritdoc/>

@@ -630,9 +630,9 @@ public sealed class AppState : IDisposable
     }
 
     /// <summary>
-    /// Asks the user for a folder of books in <paramref name="window"/>, and adds every EPUB book in it and the folders in
-    /// it; done when they are, or the user cancelled. The books added show on the library's shelf; a folder with none
-    /// says so.
+    /// Asks the user for folders of books in <paramref name="window"/>, and adds every EPUB book in them and the folders in
+    /// them; done when they are, or the user cancelled. The books added show on the library's shelf; folders with none
+    /// say so.
     /// </summary>
     public Task AddFolder(Window window)
     {
@@ -641,13 +641,19 @@ public sealed class AppState : IDisposable
 
         async Task Pick(Window window)
         {
-            var folder = await window.OpenFolderAsync(new OpenFolderOptions { Title = "Add a Folder of Books" });
-            if (folder is null) return;
+            var folders = await window.OpenFoldersAsync(new OpenFolderOptions
+            {
+                Title = "Add a Folder of Books",
+                Message = "Every EPUB book in the folders you choose, and in the folders in them, is added to the library.",
+                AcceptLabel = "Add",
+                AllowMultiple = true,
+            });
+            if (folders.Count == 0) return;
             // Looking through a large folder takes a while: not on the UI thread.
-            var paths = await Task.Run(() => BooksIn(folder.Path));
+            var paths = await Task.Run(() => folders.SelectMany(folder => BooksIn(folder.Path)).Distinct().ToList());
             if (paths.Count == 0)
             {
-                Problem.Value = $"“{folder.Name}” has no EPUB books in it.";
+                Problem.Value = folders is [var only] ? $"“{only.Name}” has no EPUB books in it." : "The folders have no EPUB books in them.";
                 return;
             }
             Shelf.Value = Books.Shelf.Library;

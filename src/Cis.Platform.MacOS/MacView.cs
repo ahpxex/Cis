@@ -994,10 +994,10 @@ internal sealed partial class MacView : IPlatformView
         return ShowFilePanel(MacFilePanel.ShowSave(_platform, StartFilePanel(), options));
     }
 
-    public Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options)
+    public Task<IReadOnlyList<PickedFolder>> OpenFoldersAsync(OpenFolderOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return ShowFilePanel(MacFilePanel.ShowFolder(_platform, StartFilePanel(), options));
+        return ShowFilePanel(MacFilePanel.ShowFolders(_platform, StartFilePanel(), options));
     }
 
     // The alert attached to the window, while it is up.

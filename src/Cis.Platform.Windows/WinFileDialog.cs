@@ -7,7 +7,7 @@ namespace Cis.Platform.Windows;
 
 /// <summary>
 /// The system's file dialogs (the shell's Common Item Dialog), shown on a <see cref="WinDialog"/>'s thread: files to
-/// open, where to save one, a folder. Each is a file system path: virtual items (a phone's, a library's) are offered
+/// open, where to save one, folders. Each is a file system path: virtual items (a phone's, a library's) are offered
 /// only where they are files (<c>FOS_FORCEFILESYSTEM</c>).
 /// </summary>
 /// <remarks>
@@ -20,6 +20,10 @@ namespace Cis.Platform.Windows;
 /// None changes the process's current directory (<c>FOS_NOCHANGEDIR</c>), and Windows remembers where each was last by
 /// the app, as it does for every app, unless a start folder is given.
 /// </para>
+/// <para>
+/// A message (<see cref="FileDialogOptions.Message"/>) is text added under the files, beside what the dialog itself has
+/// there.
+/// </para>
 /// </remarks>
 internal static unsafe partial class WinFileDialog
 {
@@ -28,41 +32,15 @@ internal static unsafe partial class WinFileDialog
     {
         var flags = FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST | FOS_NOCHANGEDIR | (options.AllowMultiple ? FOS_ALLOWMULTISELECT : 0);
         using var picker = new Picker(CLSID_FileOpenDialog, IFileDialog.IID_IFileOpenDialog);
-        picker.Prepare(flags, options.Title, options.StartFolder, options.FileTypes, allTogether: true);
-        if (!picker.Show(dialog)) return [];
-        IShellItemArray* items = null;
-        Com.ThrowIfFailed(picker.Dialog->GetResults(&items), "IFileOpenDialog::GetResults");
-        try
-        {
-            uint count;
-            Com.ThrowIfFailed(items->GetCount(&count), "IShellItemArray::GetCount");
-            var files = new List<PickedFile>((int)count);
-            for (var i = 0u; i < count; i++)
-            {
-                IShellItem* item = null;
-                Com.ThrowIfFailed(items->GetItemAt(i, &item), "IShellItemArray::GetItemAt");
-                try
-                {
-                    if (item->FileSystemPath() is { } path) files.Add(new PickedFile(path));
-                }
-                finally
-                {
-                    Com.Release(ref item);
-                }
-            }
-            return files;
-        }
-        finally
-        {
-            Com.Release(ref items);
-        }
+        picker.Prepare(flags, options, options.FileTypes, allTogether: true);
+        return picker.Show(dialog) ? picker.Results().ConvertAll(path => new PickedFile(path)) : [];
     }
 
     /// <summary>Where the user chose to save; null when they cancelled.</summary>
     public static SaveDestination? Save(WinDialog dialog, SaveFileOptions options)
     {
         using var picker = new Picker(CLSID_FileSaveDialog, IFileDialog.IID_IFileSaveDialog);
-        picker.Prepare(FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_OVERWRITEPROMPT | FOS_NOCHANGEDIR, options.Title, options.StartFolder, options.FileTypes, allTogether: false);
+        picker.Prepare(FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_OVERWRITEPROMPT | FOS_NOCHANGEDIR, options, options.FileTypes, allTogether: false);
         if (options.SuggestedName.Length > 0)
         {
             fixed (char* name = options.SuggestedName) Com.ThrowIfFailed(picker.Dialog->SetFileName(name), "IFileDialog::SetFileName");
@@ -74,12 +52,13 @@ internal static unsafe partial class WinFileDialog
         return picker.Show(dialog) && picker.Result() is { } path ? new SaveDestination(path) : null;
     }
 
-    /// <summary>The folder the user chose; null when they cancelled.</summary>
-    public static PickedFolder? Folder(WinDialog dialog, OpenFolderOptions options)
+    /// <summary>The folders the user chose; none when they cancelled.</summary>
+    public static IReadOnlyList<PickedFolder> Folders(WinDialog dialog, OpenFolderOptions options)
     {
+        var flags = FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR | (options.AllowMultiple ? FOS_ALLOWMULTISELECT : 0);
         using var picker = new Picker(CLSID_FileOpenDialog, IFileDialog.IID_IFileOpenDialog);
-        picker.Prepare(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR, options.Title, options.StartFolder, [], allTogether: false);
-        return picker.Show(dialog) && picker.Result() is { } path ? new PickedFolder(path) : null;
+        picker.Prepare(flags, options, [], allTogether: false);
+        return picker.Show(dialog) ? picker.Results().ConvertAll(path => new PickedFolder(path)) : [];
     }
 
     /// <summary>
@@ -105,6 +84,9 @@ internal static unsafe partial class WinFileDialog
     /// <summary>A file dialog being shown, and the strings its kinds of file point at, freed with it.</summary>
     private sealed class Picker : IDisposable
     {
+        // The message's number among the controls added to the dialog, which has no other.
+        private const uint MessageId = 1;
+
         private readonly List<nint> _strings = [];
         private IFileDialog* _dialog;
 
@@ -117,16 +99,22 @@ internal static unsafe partial class WinFileDialog
 
         public IFileDialog* Dialog => _dialog;
 
-        public void Prepare(uint flags, string title, string? startFolder, IReadOnlyList<FileType> types, bool allTogether)
+        public void Prepare(uint flags, FileDialogOptions options, IReadOnlyList<FileType> types, bool allTogether)
         {
-            uint options;
-            Com.ThrowIfFailed(_dialog->GetOptions(&options), "IFileDialog::GetOptions");
-            Com.ThrowIfFailed(_dialog->SetOptions(options | flags), "IFileDialog::SetOptions");
-            if (title.Length > 0)
+            uint already;
+            Com.ThrowIfFailed(_dialog->GetOptions(&already), "IFileDialog::GetOptions");
+            Com.ThrowIfFailed(_dialog->SetOptions(already | flags | (options.ShowsHiddenFiles ? FOS_FORCESHOWHIDDEN : 0)), "IFileDialog::SetOptions");
+            if (options.Title.Length > 0)
             {
-                fixed (char* chars = title) Com.ThrowIfFailed(_dialog->SetTitle(chars), "IFileDialog::SetTitle");
+                fixed (char* chars = options.Title) Com.ThrowIfFailed(_dialog->SetTitle(chars), "IFileDialog::SetTitle");
             }
-            if (startFolder is not null) StartIn(startFolder);
+            if (options.AcceptLabel.Length > 0)
+            {
+                // An ampersand would mark the letter after it as the button's access key.
+                fixed (char* chars = options.AcceptLabel.Replace("&", "&&", StringComparison.Ordinal)) Com.ThrowIfFailed(_dialog->SetOkButtonLabel(chars), "IFileDialog::SetOkButtonLabel");
+            }
+            if (options.Message.Length > 0) AddMessage(options.Message);
+            if (options.StartFolder is { } startFolder) StartIn(startFolder);
             var filters = Filters(types, allTogether);
             if (filters.Count == 0) return;
             var specs = stackalloc COMDLG_FILTERSPEC[filters.Count];
@@ -136,6 +124,21 @@ internal static unsafe partial class WinFileDialog
             }
             Com.ThrowIfFailed(_dialog->SetFileTypes((uint)filters.Count, specs), "IFileDialog::SetFileTypes");
             Com.ThrowIfFailed(_dialog->SetFileTypeIndex(1), "IFileDialog::SetFileTypeIndex");
+        }
+
+        private void AddMessage(string message)
+        {
+            var iid = IFileDialogCustomize.IID;
+            IFileDialogCustomize* custom = null;
+            Com.ThrowIfFailed(((IUnknown*)_dialog)->QueryInterface(&iid, (void**)&custom), "IFileDialog::QueryInterface (IFileDialogCustomize)");
+            try
+            {
+                fixed (char* chars = message.Replace("&", "&&", StringComparison.Ordinal)) Com.ThrowIfFailed(custom->AddText(MessageId, chars), "IFileDialogCustomize::AddText");
+            }
+            finally
+            {
+                Com.Release(ref custom);
+            }
         }
 
         /// <summary>Starts the dialog in <paramref name="path"/>; one that isn't there (or can't be an item) leaves the system's choice.</summary>
@@ -175,7 +178,38 @@ internal static unsafe partial class WinFileDialog
             }
         }
 
-        /// <summary>The path chosen (the save dialog's, or the folder).</summary>
+        /// <summary>The paths of the open dialog's files or folders chosen, those the file system has.</summary>
+        public List<string> Results()
+        {
+            IShellItemArray* items = null;
+            Com.ThrowIfFailed(_dialog->GetResults(&items), "IFileOpenDialog::GetResults");
+            try
+            {
+                uint count;
+                Com.ThrowIfFailed(items->GetCount(&count), "IShellItemArray::GetCount");
+                var paths = new List<string>((int)count);
+                for (var i = 0u; i < count; i++)
+                {
+                    IShellItem* item = null;
+                    Com.ThrowIfFailed(items->GetItemAt(i, &item), "IShellItemArray::GetItemAt");
+                    try
+                    {
+                        if (item->FileSystemPath() is { } path) paths.Add(path);
+                    }
+                    finally
+                    {
+                        Com.Release(ref item);
+                    }
+                }
+                return paths;
+            }
+            finally
+            {
+                Com.Release(ref items);
+            }
+        }
+
+        /// <summary>The path chosen in the save dialog.</summary>
         public string? Result()
         {
             IShellItem* item = null;

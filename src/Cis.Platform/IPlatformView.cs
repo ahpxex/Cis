@@ -418,16 +418,16 @@ public interface IPlatformView : IDisposable
     Task<SaveDestination?> SaveFileAsync(SaveFileOptions options);
 
     /// <summary>
-    /// Asks the user for a folder, with the system's dialog for it, as <see cref="OpenFilesAsync"/> asks for files: the
-    /// user may make a new folder in it.
+    /// Asks the user for a folder (or several, <see cref="OpenFolderOptions.AllowMultiple"/>), with the system's dialog for
+    /// it, as <see cref="OpenFilesAsync"/> asks for files: the user may make a new folder in it.
     /// </summary>
     /// <remarks>
-    /// The task completes with the folder, or null when the user cancelled or the view closed meanwhile, in work posted to
-    /// the UI dispatcher. The view loses focus while the dialog is up, as for <see cref="OpenFilesAsync"/>.
+    /// The task completes with the folders chosen, none when the user cancelled or the view closed meanwhile, in work
+    /// posted to the UI dispatcher. The view loses focus while the dialog is up, as for <see cref="OpenFilesAsync"/>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">A dialog of this view is up already.</exception>
     /// <exception cref="ObjectDisposedException">The view is closed.</exception>
-    Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options);
+    Task<IReadOnlyList<PickedFolder>> OpenFoldersAsync(OpenFolderOptions options);
 
     /// <summary>
     /// Offers <paramref name="content"/> to the system's ways of sharing (Mail, Messages, AirDrop, Notes on macOS; the

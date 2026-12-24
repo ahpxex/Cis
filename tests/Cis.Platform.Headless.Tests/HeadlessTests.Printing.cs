@@ -49,7 +49,7 @@ public partial class HeadlessTests
 
         // Answering a panel that isn't up, or another dialog, is refused.
         Assert.Throws<InvalidOperationException>(view.AnswerPrint);
-        _ = view.OpenFolderAsync(new OpenFolderOptions());
+        _ = view.OpenFoldersAsync(new OpenFolderOptions());
         var refused = Assert.Throws<InvalidOperationException>(view.CancelPrint);
         Assert.Contains("folder dialog", refused.Message, StringComparison.Ordinal);
         view.CancelDialog();

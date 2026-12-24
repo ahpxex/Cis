@@ -988,16 +988,33 @@ public partial class Window : IViewHandler
 
     /// <summary>
     /// Asks the user for a folder, with the system's dialog attached to the window: the folder, or null when the user
-    /// cancelled or the window closed meanwhile.
+    /// cancelled or the window closed meanwhile. One folder, whatever <see cref="OpenFolderOptions.AllowMultiple"/> says:
+    /// <see cref="OpenFoldersAsync"/> gives several.
     /// </summary>
     /// <remarks>The window takes no input while the dialog is up, as for <see cref="OpenFilesAsync"/>.</remarks>
     /// <exception cref="InvalidOperationException">The window isn't open, or a file dialog of it is up already.</exception>
     public Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        var folders = OpenFoldersAsync(options with { AllowMultiple = false });
+        return First(folders);
+
+        static async Task<PickedFolder?> First(Task<IReadOnlyList<PickedFolder>> folders) => await folders is [var folder, ..] ? folder : null;
+    }
+
+    /// <summary>
+    /// Asks the user for folders, with the system's dialog attached to the window: those chosen (several where
+    /// <see cref="OpenFolderOptions.AllowMultiple"/> says so), or none when the user cancelled or the window closed
+    /// meanwhile.
+    /// </summary>
+    /// <remarks>The window takes no input while the dialog is up, as for <see cref="OpenFilesAsync"/>.</remarks>
+    /// <exception cref="InvalidOperationException">The window isn't open, or a file dialog of it is up already.</exception>
+    public Task<IReadOnlyList<PickedFolder>> OpenFoldersAsync(OpenFolderOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
         var view = _view ?? throw new InvalidOperationException("The window isn't open, so it can't show a dialog.");
         ThrowIfAlertDrawn();
-        return view.OpenFolderAsync(options);
+        return view.OpenFoldersAsync(options);
     }
 
     /// <summary>

@@ -573,6 +573,21 @@ public class WindowTests
             Assert.True(asked);
             Assert.Null(picked);
             Assert.Same(box, ui.Window.FocusedElement);
+
+            // One folder is one, whatever the options say of several; asked for several, all of them come.
+            var several = new OpenFolderOptions { AllowMultiple = true };
+            _ = ui.Window.OpenFolderAsync(several);
+            Assert.False(ui.View.OpenFolderRequest?.AllowMultiple);
+            ui.View.CancelDialog();
+            ui.Frames();
+            var inner = Directory.CreateDirectory(System.IO.Path.Combine(folder, "inner")).FullName;
+            IReadOnlyList<PickedFolder> folders = [];
+            async Task ChooseSeveral() => folders = await ui.Window.OpenFoldersAsync(several);
+            ui.Window.Dispatcher.Post(() => _ = ChooseSeveral());
+            ui.Frames();
+            ui.View.AnswerFolder(folder, inner);
+            ui.Frames();
+            Assert.Equal([folder, inner], folders.Select(f => f.Path));
         }
         finally
         {
@@ -581,6 +596,7 @@ public class WindowTests
 
         Assert.Throws<InvalidOperationException>(() => { _ = new Window().SaveFileAsync(new SaveFileOptions()); });
         Assert.Throws<InvalidOperationException>(() => { _ = new Window().OpenFolderAsync(new OpenFolderOptions()); });
+        Assert.Throws<InvalidOperationException>(() => { _ = new Window().OpenFoldersAsync(new OpenFolderOptions()); });
     }
 
     [Fact]

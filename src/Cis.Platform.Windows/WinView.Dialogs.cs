@@ -52,10 +52,10 @@ internal sealed partial class WinView
         return Show("Save dialog", WinFileDialog.Save, options, null);
     }
 
-    public Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options)
+    public Task<IReadOnlyList<PickedFolder>> OpenFoldersAsync(OpenFolderOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return Show("Folder dialog", WinFileDialog.Folder, options, null);
+        return Show<OpenFolderOptions, IReadOnlyList<PickedFolder>>("Folder dialog", WinFileDialog.Folders, options, []);
     }
 
     /// <inheritdoc/>
