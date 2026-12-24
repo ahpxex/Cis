@@ -1,6 +1,6 @@
-using Cis.Platform.WindowTests;
 using Cis.Platform.Windows;
 using Cis.Platform.Windows.WindowTests;
+using Cis.Platform.WindowTests;
 
 // Exit codes: 0 every check made passed (a line starting "NOT CHECKED:" names each that could not be made here); 1 a
 // check failed; 2 the backend threw; 3 stalled (a hang); 4 the window stayed hidden, so nothing could be checked.
