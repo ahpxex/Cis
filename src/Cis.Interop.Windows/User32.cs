@@ -160,6 +160,7 @@ internal static unsafe partial class User32
     public const uint WS_CHILD = 0x40000000;
     public const uint WS_MINIMIZE = 0x20000000;
     public const uint WS_VISIBLE = 0x10000000;
+    public const uint WS_DISABLED = 0x08000000;
     public const uint WS_CLIPCHILDREN = 0x02000000;
     public const uint WS_MAXIMIZE = 0x01000000;
     public const uint WS_CAPTION = 0x00C00000;

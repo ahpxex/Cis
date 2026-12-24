@@ -134,11 +134,7 @@ internal sealed partial class MacView : IPlatformView
             Msg.SendVoid(_window, Sel.Get("setTitleVisibility:"), NS.WindowTitleHidden);
             if (options.TitleBar == TitleBarStyle.None)
             {
-                foreach (var kind in (ReadOnlySpan<nint>)[NS.WindowCloseButton, NS.WindowMiniaturizeButton, NS.WindowZoomButton])
-                {
-                    var button = Msg.Send(_window, Sel.Get("standardWindowButton:"), kind);
-                    if (button != 0) Msg.SendVoid(button, Sel.Get("setHidden:"), true);
-                }
+                ShowWindowButtons(false);
             }
         }
         // A popup window goes where the app puts it: no press moves it.
@@ -169,6 +165,7 @@ internal sealed partial class MacView : IPlatformView
             Msg.SendVoid(_window, Sel.Get("setHidesOnDeactivate:"), _kind == WindowKind.Utility);
             if (_kind == WindowKind.NonActivating)
             {
+                _onAllDesktops = true;
                 var behavior = Msg.Send(_window, Sel.Get("collectionBehavior"));
                 Msg.SendVoid(_window, Sel.Get("setCollectionBehavior:"),
                     behavior | NS.WindowCollectionCanJoinAllSpaces | NS.WindowCollectionFullScreenAuxiliary);
@@ -445,11 +442,16 @@ internal sealed partial class MacView : IPlatformView
     {
         ObjectDisposedException.ThrowIf(_closed, this);
         // A panel or a window without a frame has no full screen of its own.
-        if (!HasStandardFrame) return false;
+        if (!HasStandardFrame || _kiosk) return false;
+        ChangeFullScreen(fullScreen);
+        return true;
+    }
+
+    private void ChangeFullScreen(bool fullScreen)
+    {
         _wantsFullScreen = fullScreen;
         // During a transition AppKit drops another; the one asked for now follows when it ends.
         if (!_inTransition && fullScreen != _fullScreen) ToggleFullScreen();
-        return true;
     }
 
     private void ToggleFullScreen()
@@ -482,7 +484,8 @@ internal sealed partial class MacView : IPlatformView
             case FullScreenStage.WillEnter or FullScreenStage.WillExit:
                 var entering = stage == FullScreenStage.WillEnter;
                 // Not asked for by this view: the user's, with the window's button or the system's menu item.
-                if (!_toggling) _wantsFullScreen = entering;
+                // Kiosk mode isn't the user's to leave: it goes back in as soon as it is out.
+                if (!_toggling) _wantsFullScreen = entering || _kiosk;
                 if (entering && !_fullScreen) _normalBounds = ContentBounds();
                 _inTransition = true;
                 break;
@@ -490,6 +493,7 @@ internal sealed partial class MacView : IPlatformView
                 _inTransition = false;
                 _fullScreen = stage == FullScreenStage.DidEnter;
                 UpdateFullScreenBehavior();
+                if (!_fullScreen) PlaceWindowButtons();
                 if (_ready) TellPlacement();
                 // Asked to go back meanwhile: now AppKit takes it.
                 if (!_closed && _wantsFullScreen != _fullScreen) ToggleFullScreen();
@@ -497,6 +501,7 @@ internal sealed partial class MacView : IPlatformView
             default:
                 _inTransition = false;
                 _wantsFullScreen = _fullScreen;
+                _kiosk &= _fullScreen;
                 UpdateFullScreenBehavior();
                 break;
         }
@@ -635,6 +640,7 @@ internal sealed partial class MacView : IPlatformView
         Msg.SendVoid(_window, Sel.Get("setStyleMask:"), (style & ~AbilityStyles) | StyleFor(abilities));
         UpdateFullScreenBehavior();
         UpdateZoomButton();
+        PlaceWindowButtons();
         return true;
     }
 
@@ -933,12 +939,7 @@ internal sealed partial class MacView : IPlatformView
         // input client's windowLevel) so that their windows show above it.
         // A panel floats whatever it is asked.
         Msg.SendVoid(_window, Sel.Get("setLevel:"), topmost || _kind != WindowKind.Standard ? NS.FloatingWindowLevel : NS.NormalWindowLevel);
-        if (_kind != WindowKind.Standard) return true;
-        // A window above the normal level otherwise follows the user to every desktop and leaves the Command+`
-        // cycle; topmost, it stays an ordinary window apart from its level. (These are the normal level's defaults,
-        // so they change nothing once it is back there.)
-        var behavior = Msg.Send(_window, Sel.Get("collectionBehavior"));
-        Msg.SendVoid(_window, Sel.Get("setCollectionBehavior:"), behavior | NS.WindowCollectionManaged | NS.WindowCollectionParticipatesInCycle);
+        UpdateCollectionBehavior();
         return true;
     }
 
@@ -1274,6 +1275,7 @@ internal sealed partial class MacView : IPlatformView
                 scheme == ColorScheme.Dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua"))
             : 0;
         Msg.SendVoid(_window, Sel.Get("setAppearance:"), named);
+        PlaceWindowButtons();
     }
 
     /// <summary>The system shows scroll bars another way now (see <see cref="MacPlatform.OnScrollerStyleChanged"/>).</summary>
@@ -1304,6 +1306,7 @@ internal sealed partial class MacView : IPlatformView
         if (metrics == _metrics) return;
         if (metrics.Scale != _metrics.Scale) SetContentsScale(metrics.Scale);
         _metrics = metrics;
+        PlaceWindowButtons();
         _handler.OnMetricsChanged(metrics);
         if (_closed) return;
         TellPlacement();
@@ -1715,6 +1718,7 @@ internal sealed partial class MacView : IPlatformView
         if (!isKey && _pointer.Buttons != PointerButtons.None)
             _pointer.Cancel(TimeSpan.FromSeconds(CoreAnimation.CACurrentMediaTime()));
         _keyWindow = isKey;
+        PlaceWindowButtons();
         if (!isKey) EndPointerLock();
         if (_closed) return;
         // AppKit's focus replaces a hold, here and in the app's other views, and taking it away ends one.
@@ -1770,6 +1774,8 @@ internal sealed partial class MacView : IPlatformView
         _sentButtons = PointerButtons.None;
         ReleasePointerLock();
         ReleaseImageCursor();
+        // Out of full screen with the window, AppKit goes back to its own; told of kiosk mode there, it is told so.
+        if (_kiosk) SetPresentation(NS.PresentationDefault);
         // The timer retains the view too.
         CancelFrameTimer();
         // A sheet still up ends with the window; its task completes with nothing.

@@ -841,6 +841,7 @@ public partial class Window : IViewHandler
         _reducesMotion.Value = _view.ReducesMotion;
         SetTextScale(_view.TextScale);
         if (_isTopmost) _ = _view.TrySetTopmost(true);
+        ApplyTraits();
         if (_whenOpened is { } waiting)
         {
             _whenOpened = null;

@@ -50,6 +50,7 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
     public nint TabletManager { get; private set; }
     public nint PointerConstraints { get; private set; }
     public nint RelativePointerManager { get; private set; }
+    public nint AlphaModifier { get; private set; }
     public nint IdleInhibitManager { get; private set; }
     public nint Exporter { get; private set; }
     public nint DialogManager { get; private set; }
@@ -357,6 +358,9 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
                 break;
             case "zwp_relative_pointer_manager_v1":
                 RelativePointerManager = Bind(name, ZwpRelativePointerManagerV1.Interface, 1);
+                break;
+            case "wp_alpha_modifier_v1":
+                AlphaModifier = Bind(name, WpAlphaModifierV1.Interface, 1);
                 break;
             case "zwp_idle_inhibit_manager_v1":
                 IdleInhibitManager = Bind(name, ZwpIdleInhibitManagerV1.Interface, 1);

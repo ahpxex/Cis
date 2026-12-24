@@ -15,6 +15,14 @@ internal unsafe struct ITaskbarList3
     public int HrInit() =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<ITaskbarList3*, int>)Com.Slot(ref this, 3))(Com.This(ref this));
 
+    /// <summary>Gives the window a button, as the taskbar gives a window that asks for one when it shows.</summary>
+    public int AddTab(nint hwnd) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ITaskbarList3*, nint, int>)Com.Slot(ref this, 4))(Com.This(ref this), hwnd);
+
+    /// <summary>Takes the window's button away; the window stays as it is.</summary>
+    public int DeleteTab(nint hwnd) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ITaskbarList3*, nint, int>)Com.Slot(ref this, 5))(Com.This(ref this), hwnd);
+
     /// <summary>How far the window's task is: <paramref name="completed"/> of <paramref name="total"/>, shown once the state is normal.</summary>
     public int SetProgressValue(nint hwnd, ulong completed, ulong total) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<ITaskbarList3*, nint, ulong, ulong, int>)Com.Slot(ref this, 9))(Com.This(ref this), hwnd, completed, total);

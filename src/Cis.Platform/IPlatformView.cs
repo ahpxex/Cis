@@ -323,6 +323,97 @@ public interface IPlatformView : IDisposable
     void SetCursor(PointerCursor cursor);
 
     /// <summary>
+    /// Draws the whole of a desktop window, its frame and shadow too, translucent: 1 as at first, 0 not seen at all
+    /// (it still takes the pointer). For a window fading in or out, or one the user sees through to what is under it;
+    /// content that is translucent in places asks for <see cref="ViewOptions.Transparent"/> instead.
+    /// </summary>
+    /// <returns>
+    /// False where the platform has no such thing: a phone's app screen, and a Wayland compositor without alpha
+    /// modifiers (<c>alpha-modifier-v1</c>).
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">The opacity isn't from 0 to 1.</exception>
+    bool TrySetOpacity(float opacity);
+
+    /// <summary>
+    /// Keeps a desktop window out of what other apps capture of the screen (screenshots, recordings, a shared screen),
+    /// or no longer: for content not to be passed on, such as a recovery key. What the user points a camera at isn't
+    /// kept, so it is a courtesy, not a guarantee.
+    /// </summary>
+    /// <remarks>
+    /// On Windows the window isn't in what is captured (before Windows 10 2004, it is a black rectangle). On macOS the
+    /// window server keeps it out of what the older capture calls see; from macOS 15 apps that capture with ScreenCaptureKit,
+    /// the system's own screenshots among them, may show it all the same, and nothing a window can ask changes that.
+    /// </remarks>
+    /// <returns>False where the platform has no such thing: Wayland, where the compositor alone captures, and a phone.</returns>
+    bool TrySetContentProtected(bool isProtected);
+
+    /// <summary>
+    /// Keeps the content of a desktop window at a ratio of width to height while the user resizes it (a video's, a
+    /// board's), or (null, as at first) at any. The size it has now, and those the app gives it, are left as they are.
+    /// </summary>
+    /// <param name="ratio">Width over height, as 16f / 9.</param>
+    /// <param name="chrome">
+    /// How much of the view isn't part of it, across and down, as the row of a menu bar the handler draws. macOS, where
+    /// handlers draw none, takes only an empty one.
+    /// </param>
+    /// <returns>
+    /// False where the platform alone decides the size (a phone's app screen). On Wayland the compositor offers a size and the
+    /// window takes the largest of the ratio within it, so dragging one edge outward alone doesn't grow it; a corner does.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">The ratio isn't positive and finite.</exception>
+    bool TrySetAspectRatio(float? ratio, Size chrome = default);
+
+    /// <summary>
+    /// Shows a desktop window on every one of the user's desktops (macOS's Spaces), or on the one it is on, as at first.
+    /// </summary>
+    /// <returns>
+    /// False where the user alone decides it, from the window's menu or the task view, with nothing an app can ask:
+    /// Windows and Wayland; and where there are no desktops (a phone).
+    /// </returns>
+    bool TrySetOnAllDesktops(bool onAllDesktops);
+
+    /// <summary>
+    /// Puts a desktop window into kiosk mode, or takes it out: it fills its screen, over everything, and the user can't
+    /// take it out of full screen, for an exhibit, a till or an exam. The change comes as full screen's does
+    /// (<see cref="TrySetFullScreen"/>, which is refused meanwhile), and leaving it, the window goes back to what it was.
+    /// </summary>
+    /// <remarks>
+    /// What the system lets an app hold back differs. On macOS the Dock, the menu bar, switching apps, hiding, force
+    /// quitting and logging out are off while the window is in front. Windows keeps its own keys (Alt+Tab, the Windows
+    /// key, Ctrl+Alt+Del), and a Wayland compositor its own: a machine that must not leave the app is set up so in the
+    /// system (Assigned Access, a compositor that runs the one app). Closing goes through
+    /// <see cref="IViewHandler.OnCloseRequested"/> as ever, which such an app answers no.
+    /// </remarks>
+    /// <returns>False where there is no full screen: a phone's app screen, a panel, a window without a frame.</returns>
+    bool TrySetKiosk(bool kiosk);
+
+    /// <summary>
+    /// Shows a desktop window where the system lists windows for the user to switch between, as at first, or leaves it
+    /// out: on Windows the taskbar and Alt+Tab; on macOS the Window menu, the Command+` cycle and Mission Control.
+    /// For a small window beside the user's work that is reached another way (a status item, a shortcut).
+    /// </summary>
+    /// <remarks>On Windows, a window with the system's title bar has a tool window's smaller one while it is left out.</remarks>
+    /// <returns>False where an app can't ask (Wayland, a phone), and for a window never listed: a panel, a popup window, an owned one.</returns>
+    bool TrySetListed(bool listed);
+
+    /// <summary>
+    /// Shows the buttons the system draws on a desktop window (close, minimize, maximize) or not, and where: for content
+    /// that shows the window's commands itself, or whose own header is taller than the title bar. As at first, shown,
+    /// where the system has them.
+    /// </summary>
+    /// <param name="visible">Whether they show; hidden, what they do is still the user's to do with the keys and menus the system has for it.</param>
+    /// <param name="position">
+    /// The top left corner of the row of buttons from the window's, over an overlaid title bar (<see cref="TitleBarStyle.Overlay"/>);
+    /// null for the system's own place. Only macOS moves them.
+    /// </param>
+    /// <returns>
+    /// False where they aren't the system's to change: buttons the handler draws (<see cref="HandlerDrawsWindowButtons"/>,
+    /// which it leaves out itself), a Wayland compositor's title bar, a window without a title bar, and a position anywhere but
+    /// over an overlaid title bar on macOS.
+    /// </returns>
+    bool TrySetWindowButtons(bool visible, Point? position = null);
+
+    /// <summary>
     /// Keeps the mouse pointer inside the view, or where it is with only its motion told (<see cref="PointerLock"/>), or
     /// lets it go. A lock lasts until the handler lets go, or the platform does: when the view loses the keyboard (the
     /// user switched apps, a dialog came up), and when it closes; the handler is told then

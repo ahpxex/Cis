@@ -147,7 +147,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         get
         {
             if (_borderless || _fullScreen) return WS_POPUP | WS_CLIPCHILDREN;
-            var style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN;
+            var style = WS_OVERLAPPED | WS_CAPTION | WS_CLIPCHILDREN;
+            if (!_buttonsHidden) style |= WS_SYSMENU;
             if ((_abilities & WindowAbilities.Resize) != 0) style |= WS_THICKFRAME;
             if ((_abilities & WindowAbilities.Minimize) != 0) style |= WS_MINIMIZEBOX;
             if ((_abilities & WindowAbilities.Maximize) != 0 && (_abilities & WindowAbilities.Resize) != 0) style |= WS_MAXIMIZEBOX;
@@ -378,18 +379,28 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         // A panel floats whatever it is asked; a popup window stays just above its owner.
         if (_kind != WindowKind.Standard) return true;
         _topmost = topmost;
-        _ = SetWindowPos(Handle, topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        ApplyTopmost();
         return true;
     }
+
+    private void ApplyTopmost() =>
+        _ = SetWindowPos(Handle, _topmost || _kiosk ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 
     public bool TrySetAbilities(WindowAbilities abilities)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
         _abilities = abilities;
-        if (_borderless) return true;
-        _ = SetWindowLongPtrW(Handle, GWL_STYLE, (nint)(Style | (IsWindowVisible(Handle) != 0 ? WS_VISIBLE : 0)));
-        _ = SetWindowPos(Handle, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        if (!_borderless) RefreshStyle();
         return true;
+    }
+
+    /// <summary>Gives the window the style it has now (<see cref="Style"/>), its frame drawn anew.</summary>
+    /// <remarks>What Windows itself keeps there stays: whether it shows, is maximized or minimized, and is held by a dialog.</remarks>
+    private void RefreshStyle()
+    {
+        const uint State = WS_VISIBLE | WS_MAXIMIZE | WS_MINIMIZE | WS_DISABLED;
+        _ = SetWindowLongPtrW(Handle, GWL_STYLE, (nint)(Style | ((uint)GetWindowLongPtrW(Handle, GWL_STYLE) & State)));
+        _ = SetWindowPos(Handle, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     }
 
     public bool TrySetMinimized(bool minimized)
@@ -835,6 +846,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         if (message == WinPlatform.TaskbarButtonCreatedMessage && message != 0)
         {
             _platform.OnTaskbarButtonCreated(hwnd);
+            // Made anew as Explorer restarts, for a window left out of it too.
+            if (!_listed) _platform.Tile?.ShowButton(hwnd, false);
             return 0;
         }
         switch (message)
@@ -880,6 +893,9 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
                 // In full screen it is its monitor's size, whatever the app's limits.
                 if (_ready && !_fullScreen) LimitTracking((MINMAXINFO*)lParam);
                 return 0;
+            case WM_SIZING when _aspectRatio is { } ratio:
+                KeepRatio(ratio, wParam, (RECT*)lParam);
+                return 1;
             case WM_ENTERSIZEMOVE:
                 _sizing = true;
                 return 0;

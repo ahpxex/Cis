@@ -196,6 +196,7 @@ public partial class Window
         _menuBarBand = band;
         _ = _view?.TrySetMinSize(WithChrome(_minSize));
         _ = _view?.TrySetMaxSize(WithChrome(_maxSize));
+        if (_aspectRatio is not null) ApplyAspectRatio();
         InvalidateRootsArrange();
         Ask("its menu bar's row changed");
     }

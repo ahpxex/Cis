@@ -68,6 +68,21 @@ internal static class NS
     public const nint WindowCollectionFullScreenAuxiliary = 1 << 8;
     public const nint WindowCollectionFullScreenNone = 1 << 9;
 
+    // NSApplicationPresentationOptions
+    public const nint PresentationDefault = 0;
+    public const nint PresentationHideDock = 1 << 1;
+    public const nint PresentationHideMenuBar = 1 << 3;
+    public const nint PresentationDisableAppleMenu = 1 << 4;
+    public const nint PresentationDisableProcessSwitching = 1 << 5;
+    public const nint PresentationDisableForceQuit = 1 << 6;
+    public const nint PresentationDisableSessionTermination = 1 << 7;
+    public const nint PresentationDisableHideApplication = 1 << 8;
+    public const nint PresentationFullScreen = 1 << 10;
+
+    // NSWindowSharingType
+    public const nint WindowSharingNone = 0;
+    public const nint WindowSharingReadOnly = 1;
+
     // NSApplicationTerminateReply
     public const nint TerminateCancel = 0;
     public const nint TerminateNow = 1;

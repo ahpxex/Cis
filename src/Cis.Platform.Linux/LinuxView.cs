@@ -261,14 +261,16 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         var first = !_configured;
         _configured = true;
         _maximized = _pendingMaximized;
+        var wasFullScreen = _fullScreen;
         _fullScreen = _pendingFullScreen;
         _tiled = _pendingTiled;
+        KeepKiosk(wasFullScreen);
         var activated = _pendingActivated;
         _suspended = _pendingSuspended;
         if (_pendingWidth > 0 && _pendingHeight > 0)
         {
             var offered = new Size(_pendingWidth, _pendingHeight);
-            if (!AnswersOwnSize(offered)) _size = KeepToLimits(offered);
+            if (!AnswersOwnSize(offered)) _size = Offered(offered);
         }
         var changed = UpdateMetrics() || EdgeChanges(activated);
         if (activated != _activated)
@@ -402,6 +404,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
             WlSurface.SetBufferScale(_surface, (int)_metrics.Scale);
         }
         ApplyEdge();
+        ApplyOpacity();
         // All of a view that isn't transparent is opaque, but for its rounded corners: the compositor draws nothing of
         // what is under it.
         if (!_transparent && _opaque != (_metrics.Size, IsRounded))
@@ -653,7 +656,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     public bool TrySetFullScreen(bool fullScreen)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
-        if (_toplevel == 0) return false;
+        if (_toplevel == 0 || _kiosk) return false;
         if (fullScreen) XdgToplevel.SetFullscreen(_toplevel, 0);
         else XdgToplevel.UnsetFullscreen(_toplevel);
         return true;
@@ -901,6 +904,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         if (_xdgSurface != 0) XdgSurface.Destroy(_xdgSurface);
         if (_fractionalScale != 0) WpFractionalScaleV1.Destroy(_fractionalScale);
         if (_viewport != 0) WpViewport.Destroy(_viewport);
+        DropOpacity();
         CloseInputMethod();
         _platform.InAppDrag?.Closed(_handler);
         _wayland.OnViewClosing(this);
