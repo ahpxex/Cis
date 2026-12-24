@@ -203,14 +203,27 @@ internal sealed class SpeechDispatcher : IDisposable
     public Reply? Next()
     {
         if (_events.TryDequeue(out var waiting)) return waiting;
-        _socket.ReceiveTimeout = 0;
+        WaitAtMost(TimeSpan.Zero);
         try
         {
             return Read();
         }
         finally
         {
-            if (_socket.Connected) _socket.ReceiveTimeout = (int)s_patience.TotalMilliseconds;
+            WaitAtMost(s_patience);
+        }
+    }
+
+    // How long an answer is waited for, zero without end. Another thread may close the connection at any moment: reading
+    // it then says so.
+    private void WaitAtMost(TimeSpan time)
+    {
+        try
+        {
+            _socket.ReceiveTimeout = (int)time.TotalMilliseconds;
+        }
+        catch (Exception e) when (e is SocketException or ObjectDisposedException)
+        {
         }
     }
 

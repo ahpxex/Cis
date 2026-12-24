@@ -130,6 +130,16 @@ public sealed class SpeechTests : IDisposable
     }
 
     [Fact]
+    public void A_connection_closed_by_another_thread_just_ends_for_the_one_that_follows_it()
+    {
+        using var server = Start();
+        using var speech = SpeechDispatcher.Connect();
+        speech.Dispose();
+        Assert.Null(speech.Next());
+        Assert.Throws<IOException>(() => speech.Request("CANCEL self"));
+    }
+
+    [Fact]
     public async Task A_service_that_goes_away_fails_the_text()
     {
         using var server = Start();
