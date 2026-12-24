@@ -27,6 +27,9 @@ internal sealed class DesktopHost
     /// <summary>Tells the application a response to one of its notifications, with the activation token that came with it.</summary>
     public Action<NotificationResponse, string?> NotificationResponded { get; init; } = static (_, _) => { };
 
+    /// <summary>Tells the application the user dismissed one of its notifications.</summary>
+    public Action<string> NotificationDismissed { get; init; } = static _ => { };
+
     /// <summary>An activation token for what the app opens (<see cref="ActivationToken"/>); null where there is none.</summary>
     public Func<Task<string?>> ActivationToken { get; init; } = static () => Task.FromResult<string?>(null);
 
@@ -43,4 +46,6 @@ internal sealed class DesktopHost
     public void Log(string what, Exception exception) => Logger(what, exception);
 
     public void RespondToNotification(NotificationResponse response, string? activationToken) => NotificationResponded(response, activationToken);
+
+    public void DismissNotification(string id) => NotificationDismissed(id);
 }

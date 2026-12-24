@@ -13,11 +13,11 @@ namespace Cis.Gallery;
 /// Windows: what the gallery's own window shows of a document (its file and unsaved changes) and lets the user do with
 /// it; how it shows (its opacity, its ratio, captures, desktops, the system's lists, kiosk mode); windows of other shapes
 /// (a utility panel, a panel over other apps on the system's material, a borderless window drawn in any shape, documents
-/// as tabs); a file as the system shows it; the app as a whole: the alert sound, whether it
-/// is in the Dock (the taskbar, as the platform calls it), and what the system tells it; and the computer: its
+/// as tabs); a file as the system shows it; the app as a whole: the alert sound, whether it is in the Dock (the taskbar,
+/// as the platform calls it), what the system tells it, and what it shows outside its windows; and the computer: its
 /// condition, its printers, and where it is, once the user asks and allows it.
 /// </summary>
-public static class WindowsPage
+public static partial class WindowsPage
 {
     /// <summary>The titles of the windows the page opens, which the walk and the tests find them by.</summary>
     public const string InspectorTitle = "Inspector";
@@ -43,6 +43,7 @@ public static class WindowsPage
             OtherShapes(window, names, platform?.SupportsWindowTabs ?? true);
             AFile(window, names);
             TheApp(window, names);
+            OutsideTheWindows(window, names);
             // What the system says of itself, once the window is open in the app that asks.
             Show(() => window.Application is not null, () =>
             {
@@ -207,7 +208,12 @@ public static class WindowsPage
 
     private static async Task ChooseFile(Window window, Signal<string?> file)
     {
-        var picked = await window.OpenFilesAsync(new OpenFileOptions());
+        var picked = await window.OpenFilesAsync(new OpenFileOptions
+        {
+            Title = "Show a File",
+            Message = "The window shows it as the document it is open on. Nothing is read from it.",
+            AcceptLabel = "Show",
+        });
         if (picked.Count > 0 && picked[0].Path is { } path) file.Value = path;
     }
 

@@ -757,7 +757,8 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         {
             TrySetHidden(false);
             TrySetMinimized(false);
-            foreach (var other in _platform.Views)
+            // A copy: losing the keyboard may close a view, as it does a panel put away so.
+            foreach (var other in _platform.Views.ToArray())
             {
                 if (other != this && !other.IsClosed && other._windowFocused) other.SetFocus(false);
             }
@@ -790,6 +791,31 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         ThrowIfClosed();
         if (!_platform.ShowsWindowDocuments) return false;
         IsDocumentEdited = edited;
+        return true;
+    }
+
+    /// <summary>The buttons under the window's preview (<see cref="TrySetThumbnailButtons"/>); press one with <see cref="PressThumbnailButton"/>.</summary>
+    public IReadOnlyList<ViewThumbnailButton> ThumbnailButtons { get; private set; } = [];
+
+    /// <inheritdoc/>
+    /// <remarks>Kept on a multi-view platform, as Windows shows them, unless <see cref="HeadlessOptions.SupportsThumbnailButtons"/> says otherwise.</remarks>
+    public bool TrySetThumbnailButtons(IReadOnlyList<ViewThumbnailButton> buttons)
+    {
+        ThrowIfClosed();
+        ArgumentNullException.ThrowIfNull(buttons);
+        if (buttons.Count > ViewThumbnailButton.Most) throw new ArgumentException($"A window shows {ViewThumbnailButton.Most} thumbnail buttons at most.", nameof(buttons));
+        if (!_platform.SupportsMultipleViews || !_platform.Options.SupportsThumbnailButtons) return false;
+        ThumbnailButtons = [.. buttons];
+        return true;
+    }
+
+    /// <summary>Presses the button <paramref name="toolTip"/> names, as the user would; false when there is none, or it is disabled.</summary>
+    public bool PressThumbnailButton(string toolTip)
+    {
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        if (ThumbnailButtons.FirstOrDefault(button => button.ToolTip == toolTip) is not { IsEnabled: true } found) return false;
+        found.Pressed();
         return true;
     }
 
@@ -1389,7 +1415,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     private Action? _cancelDialog;
     private TaskCompletionSource<IReadOnlyList<PickedFile>>? _openFiles;
     private TaskCompletionSource<SaveDestination?>? _saveFile;
-    private TaskCompletionSource<PickedFolder?>? _openFolder;
+    private TaskCompletionSource<IReadOnlyList<PickedFolder>>? _openFolder;
 
     /// <summary>
     /// Whether a dialog of the view is up: <see cref="OpenFileRequest"/>, <see cref="SaveFileRequest"/>,
@@ -1411,7 +1437,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     public SaveFileOptions? SaveFileRequest { get; private set; }
 
     /// <summary>
-    /// The folder dialog up now (<see cref="IPlatformView.OpenFolderAsync"/>), or null: answer it with
+    /// The folder dialog up now (<see cref="IPlatformView.OpenFoldersAsync"/>), or null: answer it with
     /// <see cref="AnswerFolder"/> or <see cref="CancelDialog"/>.
     /// </summary>
     public OpenFolderOptions? OpenFolderRequest { get; private set; }
@@ -1435,10 +1461,10 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     }
 
     /// <inheritdoc/>
-    public Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options)
+    public Task<IReadOnlyList<PickedFolder>> OpenFoldersAsync(OpenFolderOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var result = BeginDialog<PickedFolder?>(null, () => OpenFolderRequest = options);
+        var result = BeginDialog<IReadOnlyList<PickedFolder>>([], () => OpenFolderRequest = options);
         _openFolder = result;
         return result.Task;
     }
@@ -1638,18 +1664,27 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     }
 
     /// <summary>
-    /// Chooses the folder at <paramref name="path"/> in the folder dialog up now, as the user would, and closes it; the
+    /// Chooses the folders at <paramref name="paths"/> in the folder dialog up now, as the user would, and closes it; the
     /// task completes in posted work, as for <see cref="AnswerOpenFiles(string[])"/>.
     /// </summary>
-    /// <param name="path">The full path of a folder that exists, as a real dialog only offers those.</param>
-    /// <exception cref="InvalidOperationException">No folder dialog is up, or the path is not a folder that exists.</exception>
-    public void AnswerFolder(string path)
+    /// <param name="paths">
+    /// The full paths of folders that exist, as a real dialog only offers those: one, or several where the dialog allows
+    /// them (<see cref="OpenFolderOptions.AllowMultiple"/>). To choose none, cancel (<see cref="CancelDialog"/>).
+    /// </param>
+    /// <exception cref="InvalidOperationException">No folder dialog is up, or a real one couldn't give this answer.</exception>
+    public void AnswerFolder(params string[] paths)
     {
-        ArgumentNullException.ThrowIfNull(path);
-        if (OpenFolderRequest is null) throw new InvalidOperationException(DialogMismatch("a folder dialog"));
-        if (!System.IO.Path.IsPathFullyQualified(path) || !Directory.Exists(path))
-            throw new InvalidOperationException($"\"{path}\" is not the full path of a folder: a folder dialog only offers folders that exist.");
-        EndDialog(_openFolder!, new PickedFolder(path));
+        ArgumentNullException.ThrowIfNull(paths);
+        var request = OpenFolderRequest ?? throw new InvalidOperationException(DialogMismatch("a folder dialog"));
+        if (paths.Length == 0) throw new InvalidOperationException("Choosing nothing is cancelling: call CancelDialog.");
+        if (paths.Length > 1 && !request.AllowMultiple)
+            throw new InvalidOperationException($"The dialog lets the user choose one folder, not {paths.Length} (AllowMultiple is false).");
+        foreach (var path in paths)
+        {
+            if (!System.IO.Path.IsPathFullyQualified(path) || !Directory.Exists(path))
+                throw new InvalidOperationException($"\"{path}\" is not the full path of a folder: a folder dialog only offers folders that exist.");
+        }
+        EndDialog(_openFolder!, Array.ConvertAll(paths, path => new PickedFolder(path)));
     }
 
     /// <summary>Cancels the dialog up now, as the user would: its task completes with nothing, as posted work.</summary>
@@ -1768,6 +1803,31 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         if (!SupportsLookUp) return false;
         _lookUps.Add(text);
         return true;
+    }
+
+    /// <inheritdoc/>
+    public bool SupportsEmojiPanel => _platform.Options.SupportsEmojiPanel;
+
+    /// <summary>Whether the emoji panel is up for the text being edited (<see cref="IPlatformView.TryShowEmojiPanel"/>): pick from it with <see cref="PickEmoji"/>.</summary>
+    public bool IsEmojiPanelOpen { get; private set; }
+
+    /// <inheritdoc/>
+    public bool TryShowEmojiPanel()
+    {
+        ThrowIfClosed();
+        _platform.Dispatcher.VerifyAccess();
+        if (!SupportsEmojiPanel || !IsFocused || TextInput is null || TextInputOptions.IsReadOnly) return false;
+        IsEmojiPanelOpen = true;
+        return true;
+    }
+
+    /// <summary>Picks <paramref name="emoji"/> in the emoji panel, as the user would: it is committed to the text being edited, and the panel closes.</summary>
+    /// <exception cref="InvalidOperationException">The panel isn't open.</exception>
+    public void PickEmoji(string emoji)
+    {
+        if (!IsEmojiPanelOpen) throw new InvalidOperationException("The emoji panel isn't open: nothing can be picked in it.");
+        IsEmojiPanelOpen = false;
+        SendText(emoji);
     }
 
     /// <summary>

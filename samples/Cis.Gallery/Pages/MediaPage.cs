@@ -28,6 +28,9 @@ public static class MediaPage
     /// <summary>The name of the microphone's level meter.</summary>
     public const string LevelName = "Microphone level";
 
+    private static readonly VectorIcon s_play = new(IconPart.Fill("M5 3 L13 8 L5 13 Z"));
+    private static readonly VectorIcon s_pause = new(IconPart.Fill("M4 3 H7 V13 H4 Z M9 3 H12 V13 H9 Z"));
+
     /// <summary>
     /// The clip: three seconds of 320 × 180 H.264 without sound, drawn with Cis (Cis.Generators sample-video), copied
     /// beside the app's executable.
@@ -42,6 +45,7 @@ public static class MediaPage
         {
             // One player for the page: it opens the clip when the window does (it already has), and goes with the page.
             var player = UseMediaPlayer(Clip, loop: true);
+            ThumbnailControls(player);
             Example("Playing", () =>
             {
                 Note("A VideoView draws the player's pictures into the window, frame by frame while it plays; paused, it asks for no frames.");
@@ -114,6 +118,18 @@ public static class MediaPage
             ScreenReader("A video reads as an image of its name, a camera's preview too; the button beside the clip reads as " +
                 "Play or Pause, and the slider as the position, its value the time; the microphone's meter reads as a progress bar.");
         });
+
+    /// <summary>
+    /// Play or Pause under the preview Windows shows of the window from the taskbar, following the clip; nothing where
+    /// windows have no such buttons. Taken away as the page goes.
+    /// </summary>
+    private static void ThumbnailControls(MediaPlayer player)
+    {
+        var window = UseWindow();
+        Reactive.Reactive.Follow(() => player.IsPlaying, playing => window.ThumbnailButtons =
+            [playing ? new ThumbnailButton(s_pause, "Pause", player.Pause) : new ThumbnailButton(s_play, "Play", player.Play)]);
+        OnCleanup(() => window.ThumbnailButtons = []);
+    }
 
     /// <summary>
     /// What the system does with a player: its media controls and the keyboard's media keys play, pause and seek it while the

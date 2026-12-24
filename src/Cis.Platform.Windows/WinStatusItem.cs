@@ -22,14 +22,15 @@ namespace Cis.Platform.Windows;
 /// </para>
 /// <para>
 /// A left click, the keyboard's Space or Enter on the icon, and a right click or the menu key all press it: its menu
-/// opens where the click was (or at the icon), or the app is told. When Explorer starts again (it was restarted) the
+/// opens where the click was (or at the icon), or the app is told; a middle click is told too, and so is the second of a
+/// double click, as it goes down: the shell's word of its release is dropped then. When Explorer starts again (it was restarted) the
 /// icons are added again.
 /// </para>
 /// </remarks>
 internal sealed unsafe class WinStatusItem : IStatusItem
 {
     private readonly WinPlatform _platform;
-    private readonly Action? _pressed;
+    private readonly Action<StatusItemPress>? _pressed;
     private readonly WinShellMenu _menu;
     private string _text = "";
     private string _toolTip = "";
@@ -41,8 +42,10 @@ internal sealed unsafe class WinStatusItem : IStatusItem
     private bool _disposed;
     private bool? _lightTaskbar;
     private WinStatusMenu? _open;
+    // The second click of a double click was told as it went down.
+    private bool _doubleClicked;
 
-    internal WinStatusItem(WinPlatform platform, uint id, Action? pressed)
+    internal WinStatusItem(WinPlatform platform, uint id, Action<StatusItemPress>? pressed)
     {
         _platform = platform;
         Id = id;
@@ -120,6 +123,32 @@ internal sealed unsafe class WinStatusItem : IStatusItem
     }
 
     public INativeMenu Menu => _menu;
+
+    public StatusItemMenuPress MenuOpensOn
+    {
+        get;
+        set
+        {
+            _platform.Dispatcher.VerifyAccess();
+            field = value;
+        }
+    }
+
+    public Rect? Bounds
+    {
+        get
+        {
+            _platform.Dispatcher.VerifyAccess();
+            if (_disposed || !_added) return null;
+            var icon = new NOTIFYICONIDENTIFIER { cbSize = (uint)sizeof(NOTIFYICONIDENTIFIER), hWnd = _platform.SinkHandle, uID = Id };
+            RECT rect;
+            if (Shell_NotifyIconGetRect(&icon, &rect) < 0) return null;
+            var center = new POINT { X = (rect.Left + rect.Right) / 2, Y = (rect.Top + rect.Bottom) / 2 };
+            return WinScreens.ToLogical(rect, WinScreens.ScaleOf(WinScreens.DpiOf(MonitorFromPoint(center, MONITOR_DEFAULTTONEAREST))));
+        }
+    }
+
+    public bool TakesDrops => false;
 
     internal WinShellMenu Commands => _menu;
 
@@ -269,20 +298,44 @@ internal sealed unsafe class WinStatusItem : IStatusItem
     /// </summary>
     internal void OnEvent(uint kind, int x, int y)
     {
-        if (_disposed || kind is not (NIN_SELECT or NIN_KEYSELECT or WM_CONTEXTMENU)) return;
-        Press(x, y);
+        if (_disposed) return;
+        switch (kind)
+        {
+            case WM_LBUTTONDOWN:
+                _doubleClicked = false;
+                break;
+            case WM_LBUTTONDBLCLK:
+                _doubleClicked = true;
+                Press(x, y, new StatusItemPress(PointerButtons.Primary, 2));
+                break;
+            case NIN_SELECT when _doubleClicked:
+                break;
+            case NIN_SELECT or NIN_KEYSELECT:
+                Press(x, y, new StatusItemPress(PointerButtons.Primary));
+                break;
+            case WM_CONTEXTMENU:
+                Press(x, y, new StatusItemPress(PointerButtons.Secondary));
+                break;
+            case WM_MBUTTONUP:
+                // As the taskbar's own icons, whose menus a middle click doesn't open.
+                if (_open is null && (MenuOpensOn == StatusItemMenuPress.Secondary || !WinStatusMenu.HasEntries(_menu))) _pressed?.Invoke(new StatusItemPress(PointerButtons.Middle));
+                break;
+        }
     }
 
-    /// <summary>Presses the item at (<paramref name="x"/>, <paramref name="y"/>): opens its menu while it has entries, else tells the app.</summary>
-    internal void Press(int x, int y)
+    /// <summary>
+    /// Presses the item at (<paramref name="x"/>, <paramref name="y"/>): opens its menu while it has entries and
+    /// <paramref name="press"/> opens it (<see cref="MenuOpensOn"/>), else tells the app.
+    /// </summary>
+    internal void Press(int x, int y, StatusItemPress press)
     {
         if (_disposed || _open is not null) return;
-        if (WinStatusMenu.Open(_menu, x, y, _platform.Dispatcher, Closed) is { } menu)
+        if ((MenuOpensOn == StatusItemMenuPress.Any || press.Button == PointerButtons.Secondary) && WinStatusMenu.Open(_menu, x, y, _platform.Dispatcher, Closed) is { } menu)
         {
             _open = menu;
             return;
         }
-        _pressed?.Invoke();
+        _pressed?.Invoke(press);
     }
 
     private void Closed(WinShellMenuItem? chosen)

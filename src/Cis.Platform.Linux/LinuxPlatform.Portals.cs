@@ -45,6 +45,7 @@ public sealed partial class LinuxPlatform
         IsSandboxed = LinuxSandbox.IsSandboxed,
         Logger = Log,
         NotificationResponded = OnNotificationResponded,
+        NotificationDismissed = OnNotificationDismissed,
         ActivationToken = () => _wayland is { } wayland ? ActivationToken.RequestAsync(wayland, _views) : Task.FromResult<string?>(null),
         ActiveParentWindow = ActiveParentWindowAsync,
     };
@@ -320,5 +321,10 @@ public sealed partial class LinuxPlatform
             }
         }
         _application.OnNotificationResponse(response);
+    }
+
+    private void OnNotificationDismissed(string id)
+    {
+        if (!Failed && _launched && !_stopping) _application.OnNotificationDismissed(id);
     }
 }

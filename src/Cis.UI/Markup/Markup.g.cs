@@ -13457,6 +13457,7 @@ public static partial class Markup
     /// <param name="shortcut">The keys that do the same, shown after the text as the platform writes them (<c>KeyGesture.Shortcut(Key.N)</c> shows ⌘N or Ctrl+N). In a window's menu only shown: the app handles the keys; in the menu bar (<c>Application.MenuBar</c>), they choose the item when the focused element leaves them.</param>
     /// <param name="isChecked">Whether it shows a check, for a setting that is on; choosing it doesn't change it (<paramref name="onClick"/> does).</param>
     /// <param name="submenu">The block that builds the items of a submenu it opens instead of doing something, each time that opens.</param>
+    /// <param name="subtitle">A second line under the text, in the secondary color, saying more about it; in a menu the system draws, only where it has a place for one (macOS).</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -13523,6 +13524,7 @@ public static partial class Markup
         KeyGesture? shortcut = null,
         Prop<bool>? isChecked = null,
         [ContentBlock] Content? submenu = null,
+        Prop<string>? subtitle = null,
         Prop<float>? width = null,
         Prop<float>? height = null,
         Prop<float>? minWidth = null,
@@ -13582,7 +13584,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewMenuItem(text, onClick, icon, shortcut, isChecked, submenu, theme));
+        var element = Builder.Place(NewMenuItem(text, onClick, icon, shortcut, isChecked, submenu, subtitle, theme));
         ApplyCommon(
             element,
             width,

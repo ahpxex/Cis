@@ -1,3 +1,5 @@
+using Cis.Graphics;
+
 namespace Cis.Platform;
 
 /// <summary>What an entry of a <see cref="INativeMenu"/> is.</summary>
@@ -90,6 +92,28 @@ public interface INativeMenuItem
     /// and for the platform's own menus.
     /// </summary>
     string Text { get; set; }
+
+    /// <summary>
+    /// A second line under a command's or a submenu's text, smaller, saying more about it; empty for none. Shown on
+    /// macOS 14.4 and later and in the menus the app draws; a menu of Windows' or a Linux desktop's own has no place for
+    /// one and leaves it out, so an entry must be clear by its text alone.
+    /// </summary>
+    string Subtitle { get; set; }
+
+    /// <summary>
+    /// A square picture before a command's or a submenu's text, shown 16 points on a side whatever its pixels are; null
+    /// for none. Drawn as a template: only its coverage counts (its alpha), in the color the menu draws its text in. 32
+    /// pixels on a side are sharp on a screen of twice the density. A check shows with it on macOS and in its place
+    /// elsewhere. The menu of the app's icon on Windows (the jump list) shows none.
+    /// </summary>
+    Bitmap? Icon { get; set; }
+
+    /// <summary>
+    /// A few words on what the entry does, shown beside it once the pointer has rested on it; empty for none. Shown on
+    /// macOS, in the menus the app draws, and in the menu of the app's icon on Windows; Windows' other menus and the Linux
+    /// desktops' show none.
+    /// </summary>
+    string ToolTip { get; set; }
 
     /// <summary>Whether the entry can be chosen; a disabled one shows dimmed, and its shortcut does nothing.</summary>
     bool IsEnabled { get; set; }

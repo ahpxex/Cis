@@ -233,6 +233,8 @@ internal sealed class DevelopmentApplication(Application app, string? socket, De
 
     public void OnNotificationResponse(NotificationResponse response) => ((IApplication)app).OnNotificationResponse(response);
 
+    public void OnNotificationDismissed(string notificationId) => ((IApplication)app).OnNotificationDismissed(notificationId);
+
     public void OnOpenFiles(IReadOnlyList<PickedFile> files) => ((IApplication)app).OnOpenFiles(files);
 
     public void OnOpenUrls(IReadOnlyList<Uri> urls) => ((IApplication)app).OnOpenUrls(urls);

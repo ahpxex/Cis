@@ -12,7 +12,8 @@ namespace Cis.Platform.Linux;
 /// Kinds of file (<see cref="FileType"/>) are the dialog's filters, one per kind, each a glob per extension that
 /// matches it in any case (<c>*.[eE][pP][uU][bB]</c>), as the contract has extensions matched. The start folder is
 /// <c>current_folder</c> (for opening, from version 4, which older portals don't offer). Titles left empty are the
-/// dialog's own.
+/// dialog's own. The portal has no message of the app's and no way to ask for hidden files: a message without a title is
+/// the title (<see cref="FileDialogOptions.Message"/>), and hidden files are the user's to show.
 /// </para>
 /// <para>
 /// Saving: the name the user gave is given the extension of the kind chosen in the dialog (or of the first) when it
@@ -32,35 +33,31 @@ internal static class PortalFileChooser
     public static async Task<IReadOnlyList<PickedFile>> OpenFilesAsync(DesktopHost host, string parentWindow, OpenFileOptions options, CancellationToken cancellation)
     {
         var (bus, version) = await RequireAsync(host).ConfigureAwait(true);
-        var dialog = new List<KeyValuePair<string, DBusValue>>
-        {
-            KeyValuePair.Create("modal", DBusValue.Boolean(true)),
-            KeyValuePair.Create("multiple", DBusValue.Boolean(options.AllowMultiple)),
-        };
+        var dialog = Dialog(options);
+        dialog.Add(KeyValuePair.Create("multiple", DBusValue.Boolean(options.AllowMultiple)));
         AddFilters(dialog, options.FileTypes);
         if (options.StartFolder is { } folder && version >= 4) dialog.Add(KeyValuePair.Create("current_folder", PathBytes(folder)));
-        var response = await AskAsync(host, bus, "OpenFile", parentWindow, options.Title, dialog, cancellation).ConfigureAwait(true);
+        var response = await AskAsync(host, bus, "OpenFile", parentWindow, Title(options), dialog, cancellation).ConfigureAwait(true);
         if (response is null) return [];
         var files = new List<PickedFile>();
         foreach (var path in Paths(host, response)) files.Add(new PickedFile(path));
         return options.AllowMultiple || files.Count <= 1 ? files : [files[0]];
     }
 
-    /// <summary>The folder the user chose: null when they cancelled or <paramref name="cancellation"/> closed the dialog.</summary>
-    public static async Task<PickedFolder?> OpenFolderAsync(DesktopHost host, string parentWindow, OpenFolderOptions options, CancellationToken cancellation)
+    /// <summary>The folders the user chose: none when they cancelled or <paramref name="cancellation"/> closed the dialog.</summary>
+    public static async Task<IReadOnlyList<PickedFolder>> OpenFoldersAsync(DesktopHost host, string parentWindow, OpenFolderOptions options, CancellationToken cancellation)
     {
         var (bus, version) = await RequireAsync(host).ConfigureAwait(true);
         if (version < 3) throw new NotSupportedException($"The desktop portal's file chooser (version {version}) can't ask for a folder: that takes version 3.");
-        var dialog = new List<KeyValuePair<string, DBusValue>>
-        {
-            KeyValuePair.Create("modal", DBusValue.Boolean(true)),
-            KeyValuePair.Create("directory", DBusValue.Boolean(true)),
-        };
+        var dialog = Dialog(options);
+        dialog.Add(KeyValuePair.Create("directory", DBusValue.Boolean(true)));
+        dialog.Add(KeyValuePair.Create("multiple", DBusValue.Boolean(options.AllowMultiple)));
         if (options.StartFolder is { } folder && version >= 4) dialog.Add(KeyValuePair.Create("current_folder", PathBytes(folder)));
-        var response = await AskAsync(host, bus, "OpenFile", parentWindow, options.Title, dialog, cancellation).ConfigureAwait(true);
-        if (response is null) return null;
-        foreach (var path in Paths(host, response)) return new PickedFolder(path);
-        return null;
+        var response = await AskAsync(host, bus, "OpenFile", parentWindow, Title(options), dialog, cancellation).ConfigureAwait(true);
+        if (response is null) return [];
+        var folders = new List<PickedFolder>();
+        foreach (var path in Paths(host, response)) folders.Add(new PickedFolder(path));
+        return options.AllowMultiple || folders.Count <= 1 ? folders : [folders[0]];
     }
 
     /// <summary>Where the user chose to save: null when they cancelled or <paramref name="cancellation"/> closed the dialog.</summary>
@@ -70,7 +67,7 @@ internal static class PortalFileChooser
         string? again = null;
         while (true)
         {
-            var dialog = new List<KeyValuePair<string, DBusValue>> { KeyValuePair.Create("modal", DBusValue.Boolean(true)) };
+            var dialog = Dialog(options);
             AddFilters(dialog, options.FileTypes);
             if (again is not null)
             {
@@ -81,7 +78,7 @@ internal static class PortalFileChooser
                 if (options.SuggestedName.Length > 0) dialog.Add(KeyValuePair.Create("current_name", DBusValue.String(options.SuggestedName)));
                 if (options.StartFolder is { } folder) dialog.Add(KeyValuePair.Create("current_folder", PathBytes(folder)));
             }
-            var response = await AskAsync(host, bus, "SaveFile", parentWindow, options.Title, dialog, cancellation).ConfigureAwait(true);
+            var response = await AskAsync(host, bus, "SaveFile", parentWindow, Title(options), dialog, cancellation).ConfigureAwait(true);
             if (response is null) return null;
             string? chosen = null;
             foreach (var path in Paths(host, response))
@@ -98,6 +95,17 @@ internal static class PortalFileChooser
             again = named;
         }
     }
+
+    /// <summary>The options every dialog has: modal to the window, and the accept button's text.</summary>
+    private static List<KeyValuePair<string, DBusValue>> Dialog(FileDialogOptions options)
+    {
+        var dialog = new List<KeyValuePair<string, DBusValue>> { KeyValuePair.Create("modal", DBusValue.Boolean(true)) };
+        // An underscore would mark the letter after it as the button's access key.
+        if (options.AcceptLabel.Length > 0) dialog.Add(KeyValuePair.Create("accept_label", DBusValue.String(options.AcceptLabel.Replace("_", "__", StringComparison.Ordinal))));
+        return dialog;
+    }
+
+    private static string Title(FileDialogOptions options) => options.Title.Length > 0 ? options.Title : options.Message;
 
     /// <summary>The session bus and the FileChooser's version; fails as the remarks say without them.</summary>
     private static async Task<(DBusConnection Bus, uint Version)> RequireAsync(DesktopHost host)

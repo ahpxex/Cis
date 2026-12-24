@@ -91,6 +91,18 @@ internal sealed unsafe class WinAppTile : IAppTile
         }
     }
 
+    public TileProgressState ProgressState
+    {
+        get;
+        set
+        {
+            _platform.Dispatcher.VerifyAccess();
+            if (field == value) return;
+            field = value;
+            UpdateButtons();
+        }
+    }
+
     public INativeMenu Menu => _menu;
 
     internal WinShellMenu Commands => _menu;
@@ -145,9 +157,18 @@ internal sealed unsafe class WinAppTile : IAppTile
         if (taskbar is null) return;
         ButtonUpdates++;
         _progressShown = ProgressUnits(_progress);
-        if (_progressShown >= 0)
+        if (ProgressState == TileProgressState.Indeterminate)
         {
-            Check(taskbar->SetProgressState(hwnd, TBPF_NORMAL), "ITaskbarList3::SetProgressState");
+            Check(taskbar->SetProgressState(hwnd, TBPF_INDETERMINATE), "ITaskbarList3::SetProgressState");
+        }
+        else if (_progressShown >= 0)
+        {
+            Check(taskbar->SetProgressState(hwnd, ProgressState switch
+            {
+                TileProgressState.Paused => TBPF_PAUSED,
+                TileProgressState.Error => TBPF_ERROR,
+                _ => TBPF_NORMAL,
+            }), "ITaskbarList3::SetProgressState");
             Check(taskbar->SetProgressValue(hwnd, (ulong)_progressShown, 10000), "ITaskbarList3::SetProgressValue");
         }
         else
@@ -157,6 +178,20 @@ internal sealed unsafe class WinAppTile : IAppTile
         var icon = _badge is null ? 0 : BadgeIcon(GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForWindow(hwnd)));
         fixed (char* description = _badge)
             Check(taskbar->SetOverlayIcon(hwnd, icon, description), "ITaskbarList3::SetOverlayIcon");
+    }
+
+    /// <summary>
+    /// Gives the taskbar the thumbnail buttons of the window <paramref name="hwnd"/> (<see cref="WinView"/>'s), added the
+    /// first time and changed after; whether it took them.
+    /// </summary>
+    internal bool SetThumbnailButtons(nint hwnd, THUMBBUTTON* buttons, int count, bool add)
+    {
+        if (_stopped) return false;
+        var taskbar = Taskbar();
+        if (taskbar is null) return false;
+        var hr = add ? taskbar->ThumbBarAddButtons(hwnd, (uint)count, buttons) : taskbar->ThumbBarUpdateButtons(hwnd, (uint)count, buttons);
+        Check(hr, add ? "ITaskbarList3::ThumbBarAddButtons" : "ITaskbarList3::ThumbBarUpdateButtons");
+        return hr >= 0;
     }
 
     /// <summary>The progress in ten-thousandths, as the taskbar is given it; -1 for none.</summary>
@@ -374,7 +409,7 @@ internal sealed unsafe class WinAppTile : IAppTile
             switch (item.Kind)
             {
                 case NativeMenuItemKind.Command:
-                    tasks.Add(new JumpListEntry(item.Text, item.Id));
+                    tasks.Add(new JumpListEntry(item.Text, item.Id, item.ToolTip));
                     break;
                 case NativeMenuItemKind.Separator when tasks.Count > 0 && tasks[^1] is not null:
                     tasks.Add(null);
@@ -395,7 +430,7 @@ internal sealed unsafe class WinAppTile : IAppTile
         foreach (var item in menu.Items)
         {
             if (!item.IsVisible || !item.IsEnabled) continue;
-            if (item.Kind == NativeMenuItemKind.Command) entries.Add(new JumpListEntry(item.Text, item.Id));
+            if (item.Kind == NativeMenuItemKind.Command) entries.Add(new JumpListEntry(item.Text, item.Id, item.ToolTip));
             else if (item.Submenu is WinShellMenu submenu) Collect(submenu, entries);
         }
     }

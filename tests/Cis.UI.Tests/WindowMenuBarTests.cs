@@ -106,6 +106,22 @@ public sealed class WindowMenuBarTests
     }
 
     [Fact]
+    public void A_drawn_menus_entries_show_their_icon_and_second_line()
+    {
+        var state = new Signal<string>("Not synced yet");
+        var app = new Application(() => Window("Notes", size: new Size(500, 300), content: () => Label("Notes")))
+        {
+            MenuBar = () => MenuItem("File", submenu: () => MenuItem("Sync", icon: Icons.Check, subtitle: state)),
+        };
+        using var ui = AppSession.Launch(app, new AppSessionOptions { Platform = Options() });
+        Title(ui, "File").Click();
+        Expect(Item(ui, "Sync, Not synced yet")).ToBeVisible();
+        state.Value = "Synced at 9:41";
+        Expect(Item(ui, "Sync, Synced at 9:41")).ToBeVisible();
+        Expect(ui).ToHaveNoLayoutProblems();
+    }
+
+    [Fact]
     public void The_row_grows_with_the_users_text_size_and_the_view_with_it()
     {
         var app = new NotesApp();

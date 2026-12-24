@@ -420,6 +420,10 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
     {
     }
 
+    public void OnNotificationDismissed(string notificationId)
+    {
+    }
+
     public void OnOpenFiles(IReadOnlyList<PickedFile> files) => Calls.Add($"open {string.Join(", ", files)}");
 
     public void OnOpenUrls(IReadOnlyList<Uri> urls) => Calls.Add($"open links {string.Join(", ", urls)}");

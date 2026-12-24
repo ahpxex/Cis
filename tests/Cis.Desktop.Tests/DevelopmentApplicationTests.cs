@@ -53,6 +53,10 @@ public sealed class DevelopmentApplicationTests : IDisposable
         {
         }
 
+        public void OnNotificationDismissed(string notificationId)
+        {
+        }
+
         public void OnOpenFiles(IReadOnlyList<PickedFile> files)
         {
         }

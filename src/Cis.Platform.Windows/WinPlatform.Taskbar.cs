@@ -64,6 +64,9 @@ public sealed partial class WinPlatform
         _appTile?.OnButtonCreated(hwnd);
     }
 
+    /// <summary>Whether Explorer said the window <paramref name="hwnd"/> has a taskbar button.</summary>
+    internal bool HasTaskbarButton(nint hwnd) => _taskbarButtons.Contains(hwnd);
+
     /// <summary>The windows with a taskbar button, in no order.</summary>
     internal IEnumerable<nint> TaskbarButtons
     {

@@ -84,6 +84,13 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
     protected override void OnStarted()
     {
         Icon = AppIcon.Load();
+        About = new AboutInfo
+        {
+            Name = "Cis Todo",
+            Credits = "A reminders app, written with Cis.",
+            Copyright = "© 2026 Cis contributors",
+            Website = new Uri("https://github.com/ahpxex/Cis"),
+        };
         // Reminders dragged in from another copy of the app show as reminders, not only their titles.
         RegisterDataTypes(ReminderTransfer.DataType);
         MenuBar = () => TodoMenus.Bar(_view, () => MainWindow, ShowsToday,
@@ -97,7 +104,10 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
         {
             Icon = Icons.Check,
             Text = new Computed<string>(() => dueToday.Value ?? ""),
-            ToolTip = "Due Today",
+            ToolTip = TodayPanel.Title,
+            // Pressed, a panel to add to and tick off; the secondary button has the menu the app's icon has (and some
+            // Linux trays open it for any press).
+            Panel = () => TodayPanel.Build(store),
             Menu = () => TodoMenus.DueToday(store),
         };
         _showingToday = new Effect(() =>

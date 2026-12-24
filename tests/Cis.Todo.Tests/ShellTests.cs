@@ -234,6 +234,29 @@ public class ShellTests
         Assert.Equal("4", Assert.Single(ui.Platform.StatusItems).Text);
     }
 
+    [Fact]
+    public void Pressed_the_item_opens_a_panel_of_todays_reminders_to_add_to_and_tick_off()
+    {
+        using var ui = new TodoHarness();
+        ui.Platform.MenuBar!.Find("View", "Show Today in Notification Area")!.Choose();
+        var item = Assert.Single(ui.Platform.StatusItems);
+        Assert.True(item.Press());
+        var panel = ui.App.Windows.Single(window => window.Title == TodayPanel.Title);
+        ui.Ui.SwitchTo(panel, focus: false);
+        Expect(ui.Ui.GetByRole(AccessibilityRole.CheckBox)).ToHaveCount(5);
+        Expect(ui.Ui).ToMatchScreenshot("today-panel");
+
+        ui.Ui.Type("Water the herbs");
+        ui.Ui.Press(Key.Enter);
+        ui.Ui.Frames();
+        Assert.Equal("6", item.Text);
+        Expect(ui.Ui.GetByRole(AccessibilityRole.TextField)).ToHaveValue("");
+        ui.Ui.GetByRole(AccessibilityRole.CheckBox, "Water the herbs").Click();
+        Assert.Equal("5", item.Text);
+        ui.Ui.Press(Key.Escape);
+        Assert.False(panel.IsOpen);
+    }
+
     private const string QuickAddCommand = "Quick Add from Anywhere (Ctrl+Alt+Space)";
     private static readonly MenuShortcut s_quickAddKeys = new(Key.Space, KeyModifiers.Control | KeyModifiers.Alt);
 

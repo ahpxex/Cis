@@ -13,6 +13,7 @@ namespace Cis.Platform.MacOS;
 internal static unsafe class CocoaClasses
 {
     private static readonly Lazy<ObjCClass> s_view = new(RegisterView);
+    private static readonly Lazy<ObjCClass> s_statusView = new(RegisterStatusView);
     private static readonly Lazy<ObjCClass> s_appDelegate = new(RegisterAppDelegate);
     private static readonly Lazy<ObjCClass> s_window = new(() => RegisterWindow("CisWindow", "NSWindow"));
     private static readonly Lazy<ObjCClass> s_panel = new(() => RegisterWindow("CisPanel", "NSPanel"));
@@ -28,6 +29,9 @@ internal static unsafe class CocoaClasses
 
     /// <summary><c>CisView</c>: an <c>NSView</c> subclass whose peer is a <see cref="MacView"/>.</summary>
     public static ObjCClass View => s_view.Value;
+
+    /// <summary><c>CisStatusView</c>: the view over a status item's button, whose peer is its <see cref="MacStatusItem"/>.</summary>
+    public static ObjCClass StatusView => s_statusView.Value;
 
     /// <summary><c>CisAppDelegate</c>: the <c>NSApplicationDelegate</c>, whose peer is the <see cref="MacPlatform"/>.</summary>
     public static ObjCClass AppDelegate => s_appDelegate.Value;
@@ -140,6 +144,105 @@ internal static unsafe class CocoaClasses
             builder.AddMethod(action, (nint)(delegate* unmanaged<nint, nint, nint, void>)&EditAction, VoidObject);
         }
         return builder.Register();
+    }
+
+    private static ObjCClass RegisterStatusView()
+    {
+        Frameworks.EnsureAppKitLoaded();
+        return new ObjCClassBuilder("CisStatusView", "NSView")
+            .AddMethod("isFlipped", (nint)(delegate* unmanaged<nint, nint, byte>)&Yes, Bool)
+            .AddMethod("acceptsFirstMouse:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&YesForObject, BoolObject)
+            .AddMethod("hitTest:", (nint)(delegate* unmanaged<nint, nint, CGPoint, nint>)&StatusHitTest, "@@:" + TypeEncodings.CGPoint)
+            .AddMethod("mouseDown:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&StatusMouseDown, VoidObject)
+            .AddMethod("mouseUp:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&StatusMouseUp, VoidObject)
+            .AddMethod("rightMouseDown:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&StatusMouseDown, VoidObject)
+            .AddMethod("rightMouseUp:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&StatusMouseUp, VoidObject)
+            .AddMethod("otherMouseDown:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&StatusMouseDown, VoidObject)
+            .AddMethod("otherMouseUp:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&StatusMouseUp, VoidObject)
+            .AddMethod("draggingEntered:", (nint)(delegate* unmanaged<nint, nint, nint, nuint>)&StatusDraggingUpdated, "Q@:@")
+            .AddMethod("draggingUpdated:", (nint)(delegate* unmanaged<nint, nint, nint, nuint>)&StatusDraggingUpdated, "Q@:@")
+            .AddMethod("draggingExited:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&StatusDraggingExited, VoidObject)
+            .AddMethod("performDragOperation:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&StatusPerformDrag, BoolObject)
+            .Register();
+    }
+
+    private static MacStatusItem? StatusPeer(nint self) => StatusView.GetPeer<MacStatusItem>(self) is { Failed: false } peer ? peer : null;
+
+    /// <summary>The view itself for a point over it while it takes the mouse; nothing otherwise, which leaves it to the button.</summary>
+    [UnmanagedCallersOnly]
+    private static nint StatusHitTest(nint self, nint cmd, CGPoint point)
+    {
+        try
+        {
+            if (StatusPeer(self) is not { TakesMouse: true }) return 0;
+            var frame = Msg.SendRect(self, Sel.Get("frame"));
+            return point.X >= frame.X && point.Y >= frame.Y && point.X < frame.X + frame.Width && point.Y < frame.Y + frame.Height ? self : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void StatusMouseDown(nint self, nint cmd, nint e) => StatusMouse(self, e, down: true);
+
+    [UnmanagedCallersOnly]
+    private static void StatusMouseUp(nint self, nint cmd, nint e) => StatusMouse(self, e, down: false);
+
+    private static void StatusMouse(nint self, nint e, bool down)
+    {
+        try
+        {
+            var button = EventTranslation.Button(Msg.Send(e, Sel.Get("type")), Msg.Send(e, Sel.Get("buttonNumber")));
+            if (button is PointerButtons.Primary or PointerButtons.Secondary or PointerButtons.Middle) StatusPeer(self)?.OnMouse(e, button, down);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nuint StatusDraggingUpdated(nint self, nint cmd, nint info)
+    {
+        try
+        {
+            return StatusPeer(self)?.DropTarget?.Over(info) ?? MacDragging.OperationNone;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return MacDragging.OperationNone;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void StatusDraggingExited(nint self, nint cmd, nint info)
+    {
+        try
+        {
+            StatusPeer(self)?.DropTarget?.Exited(info);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte StatusPerformDrag(nint self, nint cmd, nint info)
+    {
+        try
+        {
+            return StatusPeer(self)?.DropTarget?.Drop(info) == true ? (byte)1 : (byte)0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
     }
 
     private static ObjCClass RegisterWindow(string name, string superclass)
@@ -266,6 +369,7 @@ internal static unsafe class CocoaClasses
             .AddMethod("applicationDidFinishLaunching:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DidFinishLaunching, VoidObject)
             .AddMethod("applicationShouldTerminate:", (nint)(delegate* unmanaged<nint, nint, nint, nint>)&ShouldTerminate, "Q@:@")
             .AddMethod("cisQuit:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&Quit, VoidObject)
+            .AddMethod("cisAbout:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&About, VoidObject)
             // The app's menu commands and status items are targeted at the delegate.
             .AddMethod("cisMenuItemChosen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&MenuItemChosen, VoidObject)
             .AddMethod("validateMenuItem:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&ValidateAppMenuItem, BoolObject)
@@ -1231,6 +1335,19 @@ internal static unsafe class CocoaClasses
         try
         {
             _ = PlatformPeer(self)?.Quit();
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void About(nint self, nint cmd, nint sender)
+    {
+        try
+        {
+            PlatformPeer(self)?.AboutPanel?.Show();
         }
         catch (Exception ex)
         {

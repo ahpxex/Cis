@@ -552,6 +552,11 @@ wait "label=Keep its proportions" role=Switch checked=true
 screenshot path=${OUT}/gallery-windows-shows.png
 click "label=Keep its proportions" role=Switch       # back, for the same reason
 wait "label=Keep its proportions" role=Switch checked=false
+click "label=Paused" role=RadioButton reveal=true      # a task on the app's icon, paused, and taken off again
+wait "label=Paused" role=RadioButton checked=true
+screenshot path=${OUT}/gallery-windows-outside.png
+click "label=None" role=RadioButton reveal=true
+audit
 
 click label=Drawing role=ListItem reveal=true
 click "label=Pause animation"

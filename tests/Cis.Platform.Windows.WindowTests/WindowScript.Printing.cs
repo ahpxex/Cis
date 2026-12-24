@@ -19,7 +19,7 @@ internal sealed partial class WindowScript
         Step("printing: a document the system can't read");
         Check(view.SupportsPrinting, "the view can print");
         var unreadable = view.PrintAsync(new PrintRequest { Document = "%PDF-1.7\nnot a document"u8.ToArray() });
-        Check(Throws<InvalidOperationException>(() => view.OpenFolderAsync(new OpenFolderOptions())), "no other dialog of the window shows while the document loads");
+        Check(Throws<InvalidOperationException>(() => view.OpenFoldersAsync(new OpenFolderOptions())), "no other dialog of the window shows while the document loads");
         var failed = await Answer(unreadable);
         Check(failed.Outcome == PrintOutcome.Failed && failed.Reason == "The document isn't a PDF this system can read.", $"it fails: {failed}");
         Check(view.Dialog is null, "with no dialog");

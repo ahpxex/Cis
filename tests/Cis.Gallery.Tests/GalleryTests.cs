@@ -887,6 +887,46 @@ public class GalleryTests
     }
 
     [Fact]
+    public void The_window_has_the_clips_play_and_pause_under_its_preview_while_the_video_page_shows()
+    {
+        var app = new GalleryApp(null);
+        app.State.Page.Value = GalleryPage.Media;
+        using var ui = AppSession.Launch(app, new AppSessionOptions
+        {
+            Platform = TestSystemFonts.With(new HeadlessOptions { MediaSources = new Dictionary<Uri, HeadlessMediaSource> { [MediaPage.Clip] = new(TimeSpan.FromSeconds(3)) } }),
+        });
+        Expect(ui.GetByRole(AccessibilityRole.Button, MediaPage.PlayName)).ToBeEnabled();
+        Assert.True(ui.View.PressThumbnailButton("Play"));
+        ui.WaitUntil(() => ui.View.ThumbnailButtons is [{ ToolTip: "Pause" }]);
+        Assert.True(ui.View.PressThumbnailButton("Pause"));
+        ui.WaitUntil(() => ui.View.ThumbnailButtons is [{ ToolTip: "Play" }]);
+
+        app.State.Page.Value = GalleryPage.Label;
+        ui.Frames();
+        Assert.Empty(ui.View.ThumbnailButtons);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_text_box_page_types_emoji_from_the_systems_panel_where_there_is_one(bool has)
+    {
+        var app = new GalleryApp(null);
+        app.State.Page.Value = GalleryPage.TextBox;
+        using var ui = AppSession.Launch(app, new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions { SupportsEmojiPanel = has }) });
+        var button = ui.GetByRole(AccessibilityRole.Button, "Emoji…");
+        if (!has)
+        {
+            Expect(button).ToHaveCount(0);
+            return;
+        }
+        button.Click();
+        Assert.True(ui.View.IsEmojiPanelOpen);
+        ui.Step("the user picks one", () => ui.View.PickEmoji("🎉"));
+        Expect(ui.GetByRole(AccessibilityRole.TextField, "Message")).ToHaveValue("🎉", LabelMatch.Contains);
+    }
+
+    [Fact]
     public void The_video_page_records_the_microphone_only_when_asked_after_the_user_allows_it_and_plays_it_back()
     {
         var app = new GalleryApp(null);

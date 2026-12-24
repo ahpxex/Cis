@@ -1,3 +1,4 @@
+using Cis.Graphics;
 using Cis.Threading;
 
 namespace Cis.Platform.Linux;
@@ -81,6 +82,11 @@ internal sealed class LinuxShellMenuItem : INativeMenuItem
     private readonly LinuxShellMenu _menu;
     private readonly Action? _chosen;
     private string _text = "";
+    private string _subtitle = "";
+    private string _toolTip = "";
+    private Bitmap? _icon;
+    private byte[]? _iconData;
+    private bool _iconDataIsLight;
     private bool _isEnabled = true;
     private bool _isVisible = true;
     private bool _isChecked;
@@ -104,6 +110,58 @@ internal sealed class LinuxShellMenuItem : INativeMenuItem
     {
         get => _text;
         set => Set(ref _text, value ?? "");
+    }
+
+    /// <summary>Kept, but dbusmenu has no second line.</summary>
+    public string Subtitle
+    {
+        get => _subtitle;
+        set
+        {
+            _menu.Tree.Dispatcher.VerifyAccess();
+            _subtitle = value ?? "";
+        }
+    }
+
+    public Bitmap? Icon
+    {
+        get => _icon;
+        set
+        {
+            _iconData = null;
+            Set(ref _icon, value);
+        }
+    }
+
+    /// <summary>
+    /// The icon as dbusmenu's <c>icon-data</c>: a PNG, its coverage in white where the tree's menus are drawn dark
+    /// (<see cref="LinuxShellMenuTree.IconsAreLight"/>) and black otherwise, as the desktop draws it as it is. Null for none.
+    /// </summary>
+    internal byte[]? IconData()
+    {
+        if (_icon is not { Width: > 0, Height: > 0 } icon) return null;
+        var light = _menu.Tree.IconsAreLight;
+        if (_iconData is { } made && _iconDataIsLight == light) return made;
+        // Straight alpha, as a PNG has it.
+        var pixels = new byte[icon.Pixels.Length];
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            if (light) pixels[i] = pixels[i + 1] = pixels[i + 2] = 255;
+            pixels[i + 3] = icon.Pixels[i + 3];
+        }
+        _iconDataIsLight = light;
+        return _iconData = PngEncoder.Encode(icon.Width, icon.Height, pixels);
+    }
+
+    /// <summary>Kept, but dbusmenu has no tooltips.</summary>
+    public string ToolTip
+    {
+        get => _toolTip;
+        set
+        {
+            _menu.Tree.Dispatcher.VerifyAccess();
+            _toolTip = value ?? "";
+        }
     }
 
     public bool IsEnabled
@@ -164,6 +222,7 @@ internal sealed class LinuxShellMenuTree
     private readonly Dictionary<int, LinuxShellMenuItem> _items = [];
     private int _lastId;
     private bool _changePosted;
+    private bool _iconsAreLight;
 
     internal LinuxShellMenuTree(Dispatcher dispatcher)
     {
@@ -178,6 +237,21 @@ internal sealed class LinuxShellMenuTree
 
     /// <summary>The layout's revision: one more after each change told.</summary>
     internal uint Revision { get; private set; } = 1;
+
+    /// <summary>
+    /// Whether the menus are drawn dark, so their icons are light: as the user's appearance is, which the desktops' menus
+    /// follow. Changed, the desktop reads the layout again.
+    /// </summary>
+    internal bool IconsAreLight
+    {
+        get => _iconsAreLight;
+        set
+        {
+            if (_iconsAreLight == value) return;
+            _iconsAreLight = value;
+            Changed();
+        }
+    }
 
     /// <summary>Raised on the UI thread after the entries changed (once for the changes made together), the revision moved on.</summary>
     internal event Action? LayoutChanged;

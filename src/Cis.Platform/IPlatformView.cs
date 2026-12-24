@@ -301,6 +301,14 @@ public interface IPlatformView : IDisposable
     bool TrySetDocumentEdited(bool edited);
 
     /// <summary>
+    /// The buttons under the preview the system shows of the window from its icon, <see cref="ViewThumbnailButton.Most"/> at
+    /// most, in place of those before: on Windows, the thumbnail toolbar of its taskbar button. None at first.
+    /// </summary>
+    /// <returns>False where windows have no such preview (only Windows has).</returns>
+    /// <exception cref="ArgumentException">There are more than <see cref="ViewThumbnailButton.Most"/>.</exception>
+    bool TrySetThumbnailButtons(IReadOnlyList<ViewThumbnailButton> buttons);
+
+    /// <summary>
     /// Shows <paramref name="view"/> as a tab of this desktop window, after this window's own tab, chosen; both must be of
     /// the same <see cref="ViewOptions.TabGroup"/>. Each view stays a view of its own: choosing a tab makes its window the
     /// active one, the others hidden behind it (their handlers told, as for a covered window).
@@ -497,16 +505,16 @@ public interface IPlatformView : IDisposable
     Task<SaveDestination?> SaveFileAsync(SaveFileOptions options);
 
     /// <summary>
-    /// Asks the user for a folder, with the system's dialog for it, as <see cref="OpenFilesAsync"/> asks for files: the
-    /// user may make a new folder in it.
+    /// Asks the user for a folder (or several, <see cref="OpenFolderOptions.AllowMultiple"/>), with the system's dialog for
+    /// it, as <see cref="OpenFilesAsync"/> asks for files: the user may make a new folder in it.
     /// </summary>
     /// <remarks>
-    /// The task completes with the folder, or null when the user cancelled or the view closed meanwhile, in work posted to
-    /// the UI dispatcher. The view loses focus while the dialog is up, as for <see cref="OpenFilesAsync"/>.
+    /// The task completes with the folders chosen, none when the user cancelled or the view closed meanwhile, in work
+    /// posted to the UI dispatcher. The view loses focus while the dialog is up, as for <see cref="OpenFilesAsync"/>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">A dialog of this view is up already.</exception>
     /// <exception cref="ObjectDisposedException">The view is closed.</exception>
-    Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options);
+    Task<IReadOnlyList<PickedFolder>> OpenFoldersAsync(OpenFolderOptions options);
 
     /// <summary>
     /// Offers <paramref name="content"/> to the system's ways of sharing (Mail, Messages, AirDrop, Notes on macOS; the
@@ -528,6 +536,20 @@ public interface IPlatformView : IDisposable
 
     /// <summary>Whether the system shows what it knows of words for <see cref="TryLookUp"/>.</summary>
     bool SupportsLookUp { get; }
+
+    /// <summary>
+    /// Whether the system has a panel of emoji and symbols for <see cref="TryShowEmojiPanel"/>: macOS and Windows have;
+    /// a Linux desktop's is its input method's, which gives apps no way to open it.
+    /// </summary>
+    bool SupportsEmojiPanel { get; }
+
+    /// <summary>
+    /// Opens the system's panel of emoji and symbols for the text being edited in the view (the Character Viewer on
+    /// macOS, what Windows and period open on Windows): what the user picks comes to the text input as text typed does.
+    /// False, opening nothing, where there is none (<see cref="SupportsEmojiPanel"/>), and while the view hasn't the
+    /// keyboard or no text that can be changed is being edited in it (<see cref="SetTextInput"/>).
+    /// </summary>
+    bool TryShowEmojiPanel();
 
     /// <summary>
     /// Whether what is behind the window shows through the view's transparent and translucent pixels, as

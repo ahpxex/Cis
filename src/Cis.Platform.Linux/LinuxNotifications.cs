@@ -34,11 +34,18 @@ namespace Cis.Platform.Linux;
 /// (<c>suppress-sound</c>); the desktop entry is <see cref="LinuxApp.Id"/>, for the app's name and icon. With the
 /// portal, the actions are <c>app.cis-default</c> and <c>app.cis-action</c> with the button's index as target.
 /// </para>
+/// <para>
+/// A reply (<see cref="Notification.Reply"/>) is a field where the server has KDE Plasma's <c>inline-reply</c>, and a
+/// button before the others elsewhere and with the portal, which tells no text. The picture is the <c>image-path</c>
+/// hint; a sandboxed app's file is none the portal could open by its path, so there is none there. The urgency is the
+/// server's hint of that name, and the portal's priority. The server says when the user dismissed one; the portal doesn't.
+/// </para>
 /// </remarks>
 internal sealed class LinuxNotifications : INotifications, IDisposable
 {
     private const string DefaultKey = "default";
     private const string ActionKeyPrefix = "action-";
+    private const string ReplyKey = "reply";
     private const string PortalDefaultAction = "app.cis-default";
     private const string PortalAction = "app.cis-action";
 
@@ -60,6 +67,9 @@ internal sealed class LinuxNotifications : INotifications, IDisposable
     // The token the server handed for the action about to be told, by the server's id.
     private readonly Dictionary<uint, string> _tokens = [];
 
+    // The server's ids the user responded to: servers close those as dismissed too.
+    private readonly HashSet<uint> _responded = [];
+
     private bool _disposed;
 
     public LinuxNotifications(DesktopHost host) => _host = host;
@@ -75,6 +85,7 @@ internal sealed class LinuxNotifications : INotifications, IDisposable
     public async Task PostAsync(Notification notification)
     {
         ArgumentNullException.ThrowIfNull(notification);
+        notification.Validate();
         _host.Dispatcher.VerifyAccess();
         ObjectDisposedException.ThrowIf(_disposed, this);
         Unschedule(notification.Id);
@@ -159,16 +170,25 @@ internal sealed class LinuxNotifications : INotifications, IDisposable
         {
             // The default action makes the notification itself pressable; servers don't show it as a button.
             actions.Add((DefaultKey, ""));
+            if (notification.Reply is { } reply) actions.Add((server.HasInlineReply ? FreedesktopNotifications.InlineReplyKey : ReplyKey, reply.Title));
             for (var i = 0; i < notification.Actions.Count; i++)
                 actions.Add((ActionKeyPrefix + i.ToString(CultureInfo.InvariantCulture), notification.Actions[i].Title));
         }
         var hints = new List<KeyValuePair<string, DBusValue>>
         {
             KeyValuePair.Create("desktop-entry", DBusValue.String(LinuxApp.Id)),
-            notification.PlaysSound
+            PlaysSound(notification)
                 ? KeyValuePair.Create("sound-name", DBusValue.String("message-new-instant"))
                 : KeyValuePair.Create("suppress-sound", DBusValue.Boolean(true)),
+            // 0, 1 and 2: low, normal and critical.
+            KeyValuePair.Create("urgency", DBusValue.Byte((byte)notification.Urgency)),
         };
+        if (notification.ImagePath is { } image) hints.Add(KeyValuePair.Create("image-path", DBusValue.String(new Uri(image).AbsoluteUri)));
+        if (notification.Reply is { } field && server.HasInlineReply)
+        {
+            hints.Add(KeyValuePair.Create("x-kde-reply-submit-button-text", DBusValue.String(field.Title)));
+            if (field.Placeholder.Length > 0) hints.Add(KeyValuePair.Create("x-kde-reply-placeholder-text", DBusValue.String(field.Placeholder)));
+        }
         var replaces = _shown.TryGetValue(notification.Id, out var old) ? old.ServerId : 0;
         var body = notification.Subtitle.Length == 0 ? notification.Body
             : notification.Body.Length == 0 ? notification.Subtitle
@@ -187,7 +207,10 @@ internal sealed class LinuxNotifications : INotifications, IDisposable
         if (_byServerId.Remove(id, out var previous)) _shown.Remove(previous);
         _shown[notification.Id] = new Shown(id, notification);
         _byServerId[id] = notification.Id;
+        _responded.Remove(id);
     }
+
+    private static bool PlaysSound(Notification notification) => notification.PlaysSound && notification.Urgency != NotificationUrgency.Low;
 
     private async Task ShowWithPortalAsync(PortalNotifications portal, Notification notification)
     {
@@ -199,24 +222,28 @@ internal sealed class LinuxNotifications : INotifications, IDisposable
             KeyValuePair.Create("title", DBusValue.String(notification.Title)),
             KeyValuePair.Create("body", DBusValue.String(body)),
             KeyValuePair.Create("default-action", DBusValue.String(PortalDefaultAction)),
-        };
-        if (notification.Actions.Count > 0)
-        {
-            var buttons = new DBusValue[notification.Actions.Count];
-            for (var i = 0; i < buttons.Length; i++)
+            KeyValuePair.Create("priority", DBusValue.String(notification.Urgency switch
             {
-                buttons[i] = DBusValue.Dictionary(
-                    KeyValuePair.Create("label", DBusValue.String(notification.Actions[i].Title)),
-                    KeyValuePair.Create("action", DBusValue.String(PortalAction)),
-                    // The dictionary puts each value in its variant: the target is a u in one.
-                    KeyValuePair.Create("target", DBusValue.UInt32((uint)i)));
-            }
-            entries.Add(KeyValuePair.Create("buttons", DBusValue.Array("a{sv}", buttons)));
-        }
+                NotificationUrgency.Low => "low",
+                NotificationUrgency.High => "urgent",
+                _ => "normal",
+            })),
+        };
+        var buttons = new List<DBusValue>();
+        // The reply shows before the buttons, its index after theirs.
+        if (notification.Reply is { } reply) buttons.Add(Button(reply.Title, notification.Actions.Count));
+        for (var i = 0; i < notification.Actions.Count; i++) buttons.Add(Button(notification.Actions[i].Title, i));
+        if (buttons.Count > 0) entries.Add(KeyValuePair.Create("buttons", DBusValue.Array("a{sv}", [.. buttons])));
         // The sound is said from version 2 on; version 1 plays the server's own, or none.
-        if (portal.Version >= 2) entries.Add(KeyValuePair.Create("sound", notification.PlaysSound ? DBusValue.String("default") : DBusValue.String("silent")));
+        if (portal.Version >= 2) entries.Add(KeyValuePair.Create("sound", PlaysSound(notification) ? DBusValue.String("default") : DBusValue.String("silent")));
         await portal.AddAsync(notification.Id, entries).ConfigureAwait(true);
         _shownByPortal[notification.Id] = notification;
+
+        static DBusValue Button(string title, int index) => DBusValue.Dictionary(
+            KeyValuePair.Create("label", DBusValue.String(title)),
+            KeyValuePair.Create("action", DBusValue.String(PortalAction)),
+            // The dictionary puts each value in its variant: the target is a u in one.
+            KeyValuePair.Create("target", DBusValue.UInt32((uint)index)));
     }
 
     /// <summary>The backend, opened once: the server outside a sandbox where there is one, the portal otherwise (see the remarks).</summary>
@@ -234,6 +261,7 @@ internal sealed class LinuxNotifications : INotifications, IDisposable
                 server.ActionInvoked += OnServerAction;
                 server.ActivationToken += (id, token) => _tokens[id] = token;
                 server.Closed += OnServerClosed;
+                server.Replied += OnServerReplied;
                 return new Backend(server, null);
             }
             catch (DBusException e)
@@ -264,6 +292,10 @@ internal sealed class LinuxNotifications : INotifications, IDisposable
         {
             action = null;
         }
+        else if (key == ReplyKey && shown.Notification.Reply is { } reply)
+        {
+            action = reply.Id;
+        }
         else if (key.StartsWith(ActionKeyPrefix, StringComparison.Ordinal)
             && int.TryParse(key.AsSpan(ActionKeyPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var index)
             && index < shown.Notification.Actions.Count)
@@ -274,13 +306,29 @@ internal sealed class LinuxNotifications : INotifications, IDisposable
         {
             return;
         }
+        _responded.Add(serverId);
         _host.RespondToNotification(new NotificationResponse(id, action), token);
+    }
+
+    private void OnServerReplied(uint serverId, string text)
+    {
+        if (_disposed || !_byServerId.TryGetValue(serverId, out var id) || !_shown.TryGetValue(id, out var shown)
+            || shown.Notification.Reply is not { } reply)
+        {
+            return;
+        }
+        _tokens.Remove(serverId, out var token);
+        _responded.Add(serverId);
+        _host.RespondToNotification(new NotificationResponse(id, reply.Id, text), token);
     }
 
     private void OnServerClosed(uint serverId, FreedesktopCloseReason reason)
     {
         _tokens.Remove(serverId);
-        if (_byServerId.Remove(serverId, out var id)) _shown.Remove(id);
+        var responded = _responded.Remove(serverId);
+        if (!_byServerId.Remove(serverId, out var id)) return;
+        _shown.Remove(id);
+        if (reason == FreedesktopCloseReason.Dismissed && !responded && !_disposed) _host.DismissNotification(id);
     }
 
     private void OnPortalAction(string id, string action, DBusValue parameter)
@@ -289,6 +337,7 @@ internal sealed class LinuxNotifications : INotifications, IDisposable
         string? actionId;
         if (action == PortalDefaultAction) actionId = null;
         else if (action == PortalAction && Index(parameter) is { } index && index < notification.Actions.Count) actionId = notification.Actions[index].Id;
+        else if (action == PortalAction && Index(parameter) == notification.Actions.Count && notification.Reply is { } reply) actionId = reply.Id;
         else return;
         _host.RespondToNotification(new NotificationResponse(id, actionId), null);
     }

@@ -137,7 +137,7 @@ public sealed class StatusItemTests : IDisposable
         await using var tray = await Tray.StartAsync(_bus);
         await using var session = await ShellSession.StartAsync(_bus);
         var presses = 0;
-        var item = (LinuxStatusItem)await session.Ui.Run(() => session.Platform.CreateStatusItem(() => presses++));
+        var item = (LinuxStatusItem)await session.Ui.Run(() => session.Platform.CreateStatusItem(_ => presses++));
         await BusChecks.Until(() => tray.Registered.Contains(item.ServiceName), "the item to register");
         Assert.False((await tray.ItemPropertyAsync(item.ServiceName, "ItemIsMenu")).AsBoolean());
 
@@ -149,6 +149,7 @@ public sealed class StatusItemTests : IDisposable
         {
             var entry = item.Menu.Insert(0, NativeMenuItemKind.Command, () => chosen++);
             entry.Text = "Open_Window";
+            entry.Icon = BusChecks.SquareTemplate(32);
         });
         await BusChecks.Until(() => tray.Signals.Contains("NewStatus Active"), "the item to say it is a menu now");
         Assert.True((await tray.ItemPropertyAsync(item.ServiceName, "ItemIsMenu")).AsBoolean());
@@ -160,8 +161,43 @@ public sealed class StatusItemTests : IDisposable
         var layout = await tray.MenuLayoutAsync(item.ServiceName, LinuxStatusItem.MenuPath);
         Assert.Single(layout.Children);
         Assert.Equal("Open__Window", layout.Children[0].Label);
+        // Its icon is a PNG, as the protocol has it.
+        Assert.Equal([0x89, (byte)'P', (byte)'N', (byte)'G'], layout.Children[0].IconData.Take(4));
         await tray.ClickAsync(item.ServiceName, LinuxStatusItem.MenuPath, layout.Children[0].Id);
         await BusChecks.Until(() => session.Ui.Run(() => chosen).Result == 1, "the command to run");
+    }
+
+    [Fact]
+    public async Task Each_press_the_tray_tells_apart_reaches_the_app_and_a_secondary_menu_is_the_trays()
+    {
+        _bus.Require();
+        await using var tray = await Tray.StartAsync(_bus);
+        await using var session = await ShellSession.StartAsync(_bus);
+        var presses = new List<StatusItemPress>();
+        var item = (LinuxStatusItem)await session.Ui.Run(() => session.Platform.CreateStatusItem(presses.Add));
+        await BusChecks.Until(() => tray.Registered.Contains(item.ServiceName), "the item to register");
+        await tray.CallItemAsync(item.ServiceName, "Activate");
+        await tray.CallItemAsync(item.ServiceName, "SecondaryActivate");
+        await tray.CallItemAsync(item.ServiceName, "ContextMenu");
+        await BusChecks.Until(() => session.Ui.Run(() => presses.Count).Result == 3, "the presses to reach the app");
+        Assert.Equal([new(PointerButtons.Primary), new(PointerButtons.Middle), new(PointerButtons.Secondary)], await session.Ui.Run(() => presses.ToArray()));
+        // Where it is, the tray doesn't say, and takes nothing dropped.
+        Assert.Null(await session.Ui.Run(() => item.Bounds));
+        Assert.False(item.TakesDrops);
+
+        // A menu for the secondary button: the item isn't one, so the tray tells of the others and opens it for that one.
+        await session.Ui.Run(() =>
+        {
+            item.MenuOpensOn = StatusItemMenuPress.Secondary;
+            item.Menu.Insert(0, NativeMenuItemKind.Command).Text = "Quit";
+        });
+        Assert.False((await tray.ItemPropertyAsync(item.ServiceName, "ItemIsMenu")).AsBoolean());
+        await tray.CallItemAsync(item.ServiceName, "ContextMenu");
+        await tray.CallItemAsync(item.ServiceName, "Activate");
+        await BusChecks.Until(() => session.Ui.Run(() => presses.Count).Result == 4, "the press to reach the app");
+        Assert.Equal(new StatusItemPress(PointerButtons.Primary), await session.Ui.Run(() => presses[^1]));
+        await session.Ui.Run(() => item.MenuOpensOn = StatusItemMenuPress.Any);
+        Assert.True((await tray.ItemPropertyAsync(item.ServiceName, "ItemIsMenu")).AsBoolean());
     }
 
     [Fact]
@@ -340,7 +376,7 @@ internal sealed class Tray : IAsyncDisposable
 }
 
 /// <summary>An entry of a dbusmenu layout: its id, label (null for none) and the entries in its submenu.</summary>
-internal sealed record MenuNode(int Id, string? Label, string? Type, bool Enabled, bool Visible, int ToggleState, IReadOnlyList<MenuNode> Children)
+internal sealed record MenuNode(int Id, string? Label, string? Type, bool Enabled, bool Visible, int ToggleState, IReadOnlyList<MenuNode> Children, byte[] IconData)
 {
     public static MenuNode Of(DBusValue node)
     {
@@ -350,6 +386,7 @@ internal sealed record MenuNode(int Id, string? Label, string? Type, bool Enable
         var toggle = properties.TryGetValue("toggle-state", out var state) ? state.AsVariant().AsInt32() : -1;
         var children = new List<MenuNode>();
         for (var i = 0; i < node[2].Count; i++) children.Add(Of(node[2][i].AsVariant()));
-        return new MenuNode(node[0].AsInt32(), Text("label"), Text("type"), Flag("enabled"), Flag("visible"), toggle, children);
+        return new MenuNode(node[0].AsInt32(), Text("label"), Text("type"), Flag("enabled"), Flag("visible"), toggle, children,
+            properties.TryGetValue("icon-data", out var icon) ? icon.AsVariant().AsBytes().ToArray() : []);
     }
 }

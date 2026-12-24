@@ -939,6 +939,12 @@ public sealed partial class WinPlatform : IPlatform
     /// <remarks>None: see <see cref="WinView"/>'s dialogs.</remarks>
     public IFontPanel? FontPanel => null;
 
+    /// <inheritdoc/>
+    /// <remarks>None: Windows' own (<c>ShellAbout</c>) tells of Windows, with a line of the app's.</remarks>
+    public IAboutPanel? AboutPanel => null;
+
+    AppIdentity IPlatform.Identity => Identity;
+
     public IPlatformView CreateView(ViewOptions options, IViewHandler handler)
     {
         ArgumentNullException.ThrowIfNull(options);

@@ -169,10 +169,10 @@ public sealed class RealDesktopTests
 
         using (var closing = new CancellationTokenSource())
         {
-            var folder = desktop.Ui.Run(() => PortalFileChooser.OpenFolderAsync(host, "", new OpenFolderOptions { Title = "Choose Cis Test Folder" }, closing.Token));
+            var folder = desktop.Ui.Run(() => PortalFileChooser.OpenFoldersAsync(host, "", new OpenFolderOptions { Title = "Choose Cis Test Folder" }, closing.Token));
             Say("folder: " + string.Join(", ", await WaitForWindowAsync(t => t.Contains("Choose Cis Test Folder", StringComparison.Ordinal))));
             await closing.CancelAsync();
-            Assert.Null(await folder.Within());
+            Assert.Empty(await folder.Within());
         }
         await WaitForGoneAsync("Choose Cis Test Folder");
     }

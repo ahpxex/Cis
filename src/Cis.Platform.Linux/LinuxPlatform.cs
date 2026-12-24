@@ -625,6 +625,10 @@ public sealed partial class LinuxPlatform : IPlatform
 
     public IFontPanel? FontPanel => null;
 
+    public IAboutPanel? AboutPanel => null;
+
+    AppIdentity IPlatform.Identity => Identity;
+
     public IPlatformView CreateView(ViewOptions options, IViewHandler handler)
     {
         ArgumentNullException.ThrowIfNull(options);

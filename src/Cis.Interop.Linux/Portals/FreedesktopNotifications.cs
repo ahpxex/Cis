@@ -67,6 +67,12 @@ internal sealed class FreedesktopNotifications : IDisposable
     /// <summary>The server handed on an activation token (xdg-activation) for the action about to be invoked: the notification's id and the token.</summary>
     public event Action<uint, string>? ActivationToken;
 
+    /// <summary>
+    /// The user answered in a notification's field (KDE Plasma's <c>NotificationReplied</c>, of a server with
+    /// <see cref="HasInlineReply"/>): the notification's id and what they typed.
+    /// </summary>
+    public event Action<uint, string>? Replied;
+
     /// <summary>A notification was closed: its id, and why.</summary>
     public event Action<uint, FreedesktopCloseReason>? Closed;
 
@@ -83,6 +89,7 @@ internal sealed class FreedesktopNotifications : IDisposable
             client._subscriptions.Add(await connection.AddMatchAsync(Rule("ActionInvoked"), client.OnActionInvoked, cancellationToken).ConfigureAwait(false));
             client._subscriptions.Add(await connection.AddMatchAsync(Rule("ActivationToken"), client.OnActivationToken, cancellationToken).ConfigureAwait(false));
             client._subscriptions.Add(await connection.AddMatchAsync(Rule("NotificationClosed"), client.OnClosed, cancellationToken).ConfigureAwait(false));
+            client._subscriptions.Add(await connection.AddMatchAsync(Rule("NotificationReplied"), client.OnReplied, cancellationToken).ConfigureAwait(false));
             var call = DBusMessageWriter.MethodCall(ServerName, ServerPath, ServerInterface, "GetCapabilities");
             client.Capabilities = await connection.CallAsync(call, static reply =>
             {
@@ -104,6 +111,12 @@ internal sealed class FreedesktopNotifications : IDisposable
 
     /// <summary>Whether the server shows buttons for a notification's actions.</summary>
     public bool HasActions => Capabilities.Contains("actions");
+
+    /// <summary>The key of the action that is a field to answer in, where <see cref="HasInlineReply"/>.</summary>
+    public const string InlineReplyKey = "inline-reply";
+
+    /// <summary>Whether the server shows the action <see cref="InlineReplyKey"/> as a field to answer in and tells what was typed (<see cref="Replied"/>).</summary>
+    public bool HasInlineReply => Capabilities.Contains("inline-reply");
 
     /// <summary>Whether the server reads a body as markup, so plain text must be escaped.</summary>
     public bool HasBodyMarkup => Capabilities.Contains("body-markup");
@@ -192,6 +205,14 @@ internal sealed class FreedesktopNotifications : IDisposable
         var reader = signal.GetReader();
         var id = reader.ReadUInt32();
         ActivationToken?.Invoke(id, reader.ReadString());
+    }
+
+    private void OnReplied(DBusMessage signal)
+    {
+        if (!signal.HasSignature("us")) return;
+        var reader = signal.GetReader();
+        var id = reader.ReadUInt32();
+        Replied?.Invoke(id, reader.ReadString());
     }
 
     private void OnClosed(DBusMessage signal)

@@ -40,6 +40,7 @@ public partial class Window : IViewHandler
     private ColorScheme? _appearance;
     private readonly Signal<ScrollBarStyle> _scrollBarStyle = new(ScrollBarStyle.Overlay);
     private readonly Signal<bool> _reducesMotion = new(false);
+    private readonly Signal<bool> _hasEmojiPanel = new(false);
     private readonly Signal<ContrastPreference> _contrast = new(ContrastPreference.Standard);
     private readonly Signal<Thickness> _safeArea = new(Thickness.Zero);
     private readonly Signal<float> _scale = new(1);
@@ -335,6 +336,29 @@ public partial class Window : IViewHandler
     }
 
     private bool _documentEdited;
+
+    /// <summary>
+    /// The buttons under the preview the system shows of the window from its icon, seven at most: on Windows, the thumbnail
+    /// toolbar of its taskbar button (a player's Previous, Play and Next). Only there: what they do should be in the window
+    /// as well. None at first; setting them, open or not, replaces those before, so an app whose buttons change sets them
+    /// from an effect.
+    /// </summary>
+    /// <exception cref="ArgumentException">There are more than seven (<see cref="ViewThumbnailButton.Most"/>).</exception>
+    public IReadOnlyList<ThumbnailButton> ThumbnailButtons
+    {
+        get => _thumbnailButtons;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (value.Count > ViewThumbnailButton.Most) throw new ArgumentException($"A window has {ViewThumbnailButton.Most} thumbnail buttons at most.", nameof(value));
+            _thumbnailButtons = [.. value];
+            ShowThumbnailButtons();
+        }
+    }
+
+    private IReadOnlyList<ThumbnailButton> _thumbnailButtons = [];
+
+    private void ShowThumbnailButtons() => _ = _view?.TrySetThumbnailButtons([.. _thumbnailButtons.Select(button => button.ToPlatform())]);
 
     /// <summary>
     /// The group of windows the window may be shown as a tab of (<see cref="ViewOptions.TabGroup"/>): on macOS, windows of
@@ -836,6 +860,7 @@ public partial class Window : IViewHandler
         _cursorView = _view;
         if (_representedFile is not null) _ = _view.TrySetRepresentedFile(_representedFile);
         if (_documentEdited) _ = _view.TrySetDocumentEdited(true);
+        if (_thumbnailButtons.Count > 0) ShowThumbnailButtons();
         _metrics = _view.Metrics;
         _placement.Value = _view.Placement;
         _menuBarApplication.Value = MayShowMenuBar ? application : null;
@@ -855,6 +880,7 @@ public partial class Window : IViewHandler
         SetColorScheme(_view.ColorScheme);
         _scrollBarStyle.Value = _view.ScrollBarStyle;
         _reducesMotion.Value = _view.ReducesMotion;
+        _hasEmojiPanel.Value = _view.SupportsEmojiPanel;
         SetTextScale(_view.TextScale);
         if (_isTopmost) _ = _view.TrySetTopmost(true);
         ApplyTraits();
@@ -943,6 +969,22 @@ public partial class Window : IViewHandler
     /// <summary>Shows what the system knows of a word the window shows (<see cref="IPlatformView.TryLookUp"/>); false where it can't.</summary>
     internal bool LookUp(LookUpText text) => _view?.TryLookUp(text) == true;
 
+    /// <summary>
+    /// Whether the system has a panel of emoji and symbols the app can open (<see cref="ShowEmojiPanel"/>): on macOS and
+    /// Windows. Tracked: false until the window opens, which is after its content is built, so a button for it follows
+    /// it (<c>visible: Bind(() => window.HasEmojiPanel)</c>).
+    /// </summary>
+    public bool HasEmojiPanel => _hasEmojiPanel.Value;
+
+    /// <summary>
+    /// Opens the system's panel of emoji and symbols for the text box with focus, which gets what the user picks as if
+    /// they typed it. Call it from a command that leaves focus in the text: a button with <c>focusOnPress: false</c>, a
+    /// menu; one that first gives a box focus posts it (<see cref="Dispatcher"/>), as focus moves once the handler is
+    /// done. False, opening nothing, where there is none (<see cref="HasEmojiPanel"/>) or no text is being edited in the
+    /// window.
+    /// </summary>
+    public bool ShowEmojiPanel() => _view?.TryShowEmojiPanel() == true;
+
     /// <summary>Closes the window without asking (<see cref="Closing"/> isn't raised).</summary>
     public void Close() => _view?.Dispose();
 
@@ -981,16 +1023,33 @@ public partial class Window : IViewHandler
 
     /// <summary>
     /// Asks the user for a folder, with the system's dialog attached to the window: the folder, or null when the user
-    /// cancelled or the window closed meanwhile.
+    /// cancelled or the window closed meanwhile. One folder, whatever <see cref="OpenFolderOptions.AllowMultiple"/> says:
+    /// <see cref="OpenFoldersAsync"/> gives several.
     /// </summary>
     /// <remarks>The window takes no input while the dialog is up, as for <see cref="OpenFilesAsync"/>.</remarks>
     /// <exception cref="InvalidOperationException">The window isn't open, or a file dialog of it is up already.</exception>
     public Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        var folders = OpenFoldersAsync(options with { AllowMultiple = false });
+        return First(folders);
+
+        static async Task<PickedFolder?> First(Task<IReadOnlyList<PickedFolder>> folders) => await folders is [var folder, ..] ? folder : null;
+    }
+
+    /// <summary>
+    /// Asks the user for folders, with the system's dialog attached to the window: those chosen (several where
+    /// <see cref="OpenFolderOptions.AllowMultiple"/> says so), or none when the user cancelled or the window closed
+    /// meanwhile.
+    /// </summary>
+    /// <remarks>The window takes no input while the dialog is up, as for <see cref="OpenFilesAsync"/>.</remarks>
+    /// <exception cref="InvalidOperationException">The window isn't open, or a file dialog of it is up already.</exception>
+    public Task<IReadOnlyList<PickedFolder>> OpenFoldersAsync(OpenFolderOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
         var view = _view ?? throw new InvalidOperationException("The window isn't open, so it can't show a dialog.");
         ThrowIfAlertDrawn();
-        return view.OpenFolderAsync(options);
+        return view.OpenFoldersAsync(options);
     }
 
     /// <summary>

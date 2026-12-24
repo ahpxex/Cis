@@ -71,6 +71,12 @@ public sealed record HeadlessOptions
     /// <summary>Whether views show what the system knows of a word (<see cref="IPlatformView.TryLookUp"/>).</summary>
     public bool SupportsLookUp { get; init; } = true;
 
+    /// <summary>Whether views have the system's panel of emoji (<see cref="IPlatformView.TryShowEmojiPanel"/>).</summary>
+    public bool SupportsEmojiPanel { get; init; } = true;
+
+    /// <summary>The app as the system knows it (<see cref="IPlatform.Identity"/>): an app named "App" without a version unless set.</summary>
+    public AppIdentity Identity { get; init; } = new("App", null, null);
+
     /// <summary>Whether views can be see-through (<see cref="ViewOptions.Transparent"/>, <see cref="IPlatformView.IsTransparent"/>).</summary>
     public bool SupportsTransparency { get; init; } = true;
 
@@ -221,7 +227,10 @@ public sealed record HeadlessOptions
     /// </summary>
     public bool SupportsPrinting { get; init; } = true;
 
-    /// <summary>Whether the platform has the system's color and font panels (<see cref="IPlatform.ColorPanel"/>, <see cref="IPlatform.FontPanel"/>).</summary>
+    /// <summary>
+    /// Whether the platform has the system's color, font and about panels (<see cref="IPlatform.ColorPanel"/>,
+    /// <see cref="IPlatform.FontPanel"/>, <see cref="IPlatform.AboutPanel"/>).
+    /// </summary>
     public bool HasSystemPanels { get; init; } = true;
 
     /// <summary>
@@ -260,6 +269,9 @@ public sealed record HeadlessOptions
     /// the strip 24 points high along its top), and fill it in full screen.
     /// </summary>
     public Rect MainScreen { get; init; } = new(0, 0, 1440, 900);
+
+    /// <summary>Whether windows have buttons under their previews (<see cref="IPlatformView.TrySetThumbnailButtons"/>), as on Windows.</summary>
+    public bool SupportsThumbnailButtons { get; init; } = true;
 
     /// <summary>
     /// The screens the platform reports (<see cref="IPlatform.Screens"/>), the main one first, with its bounds
@@ -596,11 +608,11 @@ public sealed partial class HeadlessPlatform : IPlatform
     /// <summary>The status items in the bar, in the order they were made.</summary>
     public IReadOnlyList<HeadlessStatusItem> StatusItems => _statusItems;
 
-    public IStatusItem CreateStatusItem(Action? pressed)
+    public IStatusItem CreateStatusItem(Action<StatusItemPress>? pressed, Func<DragEvent, DropEffects>? dragged = null)
     {
         Dispatcher.VerifyAccess();
         if (!SupportsStatusItems) throw new NotSupportedException("This platform has no bar for status items.");
-        var item = new HeadlessStatusItem(this, pressed);
+        var item = new HeadlessStatusItem(this, pressed, dragged);
         _statusItems.Add(item);
         return item;
     }
@@ -624,6 +636,14 @@ public sealed partial class HeadlessPlatform : IPlatform
         var application = Application;
         using var app = EnterAppCode();
         application.OnNotificationResponse(response);
+    }
+
+    /// <summary>Tells the application the user dismissed one of its notifications.</summary>
+    internal void TellNotificationDismissed(string id)
+    {
+        var application = Application;
+        using var app = EnterAppCode();
+        application.OnNotificationDismissed(id);
     }
 
     /// <summary>An in-memory clipboard shared by the platform's views.</summary>

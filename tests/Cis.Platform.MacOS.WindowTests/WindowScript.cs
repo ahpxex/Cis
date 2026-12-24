@@ -138,6 +138,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(!_platform.OpenUrl(new Uri("cis-window-tests-nobody-opens:here")), "a URL no app opens is reported as not opened");
 
         Shell(view);
+        await StatusItemBounds();
         await ScreenCapture(view);
 
         Step("resized before its first frame");
@@ -958,6 +959,10 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
     // Run rethrows the exception, and the host reports it (exit code 2).
     public void OnNotificationResponse(NotificationResponse response)
+    {
+    }
+
+    public void OnNotificationDismissed(string notificationId)
     {
     }
 

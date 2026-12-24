@@ -1169,6 +1169,10 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
     public void OnNotificationResponse(NotificationResponse response) =>
         _notificationResponses.Add((response, Environment.CurrentManagedThreadId == mainThread));
 
+    public void OnNotificationDismissed(string notificationId)
+    {
+    }
+
     public void OnOpenFiles(IReadOnlyList<PickedFile> files)
     {
     }

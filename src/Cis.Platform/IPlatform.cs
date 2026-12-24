@@ -83,6 +83,18 @@ public interface IApplication
     void OnNotificationResponse(NotificationResponse response);
 
     /// <summary>
+    /// The user dismissed the app's notification <paramref name="notificationId"/> without responding to it: closed it, or
+    /// cleared it from the system's list. On the UI thread, after <see cref="OnLaunched"/>. Its banner going by itself, or the
+    /// app removing or replacing it, isn't told.
+    /// </summary>
+    /// <remarks>
+    /// Told on macOS; on Windows, for a notification this run posted to show at once, when its banner is closed (not when it
+    /// is cleared from the notification center later); on Linux by the desktop's notification server, not in a sandbox. So
+    /// treat it as a hint (not to remind again soon), never as the only way something ends.
+    /// </remarks>
+    void OnNotificationDismissed(string notificationId);
+
+    /// <summary>
     /// The system asked the app to open <paramref name="files"/>: on macOS, the user opened documents of a type the app
     /// declares (double-clicked them in the Finder, chose the app in Open With) or dropped them on its Dock icon; on
     /// Windows, the same in Explorer, which starts a run of the app for each file (with a single instance, that run hands
@@ -287,10 +299,15 @@ public interface IPlatform
     /// shows; disposing it takes it out.
     /// </summary>
     /// <param name="pressed">
-    /// What pressing it calls, on the UI thread, while its menu is empty (with entries, pressing it opens the menu).
+    /// What pressing it calls, on the UI thread, while its menu is empty or for a press that doesn't open it
+    /// (<see cref="IStatusItem.MenuOpensOn"/>).
+    /// </param>
+    /// <param name="dragged">
+    /// Told of a drag over it, its leaving and its drop, as <see cref="IViewHandler.OnDrag"/> is, positions being in the
+    /// item, where the platform takes drops there (<see cref="IStatusItem.TakesDrops"/>); null for an item that takes none.
     /// </param>
     /// <exception cref="NotSupportedException">The platform has no such bar (<see cref="SupportsStatusItems"/>).</exception>
-    IStatusItem CreateStatusItem(Action? pressed);
+    IStatusItem CreateStatusItem(Action<StatusItemPress>? pressed, Func<DragEvent, DropEffects>? dragged = null);
 
     /// <summary>
     /// The screens the desktop is shown on, the main one first; changes are told through
@@ -589,6 +606,15 @@ public interface IPlatform
 
     /// <summary>The system's font panel; null where there is none (Windows, Linux, a phone), where Cis.UI draws the app's own.</summary>
     IFontPanel? FontPanel { get; }
+
+    /// <summary>
+    /// The system's window telling of the app; null where there is none (Windows, Linux, a phone), where Cis.UI draws the
+    /// app's own.
+    /// </summary>
+    IAboutPanel? AboutPanel { get; }
+
+    /// <summary>The app as the system knows it: its name, and its version and identifier where it has them.</summary>
+    AppIdentity Identity { get; }
 }
 
 /// <summary>

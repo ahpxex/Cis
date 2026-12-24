@@ -127,6 +127,9 @@ public sealed class HeadlessMenuItem : INativeMenuItem
     private readonly HeadlessPlatform _platform;
     private readonly Action? _chosen;
     private string _text = "";
+    private string _subtitle = "";
+    private string _toolTip = "";
+    private Bitmap? _icon;
     private bool _isEnabled = true;
     private bool _isVisible = true;
     private bool _isChecked;
@@ -150,6 +153,38 @@ public sealed class HeadlessMenuItem : INativeMenuItem
             ArgumentNullException.ThrowIfNull(value);
             _platform.Dispatcher.VerifyAccess();
             _text = value;
+        }
+    }
+
+    public string Subtitle
+    {
+        get => _subtitle;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _platform.Dispatcher.VerifyAccess();
+            _subtitle = value;
+        }
+    }
+
+    public Bitmap? Icon
+    {
+        get => _icon;
+        set
+        {
+            _platform.Dispatcher.VerifyAccess();
+            _icon = value;
+        }
+    }
+
+    public string ToolTip
+    {
+        get => _toolTip;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _platform.Dispatcher.VerifyAccess();
+            _toolTip = value;
         }
     }
 
@@ -219,7 +254,10 @@ public sealed class HeadlessMenuItem : INativeMenuItem
             _ => $"\"{_text}\"",
         };
         if (_isChecked) text = "✓ " + text;
+        if (_subtitle.Length > 0) text += $" / \"{_subtitle}\"";
         if (_shortcut is { } s) text += $" {s.Modifiers}+{s.Key}";
+        if (_icon is not null) text += " (icon)";
+        if (_toolTip.Length > 0) text += $" (tooltip \"{_toolTip}\")";
         if (!_isEnabled) text += " (disabled)";
         if (!_isVisible) text += " (hidden)";
         return text;
@@ -259,6 +297,7 @@ public sealed class HeadlessAppTile : IAppTile
     private readonly List<AttentionRequest> _attention = [];
     private string? _badge;
     private double? _progress;
+    private TileProgressState _progressState;
 
     internal HeadlessAppTile(HeadlessPlatform platform)
     {
@@ -284,6 +323,16 @@ public sealed class HeadlessAppTile : IAppTile
             _platform.Dispatcher.VerifyAccess();
             if (value is { } v && double.IsNaN(v)) throw new ArgumentException("Progress is a number from 0 to 1, or null for none.", nameof(value));
             _progress = value is { } p ? Math.Clamp(p, 0, 1) : null;
+        }
+    }
+
+    public TileProgressState ProgressState
+    {
+        get => _progressState;
+        set
+        {
+            _platform.Dispatcher.VerifyAccess();
+            _progressState = value;
         }
     }
 
@@ -319,17 +368,22 @@ public sealed class HeadlessAppTile : IAppTile
 public sealed class HeadlessStatusItem : IStatusItem
 {
     private readonly HeadlessPlatform _platform;
-    private readonly Action? _pressed;
+    private readonly Action<StatusItemPress>? _pressed;
+    private readonly Func<DragEvent, DropEffects>? _dragged;
+    private StatusItemMenuPress _menuOpensOn;
     private string _text = "";
     private string _toolTip = "";
     private Bitmap? _icon;
     private float _iconScale = 1;
 
-    internal HeadlessStatusItem(HeadlessPlatform platform, Action? pressed)
+    internal HeadlessStatusItem(HeadlessPlatform platform, Action<StatusItemPress>? pressed, Func<DragEvent, DropEffects>? dragged)
     {
         _platform = platform;
         _pressed = pressed;
+        _dragged = dragged;
         Menu = new HeadlessMenu(platform);
+        var screen = platform.Options.MainScreen;
+        Bounds = new Rect(screen.Right - 200, screen.Y, 30, 24);
     }
 
     /// <summary>Whether it was taken out of the bar.</summary>
@@ -383,17 +437,59 @@ public sealed class HeadlessStatusItem : IStatusItem
 
     INativeMenu IStatusItem.Menu => Menu;
 
+    public StatusItemMenuPress MenuOpensOn
+    {
+        get => _menuOpensOn;
+        set
+        {
+            _platform.Dispatcher.VerifyAccess();
+            _menuOpensOn = value;
+        }
+    }
+
+    /// <inheritdoc cref="IStatusItem.Bounds"/>
+    /// <remarks>
+    /// At first in the bar along the top of the main screen (<see cref="HeadlessOptions.MainScreen"/>), toward its right end;
+    /// a test sets it, to null for a system that doesn't say.
+    /// </remarks>
+    public Rect? Bounds { get; set; }
+
+    /// <inheritdoc cref="IStatusItem.TakesDrops"/>
+    /// <remarks>True unless a test says otherwise, as a system without such drops would.</remarks>
+    public bool TakesDrops { get; set; } = true;
+
     /// <summary>
-    /// Presses it as the user would: with entries in its menu, the menu would open (choose one with
-    /// <see cref="HeadlessMenuItem.Choose"/>), so this says false; without, the app is told and this says true.
+    /// Presses it as the user would, with <paramref name="button"/>: where that opens its menu
+    /// (<see cref="MenuOpensOn"/>; choose an entry with <see cref="HeadlessMenuItem.Choose"/>) this says false; otherwise the
+    /// app is told and this says true.
     /// </summary>
-    public bool Press()
+    public bool Press(PointerButtons button = PointerButtons.Primary, int clickCount = 1)
     {
         ObjectDisposedException.ThrowIf(IsDisposed, this);
-        if (Menu.Count > 0) return false;
+        if (Menu.Count > 0 && (_menuOpensOn == StatusItemMenuPress.Any || button == PointerButtons.Secondary)) return false;
         using var app = _platform.EnterAppCode();
-        _pressed?.Invoke();
+        _pressed?.Invoke(new StatusItemPress(button, clickCount));
         return true;
+    }
+
+    /// <summary>
+    /// Drags <paramref name="content"/> over it as the user would, and drops it there if the app takes it: what the drop did,
+    /// none when the app (or the bar, <see cref="TakesDrops"/>) refused it, which it is then told left.
+    /// </summary>
+    public DropEffects Drop(ClipboardContent content, DropEffects allowed = DropEffects.Copy | DropEffects.Move | DropEffects.Link)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        if (!TakesDrops || _dragged is null) return DropEffects.None;
+        using var app = _platform.EnterAppCode();
+        var at = Bounds is { } bounds ? new Point(bounds.Width / 2, bounds.Height / 2) : default;
+        var types = content.Data.Keys.ToArray();
+        if (_dragged(new DragEvent(DragEventKind.Over, at, allowed, KeyModifiers.None, content.Formats, types)) == DropEffects.None)
+        {
+            _ = _dragged(new DragEvent(DragEventKind.Leave, at, DropEffects.None, KeyModifiers.None, content.Formats, types));
+            return DropEffects.None;
+        }
+        return _dragged(new DragEvent(DragEventKind.Drop, at, allowed, KeyModifiers.None, content.Formats, types, content));
     }
 
     public void Dispose()
@@ -454,6 +550,7 @@ public sealed class HeadlessNotifications : INotifications
     public Task PostAsync(Notification notification)
     {
         ArgumentNullException.ThrowIfNull(notification);
+        notification.Validate();
         _platform.Dispatcher.VerifyAccess();
         if (Access != NotificationAccess.Granted) return Task.CompletedTask;
         PostCount++;
@@ -477,8 +574,7 @@ public sealed class HeadlessNotifications : INotifications
     /// <exception cref="InvalidOperationException">No notification with <paramref name="id"/> is posted, or it has no such button.</exception>
     public void Respond(string id, string? actionId = null)
     {
-        var notification = _posted.Find(n => n.Id == id)
-            ?? throw new InvalidOperationException($"No notification \"{id}\" is posted; posted: {string.Join(", ", _posted.Select(n => $"\"{n.Id}\""))}.");
+        var notification = Find(id);
         if (actionId is not null && !notification.Actions.Any(a => a.Id == actionId))
         {
             throw new InvalidOperationException($"Notification \"{id}\" has no button \"{actionId}\"; it has {string.Join(", ", notification.Actions.Select(a => $"\"{a.Id}\""))}.");
@@ -486,4 +582,29 @@ public sealed class HeadlessNotifications : INotifications
         _posted.Remove(notification);
         _platform.TellNotificationResponse(new NotificationResponse(id, actionId));
     }
+
+    /// <summary>
+    /// Types <paramref name="text"/> into a posted notification's field and sends it, as the user would: the system takes the
+    /// notification away, and the application is told. Null for a system without such fields, whose user pressed the
+    /// reply's button instead.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No notification with <paramref name="id"/> is posted, or it takes no reply.</exception>
+    public void Reply(string id, string? text)
+    {
+        var notification = Find(id);
+        if (notification.Reply is not { } reply) throw new InvalidOperationException($"Notification \"{id}\" takes no reply.");
+        _posted.Remove(notification);
+        _platform.TellNotificationResponse(new NotificationResponse(id, reply.Id, text));
+    }
+
+    /// <summary>Dismisses a posted notification as the user would, without responding: the system takes it away, and the application is told.</summary>
+    /// <exception cref="InvalidOperationException">No notification with <paramref name="id"/> is posted.</exception>
+    public void Dismiss(string id)
+    {
+        _posted.Remove(Find(id));
+        _platform.TellNotificationDismissed(id);
+    }
+
+    private Notification Find(string id) => _posted.Find(n => n.Id == id)
+        ?? throw new InvalidOperationException($"No notification \"{id}\" is posted; posted: {string.Join(", ", _posted.Select(n => $"\"{n.Id}\""))}.");
 }

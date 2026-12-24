@@ -549,6 +549,24 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     /// <remarks>False: Windows has no dictionary of its own that apps show over a word (as macOS's Look Up).</remarks>
     public bool SupportsLookUp => false;
 
+    /// <inheritdoc/>
+    public bool SupportsEmojiPanel => true;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The panel has no call to open it: it opens as the user opens it, with Windows and period, sent to the system as
+    /// the keyboard sends them (as Chromium does for its apps' Emoji command). So only while the window is the one in
+    /// front, whose text the panel then types into; a modifier the user still holds from the shortcut that asked is let
+    /// go first, which would make other keys of them.
+    /// </remarks>
+    public bool TryShowEmojiPanel()
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        _platform.Dispatcher.VerifyAccess();
+        if (_textInput is null || _textInputOptions.IsReadOnly || User32.GetForegroundWindow() != Handle) return false;
+        return Keyboard.Send(User32.VK_LWIN, User32.VK_OEM_PERIOD);
+    }
+
     public bool IsTransparent => _transparent;
 
     public WindowBackdrop Backdrop => _backdrop;
@@ -848,6 +866,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         if (message == WinPlatform.TaskbarButtonCreatedMessage && message != 0)
         {
             _platform.OnTaskbarButtonCreated(hwnd);
+            OnTaskbarButtonForThumbnail();
             // Made anew as Explorer restarts, for a window left out of it too.
             if (!_listed) _platform.Tile?.ShowButton(hwnd, false);
             return 0;
@@ -940,6 +959,9 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
                 return 1;
             case WM_CLOSE:
                 if (AskToClose()) Destroy();
+                return 0;
+            case WM_COMMAND when (wParam >> 16 & 0xFFFF) == Taskbar.THBN_CLICKED:
+                OnThumbnailButton((int)(wParam & 0xFFFF));
                 return 0;
             case WM_DESTROY:
                 OnDestroying();

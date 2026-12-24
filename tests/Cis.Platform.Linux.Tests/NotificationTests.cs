@@ -167,6 +167,8 @@ public class NotificationTests
             Body = "Body",
             PlaysSound = true,
             Actions = [new NotificationAction("yes", "Yes"), new NotificationAction("no", "No")],
+            Reply = new("answer", "Reply"),
+            Urgency = NotificationUrgency.High,
         }));
         var call = await portal.NextCallAsync();
         Assert.Equal("AddNotification", call.Method);
@@ -176,7 +178,10 @@ public class NotificationTests
         Assert.True(entries.TryGetValue("default-action", out var defaultAction) && defaultAction.AsVariant().AsString() == "app.cis-default");
         Assert.True(entries.TryGetValue("sound", out var sound) && sound.AsVariant().AsString() == "default");
         Assert.True(entries.TryGetValue("buttons", out var buttons));
-        var second = buttons.AsVariant()[1];
+        Assert.True(entries.TryGetValue("priority", out var priority) && priority.AsVariant().AsString() == "urgent");
+        // The reply's button first, its target after the others'.
+        Assert.True(buttons.AsVariant()[0].TryGetValue("target", out var reply) && reply.AsVariant().AsUInt32() == 2);
+        var second = buttons.AsVariant()[2];
         Assert.True(second.TryGetValue("label", out var label) && label.AsVariant().AsString() == "No");
         Assert.True(second.TryGetValue("target", out var target) && target.AsVariant().AsUInt32() == 1);
         // The server is the sandbox's to reach through the portal only.
@@ -194,17 +199,81 @@ public class NotificationTests
             portal.Connection.Send(signal);
         }
         Invoke("p1", "app.cis-action", DBusValue.UInt32(1));
+        Invoke("p1", "app.cis-action", DBusValue.UInt32(2));
         Invoke("p1", "app.cis-default", null);
         Invoke("p1", "app.cis-action", DBusValue.UInt32(9));
         Invoke("unknown", "app.cis-default", null);
         await Waits.RoundTripAsync(portal.Connection, desktop.App);
         await desktop.Ui.Run(() => Task.CompletedTask);
-        Assert.Equal(new[] { new NotificationResponse("p1", "no"), new NotificationResponse("p1", null) }, desktop.Responses.Select(r => r.Response));
+        Assert.Equal(new[] { new NotificationResponse("p1", "no"), new NotificationResponse("p1", "answer"), new NotificationResponse("p1", null) }, desktop.Responses.Select(r => r.Response));
 
         await desktop.Ui.Run(() => notifications.Remove("p1"));
         var removed = await portal.NextCallAsync();
         Assert.Equal("RemoveNotification", removed.Method);
         Assert.Equal("p1", removed.Arguments[0].AsString());
+    }
+
+    /// <summary>Has <paramref name="server"/> say <paramref name="member"/> of a notification, with a string or a reason.</summary>
+    private static void Say(FakeService server, string member, uint id, string? text = null, uint reason = 0) =>
+        server.Signal(FreedesktopNotifications.ServerPath, Server, member, text is null ? "uu" : "us", w =>
+        {
+            w.WriteUInt32(id);
+            if (text is null) w.WriteUInt32(reason);
+            else w.WriteString(text);
+        });
+
+    [Fact]
+    public async Task A_server_with_a_field_shows_the_reply_in_it_with_the_picture_and_urgency_and_tells_what_was_typed()
+    {
+        using var desktop = await DesktopFixture.StartAsync();
+        using var server = await StartServerAsync(desktop.Bus, "actions", "body", "inline-reply");
+        var notifications = new LinuxNotifications(await desktop.HostAsync());
+        await desktop.Ui.Run(() => notifications.PostAsync(new Notification("lunch", "Lunch?")
+        {
+            Reply = new("answer", "Reply", "Your answer"),
+            ImagePath = "/tmp/a picture.png",
+            Urgency = NotificationUrgency.High,
+            PlaysSound = true,
+        }));
+        var (_, arguments) = NextNotify(server);
+        Assert.Equal(["default", "", "inline-reply", "Reply"], Enumerable.Range(0, arguments[5].Count).Select(i => arguments[5][i].AsString()));
+        Assert.True(arguments[6].TryGetValue("urgency", out var urgency) && urgency.AsVariant().AsByte() == 2);
+        Assert.True(arguments[6].TryGetValue("image-path", out var image) && image.AsVariant().AsString() == "file:///tmp/a%20picture.png");
+        Assert.True(arguments[6].TryGetValue("x-kde-reply-placeholder-text", out var placeholder) && placeholder.AsVariant().AsString() == "Your answer");
+
+        Say(server, "NotificationReplied", 7, "At one");
+        // The server takes it down as dismissed: the user answered it, so it isn't one.
+        Say(server, "NotificationClosed", 7, reason: 2);
+        await Waits.RoundTripAsync(server.Connection, desktop.App);
+        await desktop.Ui.Run(() => Task.CompletedTask);
+        Assert.Equal([new NotificationResponse("lunch", "answer", "At one")], desktop.Responses.Select(r => r.Response));
+        Assert.Empty(desktop.Dismissed);
+    }
+
+    [Fact]
+    public async Task A_server_without_a_field_has_a_button_for_the_reply_and_says_which_the_user_dismissed()
+    {
+        using var desktop = await DesktopFixture.StartAsync();
+        using var server = await StartServerAsync(desktop.Bus, "actions", "body");
+        var notifications = new LinuxNotifications(await desktop.HostAsync());
+        var notification = new Notification("lunch", "Lunch?") { Reply = new("answer", "Reply…"), PlaysSound = true, Urgency = NotificationUrgency.Low };
+        await desktop.Ui.Run(() => notifications.PostAsync(notification));
+        var (_, arguments) = NextNotify(server);
+        Assert.Equal(["default", "", "reply", "Reply…"], Enumerable.Range(0, arguments[5].Count).Select(i => arguments[5][i].AsString()));
+        Assert.True(arguments[6].TryGetValue("urgency", out var urgency) && urgency.AsVariant().AsByte() == 0);
+        Assert.True(arguments[6].TryGetValue("suppress-sound", out _));
+        Say(server, "ActionInvoked", 7, "reply");
+        Say(server, "NotificationClosed", 7, reason: 2);
+
+        foreach (var id in (string[])["dismissed", "expired", "removed"]) await desktop.Ui.Run(() => notifications.PostAsync(new Notification(id, id)));
+        await desktop.Ui.Run(() => notifications.Remove("removed"));
+        Say(server, "NotificationClosed", 8, reason: 2);
+        Say(server, "NotificationClosed", 9, reason: 1);
+        Say(server, "NotificationClosed", 10, reason: 3);
+        await Waits.RoundTripAsync(server.Connection, desktop.App);
+        await desktop.Ui.Run(() => Task.CompletedTask);
+        Assert.Equal([new NotificationResponse("lunch", "answer")], desktop.Responses.Select(r => r.Response));
+        Assert.Equal(["dismissed"], desktop.Dismissed);
     }
 
     [Fact]

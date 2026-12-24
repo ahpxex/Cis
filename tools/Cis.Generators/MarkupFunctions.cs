@@ -776,7 +776,7 @@ internal static class MarkupFunctions
             ]),
         new("MenuItem", "MenuItem",
             "A command in a menu: its text, with an icon or a check before it and the keys that do the same after it, highlighted in the accent color while the keyboard or the pointer is at it. Choosing it (a click, Enter or Space) closes the whole menu and then calls <paramref name=\"onClick\"/>, with focus back where it was. With a <paramref name=\"submenu\"/> it opens that instead, beside it, as Right or the pointer resting on it do. It reads as a menu item, checked while <paramref name=\"isChecked\"/> holds.",
-            "NewMenuItem(text, onClick, icon, shortcut, isChecked, submenu, theme)",
+            "NewMenuItem(text, onClick, icon, shortcut, isChecked, submenu, subtitle, theme)",
             [
                 new("Prop<string> text", "What it says."),
                 new("Action? onClick = null", "What choosing it does, once the menu has closed."),
@@ -784,6 +784,7 @@ internal static class MarkupFunctions
                 new("KeyGesture? shortcut = null", "The keys that do the same, shown after the text as the platform writes them (<c>KeyGesture.Shortcut(Key.N)</c> shows ⌘N or Ctrl+N). In a window's menu only shown: the app handles the keys; in the menu bar (<c>Application.MenuBar</c>), they choose the item when the focused element leaves them."),
                 new("Prop<bool>? isChecked = null", "Whether it shows a check, for a setting that is on; choosing it doesn't change it (<paramref name=\"onClick\"/> does)."),
                 new("[ContentBlock] Content? submenu = null", "The block that builds the items of a submenu it opens instead of doing something, each time that opens."),
+                new("Prop<string>? subtitle = null", "A second line under the text, in the secondary color, saying more about it; in a menu the system draws, only where it has a place for one (macOS)."),
             ]),
         new("MenuSeparator", "MenuSeparator",
             "A line between groups of items in a menu, in the theme's border color. Assistive technology skips it.",

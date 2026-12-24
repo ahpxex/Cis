@@ -189,6 +189,76 @@ public class WindowsPageTests
     }
 
     [Fact]
+    public void The_app_shows_a_task_on_its_icon_and_an_item_with_a_panel_until_the_page_goes()
+    {
+        using var ui = Launch();
+        ShowPage(ui);
+        var tile = ui.Platform.AppTile!;
+
+        ui.GetByRole(AccessibilityRole.RadioButton, "Failed").Click();
+        Assert.Equal(TileProgressState.Error, tile.ProgressState);
+        Assert.Equal(2 / 3.0, tile.Progress);
+        ui.GetByRole(AccessibilityRole.RadioButton, "No end known").Click();
+        Assert.Equal(TileProgressState.Indeterminate, tile.ProgressState);
+        Assert.Null(tile.Progress);
+
+        ui.GetByRole(AccessibilityRole.Switch, "Show an item there").Click();
+        var item = Assert.Single(ui.Platform.StatusItems);
+        var gallery = ui.Window;
+        item.Press();
+        ui.Frames();
+        var panel = Assert.Single(ui.Windows, w => w != gallery);
+        ui.SwitchTo(panel);
+        ui.GetByRole(AccessibilityRole.Button, "Show the Gallery").Click();
+        Assert.False(panel.IsOpen);
+        ui.SwitchTo(gallery);
+
+        ui.GetByRole(AccessibilityRole.ListItem, "Label").Click();
+        Assert.Empty(ui.Platform.StatusItems);
+        Assert.Equal(TileProgressState.Normal, tile.ProgressState);
+        Assert.Null(tile.Progress);
+    }
+
+    [Fact]
+    public void A_notification_is_sent_as_the_user_asks_and_answered_in_place_and_goes_with_the_page()
+    {
+        using var ui = Launch();
+        ShowPage(ui);
+        var system = ui.Platform.Notifications!;
+
+        ui.GetByRole(AccessibilityRole.RadioButton, "Urgent").Click();
+        Assert.Empty(system.Posted);
+        ui.GetByRole(AccessibilityRole.Button, "Send a Notification").Click();
+        Expect(ui.GetByText("Sent.")).ToHaveCount(1);
+        var sent = Assert.Single(system.Posted);
+        Assert.Equal(NotificationUrgency.High, sent.Urgency);
+        // The picture is in a folder of the run's own, which only the user can open.
+        Assert.True(File.Exists(sent.ImagePath));
+        var folder = Path.GetDirectoryName(sent.ImagePath)!;
+        Assert.NotEqual(Path.TrimEndingDirectorySeparator(Path.GetTempPath()), folder);
+        if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(folder));
+
+        system.Reply(WindowsPage.NotificationId, "Splendid");
+        Expect(ui.GetByText("You answered “Splendid”.")).ToHaveCount(1);
+
+        ui.GetByRole(AccessibilityRole.ListItem, "Label").Click();
+        Assert.Empty(system.Posted);
+        // The system may be reading it still; it goes as the app exits.
+        Assert.True(File.Exists(sent.ImagePath));
+        Assert.True(ui.Platform.Exit());
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public void The_window_telling_of_the_gallery_opens_from_the_page()
+    {
+        using var ui = Launch();
+        ShowPage(ui);
+        ui.GetByRole(AccessibilityRole.Button, "About the Gallery").Click();
+        Assert.Equal("Cis Gallery", ui.Platform.AboutPanel!.Shown?.Name);
+    }
+
+    [Fact]
     public void A_file_chosen_is_shown_by_its_icon_its_app_and_the_systems_preview()
     {
         using var ui = Launch();

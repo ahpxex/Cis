@@ -130,7 +130,13 @@ public abstract partial class Element
             _toolTip = value;
             NotifyAccessibilityChanged(AccessibilityChanges.Label);
             Window?.OnToolTipChanged(this);
+            OnToolTipChanged();
         }
+    }
+
+    /// <summary>The element's own tooltip changed: a menu's item tells the menu the system draws for it.</summary>
+    private protected virtual void OnToolTipChanged()
+    {
     }
 
     /// <summary>

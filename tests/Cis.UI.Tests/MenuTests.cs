@@ -431,6 +431,33 @@ public class MenuTests
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"menus-{scheme}");
     }
 
+    [Theory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public void Items_with_a_second_line_draw_it_smaller_under_their_text(string scheme)
+    {
+        MenuButton? button = null;
+        using var ui = new UIHarness(Window("Menu", size: new Size(300, 260), theme: scheme == "dark" ? Theme.Dark : Theme.Light, content: () =>
+            StackPanel(padding: 12, content: () => button = MenuButton(text: "Share", horizontalAlignment: Alignment.Start, menu: () =>
+            {
+                MenuItem("Copy Link", icon: Icons.Copy, subtitle: "Anyone with it can read", shortcut: new KeyGesture(Key.C, WithShortcutModifier: true));
+                MenuItem("Send a Copy", subtitle: "Changes stay yours");
+                MenuItem("Shared Folder", isChecked: true, subtitle: "Offline", enabled: false);
+                MenuSeparator();
+                MenuItem("Stop Sharing");
+            }))), TestSystemFonts.With(new HeadlessOptions { Scale = 2 }, TestSystemFonts.SansWeights));
+        ui.Frames();
+        Assert.True(ui.Press(Key.Tab));
+        Assert.True(ui.Press(Key.ArrowDown));
+        ui.Settle();
+        foreach (var name in (string[])["Copy Link, Anyone with it can read", "Send a Copy, Changes stay yours", "Shared Folder, Offline", "Stop Sharing"])
+        {
+            _ = ui.Driver.Find(name, AccessibilityRole.MenuItem);
+        }
+        Assert.NotNull(OpenMenu(button!));
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"menu-second-lines-{scheme}");
+    }
+
     [Fact]
     public void Moving_the_highlight_with_the_arrow_keys_allocates_nothing()
     {

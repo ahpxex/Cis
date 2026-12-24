@@ -54,6 +54,9 @@ public partial class Window
     /// <summary>Whether the view has the platform's keyboard focus (its window is the active one).</summary>
     public bool HasFocus => _viewFocused;
 
+    /// <summary>The user turned to another window: the view lost the platform's keyboard focus (not told as it closes).</summary>
+    internal event Action? LostKeyboard;
+
     /// <summary>Whether text typed now goes somewhere: an element that takes text has focus in a window that has the keyboard.</summary>
     internal bool IsTextInputActive => _textInputClient is not null;
 
@@ -736,6 +739,7 @@ public partial class Window
             ForEachMenuBar(0, static (bar, _) => bar.OnWindowDeactivated());
         }
         _viewFocused = focused;
+        if (!focused) LostKeyboard?.Invoke();
         _chrome?.UpdateActive();
         UpdateToastTimers();
         // The anchor holding focus has it, to the app, as much as the element in its popup does.

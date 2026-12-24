@@ -96,7 +96,8 @@ internal sealed class LinuxStatusItem : IStatusItem
         ]);
 
     private readonly LinuxPlatform _platform;
-    private readonly Action? _pressed;
+    private readonly Action<StatusItemPress>? _pressed;
+    private StatusItemMenuPress _menuOpensOn;
     private readonly LinuxShellMenuTree _menu;
     private string _text = "";
     private string _toolTip = "";
@@ -111,13 +112,14 @@ internal sealed class LinuxStatusItem : IStatusItem
     private readonly DispatcherTimer _labelSettling;
     private bool _disposed;
 
-    internal LinuxStatusItem(LinuxPlatform platform, int number, Action? pressed)
+    internal LinuxStatusItem(LinuxPlatform platform, int number, Action<StatusItemPress>? pressed)
     {
         _platform = platform;
         _pressed = pressed;
         ServiceName = $"org.kde.StatusNotifierItem-{Environment.ProcessId}-{number}";
         Id = number == 1 ? LinuxApp.Id : $"{LinuxApp.Id}-{number}";
         _menu = new LinuxShellMenuTree(platform.Dispatcher);
+        _menu.IconsAreLight = platform.ColorScheme == ColorScheme.Dark;
         _menu.LayoutChanged += OnMenuChanged;
         _iconIsLight = IconIsLight(platform.ColorScheme);
         _labelSettling = platform.Dispatcher.CreateTimer(TellLabelAgain);
@@ -190,6 +192,28 @@ internal sealed class LinuxStatusItem : IStatusItem
 
     public INativeMenu Menu => _menu.Root;
 
+    public StatusItemMenuPress MenuOpensOn
+    {
+        get => _menuOpensOn;
+        set
+        {
+            _platform.Dispatcher.VerifyAccess();
+            if (_menuOpensOn == value) return;
+            _menuOpensOn = value;
+            OnMenuChanged();
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>Null: a tray doesn't say where it shows the item (the point it gives with a press is its own panel's).</remarks>
+    public Rect? Bounds => null;
+
+    /// <inheritdoc/>
+    public bool TakesDrops => false;
+
+    /// <summary>Whether every press opens the menu, which the tray then does itself (<c>ItemIsMenu</c>).</summary>
+    private bool IsMenu => _menuOpensOn == StatusItemMenuPress.Any && _menu.Root.HasVisibleEntries;
+
     internal LinuxShellMenuTree MenuTree => _menu;
 
     /// <summary>
@@ -208,8 +232,10 @@ internal sealed class LinuxStatusItem : IStatusItem
     /// <summary>The user's appearance may have changed: the icon is drawn again if the panel's look did.</summary>
     internal void OnColorSchemeChanged(ColorScheme scheme)
     {
+        if (_disposed) return;
+        _menu.IconsAreLight = scheme == ColorScheme.Dark;
         var light = IconIsLight(scheme);
-        if (_disposed || light == _iconIsLight) return;
+        if (light == _iconIsLight) return;
         _iconIsLight = light;
         _pixmaps = [];
         if (_icon is not null) Emit("NewIcon");
@@ -276,7 +302,7 @@ internal sealed class LinuxStatusItem : IStatusItem
         {
             _itemRegistration = connection.RegisterObject(ItemPath, DBusObject.Of(new Interface(this)));
             _menuExport = new DBusMenuExport(connection, MenuPath, _menu, () => !_disposed && !_platform.Failed);
-            _itemIsMenu = _menu.Root.HasVisibleEntries;
+            _itemIsMenu = IsMenu;
             if (!_platform.NamesStatusItems && connection.UniqueName is { } unique)
             {
                 ServiceName = unique;
@@ -338,7 +364,7 @@ internal sealed class LinuxStatusItem : IStatusItem
 
     private void OnMenuChanged()
     {
-        var isMenu = _menu.Root.HasVisibleEntries;
+        var isMenu = IsMenu;
         if (isMenu == _itemIsMenu) return;
         _itemIsMenu = isMenu;
         // The spec has no signal of its own for ItemIsMenu; trays read every property again on any of the item's
@@ -346,11 +372,15 @@ internal sealed class LinuxStatusItem : IStatusItem
         Emit("NewStatus", "s", signal => signal.WriteString("Active"));
     }
 
-    /// <summary>Presses the item: opens its menu while it has entries (the tray does), else tells the app.</summary>
-    internal void Press()
+    /// <summary>
+    /// The tray says the item was pressed with <paramref name="button"/>: the app is told, unless that press opens the menu,
+    /// which the tray does.
+    /// </summary>
+    internal void Press(PointerButtons button)
     {
-        if (_disposed || _platform.Failed || _menu.Root.HasVisibleEntries) return;
-        _pressed?.Invoke();
+        if (_disposed || _platform.Failed || IsMenu) return;
+        if (button == PointerButtons.Secondary && _menu.Root.HasVisibleEntries) return;
+        _pressed?.Invoke(new StatusItemPress(button));
         // A window the app showed or brings forward for the press comes forward with the tray's token, if it gave one.
         if (!_platform.Failed) _platform.UseActivationToken();
     }
@@ -409,7 +439,12 @@ internal sealed class LinuxStatusItem : IStatusItem
             {
                 case "Activate" or "SecondaryActivate" or "ContextMenu":
                     call.ReplyEmpty();
-                    item.Press();
+                    item.Press(call.Member switch
+                    {
+                        "SecondaryActivate" => PointerButtons.Middle,
+                        "ContextMenu" => PointerButtons.Secondary,
+                        _ => PointerButtons.Primary,
+                    });
                     return true;
                 case "Scroll":
                     call.ReplyEmpty();

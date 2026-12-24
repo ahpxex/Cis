@@ -900,6 +900,10 @@ internal sealed partial class WindowScript(InputDevices devices) : IApplication,
     {
     }
 
+    public void OnNotificationDismissed(string notificationId)
+    {
+    }
+
     public void OnOpenFiles(IReadOnlyList<PickedFile> files)
     {
     }

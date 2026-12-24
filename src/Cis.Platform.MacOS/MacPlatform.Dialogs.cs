@@ -7,6 +7,7 @@ public sealed partial class MacPlatform
     private MacColorPanel? _colorPanel;
     private bool _alertUp;
     private MacFontPanel? _fontPanel;
+    private MacAboutPanel? _aboutPanel;
 
     /// <inheritdoc/>
     public bool HasAlerts => true;
@@ -30,6 +31,12 @@ public sealed partial class MacPlatform
     /// <inheritdoc/>
     /// <remarks>The shared <c>NSFontManager</c>'s panel; null outside <see cref="Run"/>.</remarks>
     public IFontPanel? FontPanel => _delegate == 0 ? null : _fontPanel ??= new MacFontPanel(this);
+
+    /// <inheritdoc/>
+    /// <remarks>AppKit's standard about panel, which the application menu's About item opens; null outside <see cref="Run"/>.</remarks>
+    public IAboutPanel? AboutPanel => _delegate == 0 ? null : _aboutPanel ??= new MacAboutPanel(this, _app);
+
+    AppIdentity IPlatform.Identity => Identity;
 
     /// <summary>The color panel while the app has it open, for the delegate's action.</summary>
     internal MacColorPanel? ColorPanelInUse => _colorPanel is { IsOpen: true } panel ? panel : null;
@@ -55,5 +62,7 @@ public sealed partial class MacPlatform
         _colorPanel = null;
         _fontPanel?.TakeDown();
         _fontPanel = null;
+        _aboutPanel?.TakeDown();
+        _aboutPanel = null;
     }
 }
