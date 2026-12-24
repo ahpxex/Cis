@@ -33,7 +33,7 @@ public static partial class PngDecoder
             var length = BinaryPrimitives.ReadInt32BigEndian(png[position..]);
             var type = BinaryPrimitives.ReadUInt32BigEndian(png[(position + 4)..]);
             var data = png.Slice(position + 8, length);
-            if (type is Actl or Fctl or Fdat && Crc(png.Slice(position + 4, length + 4)) != BinaryPrimitives.ReadUInt32BigEndian(png[(position + 8 + length)..])) return null;
+            if (type is Actl or Fctl or Fdat && !HasCrc(png, position, length)) return null;
             switch (type)
             {
                 case Actl:
@@ -65,7 +65,7 @@ public static partial class PngDecoder
                 case Iend:
                     if (!Close(frames, open, chunks) || frames.Count != declared) return null;
                     if (frames[0].Disposal == FrameDisposal.Previous) frames[0] = frames[0] with { Disposal = FrameDisposal.Clear };
-                    return new AnimationData(png.ToArray(), header.Width, header.Height, plays, [.. frames], data => new FrameDecoder(data.File, header.ForFrames()));
+                    return new AnimationData(png.ToArray(), header.Width, header.Height, plays, [.. frames], data => new FrameDecoder(data.File, header.ForFrames())) { Orientation = header.Orientation };
                 default:
                     break;
             }

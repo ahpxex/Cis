@@ -187,7 +187,7 @@ internal sealed class CbdtBitmaps : IBitmapGlyphs
             var strike = _strikes[located[StrikeOrder.Candidate(first, n, located.Length)]];
             if (!Locate(strike, glyphId, out var record)) continue;
             if (!TryReadImage(record, out var metrics, out var png)) continue;
-            if (!PngDecoder.TryDecode(png, out var image, ColorGlyphRasterizer.MaxPixels)) continue;
+            if (!PngDecoder.TryDecode(png, out var image, ColorGlyphRasterizer.MaxPixels, applyOrientation: false)) continue;
             sink.DrawImage(image, Place(metrics, strike, unitsPerEm, origin));
             return true;
         }

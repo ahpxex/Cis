@@ -1,9 +1,9 @@
-"""Makes the GIF, APNG, WebP, BMP and ICO images here, and the pixels each should decode to, as Pillow decodes them.
+"""Makes the GIF, APNG, WebP, BMP and ICO images here, and JPEGs and PNGs with an Exif orientation, and the pixels each should decode to, as Pillow decodes them.
 
 The images are drawn here and encoded by Pillow, by libwebp's tools (cwebp, webpmux) and, for the BMP variants nobody
 writes any more, by hand; ffmpeg's libvpx makes the one WebP with several token partitions, which cwebp can't. The
-expected pixels are Pillow's, whose WebP decoder is libwebp, but for two images it gets wrong (see main). Run from the
-repository root:
+expected pixels are Pillow's, whose WebP decoder is libwebp, but for two images it gets wrong (see main); a JPEG or PNG
+with an orientation is turned by its ImageOps.exif_transpose. Run from the repository root:
 
     python3 -I tests/Cis.Graphics.Tests/ImageSuite/make_images.py            # the expected pixels, of the images here
     python3 -I tests/Cis.Graphics.Tests/ImageSuite/make_images.py --encode   # the images too, with today's encoders
@@ -23,7 +23,7 @@ import subprocess
 import sys
 import tempfile
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -229,6 +229,27 @@ def encode_images():
     data = dib(width, height * 2, 24, 0, body)
     save("mask.ico", struct.pack("<HHHBBBBHHII", 0, 1, 1, width, height, 0, 0, 1, 24, len(data), 22) + data)
 
+    encode_oriented()
+
+
+def encode_oriented():
+    """A picture stored as each Exif orientation says, in both byte orders, and one that moves."""
+    for orientation in range(1, 9):
+        exif = Image.Exif()
+        # Neighbors of the tag, one of them with its value elsewhere, as cameras write them.
+        exif[0x010F] = "A camera"
+        exif[0x0112] = orientation
+        exif[0x0128] = 2
+        exif.endian = "<" if orientation % 2 else ">"
+        # Wider and higher than the squares it is turned in.
+        pillow(f"orientation-{orientation}.jpeg", photo(45, 35), quality=85, exif=exif)
+        pillow(f"orientation-{orientation}.png", photo(45, 35, alpha=True).quantize(64), exif=exif.tobytes()[6:])
+        if orientation == 6:
+            moving = frames(3)
+            pillow("orientation-6.apng", moving[0], save_all=True, append_images=moving[1:], duration=50, loop=0, disposal=1, exif=exif.tobytes()[6:])
+            # Chromium doesn't turn these, so nor is it expected here.
+            pillow("orientation-6.webp", photo(45, 35), lossless=True, exif=exif)
+
 
 def ffmpeg_frame(name, index):
     everything = subprocess.run(
@@ -247,9 +268,11 @@ def main():
     os.makedirs(os.path.join(HERE, "resized"), exist_ok=True)
     count = 0
     for name in sorted(os.listdir(HERE)):
-        if os.path.splitext(name)[1] not in (".gif", ".apng", ".webp", ".bmp", ".ico"):
+        if os.path.splitext(name)[1] not in (".gif", ".apng", ".webp", ".bmp", ".ico", ".jpeg", ".png"):
             continue
         image = Image.open(os.path.join(HERE, name))
+        size = image.size
+        exif = image.getexif() if name.startswith("orientation-") and not name.endswith(".webp") else {}
         total = getattr(image, "n_frames", 1)
         # Pillow says how often a GIF repeats after its first play, if it says.
         plays = image.info.get("loop") if total > 1 else -1
@@ -262,7 +285,12 @@ def main():
         for i in range(total):
             image.seek(i + first)
             image.load()
-            pixels = image.convert("RGBA").tobytes()
+            shown = image.convert("RGBA")
+            if exif:
+                shown.getexif()[0x0112] = exif[0x0112]
+                shown = ImageOps.exif_transpose(shown)
+                size = shown.size
+            pixels = shown.tobytes()
             if name == "runs-4.bmp":
                 # Pillow 12.2 misreads literal pixels at four bits; ffmpeg and ImageIO read what was encoded.
                 pixels = flat(31, 12, 16).quantize(16).convert("RGBA").tobytes()
@@ -271,7 +299,7 @@ def main():
                 pixels = ffmpeg_frame(name, i)
             data += struct.pack(">i", int(round(image.info.get("duration", 0)))) + pixels
         with gzip.GzipFile(os.path.join(out, name + ".gz"), "wb", mtime=0) as file:
-            file.write(struct.pack(">iiii", *image.size, plays, total) + data)
+            file.write(struct.pack(">iiii", *size, plays, total) + data)
         count += 1
     # A picture grown with the same cubic, of its premultiplied colors.
     grown = photo(23, 17, alpha=True).convert("RGBa").resize((61, 58), Image.Resampling.BICUBIC)
