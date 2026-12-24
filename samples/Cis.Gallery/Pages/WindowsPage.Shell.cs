@@ -126,7 +126,7 @@ public static partial class WindowsPage
     private static void ANotification(Window window, SystemNames names)
     {
         Label("A notification to answer", fontWeight: 600);
-        if (window.Application is not { Notifications.IsAvailable: true } app)
+        if (window.Application is not GalleryApp { Notifications.IsAvailable: true } app)
         {
             Note(names.System == "macOS"
                 ? "The system takes notifications only from an app in a bundle: publish the gallery, and open Cis Gallery.app."
@@ -135,8 +135,6 @@ public static partial class WindowsPage
         }
         var urgency = new Signal<NotificationUrgency>(NotificationUrgency.Normal);
         var said = new Signal<string>("Nothing sent yet. The first asks you whether the gallery may.");
-        // The app's icon, as the picture; the page's, removed with it.
-        var picture = Path.Combine(Path.GetTempPath(), $"cis-gallery-notification-{Environment.ProcessId}.png");
         void Responded(NotificationResponse response)
         {
             if (response.NotificationId != NotificationId) return;
@@ -160,7 +158,6 @@ public static partial class WindowsPage
             app.NotificationResponded -= Responded;
             app.NotificationDismissed -= Dismissed;
             app.Notifications.Remove(NotificationId);
-            File.Delete(picture);
         });
         async Task Send()
         {
@@ -170,7 +167,16 @@ public static partial class WindowsPage
                 return;
             }
             if (gone) return;
-            AppIcon.CopyTo(picture);
+            string picture;
+            try
+            {
+                picture = app.NotificationPicture();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                said.Value = $"Its picture couldn't be written: {e.Message}";
+                return;
+            }
             await app.Notifications.PostAsync(new Notification(NotificationId, "How is the gallery?")
             {
                 Body = "Answer here, without opening it.",

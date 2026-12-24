@@ -193,14 +193,21 @@ public class WindowsPageTests
         Expect(ui.GetByText("Sent.")).ToHaveCount(1);
         var sent = Assert.Single(system.Posted);
         Assert.Equal(NotificationUrgency.High, sent.Urgency);
+        // The picture is in a folder of the run's own, which only the user can open.
         Assert.True(File.Exists(sent.ImagePath));
+        var folder = Path.GetDirectoryName(sent.ImagePath)!;
+        Assert.NotEqual(Path.TrimEndingDirectorySeparator(Path.GetTempPath()), folder);
+        if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(folder));
 
         system.Reply(WindowsPage.NotificationId, "Splendid");
         Expect(ui.GetByText("You answered “Splendid”.")).ToHaveCount(1);
 
         ui.GetByRole(AccessibilityRole.ListItem, "Label").Click();
-        Assert.False(File.Exists(sent.ImagePath));
         Assert.Empty(system.Posted);
+        // The system may be reading it still; it goes as the app exits.
+        Assert.True(File.Exists(sent.ImagePath));
+        Assert.True(ui.Platform.Exit());
+        Assert.False(Directory.Exists(folder));
     }
 
     [Fact]

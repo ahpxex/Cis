@@ -195,20 +195,25 @@ internal sealed unsafe class MacNotifications : INotifications
     }
 
     /// <summary>
-    /// Attaches a copy of the picture at <paramref name="path"/> to <paramref name="content"/>; the copy's path, null when
-    /// there is no picture the center takes there (said in the log).
+    /// Attaches a copy of the picture at <paramref name="path"/> to <paramref name="content"/>, as the center moves the file it is
+    /// given into its own store; the folder the copy is in, a new one only the user can open, or null when there is no
+    /// picture the center takes there (said in the log).
     /// </summary>
     private static string? AttachImage(nint content, string path)
     {
-        // The center goes by the file's extension.
-        var copy = Path.Combine(Path.GetTempPath(), $"cis-notification-{Guid.NewGuid():N}{Path.GetExtension(path)}");
+        string? folder = null;
+        string copy;
         try
         {
+            folder = Directory.CreateTempSubdirectory("cis-notification-").FullName;
+            // The center goes by the file's extension.
+            copy = Path.Combine(folder, "picture" + Path.GetExtension(path));
             File.Copy(path, copy);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine($"cis: a notification's picture can't be read: {e.Message}");
+            if (folder is not null) DeleteCopy(folder);
             return null;
         }
         nint error = 0;
@@ -219,18 +224,18 @@ internal sealed unsafe class MacNotifications : INotifications
         {
             var why = error == 0 ? "" : NSString.ToManaged(Msg.Send(error, Sel.Get("localizedDescription")));
             Console.Error.WriteLine($"cis: the system doesn't take a notification's picture (\"{path}\"): {why}");
-            DeleteCopy(copy);
+            DeleteCopy(folder);
             return null;
         }
         Msg.SendVoid(content, Sel.Get("setAttachments:"), Msg.Send(ObjCRuntime.GetClass("NSArray"), Sel.Get("arrayWithObject:"), attachment));
-        return copy;
+        return folder;
     }
 
-    private static void DeleteCopy(string path)
+    private static void DeleteCopy(string folder)
     {
         try
         {
-            File.Delete(path);
+            Directory.Delete(folder, recursive: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -239,7 +244,7 @@ internal sealed unsafe class MacNotifications : INotifications
     }
 
     /// <summary>A request the center was given: what waits for its answer, and the copy of its picture, which the center moves away if it takes the request.</summary>
-    private sealed record Adding(Pending<bool> Pending, string? ImageCopy);
+    private sealed record Adding(Pending<bool> Pending, string? ImageFolder);
 
     /// <summary>
     /// The category offering <paramref name="reply"/> and <paramref name="actions"/>, named after them, registered with the
@@ -322,8 +327,8 @@ internal sealed unsafe class MacNotifications : INotifications
     {
         try
         {
-            var (pending, imageCopy) = (Adding)EscapingBlock.GetTarget(block);
-            if (imageCopy is not null) DeleteCopy(imageCopy);
+            var (pending, imageFolder) = (Adding)EscapingBlock.GetTarget(block);
+            if (imageFolder is not null) DeleteCopy(imageFolder);
             if (error == 0)
             {
                 pending.Complete(true);

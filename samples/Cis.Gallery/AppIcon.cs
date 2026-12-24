@@ -16,11 +16,12 @@ internal static class AppIcon
         return PngDecoder.Decode(png);
     }
 
-    /// <summary>Writes the picture to a file, for the system to read (a notification's image).</summary>
+    /// <summary>Writes the picture to a new file, for the system to read (a notification's image).</summary>
+    /// <exception cref="IOException">There is something at <paramref name="path"/> already: nothing there is written to, a link neither.</exception>
     public static void CopyTo(string path)
     {
         using var stream = Open();
-        using var file = File.Create(path);
+        using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
         stream.CopyTo(file);
     }
 
