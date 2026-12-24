@@ -39,6 +39,9 @@ internal ref struct SvgXml
     /// <summary>Which prefixes stand for SVG's namespace and which for others; the empty one is SVG's until something else is said.</summary>
     private readonly Dictionary<string, bool> _prefixes = new() { [""] = true };
 
+    /// <summary>What prefixes stood for before the elements around said otherwise, null for nothing: put back where those end.</summary>
+    private readonly Stack<(string Prefix, bool? Before)> _hidden = new();
+
     private SvgXml(ReadOnlySpan<char> text, bool rootOnly)
     {
         _text = text;
@@ -74,7 +77,7 @@ internal ref struct SvgXml
     private SvgElement ReadDocument()
     {
         SvgElement? root = null, current = null;
-        var names = new Stack<string>();
+        var names = new Stack<(string Name, int Hidden)>();
         var text = new StringBuilder();
         var count = 0;
         while (true)
@@ -115,7 +118,8 @@ internal ref struct SvgXml
             {
                 var name = ReadName();
                 SkipSpace();
-                if (current is null || !Skip(">") || !name.SequenceEqual(names.Pop())) Fail("The SVG's tags don't match.");
+                if (current is null || !Skip(">") || !name.SequenceEqual(names.Peek().Name)) Fail("The SVG's tags don't match.");
+                Restore(names.Pop().Hidden);
                 if (text.Length > 0)
                 {
                     current.Text = text.ToString();
@@ -128,6 +132,7 @@ internal ref struct SvgXml
                 _at++;
                 if (current is null && root is not null) Fail("The SVG has more than one root.");
                 if (++count > MaxElements) Fail($"The SVG has more than {MaxElements} elements.");
+                var hidden = _hidden.Count;
                 var element = ReadTag(current, out var name, out var isEmpty);
                 if (root is null)
                 {
@@ -136,8 +141,12 @@ internal ref struct SvgXml
                     if (_rootOnly) return root;
                 }
                 current?.Children.Add(element);
-                if (isEmpty) continue;
-                names.Push(name);
+                if (isEmpty)
+                {
+                    Restore(hidden);
+                    continue;
+                }
+                names.Push((name, hidden));
                 if (names.Count > MaxDepth) Fail($"The SVG's elements nest more than {MaxDepth} deep.");
                 current = element;
             }
@@ -172,11 +181,10 @@ internal ref struct SvgXml
             var value = ReadQuoted();
             if (value.Contains('<')) Fail("The SVG has a < in an attribute.");
             var text = value.ContainsAny('&', '\n', '\t') ? Expand(value) : value.ToString();
-            if (attribute == "xmlns") _prefixes[""] = text == SvgNamespace;
-            else if (attribute.StartsWith("xmlns:", StringComparison.Ordinal)) _prefixes[attribute[6..]] = text == SvgNamespace;
+            if (attribute == "xmlns") Declare("", text == SvgNamespace);
+            else if (attribute.StartsWith("xmlns:", StringComparison.Ordinal)) Declare(attribute[6..], text == SvgNamespace);
             else attributes.Add((attribute, text));
         }
-        // Prefixes are taken to stand for the same namespace throughout, as in every file a program writes.
         var colon = qualified.IndexOf(':', StringComparison.Ordinal);
         var isSvg = _prefixes.TryGetValue(colon < 0 ? "" : qualified[..colon], out var known) && known;
         var element = new SvgElement(isSvg ? qualified[(colon + 1)..] : "", parent);
@@ -187,6 +195,23 @@ internal ref struct SvgXml
             else if (name.AsSpan(colon + 1).SequenceEqual("href") && element["href"] is null) element.Add("href", value);
         }
         return element;
+    }
+
+    private void Declare(string prefix, bool isSvg)
+    {
+        _hidden.Push((prefix, _prefixes.TryGetValue(prefix, out var before) ? before : null));
+        _prefixes[prefix] = isSvg;
+    }
+
+    /// <summary>Lets prefixes stand for what they did when <paramref name="count"/> were hidden.</summary>
+    private void Restore(int count)
+    {
+        while (_hidden.Count > count)
+        {
+            var (prefix, before) = _hidden.Pop();
+            if (before is { } isSvg) _prefixes[prefix] = isSvg;
+            else _prefixes.Remove(prefix);
+        }
     }
 
     /// <summary>Reads a document type's own entities, and skips the rest of it.</summary>

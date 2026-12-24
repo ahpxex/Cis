@@ -88,6 +88,13 @@ public sealed class SvgImageTests
         Assert.Equal(0, Middle(Svg("<x:rect xmlns:x='http://example.org' width='20' height='10'/>")).A);
     }
 
+    /// <summary>A namespace is an element's and of what is in it: Figma writes HTML in the middle of its files.</summary>
+    [Theory]
+    [InlineData("<foreignObject><div xmlns='http://www.w3.org/1999/xhtml'/></foreignObject><rect width='20' height='10' fill='lime'/>")]
+    [InlineData("<foreignObject><div xmlns='http://www.w3.org/1999/xhtml'><rect width='20' height='10'/></div></foreignObject><rect width='20' height='10' fill='lime'/>")]
+    [InlineData("<g xmlns:s='http://www.w3.org/2000/svg'><s:rect width='20' height='10' fill='lime'/></g><s:rect width='20' height='10' fill='red'/>")]
+    public void Namespaces_end_with_the_element_that_declares_them(string content) => Assert.Equal((0, 255, 0, 255), Middle(Svg(content)));
+
     [Fact]
     public void The_title_is_the_pictures_own()
     {
