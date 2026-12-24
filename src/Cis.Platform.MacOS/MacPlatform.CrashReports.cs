@@ -43,11 +43,15 @@ public sealed partial class MacPlatform
     /// </summary>
     public static string LogsFolder(string appName)
     {
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Logs", FolderName(appName));
+    }
+
+    /// <summary><paramref name="appName"/> as one folder's name: '/' would make it a path, ':' is how the Finder shows '/'.</summary>
+    private static string FolderName(string appName)
+    {
         ArgumentException.ThrowIfNullOrEmpty(appName);
-        // A file name: '/' would make it a path, ':' is how the Finder shows '/'.
         var name = appName.Replace('/', '-').Replace(':', '-').Trim();
-        if (name.Length == 0 || name is "." or "..") name = "App";
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Logs", name);
+        return name.Length == 0 || name is "." or ".." ? "App" : name;
     }
 
     /// <summary>

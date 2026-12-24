@@ -33,6 +33,8 @@ internal sealed record DesktopServices
 
     public uint? Camera { get; init; }
 
+    public uint? Location { get; init; }
+
     public uint? ScreenCast { get; init; }
 
     /// <summary>
@@ -41,6 +43,9 @@ internal sealed record DesktopServices
     /// store can't be read (a Flatpak reaches it only where its manifest lets it, see <see cref="PermissionStore"/>).
     /// </summary>
     public PermissionStatus? CameraPermission { get; init; }
+
+    /// <summary>What it says the user answered for the sandboxed app's knowing the location, as <see cref="CameraPermission"/> says the camera's.</summary>
+    public PermissionStatus? LocationPermission { get; init; }
 
     /// <summary>Whether a notification server (<c>org.freedesktop.Notifications</c>) is there.</summary>
     public bool HasNotificationServer { get; init; }
@@ -56,7 +61,7 @@ internal sealed record DesktopServices
 
     /// <summary>
     /// Reads what <paramref name="bus"/> offers, and for a sandboxed app (<paramref name="sandboxAppId"/>, the id the
-    /// portal knows it by) what the user answered for its camera; what can't be read counts as not there, said once in
+    /// portal knows it by) what the user answered for its camera and location; what can't be read counts as not there, said once in
     /// the log (but for a permission store the sandbox doesn't reach, which is how a Flatpak is made).
     /// </summary>
     public static async Task<DesktopServices> ProbeAsync(DBusConnection bus, Action<string, Exception> log, string? sandboxAppId = null,
@@ -93,6 +98,7 @@ internal sealed record DesktopServices
         var background = Version(PortalInterfaces.Background);
         var print = Version(PortalInterfaces.Print);
         var camera = Version(PortalInterfaces.Camera);
+        var location = Version(PortalInterfaces.Location);
         var screenCast = Version(PortalInterfaces.ScreenCast);
         return new DesktopServices
         {
@@ -105,7 +111,9 @@ internal sealed record DesktopServices
             Print = await print.ConfigureAwait(true),
             Camera = await camera.ConfigureAwait(true),
             ScreenCast = await screenCast.ConfigureAwait(true),
-            CameraPermission = sandboxAppId is not null && await camera.ConfigureAwait(true) is not null ? await ReadCameraPermissionAsync(bus, sandboxAppId, cancellationToken).ConfigureAwait(true) : null,
+            Location = await location.ConfigureAwait(true),
+            CameraPermission = await Permission(camera, PermissionStore.DevicesTable, PermissionStore.CameraEntry, CameraStatusOf).ConfigureAwait(true),
+            LocationPermission = await Permission(location, PermissionStore.LocationTable, PermissionStore.LocationEntry, LocationStatusOf).ConfigureAwait(true),
             HasNotificationServer = names.Contains(FreedesktopNotifications.ServerName),
             HasSecretService = names.Contains(SecretService.ServiceName),
             HasFileManager = names.Contains(FreedesktopNames.FileManager),
@@ -124,18 +132,23 @@ internal sealed record DesktopServices
                 return null;
             }
         }
+
+        async Task<PermissionStatus?> Permission(Task<uint?> version, string table, string entry, Func<IReadOnlyList<string>?, PermissionStatus> statusOf) =>
+            sandboxAppId is not null && await version.ConfigureAwait(true) is not null
+                ? await ReadPermissionAsync(bus, table, entry, sandboxAppId, statusOf, cancellationToken).ConfigureAwait(true)
+                : null;
     }
 
     /// <summary>
-    /// What the permission store says of <paramref name="appId"/>'s camera (<see cref="PermissionStore.CameraEntry"/>):
-    /// granted for <c>yes</c>, denied for <c>no</c>, not determined where the user wasn't asked; null where the store
-    /// can't be read.
+    /// What the permission store says of <paramref name="appId"/> in <paramref name="entry"/> of
+    /// <paramref name="table"/>, as <paramref name="statusOf"/> reads it; null where the store can't be read.
     /// </summary>
-    internal static async Task<PermissionStatus?> ReadCameraPermissionAsync(DBusConnection bus, string appId, CancellationToken cancellationToken = default)
+    private static async Task<PermissionStatus?> ReadPermissionAsync(DBusConnection bus, string table, string entry, string appId,
+        Func<IReadOnlyList<string>?, PermissionStatus> statusOf, CancellationToken cancellationToken)
     {
         try
         {
-            return CameraStatusOf(await PermissionStore.LookupAsync(bus, PermissionStore.DevicesTable, PermissionStore.CameraEntry, appId, cancellationToken).ConfigureAwait(true));
+            return statusOf(await PermissionStore.LookupAsync(bus, table, entry, appId, cancellationToken).ConfigureAwait(true));
         }
         catch (DBusException)
         {
@@ -154,4 +167,13 @@ internal sealed record DesktopServices
         "no" => PermissionStatus.Denied,
         _ => PermissionStatus.NotDetermined,
     } : PermissionStatus.NotDetermined;
+
+    /// <summary>
+    /// The location's status the store's permissions of the app make: how exactly it may know and when it last did, the
+    /// first <see cref="PermissionStore.LocationNone"/> where the user refused; not determined for anything less, as the
+    /// portal reads it, which asks then.
+    /// </summary>
+    internal static PermissionStatus LocationStatusOf(IReadOnlyList<string>? permissions) => permissions is [var accuracy, _, ..]
+        ? accuracy == PermissionStore.LocationNone ? PermissionStatus.Denied : PermissionStatus.Granted
+        : PermissionStatus.NotDetermined;
 }

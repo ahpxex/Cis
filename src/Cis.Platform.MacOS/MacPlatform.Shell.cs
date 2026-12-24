@@ -1,4 +1,5 @@
 using Cis.Interop.ObjC;
+using Cis.Platform.Printing;
 
 namespace Cis.Platform.MacOS;
 
@@ -9,6 +10,7 @@ public sealed unsafe partial class MacPlatform
 
     private readonly MacFileBookmarks _fileBookmarks = new();
     private MacPermissions? _permissions;
+    private MacLocation? _location;
     private MacSpellChecker? _spellChecker;
     private MacUserAuthentication? _userAuthentication;
     private MacUpdateInstaller? _updates;
@@ -27,6 +29,9 @@ public sealed unsafe partial class MacPlatform
     private MacLaunchAtLogin? _launchAtLogin;
     private bool _launchAtLoginChecked;
     private bool _recentDocumentsChecked;
+    private MacFileImages? _fileImages;
+    private MacDefaultApps? _defaultApps;
+    private CupsPrinters? _printers;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -60,6 +65,25 @@ public sealed unsafe partial class MacPlatform
         if (Msg.Send(Workspace, Sel.Get("URLForApplicationToOpenURL:"), url) == 0) return false;
         return Msg.SendBool(Workspace, Sel.Get("openURL:"), url);
     }
+
+    /// <inheritdoc/>
+    /// <remarks>The workspace's icons, and Quick Look (<see cref="MacFileImages"/>).</remarks>
+    public IFileImages FileImages => _fileImages ??= new MacFileImages(this);
+
+    /// <summary>What Quick Look's panel shows, while it shows files of the app's.</summary>
+    internal MacFileImages? PreviewsInUse => _fileImages is { HasPreviews: true } previews ? previews : null;
+
+    /// <inheritdoc/>
+    /// <remarks>Launch Services', through the workspace (<see cref="MacDefaultApps"/>).</remarks>
+    public IDefaultApps DefaultApps => _defaultApps ??= new MacDefaultApps(this);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The printing system's (<see cref="CupsPrinters"/>). AppKit's print operation without its panel runs on the main
+    /// thread until the job is spooled, holding the windows; this doesn't. In a sandbox it takes the entitlement
+    /// <c>com.apple.security.print</c>, as the panel does.
+    /// </remarks>
+    public IPrinters? Printers => _printers ??= Cups.Load("/usr/lib/libcups.2.dylib") is { } cups ? new CupsPrinters(Dispatcher, cups) : null;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -147,6 +171,13 @@ public sealed unsafe partial class MacPlatform
     public ISpellChecker SpellChecker => _spellChecker ??= new MacSpellChecker(this);
 
     ISpellChecker? IPlatform.SpellChecker => SpellChecker;
+
+    /// <inheritdoc/>
+    /// <remarks>Core Location's (<see cref="MacLocation"/>).</remarks>
+    ILocationService? IPlatform.Location => Location;
+
+    /// <summary>Where the Mac is, with the permission for it.</summary>
+    internal MacLocation Location => _location ??= new MacLocation(Dispatcher);
 
     /// <inheritdoc/>
     /// <remarks>TCC's privacy permissions (<see cref="MacPermissions"/>).</remarks>

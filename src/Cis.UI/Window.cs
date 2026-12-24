@@ -81,6 +81,8 @@ public partial class Window : IViewHandler
     // start of the next.
     private Element[] _animated = new Element[4];
     private int _animatedCount;
+    // How many of them ask for every frame; the others move at times they know (Element.MovesAtTimes).
+    private int _everyFrameCount;
 
     public Window()
     {
@@ -1116,7 +1118,7 @@ public partial class Window : IViewHandler
     /// <see cref="Rendering"/> handler): it asks for every frame. An animation moving to a target isn't such a thing:
     /// it asks for frames until it arrives, so waiting for the window to settle waits for it.
     /// </summary>
-    internal bool IsAnimating => _animatedCount > 0 || !_rendering.IsEmpty;
+    internal bool IsAnimating => _everyFrameCount > 0 || !_rendering.IsEmpty;
 
     /// <summary>Runs <paramref name="handler"/> at the start of every frame, with the <see cref="Rendering"/> handlers, until removed: for an <see cref="Animation{T}"/> while it moves.</summary>
     internal void AddTransition(Action<FrameTiming> handler) => _transitions.Add(handler);
@@ -1265,8 +1267,7 @@ public partial class Window : IViewHandler
         content?.Dispose();
         // The elements the last frame drew are kept to compare with the next one, which never comes.
         _main.Clear();
-        Array.Clear(_animated, 0, _animatedCount);
-        _animatedCount = 0;
+        ClearAnimated();
         _menuBarApplication.Value = null;
         _application?.OnWindowClosed(this);
         _application = null;
@@ -1491,11 +1492,12 @@ public partial class Window : IViewHandler
     {
         var count = _animatedCount;
         _animatedCount = 0;
+        _everyFrameCount = 0;
         for (var i = 0; i < count; i++)
         {
             var element = _animated[i];
             _animated[i] = null!;
-            if (element.Window == this && element.IsAnimating) element.RunAnimationFrame(timing);
+            if (element.Window == this && (element.IsAnimating || element.MovesAtTimes)) element.RunAnimationFrame(timing);
         }
     }
 
@@ -1519,12 +1521,32 @@ public partial class Window : IViewHandler
         return _main.Finish(target, background);
     }
 
-    /// <summary>An element that animates was drawn, on any of the window's surfaces: it is moved on at the start of the next frame, which is asked for.</summary>
+    /// <summary>
+    /// An element that animates was drawn, on any of the window's surfaces: it is moved on at the start of the next
+    /// frame, which is asked for; for one that moves at times it knows, at its next time.
+    /// </summary>
     internal void OnAnimatedDrawn(Element element)
     {
+        // Nothing moves on a page being printed, whose window has no view.
+        if (_view is null) return;
         if (_animatedCount == _animated.Length) Array.Resize(ref _animated, _animated.Length * 2);
         _animated[_animatedCount++] = element;
-        _nextFrameRequested = true;
+        if (element.IsAnimating)
+        {
+            _everyFrameCount++;
+            _nextFrameRequested = true;
+        }
+        else if (element.NextMoveAt(_frameTime) is { } time)
+        {
+            RequestFrameAt(time);
+        }
+    }
+
+    private void ClearAnimated()
+    {
+        Array.Clear(_animated, 0, _animatedCount);
+        _animatedCount = 0;
+        _everyFrameCount = 0;
     }
 
     // ---- Tree changes ----------------------------------------------------------------------------------------
@@ -1558,10 +1580,13 @@ public partial class Window : IViewHandler
     private void ForgetAnimatedThatLeft()
     {
         var kept = 0;
+        _everyFrameCount = 0;
         for (var i = 0; i < _animatedCount; i++)
         {
             // Drawn in the last frame of whichever surface drew it, unless it left (its composition forgotten).
-            if (_animated[i].Composition.Frame != 0) _animated[kept++] = _animated[i];
+            if (_animated[i].Composition.Frame == 0) continue;
+            if (_animated[i].IsAnimating) _everyFrameCount++;
+            _animated[kept++] = _animated[i];
         }
         Array.Clear(_animated, kept, _animatedCount - kept);
         _animatedCount = kept;

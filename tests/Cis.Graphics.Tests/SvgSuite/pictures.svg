@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90">
+  <image x="5" y="5" width="50" height="50" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAKUlEQVR42hXIMQEAMAzDMAMbiMIJnIEIv9U79AjIO4oqGENR58c1FFULRqkZjePQvV4AAAAASUVORK5CYII="/>
+  <image x="65" y="5" width="50" height="50" preserveAspectRatio="none" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAKUlEQVR42hXIMQEAMAzDMAMbiMIJnIEIv9U79AjIO4oqGENR58c1FFULRqkZjePQvV4AAAAASUVORK5CYII="/>
+  <g transform="translate(60 72) rotate(20)"><image x="-14" y="-10" width="28" height="20" preserveAspectRatio="xMidYMid slice" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAKUlEQVR42hXIMQEAMAzDMAMbiMIJnIEIv9U79AjIO4oqGENR58c1FFULRqkZjePQvV4AAAAASUVORK5CYII="/></g>
+</svg>

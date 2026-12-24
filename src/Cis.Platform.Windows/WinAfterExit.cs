@@ -30,7 +30,7 @@ namespace Cis.Platform.Windows;
 /// The variables it is given are cleared before it starts anything, so what it starts doesn't see them.
 /// </para>
 /// </remarks>
-internal sealed unsafe class WinAfterExit : IUpdateRelaunch
+internal sealed unsafe class WinAfterExit : IRelaunch
 {
     /// <summary>
     /// What the helper runs to start the app: <c>start</c> opens the program the way the shell opens one
@@ -38,6 +38,13 @@ internal sealed unsafe class WinAfterExit : IUpdateRelaunch
     /// </summary>
     internal const string RelaunchCommand =
         "set /p \"line=\" & if defined line (exit /b 0) else (set \"CIS_RUN_FOLDER=\" & set \"CIS_RUN_PROGRAM=\" & start \"\" /b /d \"%CIS_RUN_FOLDER%\" \"%CIS_RUN_PROGRAM%\")";
+
+    /// <summary>
+    /// The same with arguments, which <see cref="ShellArguments"/> wrote so that <c>cmd</c> reads none of their characters
+    /// as its own. Apart, as <c>cmd</c> leaves the name of a variable that is empty as it stands.
+    /// </summary>
+    internal const string RelaunchWithArgumentsCommand =
+        "set /p \"line=\" & if defined line (exit /b 0) else (set \"CIS_RUN_FOLDER=\" & set \"CIS_RUN_PROGRAM=\" & set \"CIS_RUN_ARGUMENTS=\" & start \"\" /b /d \"%CIS_RUN_FOLDER%\" \"%CIS_RUN_PROGRAM%\" %CIS_RUN_ARGUMENTS%)";
 
     /// <summary>
     /// What the helper runs to remove a folder (an app's, as it is uninstalled): <c>rd</c> removes links in it, never
@@ -73,12 +80,20 @@ internal sealed unsafe class WinAfterExit : IUpdateRelaunch
 
     /// <summary>Starts the helper, which runs <paramref name="program"/> (a full path) in <paramref name="folder"/> once this process has ended.</summary>
     /// <exception cref="InvalidOperationException">The helper couldn't be started.</exception>
-    public static WinAfterExit Relaunch(string program, string folder)
+    public static WinAfterExit Relaunch(string program, string folder) => Relaunch(program, folder, []);
+
+    /// <summary>As the other overload, giving the program <paramref name="arguments"/>.</summary>
+    /// <exception cref="ArgumentException">An argument holds a line break, which ends <c>cmd.exe</c>'s command, or together they are longer than it takes.</exception>
+    public static WinAfterExit Relaunch(string program, string folder, IReadOnlyList<string> arguments)
     {
         ArgumentException.ThrowIfNullOrEmpty(program);
         ArgumentException.ThrowIfNullOrEmpty(folder);
         if (!Path.IsPathFullyQualified(program) || !Path.IsPathFullyQualified(folder)) throw new ArgumentException("The program and its folder are named by their full paths.");
-        return Start(RelaunchCommand, [("CIS_RUN_PROGRAM", program), ("CIS_RUN_FOLDER", folder)]);
+        CheckPath(program);
+        CheckPath(folder);
+        return arguments.Count == 0
+            ? Start(RelaunchCommand, [("CIS_RUN_PROGRAM", program), ("CIS_RUN_FOLDER", folder)])
+            : Start(RelaunchWithArgumentsCommand, [("CIS_RUN_PROGRAM", program), ("CIS_RUN_FOLDER", folder), ("CIS_RUN_ARGUMENTS", ShellArguments(arguments))]);
     }
 
     /// <summary>Starts the helper, which removes <paramref name="folder"/> (a full path) and all it holds once this process has ended.</summary>
@@ -87,16 +102,56 @@ internal sealed unsafe class WinAfterExit : IUpdateRelaunch
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
         if (!Path.IsPathFullyQualified(folder)) throw new ArgumentException("The folder is named by its full path.", nameof(folder));
+        CheckPath(folder);
         return Start(RemoveFolderCommand, [("CIS_RUN_FOLDER", Path.TrimEndingDirectorySeparator(folder))]);
+    }
+
+    private static void CheckPath(string path)
+    {
+        // A path holds neither; were it to, the command line would read differently.
+        if (path.AsSpan().IndexOfAny("\"\r\n\0") >= 0) throw new ArgumentException($"'{path}' isn't a path.");
+    }
+
+    /// <summary>
+    /// <paramref name="arguments"/> as the end of a <c>cmd.exe</c> command that gives them to a program unchanged: each
+    /// quoted as Windows' own command lines are read (<c>CommandLineToArgvW</c>), then every character that means
+    /// something to <c>cmd.exe</c>, the quotes too, escaped with a caret, so it reads none of them as its own.
+    /// </summary>
+    internal static string ShellArguments(IReadOnlyList<string> arguments)
+    {
+        var line = new StringBuilder();
+        foreach (var argument in arguments)
+        {
+            if (argument.AsSpan().IndexOfAny('\r', '\n', '\0') >= 0) throw new ArgumentException("An argument can't hold a line break here.", nameof(arguments));
+            if (line.Length > 0) line.Append(' ');
+            line.Append('"');
+            var backslashes = 0;
+            foreach (var c in argument)
+            {
+                if (c == '\\')
+                {
+                    backslashes++;
+                    continue;
+                }
+                // Backslashes before a quote are doubled, and the quote gets one more.
+                line.Append('\\', c == '"' ? 2 * backslashes + 1 : backslashes).Append(c);
+                backslashes = 0;
+            }
+            line.Append('\\', 2 * backslashes).Append('"');
+        }
+        var escaped = new StringBuilder();
+        foreach (var c in line.ToString())
+        {
+            if ("()<>&|^\"!%".Contains(c)) escaped.Append('^');
+            escaped.Append(c);
+        }
+        // cmd.exe reads 8191 characters, of which the paths and the command take their part.
+        if (escaped.Length > 7000) throw new ArgumentException("The arguments are longer than Windows' shell passes on.", nameof(arguments));
+        return escaped.ToString();
     }
 
     private static WinAfterExit Start(string command, (string Name, string Value)[] variables)
     {
-        foreach (var (_, value) in variables)
-        {
-            // A path holds neither; were it to, the command line would read differently.
-            if (value.AsSpan().IndexOfAny("\"\r\n\0") >= 0) throw new ArgumentException($"'{value}' isn't a path.");
-        }
         // The reading end, inheritable, goes to the helper; the writing end stays here.
         var pipe = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
         try

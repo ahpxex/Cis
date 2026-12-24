@@ -49,6 +49,11 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
     public uint PointerGesturesVersion { get; private set; }
     public nint TabletManager { get; private set; }
     public nint IdleInhibitManager { get; private set; }
+
+    /// <summary>The compositor's <c>ext_idle_notifier_v1</c>, which tells how long no input came; 0 without one.</summary>
+    public nint IdleNotifier { get; private set; }
+
+    public uint IdleNotifierVersion { get; private set; }
     public nint Exporter { get; private set; }
     public nint DialogManager { get; private set; }
     public nint SystemBell { get; private set; }
@@ -352,6 +357,10 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
                 break;
             case "zwp_idle_inhibit_manager_v1":
                 IdleInhibitManager = Bind(name, ZwpIdleInhibitManagerV1.Interface, 1);
+                break;
+            case "ext_idle_notifier_v1":
+                IdleNotifierVersion = Math.Min(version, ExtIdleNotifierV1.Version);
+                IdleNotifier = Bind(name, ExtIdleNotifierV1.Interface, IdleNotifierVersion);
                 break;
             case "zxdg_exporter_v2":
                 Exporter = Bind(name, ZxdgExporterV2.Interface, 1);

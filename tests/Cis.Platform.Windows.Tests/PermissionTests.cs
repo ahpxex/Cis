@@ -36,6 +36,33 @@ public sealed class PermissionTests
         Assert.Throws<ArgumentOutOfRangeException>(() => WinPermissions.SettingsPage(PermissionKind.Accessibility));
     }
 
+    [Fact]
+    public void Where_the_device_is_is_the_capability_managers_to_say_and_only_a_user_not_asked_can_be()
+    {
+        // AppCapabilityAccessStatus: denied by the system, not declared, denied by the user, to be asked, allowed.
+        Assert.Equal(PermissionStatus.Denied, WinLocation.StatusOf(0));
+        Assert.Equal(PermissionStatus.Denied, WinLocation.StatusOf(1));
+        Assert.Equal(PermissionStatus.Denied, WinLocation.StatusOf(2));
+        Assert.Equal(PermissionStatus.NotDetermined, WinLocation.StatusOf(3));
+        Assert.Equal(PermissionStatus.Granted, WinLocation.StatusOf(4));
+        Assert.Equal("ms-settings:privacy-location", WinPermissions.SettingsPage(PermissionKind.Location).OriginalString);
+
+        // The machine's own, read and never asked for: the manager answers a desktop app as it does one in a package.
+        var access = WinLocation.ReadAccess();
+        Assert.NotNull(access);
+        Assert.Equal(access, WinPermissions.Read(PermissionKind.Location));
+        TestContext.Current.SendDiagnosticMessage($"The location reads {access}.");
+    }
+
+    [Fact]
+    public void Only_a_geolocator_that_says_it_cant_tell_fails()
+    {
+        // PositionStatus: ready, initializing, no data, disabled, not initialized, not available.
+        foreach (var going in new[] { 0, 1, 2, 4 }) Assert.Null(WinLocation.LastingFailure(going));
+        Assert.Contains("doesn't let the app know", WinLocation.LastingFailure(3), StringComparison.Ordinal);
+        Assert.Contains("no way to tell", WinLocation.LastingFailure(5), StringComparison.Ordinal);
+    }
+
     private static string? Value(RegistryKey hive, string path)
     {
         using var key = hive.OpenSubKey(path);

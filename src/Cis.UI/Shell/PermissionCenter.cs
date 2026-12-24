@@ -5,9 +5,9 @@ namespace Cis.UI;
 
 /// <summary>
 /// The permissions the user grants the app (<see cref="IPlatform.Permissions"/>): the camera, the microphone, screen
-/// recording and the accessibility interfaces. <see cref="Status"/> is tracked, and read again as the app comes forward
-/// (the user may have changed it in the system's settings meanwhile) and after each request, so a view showing it
-/// follows. Where the platform asks no permissions (<see cref="AsksPermissions"/> false) the app has them all: each
+/// recording, the accessibility interfaces and where the device is. <see cref="Status"/> is tracked, and read again as
+/// the app comes forward (the user may have changed it in the system's settings meanwhile) and after each request, so a
+/// view showing it follows. Where the platform asks no permissions (<see cref="AsksPermissions"/> false) the app has them all: each
 /// reads granted. Used on the UI thread.
 /// </summary>
 public sealed class PermissionCenter
@@ -41,7 +41,8 @@ public sealed class PermissionCenter
     /// Granted at once where the platform asks none.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The app hasn't launched, or doesn't declare why it uses the camera or microphone (<c>CisUsageDescription</c>).
+    /// The app hasn't launched, or doesn't declare why it uses the camera, microphone or location
+    /// (<c>CisUsageDescription</c>).
     /// </exception>
     public Task<PermissionStatus> RequestAsync(PermissionKind permission)
     {

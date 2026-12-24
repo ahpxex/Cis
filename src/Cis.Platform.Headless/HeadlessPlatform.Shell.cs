@@ -19,6 +19,10 @@ public sealed partial class HeadlessPlatform
     private HeadlessNowPlaying? _nowPlaying;
     private HeadlessSpeech? _speech;
     private HeadlessGamepads? _gamepads;
+    private HeadlessFileImages? _fileImages;
+    private HeadlessDefaultApps? _defaultApps;
+    private HeadlessPrinters? _printers;
+    private HeadlessLocation? _location;
     private HeadlessWebViews? _webViews;
     private HeadlessBrowserSignIn? _browserSignIn;
     private HeadlessHid? _hid;
@@ -56,6 +60,21 @@ public sealed partial class HeadlessPlatform
         _openedFiles.Add(path);
         return Options.OpensUrls;
     }
+
+    /// <summary>The pictures files are shown by, the same on every machine.</summary>
+    public HeadlessFileImages FileImages => _fileImages ??= new HeadlessFileImages(this);
+
+    IFileImages IPlatform.FileImages => FileImages;
+
+    /// <summary>Which apps open files and links, kept in memory.</summary>
+    public HeadlessDefaultApps DefaultApps => _defaultApps ??= new HeadlessDefaultApps(this);
+
+    IDefaultApps IPlatform.DefaultApps => DefaultApps;
+
+    /// <summary>The computer's printers, for the test to install; null without <see cref="HeadlessOptions.HasPrinters"/>.</summary>
+    public HeadlessPrinters? Printers => Options.HasPrinters ? _printers ??= new HeadlessPrinters(this) : null;
+
+    IPrinters? IPlatform.Printers => Printers;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -174,12 +193,18 @@ public sealed partial class HeadlessPlatform
 
     IScreenCapture? IPlatform.ScreenCapture => ScreenCapture;
 
+    /// <summary>Where the device is, as the test says; null without <see cref="HeadlessOptions.HasLocation"/>.</summary>
+    public HeadlessLocation? Location => Options.HasLocation ? _location ??= new HeadlessLocation(this) : null;
+
+    ILocationService? IPlatform.Location => Location;
+
     /// <summary>A permission changed (<see cref="HeadlessPermissions.SetStatus"/>): what depends on it follows.</summary>
     internal void PermissionChanged()
     {
         HeadlessScreenCapture? capture;
         lock (_servicesLock) capture = _screenCapture;
         capture?.PermissionChanged();
+        _location?.PermissionChanged();
     }
 
     /// <summary>The app's run ended: its screen recordings stop.</summary>

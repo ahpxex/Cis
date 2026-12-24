@@ -20,7 +20,8 @@ public sealed class PermissionTests
     [Fact]
     public void Each_permission_is_read_from_the_system_without_asking()
     {
-        foreach (var permission in Enum.GetValues<PermissionKind>())
+        // The location's is the UI thread's to read (LocationTests).
+        foreach (var permission in Enum.GetValues<PermissionKind>().Where(p => p != PermissionKind.Location))
             Assert.True(Enum.IsDefined(MacPermissions.Read(permission)), $"{permission} read as {MacPermissions.Read(permission)}.");
         // Screen recording and accessibility read only granted or not.
         Assert.NotEqual(PermissionStatus.Denied, MacPermissions.Read(PermissionKind.ScreenRecording));
@@ -35,6 +36,8 @@ public sealed class PermissionTests
         Assert.Contains("NSCameraUsageDescription", camera.Message, StringComparison.Ordinal);
         var microphone = Assert.Throws<InvalidOperationException>(() => MacPermissions.CheckDeclared(PermissionKind.Microphone));
         Assert.Contains("NSMicrophoneUsageDescription", microphone.Message, StringComparison.Ordinal);
+        var location = Assert.Throws<InvalidOperationException>(() => MacPermissions.CheckDeclared(PermissionKind.Location));
+        Assert.Contains("NSLocationWhenInUseUsageDescription", location.Message, StringComparison.Ordinal);
     }
 
     [Theory]

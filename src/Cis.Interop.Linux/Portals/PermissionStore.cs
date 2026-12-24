@@ -3,7 +3,8 @@ namespace Cis.Interop.Linux;
 /// <summary>
 /// The desktop portal's permission store (<c>org.freedesktop.impl.portal.PermissionStore</c>, <c>xdg-permission-store</c>),
 /// where the portal keeps what the user allowed each app: tables of entries, each entry's permissions by app id (the
-/// camera's answer is table <c>devices</c>, id <c>camera</c>, <c>yes</c> or <c>no</c>).
+/// camera's answer is table <c>devices</c>, id <c>camera</c>, <c>yes</c> or <c>no</c>; the location's table
+/// <c>location</c>, id <c>location</c>, how exactly the app may know it and when it last did).
 /// </summary>
 /// <remarks>
 /// The store serves the portal, not apps: a Flatpak reaches it only where its manifest lets it talk to the name. So a
@@ -23,6 +24,14 @@ internal static class PermissionStore
     public const string DevicesTable = "devices";
 
     public const string CameraEntry = "camera";
+
+    /// <summary>The table of the location's permissions, and its one entry.</summary>
+    public const string LocationTable = "location";
+
+    public const string LocationEntry = "location";
+
+    /// <summary>How exactly an app the user refused may know the location: not at all.</summary>
+    public const string LocationNone = "NONE";
 
     /// <summary>
     /// The permissions entry <paramref name="id"/> of <paramref name="table"/> keeps for <paramref name="appId"/>

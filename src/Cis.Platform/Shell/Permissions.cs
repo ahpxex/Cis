@@ -23,6 +23,13 @@ public enum PermissionKind
     /// shows the system's prompt, which leads the user to System Settings to grant it.
     /// </summary>
     Accessibility,
+
+    /// <summary>
+    /// Where the device is (<see cref="ILocationService"/>). The app declares why it uses it (on macOS
+    /// <c>NSLocationWhenInUseUsageDescription</c>, <c>CisUsageDescription</c>'s <c>Location</c>). It reads denied too
+    /// where the user turned the system's location service off for every app.
+    /// </summary>
+    Location,
 }
 
 /// <summary>Whether the app may use what a <see cref="PermissionKind"/> covers.</summary>
@@ -48,7 +55,8 @@ public enum PermissionStatus
 /// <remarks>
 /// Windows asks a desktop app's user nothing: the camera and microphone are granted unless the user (or an administrator,
 /// for the whole device) turned them off in Settings, which reads denied, never undetermined, and a request answers at
-/// once; screen recording and accessibility are every desktop app's, granted.
+/// once; screen recording and accessibility are every desktop app's, granted. Only for where the device is does it ask
+/// (Windows 11 24H2 on), as the other systems do.
 /// </remarks>
 public interface IPermissions
 {
@@ -60,8 +68,8 @@ public interface IPermissions
     /// UI thread with the status then (at once, without asking, when they have said).
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The app doesn't declare why it uses the camera or microphone, which the system requires before it asks (macOS ends
-    /// an app that asks without).
+    /// The app doesn't declare why it uses the camera, the microphone or the location, which the system requires before it
+    /// asks (macOS ends an app that asks for the first two without, and never shows the prompt for the third).
     /// </exception>
     Task<PermissionStatus> RequestAsync(PermissionKind permission);
 

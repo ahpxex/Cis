@@ -1,5 +1,6 @@
 using Cis.Graphics;
 using Cis.Platform;
+using Cis.Platform.Headless;
 using Cis.Reactive;
 using Cis.Testing;
 using static Cis.UI.Markup;
@@ -164,5 +165,55 @@ public class ImageTests
             })));
         ui.Frames();
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "image-stretches");
+    }
+
+    /// <summary>A disc on a square whose halves differ, with a title: which part shows where, and sharp edges, are seen.</summary>
+    private static SvgImage Badge() => SvgImage.Parse("""
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 12" width="24" height="12">
+          <title>A badge</title>
+          <rect width="12" height="12" fill="#c33"/><rect x="12" width="12" height="12" fill="#36c"/>
+          <circle cx="12" cy="6" r="5" fill="none" stroke="white" stroke-width="1"/>
+          <path d="M1 1 L23 11" stroke="black" stroke-width=".5"/>
+        </svg>
+        """);
+
+    [Fact]
+    public void An_svg_is_drawn_sharp_at_the_size_and_by_the_stretch_it_is_shown_at()
+    {
+        var badge = Badge();
+        using var ui = new UIHarness(Window("Test", size: new Size(460, 120), content: () =>
+            StackPanel(orientation: Orientation.Horizontal, spacing: 10, padding: 10, content: () =>
+            {
+                Image(badge, horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Start);
+                foreach (var stretch in new[] { Stretch.None, Stretch.Fill, Stretch.Uniform, Stretch.UniformToFill })
+                {
+                    Image(badge, stretch: stretch, width: 90, height: 90, background: Colors.Gray,
+                        horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Start);
+                }
+            })), new HeadlessOptions { Scale = 2 });
+        ui.Frames();
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "image-svg");
+    }
+
+    [Fact]
+    public void An_svg_has_the_size_it_says_whatever_the_density_and_reads_as_its_title_without_a_label()
+    {
+        var source = new Signal<SvgImage?>(Badge());
+        Image? image = null;
+        using var ui = new UIHarness(Window("Test", size: new Size(200, 100), content: () =>
+            image = Image(source, density: 2, horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Start)));
+        ui.Frames();
+        Assert.Equal(new Size(24, 12), image!.Bounds.Size);
+        var nodes = new List<IAccessibilityNode>();
+        ui.View.Accessibility!.GetChildren(nodes);
+        var node = Assert.Single(nodes);
+        Assert.Equal("A badge", node.Label);
+        image.AccessibilityLabel = "New";
+        ui.Frames();
+        Assert.Equal("New", node.Label);
+        image.AccessibilityLabel = null;
+        source.Value = null;
+        ui.Frames();
+        Assert.NotEqual("A badge", node.Label);
     }
 }

@@ -11,7 +11,7 @@ namespace Cis.Graphics;
 /// copies by <see cref="TextureKey"/>, made for its <see cref="Id"/>. A frame of a stream rented from a
 /// <see cref="BitmapPool"/> is immutable for as long as it is valid: see there.
 /// </remarks>
-public sealed class Bitmap
+public sealed class Bitmap : DrawableImage
 {
     private static int s_nextId;
     private readonly byte[] _pixels;
@@ -60,6 +60,8 @@ public sealed class Bitmap
     public int Width { get; }
     public int Height { get; }
     public int Stride => Width * 4;
+
+    public override Size NaturalSize => new(Width, Height);
 
     /// <summary>Premultiplied RGBA8 pixels, row-major with <see cref="Stride"/> bytes per row.</summary>
     /// <exception cref="InvalidOperationException">A frame of a <see cref="BitmapPool"/> whose pixels are another frame's now.</exception>
@@ -135,6 +137,22 @@ public sealed class Bitmap
         if (premultipliedRgba.Length != (long)width * height * 4)
             throw new ArgumentException("Pixel buffer size does not match the dimensions.", nameof(premultipliedRgba));
         return new Bitmap(width, height, premultipliedRgba);
+    }
+
+    /// <summary>A copy of the part <paramref name="width"/> × <paramref name="height"/> pixels large whose corner is at (<paramref name="x"/>, <paramref name="y"/>); inside the bitmap.</summary>
+    public Bitmap Crop(int x, int y, int width, int height)
+    {
+        if (x < 0 || y < 0 || width < 1 || height < 1 || width > Width - x || height > Height - y)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), $"A {Width} × {Height} bitmap has no {width} × {height} part at {x}, {y}.");
+        }
+        return Create(width, height, (Bitmap: this, X: x, Y: y, Stride: width * 4), static (pixels, part) =>
+        {
+            for (var row = 0; row * part.Stride < pixels.Length; row++)
+            {
+                part.Bitmap.Pixels.Slice(((part.Y + row) * part.Bitmap.Stride) + (part.X * 4), part.Stride).CopyTo(pixels[(row * part.Stride)..]);
+            }
+        });
     }
 
     /// <summary>Reads pixel (x, y) as a straight-alpha color.</summary>

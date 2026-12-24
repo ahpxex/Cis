@@ -37,11 +37,12 @@ internal sealed record LinuxSettings
     public const string GnomeAccessibilityNamespace = "org.gnome.desktop.a11y.interface";
     public const string HighContrastKey = "high-contrast";
     public const string KdeNamespace = "org.kde.kdeglobals.KDE";
+    public const string KdeIconsNamespace = "org.kde.kdeglobals.Icons";
     public const string AnimationDurationFactorKey = "AnimationDurationFactor";
 
     /// <summary>The namespaces read from the portal.</summary>
     public static IReadOnlyList<string> Namespaces { get; } =
-        [PortalSettings.AppearanceNamespace, PortalSettings.GnomeInterfaceNamespace, GnomeAccessibilityNamespace, KdeNamespace, LinuxRecentDocuments.PrivacyNamespace];
+        [PortalSettings.AppearanceNamespace, PortalSettings.GnomeInterfaceNamespace, GnomeAccessibilityNamespace, KdeNamespace, KdeIconsNamespace, LinuxRecentDocuments.PrivacyNamespace];
 
     /// <summary>What the user is taken to want where the desktop says nothing: no portal, or one that has none of these keys.</summary>
     public static LinuxSettings Default { get; } = new();

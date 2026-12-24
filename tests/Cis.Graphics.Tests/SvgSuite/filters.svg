@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">
+  <defs>
+    <filter id="blur"><feGaussianBlur stdDeviation="3"/></filter>
+    <filter id="little" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="1"/></filter>
+    <filter id="across" x="-50%" width="200%"><feGaussianBlur stdDeviation="6 0"/></filter>
+    <!-- As Figma writes a shadow. -->
+    <filter id="figma" x="0" y="0" width="100" height="100" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feFlood flood-opacity="0" result="BackgroundImageFix"/>
+      <feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+      <feOffset dx="2" dy="4"/>
+      <feGaussianBlur stdDeviation="4"/>
+      <feComposite in2="hardAlpha" operator="out"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.1 0 0 0 0 0 0 0 0 0 0.6 0 0 0 0.5 0"/>
+      <feBlend mode="normal" in2="BackgroundImageFix" result="shadow"/>
+      <feBlend mode="normal" in="SourceGraphic" in2="shadow" result="shape"/>
+    </filter>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="4" dy="3" stdDeviation="2" flood-color="#0000c0" flood-opacity=".6"/></filter>
+    <filter id="merge" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/>
+      <feOffset in="b" dx="5" dy="5" result="o"/>
+      <feMerge><feMergeNode in="o"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="inBox" primitiveUnits="objectBoundingBox" x="-25%" y="-25%" width="150%" height="150%">
+      <feOffset dx=".1" dy=".1" x="0" y="0" width="1" height=".5"/>
+    </filter>
+    <filter id="flood" x="0" y="0" width="1" height="1">
+      <feFlood flood-color="teal" flood-opacity=".5" x="10" y="190" width="20" height="20"/>
+      <feBlend in2="SourceGraphic" mode="multiply"/>
+    </filter>
+    <filter id="tile" x="0" y="0" width="1" height="1">
+      <feFlood flood-color="gold" x="74" y="192" width="4" height="4" result="dot"/>
+      <feOffset x="73" y="191" width="8" height="7"/>
+      <feTile/>
+      <feComposite in2="SourceGraphic" operator="atop"/>
+    </filter>
+    <filter id="thick"><feMorphology operator="dilate" radius="2 1"/></filter>
+    <filter id="thin"><feMorphology radius="1"/></filter>
+  </defs>
+  <rect x="15" y="15" width="30" height="30" fill="tomato" filter="url(#blur)"/>
+  <circle cx="85" cy="30" r="15" fill="green" filter="url(#little)"/>
+  <rect x="135" y="15" width="30" height="30" fill="navy" filter="url(#across)"/>
+  <g transform="translate(180 5)"><rect x="10" y="10" width="30" height="30" rx="6" fill="#fffc" filter="url(#figma)"/></g>
+  <rect x="15" y="75" width="30" height="30" rx="4" fill="orange" filter="url(#shadow)"/>
+  <path d="M75 75h30l-15 30z" fill="crimson" filter="url(#merge)"/>
+  <rect x="135" y="75" width="30" height="30" fill="purple" filter="url(#inBox)"/>
+  <g transform="translate(205 90) rotate(30) scale(1.5 1)"><rect x="-10" y="-10" width="20" height="20" fill="teal" filter="url(#merge)"/></g>
+  <path d="M10 130h40v20h-40zm5 25v10h30" fill="olive" stroke="black" filter="url(#thick)"/>
+  <path d="M70 130h40v20h-40zm5 25l30 15" fill="olive" stroke="black" stroke-width="5" filter="url(#thin)"/>
+  <g filter="url(#blur)" opacity=".5"><rect x="135" y="130" width="20" height="20" fill="red"/><rect x="145" y="140" width="20" height="20" fill="blue"/></g>
+  <clipPath id="c"><circle cx="205" cy="150" r="15"/></clipPath>
+  <rect x="190" y="135" width="30" height="30" fill="red" filter="url(#blur)" clip-path="url(#c)"/>
+  <rect x="10" y="190" width="40" height="40" fill="yellow" filter="url(#flood)"/>
+  <rect x="70" y="190" width="40" height="40" rx="10" fill="skyblue" filter="url(#tile)"/>
+  <rect x="130" y="190" width="40" height="40" fill="lime" filter="url(#none)"/>
+  <filter id="empty"/><rect x="190" y="190" width="20" height="40" fill="red" filter="url(#empty)"/>
+</svg>

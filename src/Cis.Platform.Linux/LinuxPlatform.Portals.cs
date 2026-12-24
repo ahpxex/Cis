@@ -60,7 +60,12 @@ public sealed partial class LinuxPlatform
         {
             try
             {
-                _services.TrySetResult(await DesktopServices.ProbeAsync(bus, Log, LinuxSandbox.AppId).ConfigureAwait(true));
+                var services = await DesktopServices.ProbeAsync(bus, Log, LinuxSandbox.AppId).ConfigureAwait(true);
+                _services.TrySetResult(services);
+                if (_stopping) return;
+                var session = services.Inhibit >= 3 ? WatchPortalSessionAsync(bus) : Task.CompletedTask;
+                if (LinuxSandbox.IsSandboxed) await WatchPortalPowerProfileAsync(bus).ConfigureAwait(true);
+                await session.ConfigureAwait(true);
             }
             catch (Exception)
             {
@@ -70,7 +75,7 @@ public sealed partial class LinuxPlatform
         }
     }
 
-    /// <summary>Ends what the services hold as the run ends: screen captures, inhibitions, notifications' listening, the secrets' connection, the cameras', the permissions' following.</summary>
+    /// <summary>Ends what the services hold as the run ends: screen captures, inhibitions, notifications' listening, the secrets' connection, the cameras', the location's, the permissions' following.</summary>
     private void StopDesktopServices()
     {
         _services.TrySetResult(DesktopServices.None);
@@ -87,6 +92,8 @@ public sealed partial class LinuxPlatform
         _hid = null;
         _permissions?.Dispose();
         _permissions = null;
+        _location?.Dispose();
+        _location = null;
     }
 
     /// <summary>What was read, or nothing while it is being read.</summary>

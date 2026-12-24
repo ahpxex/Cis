@@ -97,6 +97,13 @@ click label=Image role=ListItem
 wait "label=The app's icon at 64 points" role=Image
 audit
 screenshot path=${OUT}/gallery-image.png
+scroll "label=The app's icon at 64 points" dy=4000
+wait "label=A lighthouse at 160 points" role=Image
+wait "label=A planet going round a star" role=Image
+click label=Pause role=Button reveal=true               # the animation stops where it is
+wait label=Play role=Button
+audit
+screenshot path=${OUT}/gallery-image-drawings.png
 
 # Text input: typing, editing keys, a password that reads as bullets, and a box marked until it holds an address.
 click "label=Text box" role=ListItem reveal=true

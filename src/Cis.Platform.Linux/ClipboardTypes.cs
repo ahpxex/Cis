@@ -17,6 +17,9 @@ internal static class ClipboardTypes
     public const string X11String = "STRING";
     public const string Png = "image/png";
     public const string Jpeg = "image/jpeg";
+    public const string WebP = "image/webp";
+    public const string Gif = "image/gif";
+    public const string Bmp = "image/bmp";
     public const string UriList = "text/uri-list";
     // GNOME's file managers read and write copied files as this: "copy" then a URI a line.
     public const string GnomeCopiedFiles = "x-special/gnome-copied-files";
@@ -38,6 +41,9 @@ internal static class ClipboardTypes
     /// <summary>The text types, the most faithful first.</summary>
     public static readonly string[] TextTypes = [Utf8Text, Utf8String, PlainText, X11Text, X11String];
 
+    /// <summary>The image types read, the most faithful first (a browser offers a WebP as it is, and as a PNG).</summary>
+    public static readonly string[] ImageTypes = [Png, WebP, Bmp, Jpeg, Gif];
+
     /// <summary>The kinds of content the types offered hold.</summary>
     public static ClipboardFormats FormatsOf(IReadOnlyList<string> types)
     {
@@ -47,7 +53,7 @@ internal static class ClipboardTypes
             formats |= type switch
             {
                 Utf8Text or PlainText or Utf8String or X11Text or X11String => ClipboardFormats.Text,
-                Png or Jpeg => ClipboardFormats.Image,
+                Png or Jpeg or WebP or Gif or Bmp => ClipboardFormats.Image,
                 GnomeCopiedFiles => ClipboardFormats.Files,
                 Html => ClipboardFormats.Html,
                 Rtf or ApplicationRtf => ClipboardFormats.Rtf,
