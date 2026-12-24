@@ -3,7 +3,7 @@ namespace Cis.Platform.Headless;
 /// <summary>
 /// The permissions the user grants the app (<see cref="IPlatform.Permissions"/>), kept in memory: the test plays the
 /// user answering the system's prompt (<see cref="Answer"/>) and changing them in the system's settings
-/// (<see cref="SetStatus"/>). As on macOS, the camera and microphone are asked for in a prompt the request waits on,
+/// (<see cref="SetStatus"/>). As on macOS, the camera, the microphone and the location are asked for in a prompt the request waits on,
 /// and only when the app declares why it uses them (<see cref="HeadlessOptions.UsageDescriptions"/>); screen recording
 /// and accessibility read <see cref="PermissionStatus.NotDetermined"/> until granted, and a request shows a prompt that
 /// leads to the settings and answers at once.
@@ -60,7 +60,7 @@ public sealed class HeadlessPermissions : IPermissions
     public Task<PermissionStatus> RequestAsync(PermissionKind permission)
     {
         _platform.Dispatcher.VerifyAccess();
-        if (permission is PermissionKind.Camera or PermissionKind.Microphone && !_platform.Options.UsageDescriptions.Contains(permission))
+        if (permission is PermissionKind.Camera or PermissionKind.Microphone or PermissionKind.Location && !_platform.Options.UsageDescriptions.Contains(permission))
         {
             throw new InvalidOperationException(
                 $"The app doesn't declare why it uses the {Name(permission)}, which the system requires before it asks.");
@@ -102,12 +102,13 @@ public sealed class HeadlessPermissions : IPermissions
 
     /// <summary>
     /// The user changes <paramref name="permission"/> in the system's settings (or a policy does): screen recording
-    /// taken away ends the recordings going on (<see cref="RecordingEndReason.PermissionRevoked"/>).
+    /// taken away ends the recordings going on (<see cref="RecordingEndReason.PermissionRevoked"/>), the location the
+    /// telling of it.
     /// </summary>
     public void SetStatus(PermissionKind permission, PermissionStatus status)
     {
         lock (_lock) _statuses[permission] = status;
-        if (permission == PermissionKind.ScreenRecording) _platform.PermissionChanged();
+        if (permission is PermissionKind.ScreenRecording or PermissionKind.Location) _platform.PermissionChanged();
     }
 
     private static string Name(PermissionKind permission) => permission switch
@@ -115,6 +116,7 @@ public sealed class HeadlessPermissions : IPermissions
         PermissionKind.Camera => "camera",
         PermissionKind.Microphone => "microphone",
         PermissionKind.ScreenRecording => "screen recording",
+        PermissionKind.Location => "location",
         _ => "accessibility interfaces",
     };
 }

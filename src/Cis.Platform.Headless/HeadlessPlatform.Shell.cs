@@ -19,6 +19,7 @@ public sealed partial class HeadlessPlatform
     private HeadlessFileImages? _fileImages;
     private HeadlessDefaultApps? _defaultApps;
     private HeadlessPrinters? _printers;
+    private HeadlessLocation? _location;
 
     /// <summary>The files and folders the app showed in the file manager (<see cref="IPlatform.RevealFile"/>), in order.</summary>
     public IReadOnlyList<string> RevealedFiles => _revealedFiles;
@@ -186,12 +187,18 @@ public sealed partial class HeadlessPlatform
 
     IScreenCapture? IPlatform.ScreenCapture => ScreenCapture;
 
+    /// <summary>Where the device is, as the test says; null without <see cref="HeadlessOptions.HasLocation"/>.</summary>
+    public HeadlessLocation? Location => Options.HasLocation ? _location ??= new HeadlessLocation(this) : null;
+
+    ILocationService? IPlatform.Location => Location;
+
     /// <summary>A permission changed (<see cref="HeadlessPermissions.SetStatus"/>): what depends on it follows.</summary>
     internal void PermissionChanged()
     {
         HeadlessScreenCapture? capture;
         lock (_servicesLock) capture = _screenCapture;
         capture?.PermissionChanged();
+        _location?.PermissionChanged();
     }
 
     /// <summary>The app's run ended: its screen recordings stop.</summary>

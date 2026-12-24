@@ -514,8 +514,14 @@ public interface IPlatform
     /// <summary>The system's spell checker; null where the platform has none.</summary>
     ISpellChecker? SpellChecker { get; }
 
-    /// <summary>The permissions the user grants the app (camera, microphone, screen recording, accessibility); null where the platform asks none.</summary>
+    /// <summary>The permissions the user grants the app (camera, microphone, screen recording, accessibility, location); null where the platform asks none.</summary>
     IPermissions? Permissions { get; }
+
+    /// <summary>
+    /// Where the device is, if the user lets the app know; null where the platform has no way to say. A computer without
+    /// a satellite receiver goes by the networks around it.
+    /// </summary>
+    ILocationService? Location { get; }
 
     /// <summary>Asking the user to authenticate (Touch ID or the device's password); null where the platform can't.</summary>
     IUserAuthentication? UserAuthentication { get; }

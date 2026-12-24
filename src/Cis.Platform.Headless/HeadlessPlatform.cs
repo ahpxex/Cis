@@ -107,8 +107,8 @@ public sealed record HeadlessOptions
     public IReadOnlyDictionary<PermissionKind, PermissionStatus> PermissionStatuses { get; init; } = new Dictionary<PermissionKind, PermissionStatus>();
 
     /// <summary>
-    /// The permissions the app declares why it uses, as its bundle would (<c>CisUsageDescription</c>): the camera and
-    /// microphone can be asked for only then. None unless set.
+    /// The permissions the app declares why it uses, as its bundle would (<c>CisUsageDescription</c>): the camera, the
+    /// microphone and the location can be asked for only then. None unless set.
     /// </summary>
     public IReadOnlyList<PermissionKind> UsageDescriptions { get; init; } = [];
 
@@ -135,6 +135,12 @@ public sealed record HeadlessOptions
     /// <see cref="PermissionKind.ScreenRecording"/> granted (<see cref="PermissionStatuses"/>).
     /// </summary>
     public bool HasScreenCapture { get; init; } = true;
+
+    /// <summary>
+    /// Whether the platform can say where the device is (<see cref="IPlatform.Location"/>, a <see cref="HeadlessLocation"/>),
+    /// which needs <see cref="PermissionKind.Location"/> granted (<see cref="PermissionStatuses"/>).
+    /// </summary>
+    public bool HasLocation { get; init; } = true;
 
     /// <summary>Whether the platform can ask the user to authenticate (<see cref="IPlatform.UserAuthentication"/>).</summary>
     public bool HasUserAuthentication { get; init; } = true;
