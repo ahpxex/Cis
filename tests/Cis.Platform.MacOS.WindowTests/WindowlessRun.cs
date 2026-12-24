@@ -123,6 +123,10 @@ internal sealed class WindowlessRun : IApplication
     {
     }
 
+    public void OnNotificationDismissed(string id)
+    {
+    }
+
     public void OnOpenFiles(IReadOnlyList<PickedFile> files)
     {
     }
