@@ -224,6 +224,13 @@ internal static partial class Native
     [LibraryImport(Frameworks.CoreGraphics)]
     public static partial int CGDisplayIsAsleep(uint display);
 
+    /// <summary>
+    /// Has the pointer follow the mouse (1, as at first) or stay where it is (0), its events telling only how far the mouse
+    /// moved: for the app in the foreground, until it says otherwise or ends. A <c>CGError</c>.
+    /// </summary>
+    [LibraryImport(Frameworks.CoreGraphics)]
+    public static partial int CGAssociateMouseAndMouseCursorPosition(int connected);
+
     [LibraryImport(Frameworks.CoreFoundation)]
     public static partial nint CFDictionaryGetValue(nint dictionary, nint key);
 

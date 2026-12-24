@@ -195,8 +195,9 @@ internal sealed partial class WaylandSeat
     private void ApplyCursor(Pointing device, LinuxView view)
     {
         if (device.Proxy == 0) return;
-        var frame = LinuxView.ResizeShape(view.ResizeEdgeAt(device.Position));
-        var cursor = frame is null ? view.Cursor : null;
+        var locked = device == _mouse && IsLockedFor(view);
+        var frame = locked ? null : LinuxView.ResizeShape(view.ResizeEdgeAt(device.Position));
+        var cursor = locked ? PointerCursor.Hidden : frame is null ? view.Cursor : null;
         if (cursor is { Shape: CursorShape.Hidden })
         {
             if (device.ShownCursor == cursor) return;

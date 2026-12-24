@@ -815,6 +815,49 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         Cursor = cursor;
     }
 
+    // The mouse's buttons as the last event sent left them, which a locked pointer's motion reports.
+    private PointerButtons _heldButtons;
+
+    /// <summary>How the view holds the pointer now (<see cref="TrySetPointerLock"/>).</summary>
+    public PointerLock PointerLock { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// In the ways the platform has (<see cref="HeadlessOptions.PointerLocks"/>). While it is locked, the test moves the mouse
+    /// with <see cref="SendPointerMotion"/>; a move sent as a pointer event throws, as no platform sends one.
+    /// </remarks>
+    public bool TrySetPointerLock(PointerLock mode)
+    {
+        ThrowIfClosed();
+        if (mode == PointerLock.None)
+        {
+            PointerLock = mode;
+            return true;
+        }
+        if (!IsFocused || IgnoresPointer || !_platform.Options.PointerLocks.Contains(mode)) return false;
+        PointerLock = mode;
+        return true;
+    }
+
+    /// <summary>Moves the mouse by <paramref name="delta"/> while the view has the pointer locked (<see cref="PointerLock.Locked"/>).</summary>
+    /// <exception cref="InvalidOperationException">The pointer isn't locked: send it moves (<see cref="SendPointer"/>).</exception>
+    public void SendPointerMotion(System.Numerics.Vector2 delta, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        if (PointerLock != PointerLock.Locked) throw new InvalidOperationException("The pointer isn't locked, so its moves are to places: send them with SendPointer.");
+        _handler.OnPointerMotion(new PointerMotion(delta, _heldButtons, modifiers, _platform.Time));
+    }
+
+    /// <summary>The system lets go of the pointer the view holds, as it does when the view loses the keyboard; nothing while it holds none.</summary>
+    public void EndPointerLock()
+    {
+        using var app = _platform.EnterAppCode();
+        if (IsClosed || PointerLock == PointerLock.None) return;
+        PointerLock = PointerLock.None;
+        _handler.OnPointerLockEnded();
+    }
+
     /// <summary>
     /// Delivers a pointer event. Its <see cref="PointerEvent.ClickCount"/> is the caller's to give, as a platform counts
     /// presses: at least 1 for a press or release, 0 for anything else.
@@ -825,6 +868,11 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         ThrowIfClosed();
         ThrowIfDialogUp();
         ThrowIfPointerPasses();
+        if (PointerLock == PointerLock.Locked && e.Kind == PointerEventKind.Move && e.Type == PointerType.Mouse)
+        {
+            throw new InvalidOperationException("The view has the pointer locked, so it moves nowhere: send how far the mouse moved with SendPointerMotion.");
+        }
+        if (e.Type == PointerType.Mouse) _heldButtons = e.Kind == PointerEventKind.Cancel ? PointerButtons.None : e.Buttons;
         var press = e.Kind is PointerEventKind.Down or PointerEventKind.Up;
         if (press ? e.ClickCount < 1 : e.ClickCount != 0)
         {
@@ -1301,6 +1349,8 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         var focused = _windowFocused && !IsDialogUp && _platform.AlertRequest is null;
         if (focused == IsFocused) return;
         IsFocused = focused;
+        if (!focused) EndPointerLock();
+        if (IsClosed) return;
         _handler.OnFocusChanged(focused);
     }
 
@@ -1762,6 +1812,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         if (IsClosed) return;
         while (_owned.Count > 0) _owned[^1].Close();
         IsClosed = true;
+        PointerLock = PointerLock.None;
         Owner?._owned.Remove(this);
         // A dialog still up closes with the view, choosing nothing.
         _cancelDialog?.Invoke();

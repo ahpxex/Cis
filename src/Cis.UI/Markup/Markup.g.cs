@@ -48,6 +48,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -108,6 +109,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -169,6 +171,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -234,6 +237,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -296,6 +300,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -357,6 +362,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -426,6 +432,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -492,6 +499,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -553,6 +561,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -615,6 +624,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -674,6 +684,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -735,6 +746,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -801,6 +813,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -865,6 +878,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -926,6 +940,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -993,6 +1008,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -1057,6 +1073,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -1118,6 +1135,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -1189,6 +1207,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -1257,6 +1276,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -1318,6 +1338,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -1388,6 +1409,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -1455,6 +1477,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -1516,6 +1539,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -1586,6 +1610,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -1653,6 +1678,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -1714,6 +1740,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -1784,6 +1811,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -1851,6 +1879,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -1912,6 +1941,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -1983,6 +2013,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -2051,6 +2082,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -2112,6 +2144,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -2182,6 +2215,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -2250,6 +2284,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -2311,6 +2346,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -2373,6 +2409,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -2433,6 +2470,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -2494,6 +2532,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -2558,6 +2597,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -2620,6 +2660,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -2681,6 +2722,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -2745,6 +2787,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -2807,6 +2850,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -2868,6 +2912,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -2931,6 +2976,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -2992,6 +3038,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -3053,6 +3100,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -3115,6 +3163,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -3175,6 +3224,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -3236,6 +3286,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -3301,6 +3352,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -3363,6 +3415,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -3424,6 +3477,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -3489,6 +3543,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -3551,6 +3606,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -3612,6 +3668,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -3675,6 +3732,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -3735,6 +3793,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -3796,6 +3855,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -3866,6 +3926,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -3932,6 +3993,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -3993,6 +4055,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -4063,6 +4126,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -4129,6 +4193,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -4190,6 +4255,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -4253,6 +4319,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -4313,6 +4380,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -4374,6 +4442,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -4438,6 +4507,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -4500,6 +4570,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -4561,6 +4632,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -4627,6 +4699,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -4690,6 +4763,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -4751,6 +4825,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -4820,6 +4895,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -4886,6 +4962,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -4947,6 +5024,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -5012,6 +5090,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -5074,6 +5153,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -5135,6 +5215,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -5200,6 +5281,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -5262,6 +5344,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -5323,6 +5406,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -5387,6 +5471,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -5448,6 +5533,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -5509,6 +5595,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -5572,6 +5659,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -5633,6 +5721,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -5694,6 +5783,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -5759,6 +5849,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -5822,6 +5913,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -5883,6 +5975,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -5946,6 +6039,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -6007,6 +6101,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -6068,6 +6163,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -6131,6 +6227,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -6192,6 +6289,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -6253,6 +6351,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -6324,6 +6423,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -6392,6 +6492,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -6453,6 +6554,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -6523,6 +6625,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -6591,6 +6694,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -6652,6 +6756,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -6722,6 +6827,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -6790,6 +6896,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -6851,6 +6958,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -6915,6 +7023,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -6977,6 +7086,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -7038,6 +7148,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -7102,6 +7213,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -7164,6 +7276,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -7225,6 +7338,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -7289,6 +7403,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -7351,6 +7466,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -7412,6 +7528,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -7478,6 +7595,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -7541,6 +7659,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -7602,6 +7721,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -7668,6 +7788,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -7731,6 +7852,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -7792,6 +7914,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -7860,6 +7983,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -7925,6 +8049,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -7986,6 +8111,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -8054,6 +8180,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -8119,6 +8246,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -8180,6 +8308,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -8248,6 +8377,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -8313,6 +8443,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -8374,6 +8505,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -8443,6 +8575,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -8509,6 +8642,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -8570,6 +8704,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -8634,6 +8769,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -8696,6 +8832,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -8757,6 +8894,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -8821,6 +8959,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -8883,6 +9022,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -8944,6 +9084,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -9008,6 +9149,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -9070,6 +9212,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -9131,6 +9274,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -9196,6 +9340,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -9259,6 +9404,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -9320,6 +9466,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -9387,6 +9534,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -9452,6 +9600,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -9513,6 +9662,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -9589,6 +9739,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -9663,6 +9814,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -9724,6 +9876,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -9802,6 +9955,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -9878,6 +10032,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -9939,6 +10094,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -10009,6 +10165,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -10077,6 +10234,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -10138,6 +10296,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -10205,6 +10364,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -10270,6 +10430,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -10331,6 +10492,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -10399,6 +10561,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -10465,6 +10628,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -10526,6 +10690,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -10592,6 +10757,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -10656,6 +10822,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -10717,6 +10884,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -10784,6 +10952,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -10849,6 +11018,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -10910,6 +11080,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -10976,6 +11147,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -11040,6 +11212,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -11101,6 +11274,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -11169,6 +11343,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -11234,6 +11409,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -11295,6 +11471,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -11357,6 +11534,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -11416,6 +11594,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -11477,6 +11656,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -11540,6 +11720,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -11601,6 +11782,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -11662,6 +11844,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -11729,6 +11912,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -11793,6 +11977,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -11854,6 +12039,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -11929,6 +12115,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -12001,6 +12188,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -12062,6 +12250,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -12127,6 +12316,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -12189,6 +12379,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -12250,6 +12441,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -12313,6 +12505,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -12373,6 +12566,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -12434,6 +12628,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -12505,6 +12700,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -12572,6 +12768,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -12633,6 +12830,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -12704,6 +12902,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -12771,6 +12970,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -12832,6 +13032,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -12902,6 +13103,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -12969,6 +13171,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -13030,6 +13233,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -13098,6 +13302,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -13163,6 +13368,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -13224,6 +13430,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -13285,6 +13492,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -13344,6 +13552,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -13405,6 +13614,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,

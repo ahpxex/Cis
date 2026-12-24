@@ -72,6 +72,7 @@ internal static class MarkupFunctions
         new("FocusBinding? focused = null", "Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus."),
         new("Action<PointerEventArgs>? onPointerDown = null", "Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there."),
         new("Action<PointerEventArgs>? onPointerMove = null", "Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture."),
+        new("Action<PointerMotionEventArgs>? onPointerMotion = null", "Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>)."),
         new("Action<PointerEventArgs>? onPointerUp = null", "Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture."),
         new("Action? onPointerEnter = null", "Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds."),
         new("Action? onPointerLeave = null", "Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree."),

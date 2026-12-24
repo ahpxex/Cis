@@ -457,7 +457,16 @@ internal sealed partial class WindowScript(InputDevices devices) : IApplication,
         Step("the pointer shape");
         view.SetCursor(PointerCursor.Text);
         Check(view.Cursor == PointerCursor.Text, "the view shows the text cursor");
+        // Each shape, one made of an image and none at all, over the window: the compositor takes them (a request it
+        // doesn't would end the connection).
+        foreach (var cursor in PointerCursor.Shapes) view.SetCursor(cursor);
+        view.SetCursor(PointerCursor.FromImage(new Bitmap(16, 12, new byte[16 * 12 * 4]), new Point(3, 4)));
+        await Frames(1);
+        view.SetCursor(PointerCursor.Hidden);
+        await Frames(1);
         view.SetCursor(PointerCursor.Arrow);
+
+        await PointerLockSteps(view, width, height);
 
         Step("the pointer theme");
         // What a compositor without cursor-shape-v1 is shown: every shape has an image, at each scale (the library's
@@ -789,6 +798,10 @@ internal sealed partial class WindowScript(InputDevices devices) : IApplication,
         _pointers.Add(e);
         _onPointer?.Invoke(e);
     }
+
+    public void OnPointerMotion(in PointerMotion motion) => _motions.Add(motion);
+
+    public void OnPointerLockEnded() => _lockEnds++;
 
     public void OnScroll(in ScrollEvent e) => _scrolls.Add(e);
 

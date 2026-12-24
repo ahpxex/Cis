@@ -361,6 +361,9 @@ public abstract partial class Element
     /// <summary>A pointer moved over the element or a descendant, or anywhere while the element holds its capture.</summary>
     public event Action<PointerEventArgs>? PointerMove;
 
+    /// <summary>Raised as the mouse moves while the pointer is locked for the element or a descendant (<see cref="Window.LockPointer"/>).</summary>
+    public event Action<PointerMotionEventArgs>? PointerMotion;
+
     /// <summary>A pointer went up over the element or a descendant, or anywhere while the element holds its capture.</summary>
     public event Action<PointerEventArgs>? PointerUp;
 
@@ -426,6 +429,8 @@ public abstract partial class Element
     protected internal virtual void OnPointerDown(PointerEventArgs e) => PointerDown?.Invoke(e);
 
     protected internal virtual void OnPointerMove(PointerEventArgs e) => PointerMove?.Invoke(e);
+
+    protected internal virtual void OnPointerMotion(PointerMotionEventArgs e) => PointerMotion?.Invoke(e);
 
     protected internal virtual void OnPointerUp(PointerEventArgs e) => PointerUp?.Invoke(e);
 

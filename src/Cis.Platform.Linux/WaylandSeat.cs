@@ -494,6 +494,7 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
     /// <summary>A view is closing: input stops going to it.</summary>
     public void OnViewClosing(LinuxView view)
     {
+        _ = LetGoOfPointer(view);
         _textInput?.OnViewClosing(view);
         _dropTarget?.OnViewClosing(view);
         if (_mouse.View == view) _mouse.View = null;
@@ -510,6 +511,7 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
 
     private void ReleasePointer()
     {
+        EndHold(null);
         ReleaseGestures();
         if (_mouse.ShapeDevice != 0) WpCursorShapeDeviceV1.Destroy(_mouse.ShapeDevice);
         _mouse.ShapeDevice = 0;

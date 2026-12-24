@@ -322,6 +322,24 @@ public interface IPlatformView : IDisposable
     /// </summary>
     void SetCursor(PointerCursor cursor);
 
+    /// <summary>
+    /// Keeps the mouse pointer inside the view, or where it is with only its motion told (<see cref="PointerLock"/>), or
+    /// lets it go. A lock lasts until the handler lets go, or the platform does: when the view loses the keyboard (the
+    /// user switched apps, a dialog came up), and when it closes; the handler is told then
+    /// (<see cref="IViewHandler.OnPointerLockEnded"/>), and may lock again once it has the keyboard. While it is locked
+    /// (<see cref="PointerLock.Locked"/>), presses and scrolls arrive as ever, at the place the pointer stays, and no
+    /// moves do. Give the user a way out they know (Escape, usually), and say it: the pointer is theirs.
+    /// </summary>
+    /// <remarks>
+    /// On Wayland the compositor takes the request and locks once the pointer is over the view, and may let go when it
+    /// chooses. macOS has no way to confine the pointer, only to lock it. Touches and pens aren't held.
+    /// </remarks>
+    /// <returns>
+    /// Whether the platform does as asked: false where it can't, for a view without the keyboard, and for one the pointer
+    /// passes through. Letting go always succeeds.
+    /// </returns>
+    bool TrySetPointerLock(PointerLock mode);
+
     /// <summary>The view's frame counters. Rendering happens on another thread, so they may lag the latest frame.</summary>
     ViewStatistics Statistics { get; }
 
@@ -616,6 +634,20 @@ public interface IViewHandler
     void OnPopupPlaced(Rect? bounds);
 
     void OnPointer(in PointerEvent e);
+
+    /// <summary>The mouse moved while the view has the pointer locked (<see cref="PointerLock.Locked"/>): nothing for a handler that never locks it.</summary>
+    void OnPointerMotion(in PointerMotion motion)
+    {
+    }
+
+    /// <summary>
+    /// The platform let go of the pointer the view had locked or confined (<see cref="IPlatformView.TrySetPointerLock"/>):
+    /// the view lost the keyboard, or the system took the pointer back. Not told when the handler let go itself, or closed
+    /// the view.
+    /// </summary>
+    void OnPointerLockEnded()
+    {
+    }
 
     /// <summary>
     /// What a press at <paramref name="position"/> lands on: the handler's content, or the window's title bar, which

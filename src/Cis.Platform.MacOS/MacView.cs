@@ -969,7 +969,7 @@ internal sealed partial class MacView : IPlatformView
 
     private nint NativeCursor()
     {
-        if (_cursor.Shape == CursorShape.Hidden) return MacCursors.Hidden;
+        if (_pointerLocked || _cursor.Shape == CursorShape.Hidden) return MacCursors.Hidden;
         if (_cursor.Shape != CursorShape.Image) return MacCursors.OfShape(_cursor.Shape);
         if (_imageCursor == 0) _imageCursor = MacCursors.CreateFromImage(_cursor);
         return _imageCursor;
@@ -1434,6 +1434,11 @@ internal sealed partial class MacView : IPlatformView
     internal void OnMouseMoved(nint e)
     {
         if (_closed || !TakeMove(e)) return;
+        if (_pointerLocked)
+        {
+            OnMouseMotion(e);
+            return;
+        }
         var type = EventTranslation.IsPen(e) ? PointerType.Pen : PointerType.Mouse;
         var timestamp = EventTranslation.Timestamp(e);
         // A move with the primary button held may start a drag (StartDrag), from this event; from automation's, one within the app.
@@ -1710,6 +1715,8 @@ internal sealed partial class MacView : IPlatformView
         if (!isKey && _pointer.Buttons != PointerButtons.None)
             _pointer.Cancel(TimeSpan.FromSeconds(CoreAnimation.CACurrentMediaTime()));
         _keyWindow = isKey;
+        if (!isKey) EndPointerLock();
+        if (_closed) return;
         // AppKit's focus replaces a hold, here and in the app's other views, and taking it away ends one.
         _heldFocus = false;
         if (isKey) _platform.ReleaseHeldFocus(this);
@@ -1761,6 +1768,7 @@ internal sealed partial class MacView : IPlatformView
         _ready = false;
         _heldFocus = false;
         _sentButtons = PointerButtons.None;
+        ReleasePointerLock();
         ReleaseImageCursor();
         // The timer retains the view too.
         CancelFrameTimer();

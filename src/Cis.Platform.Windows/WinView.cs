@@ -493,6 +493,11 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
 
     private void ShowCursor()
     {
+        if (_pointerLock == PointerLock.Locked)
+        {
+            User32.SetCursor(0);
+            return;
+        }
         if (_cursor.Shape != CursorShape.Image)
         {
             User32.SetCursor(WinCursors.OfShape(_cursor.Shape));
@@ -721,6 +726,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         if (!_ready || _closed) return;
         if (!_minimized && !_fullScreen && IsZoomed(Handle) == 0) _restoreBounds = ContentBounds();
         MoveOwned();
+        HoldPointer();
         TellPlacement();
     }
 
@@ -805,6 +811,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
             _pointer.Cancel(WinClock.Now);
             _penInContact = false;
             CancelTouches(WinClock.Now);
+            EndPointerLock();
+            if (_closed) return;
         }
         _handler.OnFocusChanged(focused);
     }
@@ -877,6 +885,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
                 return 0;
             case WM_EXITSIZEMOVE:
                 _sizing = false;
+                HoldPointer();
                 ReleaseKeysLetGo();
                 return 0;
             case WM_EXITMENULOOP:
@@ -948,6 +957,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     private void OnDestroying()
     {
         if (_closed) return;
+        ReleasePointerLock();
         _closed = true;
         LeaveOwner();
         if (_frameTimer) _ = KillTimer(Handle, FrameTimerId);

@@ -1155,6 +1155,7 @@ public partial class Window
     private void ReleaseFocusAndCaptures(Element element)
     {
         OnFocusLost(element);
+        if (_pointerLockElement is { } locked && IsWithin(locked, element)) ReleasePointer();
         while (FindCapture(element) is { } id)
         {
             var capture = _captures[id];
@@ -1191,6 +1192,7 @@ public partial class Window
     private void ResetInput()
     {
         if (_content is { } content) ReleaseInput(content);
+        ForgetPointerLock();
         _captures.Clear();
         _pointers.Clear();
         _dismissingPointers.Clear();

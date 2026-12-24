@@ -795,6 +795,24 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _wayland.OnCursorChanged(this);
     }
 
+    /// <inheritdoc/>
+    /// <remarks>By the seat whose keyboard the window has, where the compositor has pointer constraints (the desktops' do).</remarks>
+    public bool TrySetPointerLock(PointerLock mode)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (mode == PointerLock.None)
+        {
+            foreach (var seat in _wayland.Seats) _ = seat.LetGoOfPointer(this);
+            return true;
+        }
+        if (_ignoresPointer || !_focused) return false;
+        foreach (var seat in _wayland.Seats)
+        {
+            if (seat.TryHoldPointer(this, _surface, mode)) return true;
+        }
+        return false;
+    }
+
     /// <summary>How the pointer looks over the window.</summary>
     internal PointerCursor Cursor => _cursor;
 
@@ -842,6 +860,11 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         var focused = !_closed && !IsDialogUp && (_keyboard || _heldFocus);
         if (focused == _focused || _platform.Failed) return;
         _focused = focused;
+        if (!focused)
+        {
+            foreach (var seat in _wayland.Seats) seat.EndHold(this);
+            if (_closed) return;
+        }
         _handler.OnFocusChanged(focused);
         _platform.Accessibility?.OnWindowChanged(this);
     }
