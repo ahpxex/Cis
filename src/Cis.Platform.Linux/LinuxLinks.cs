@@ -38,14 +38,19 @@ internal static class LinuxLinks
 
     /// <summary>
     /// Writes (or takes away) the app's entry and MIME package for the user (see the remarks): the app named
-    /// <paramref name="name"/> with id <paramref name="appId"/> run as <paramref name="executable"/>, opening
+    /// <paramref name="name"/> with id <paramref name="appId"/> run as <paramref name="program"/>, opening
     /// <paramref name="types"/> and <paramref name="schemes"/>, in <paramref name="dirs"/>. True if a file changed, after
     /// which the caches were brought up to date.
     /// </summary>
+    /// <param name="executable">
+    /// The app's executable where <paramref name="program"/> is the AppImage it runs from, whose icon is copied to where
+    /// it stays when the run ends (<see cref="KeptIcon"/>); null, or the same as <paramref name="program"/>, for an app
+    /// run from its own folder, whose icon is used where it is.
+    /// </param>
     /// <param name="written">Called once the files are as they should be, before the caches are brought up to date, which may take a while.</param>
     /// <exception cref="IOException">A file couldn't be written.</exception>
     /// <exception cref="UnauthorizedAccessException">A file couldn't be written.</exception>
-    public static bool Register(string name, string appId, string executable, LinuxDocumentTypes types, IReadOnlyList<string> schemes, XdgDirectories dirs, Action? written = null)
+    public static bool Register(string name, string appId, string program, LinuxDocumentTypes types, IReadOnlyList<string> schemes, XdgDirectories dirs, Action? written = null, string? executable = null)
     {
         var desktopFileId = appId + ".desktop";
         var applications = Path.Combine(dirs.DataHome, "applications");
@@ -58,7 +63,9 @@ internal static class LinuxLinks
         string? package = null;
         if (!installed)
         {
-            entry = LinuxDesktopEntry.Of(name, appId, executable, MimeTypesOf(types, schemes), IconOf(executable, appId), name);
+            var icon = IconOf(executable ?? program, appId);
+            if (icon is not null && executable is not null && executable != program) icon = KeptIcon(icon, appId, dirs);
+            entry = LinuxDesktopEntry.Of(name, appId, program, MimeTypesOf(types, schemes), icon, name);
             package = types.Definitions.Count > 0 ? LinuxMimePackage.Of(types.Definitions, PackageMarker) : null;
         }
 
@@ -116,6 +123,18 @@ internal static class LinuxLinks
             if (File.Exists(icon)) return icon;
         }
         return null;
+    }
+
+    /// <summary>
+    /// The copy of <paramref name="icon"/> kept for the user under <c>$XDG_DATA_HOME/cis/icons</c>, as the icon in an
+    /// AppImage's mount goes with the run; written again when it changed.
+    /// </summary>
+    private static string KeptIcon(string icon, string appId, XdgDirectories dirs)
+    {
+        var kept = Path.Combine(dirs.DataHome, "cis", "icons", appId + Path.GetExtension(icon));
+        var bytes = File.ReadAllBytes(icon);
+        if (!File.Exists(kept) || !File.ReadAllBytes(kept).AsSpan().SequenceEqual(bytes)) AtomicFile.Write(kept, bytes);
+        return kept;
     }
 
     private static bool IsEntryOwned(string text) => LinuxDesktopEntry.Read(text).ContainsKey(LinuxDesktopEntry.OwnerKey);

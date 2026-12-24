@@ -535,10 +535,8 @@ internal sealed record LinuxExternalUpdates(string AppPath, string Refusal) : IU
     /// The updater of the app run as <paramref name="executable"/> when something else updates it, read from
     /// <paramref name="environment"/>; null otherwise:
     /// <list type="bullet">
-    /// <item>An AppImage: its runtime mounts it and runs the app from there, naming the file in <c>APPIMAGE</c> and the
-    /// mount in <c>APPDIR</c> (the executable is in it; a program started by an AppImage's app inherits the variables, but
-    /// not the place). An AppImage is one file its publisher hands out whole, updated by downloading the new one, or by
-    /// AppImageUpdate from the update information it carries.</item>
+    /// <item>An AppImage (<see cref="LinuxSystemRun.AppImageOf"/>): one file its publisher hands out whole, updated by
+    /// downloading the new one, or by AppImageUpdate from the update information it carries.</item>
     /// <item>A Flatpak (<paramref name="flatpak"/>): Flatpak installs and updates its apps, and they can't write where
     /// they are installed.</item>
     /// <item>A Snap: snapd mounts it at <c>SNAP</c> (the executable is in it) and refreshes it on its own.</item>
@@ -546,8 +544,7 @@ internal sealed record LinuxExternalUpdates(string AppPath, string Refusal) : IU
     /// </summary>
     internal static LinuxExternalUpdates? Of(string executable, Func<string, string?> environment, bool flatpak)
     {
-        if (environment("APPIMAGE") is { Length: > 0 } image && Path.IsPathFullyQualified(image)
-            && environment("APPDIR") is { Length: > 0 } mount && IsUnder(executable, mount))
+        if (LinuxSystemRun.AppImageOf(executable, environment) is { } image)
         {
             return new LinuxExternalUpdates(image,
                 $"The app runs from an AppImage ({image}), which this app doesn't replace: download the new version's AppImage from where you got this one, or update it with AppImageUpdate.");
