@@ -64,6 +64,7 @@ public sealed class VideoRecorder : IDisposable
     private Application? _app;
     private Action? _startWhenAttached;
     private DispatcherTimer? _ticker;
+    private bool _attached;
     private Take? _take;
     private Task _finished = Task.CompletedTask;
     private bool _disposed;
@@ -153,11 +154,10 @@ public sealed class VideoRecorder : IDisposable
     /// <summary>
     /// Ends the recording. The task completes on the UI thread once the file is whole (<see cref="State"/> is stopped then), or
     /// failed, which <see cref="Error"/> says; it never fails itself. Done at once when nothing is recorded; a recording that
-    /// had no picture yet leaves no file.
+    /// had no picture yet leaves no file. Once disposed, waits for the file it was finishing, as an app that moves it does.
     /// </summary>
     public Task StopAsync()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
         _startWhenAttached = null;
         End(null);
         return _finished;
@@ -173,12 +173,13 @@ public sealed class VideoRecorder : IDisposable
         _ticker?.Dispose();
     }
 
-    /// <summary>Gives it the app, and starts recording if the app asked before.</summary>
-    internal void Attach(Application app)
+    /// <summary>Gives it the app, and starts recording if the app asked before; null for a window opened on a platform directly, where it records nothing.</summary>
+    internal void Attach(Application? app)
     {
-        if (_disposed || _app is not null) return;
+        if (_disposed || _attached) return;
+        _attached = true;
         _app = app;
-        _ticker = app.Dispatcher.CreateTimer(Tick);
+        _ticker = app?.Dispatcher.CreateTimer(Tick);
         var start = _startWhenAttached;
         _startWhenAttached = null;
         start?.Invoke();
@@ -189,7 +190,7 @@ public sealed class VideoRecorder : IDisposable
         ArgumentException.ThrowIfNullOrEmpty(path);
         if (!System.IO.Path.IsPathFullyQualified(path)) throw new ArgumentException("A recording goes to a full path.", nameof(path));
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_app is not { } app)
+        if (!_attached)
         {
             _startWhenAttached = () => Begin(path, microphone, follow);
             return;
@@ -199,9 +200,9 @@ public sealed class VideoRecorder : IDisposable
         _error.Value = null;
         _duration.Value = TimeSpan.Zero;
         FramesDropped = 0;
-        if (app.Platform.Media is not { } media)
+        if (_app is not { } app || app.Platform.Media is not { } media)
         {
-            _error.Value = "This platform records no video.";
+            _error.Value = _app is null ? "The window belongs to no app, whose end a recording's file waits for." : "This platform records no video.";
             _state.Value = VideoRecorderState.Stopped;
             return;
         }

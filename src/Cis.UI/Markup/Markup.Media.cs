@@ -92,7 +92,7 @@ public static partial class Markup
         var window = UseWindow();
         var recorder = new VideoRecorder();
         OnCleanup(recorder.Dispose);
-        window.WhenOpened(_ => recorder.Attach(window.Application ?? throw new InvalidOperationException("An open window has an application.")));
+        window.WhenOpened(_ => recorder.Attach(window.Application));
         return recorder;
     }
 
