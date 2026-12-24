@@ -10,6 +10,7 @@ public sealed unsafe partial class MacPlatform
 
     private readonly MacFileBookmarks _fileBookmarks = new();
     private MacPermissions? _permissions;
+    private MacLocation? _location;
     private MacSpellChecker? _spellChecker;
     private MacUserAuthentication? _userAuthentication;
     private MacUpdateInstaller? _updates;
@@ -164,6 +165,13 @@ public sealed unsafe partial class MacPlatform
     public ISpellChecker SpellChecker => _spellChecker ??= new MacSpellChecker(this);
 
     ISpellChecker? IPlatform.SpellChecker => SpellChecker;
+
+    /// <inheritdoc/>
+    /// <remarks>Core Location's (<see cref="MacLocation"/>).</remarks>
+    ILocationService? IPlatform.Location => Location;
+
+    /// <summary>Where the Mac is, with the permission for it.</summary>
+    internal MacLocation Location => _location ??= new MacLocation(Dispatcher);
 
     /// <inheritdoc/>
     /// <remarks>TCC's privacy permissions (<see cref="MacPermissions"/>).</remarks>

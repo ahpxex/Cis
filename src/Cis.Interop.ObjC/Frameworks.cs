@@ -16,6 +16,7 @@ internal static class Frameworks
     public const string UserNotifications = "/System/Library/Frameworks/UserNotifications.framework/UserNotifications";
     public const string Security = "/System/Library/Frameworks/Security.framework/Security";
     public const string ServiceManagement = "/System/Library/Frameworks/ServiceManagement.framework/ServiceManagement";
+    public const string CoreLocation = "/System/Library/Frameworks/CoreLocation.framework/CoreLocation";
     public const string AVFoundation = "/System/Library/Frameworks/AVFoundation.framework/AVFoundation";
     public const string AVFAudio = "/System/Library/Frameworks/AVFAudio.framework/AVFAudio";
     public const string LocalAuthentication = "/System/Library/Frameworks/LocalAuthentication.framework/LocalAuthentication";
@@ -39,6 +40,7 @@ internal static class Frameworks
     private static readonly Lazy<nint> s_userNotifications = new(() => NativeLibrary.Load(UserNotifications));
     private static readonly Lazy<nint> s_security = new(() => NativeLibrary.Load(Security));
     private static readonly Lazy<nint> s_serviceManagement = new(() => NativeLibrary.Load(ServiceManagement));
+    private static readonly Lazy<nint> s_coreLocation = new(() => NativeLibrary.Load(CoreLocation));
     private static readonly Lazy<nint> s_avFoundation = new(() => NativeLibrary.Load(AVFoundation));
     private static readonly Lazy<nint> s_avfAudio = new(() => NativeLibrary.Load(AVFAudio));
     private static readonly Lazy<nint> s_localAuthentication = new(() => NativeLibrary.Load(LocalAuthentication));
@@ -78,6 +80,9 @@ internal static class Frameworks
 
     /// <summary>Loads LocalAuthentication, whose <c>LAContext</c> asks the user to authenticate.</summary>
     public static void EnsureLocalAuthenticationLoaded() => _ = s_localAuthentication.Value;
+
+    /// <summary>Loads CoreLocation, whose <c>CLLocationManager</c> tells where the device is.</summary>
+    public static void EnsureCoreLocationLoaded() => _ = s_coreLocation.Value;
 
     /// <summary>Loads PDFKit, whose <c>PDFDocument</c> reads a PDF and prints it.</summary>
     public static void EnsurePDFKitLoaded() => _ = s_pdfKit.Value;
