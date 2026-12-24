@@ -10,6 +10,7 @@
     <InternalsVisibleTo Include="Cis.Platform.MacOS" />
     <InternalsVisibleTo Include="Cis.Platform.Windows" />
     <InternalsVisibleTo Include="Cis.Platform.Linux" />
+    <InternalsVisibleTo Include="Cis.Platform.Headless" />
     <InternalsVisibleTo Include="Cis.Platform.Tests" />
     <InternalsVisibleTo Include="Cis.Platform.MacOS.WindowTests" />
     <InternalsVisibleTo Include="Cis.Platform.Windows.Tests" />

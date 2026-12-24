@@ -16,6 +16,8 @@ public sealed partial class HeadlessPlatform
     private HeadlessUpdateInstaller? _updates;
     private HeadlessScreenCapture? _screenCapture;
     private HeadlessMedia? _media;
+    private HeadlessWebViews? _webViews;
+    private HeadlessBrowserSignIn? _browserSignIn;
     private HeadlessHid? _hid;
 
     /// <summary>The files and folders the app showed in the file manager (<see cref="IPlatform.RevealFile"/>), in order.</summary>
@@ -196,6 +198,16 @@ public sealed partial class HeadlessPlatform
     }
 
     IMedia? IPlatform.Media => Media;
+
+    /// <summary>Web views, their pages played by the test; null without <see cref="HeadlessOptions.HasWebViews"/>.</summary>
+    public HeadlessWebViews? WebViews => Options.HasWebViews ? _webViews ??= new HeadlessWebViews(this) : null;
+
+    IWebViews? IPlatform.WebViews => WebViews;
+
+    /// <summary>The system's sign-in through the browser, played by the test; null without <see cref="HeadlessOptions.HasBrowserSignIn"/>.</summary>
+    public HeadlessBrowserSignIn? BrowserSignIn => Options.HasBrowserSignIn ? _browserSignIn ??= new HeadlessBrowserSignIn(this) : null;
+
+    IBrowserSignIn? IPlatform.BrowserSignIn => BrowserSignIn;
 
     /// <summary>The human interface devices connected, played by the test, none at first; null without <see cref="HeadlessOptions.HasHid"/>.</summary>
     public HeadlessHid? Hid
