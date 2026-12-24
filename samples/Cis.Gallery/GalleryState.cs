@@ -45,6 +45,7 @@ public enum GalleryPage
     PageHeader,
     EmptyState,
     Media,
+    WebView,
     Devices,
     ProgressBar,
     ProgressRing,

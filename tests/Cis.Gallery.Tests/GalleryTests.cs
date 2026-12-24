@@ -717,6 +717,41 @@ public class GalleryTests
     }
 
     [Fact]
+    public void The_web_page_and_the_app_talk_and_a_picture_stands_in_under_a_dialog()
+    {
+        var app = new GalleryApp(null);
+        app.State.Page.Value = GalleryPage.WebView;
+        using var ui = AppSession.Launch(app, new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions()) });
+        var web = Assert.Single(ui.Platform.WebViews!.Views);
+        Assert.False(web.Options.KeepsData);
+        ui.Step("the page loads", () => web.FinishLoading("Hello from a page"));
+        Expect(ui.GetByText("Hello from a page")).ToBeVisible();
+        Expect(ui.GetByRole(AccessibilityRole.Group, WebViewPage.PageName)).ToBeVisible();
+        Assert.True(web.IsShown);
+
+        ui.Step("its button is pressed", () => Assert.True(web.SendMessage("""{"name":"Ada","presses":2}""")));
+        Expect(ui.GetByText("The page says: Ada, 2 times.")).ToBeVisible();
+        ui.Step("it says what it never does", () => web.SendMessage("""{"name":3}"""));
+        Expect(ui.GetByText("The page said something else.")).ToBeVisible();
+        ui.GetByRole(AccessibilityRole.Button, "Say Hello").Click();
+        Assert.Equal(["\"Hello from Cis!\""], web.Messages);
+        web.RunsScript = static _ => "\"Ada\"";
+        ui.GetByRole(AccessibilityRole.Button, "Read the Name").Click();
+        Expect(ui.GetByText("The script read: \"Ada\"")).ToBeVisible();
+
+        ui.GetByRole(AccessibilityRole.Button, "Ask over the Page…").Click();
+        Expect(ui.GetByRole(AccessibilityRole.Dialog, "Is the page still there?")).ToBeVisible();
+        ui.WaitUntil(() => !web.IsShown);
+        ui.GetByRole(AccessibilityRole.Button, "It Is").Click();
+        ui.WaitUntil(() => web.IsShown);
+
+        // It goes with its page of the gallery.
+        app.State.Page.Value = GalleryPage.Label;
+        ui.Frames();
+        Assert.True(web.IsDisposed);
+    }
+
+    [Fact]
     public void The_video_page_shows_the_camera_only_when_asked_and_asks_the_user_for_it_first()
     {
         var app = new GalleryApp(null);

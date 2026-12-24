@@ -27,6 +27,8 @@ internal static class Frameworks
     public const string PDFKit = "/System/Library/Frameworks/PDFKit.framework/PDFKit";
     public const string QuickLookThumbnailing = "/System/Library/Frameworks/QuickLookThumbnailing.framework/QuickLookThumbnailing";
     public const string QuickLookUI = "/System/Library/Frameworks/Quartz.framework/Frameworks/QuickLookUI.framework/QuickLookUI";
+    public const string WebKit = "/System/Library/Frameworks/WebKit.framework/WebKit";
+    public const string AuthenticationServices = "/System/Library/Frameworks/AuthenticationServices.framework/AuthenticationServices";
     public const string Accessibility = "/System/Library/Frameworks/Accessibility.framework/Accessibility";
 
     private static readonly Lazy<nint> s_appKit = new(() => NativeLibrary.Load(AppKit));
@@ -49,6 +51,8 @@ internal static class Frameworks
     private static readonly Lazy<nint> s_pdfKit = new(() => NativeLibrary.Load(PDFKit));
     private static readonly Lazy<nint> s_quickLookThumbnailing = new(() => NativeLibrary.Load(QuickLookThumbnailing));
     private static readonly Lazy<nint> s_quickLookUI = new(() => NativeLibrary.Load(QuickLookUI));
+    private static readonly Lazy<nint> s_webKit = new(() => NativeLibrary.Load(WebKit));
+    private static readonly Lazy<nint> s_authenticationServices = new(() => NativeLibrary.Load(AuthenticationServices));
     private static readonly Lazy<nint> s_accessibility = new(() => NativeLibrary.TryLoad(Accessibility, out var handle) ? handle : 0);
 
     /// <summary>Loads AppKit (which pulls in Foundation) so its classes become visible to <c>objc_getClass</c>.</summary>
@@ -83,6 +87,12 @@ internal static class Frameworks
 
     /// <summary>Loads CoreLocation, whose <c>CLLocationManager</c> tells where the device is.</summary>
     public static void EnsureCoreLocationLoaded() => _ = s_coreLocation.Value;
+
+    /// <summary>Loads WebKit, whose <c>WKWebView</c> shows web pages; only an app that shows one pays for it.</summary>
+    public static void EnsureWebKitLoaded() => _ = s_webKit.Value;
+
+    /// <summary>Loads AuthenticationServices, whose <c>ASWebAuthenticationSession</c> signs in through the user's browser.</summary>
+    public static void EnsureAuthenticationServicesLoaded() => _ = s_authenticationServices.Value;
 
     /// <summary>Loads PDFKit, whose <c>PDFDocument</c> reads a PDF and prints it.</summary>
     public static void EnsurePDFKitLoaded() => _ = s_pdfKit.Value;

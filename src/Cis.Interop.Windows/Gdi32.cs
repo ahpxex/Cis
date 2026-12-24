@@ -33,6 +33,10 @@ internal static unsafe partial class Gdi32
     public static partial int SetDIBitsToDevice(nint hdc, int x, int y, uint width, uint height, int sourceX, int sourceY,
         uint startScan, uint lines, void* bits, BITMAPINFOHEADER* info, uint colorUse);
 
+    /// <summary>A rectangle of a window's own pixels, for <c>SetWindowRgn</c>, which takes it over.</summary>
+    [LibraryImport("gdi32.dll")]
+    public static partial nint CreateRectRgn(int left, int top, int right, int bottom);
+
     /// <summary>A bitmap whose pixels are memory the caller writes (<paramref name="bits"/>); freed with <see cref="DeleteObject"/>.</summary>
     [LibraryImport("gdi32.dll")]
     public static partial nint CreateDIBSection(nint hdc, BITMAPINFOHEADER* info, uint usage, void** bits, nint section, uint offset);
