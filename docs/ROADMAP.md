@@ -1515,6 +1515,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 4. **媒体与输入设备**：正在播放（控制中心、媒体键、锁屏）；朗读文字；手柄；音频输出设备的列表和选择、直接输出 PCM；摄像头和屏幕录成文件。
 5. **图片格式**：GIF、APNG、WebP（含动图）、BMP、ICO、SVG；编码 JPEG；裁剪和放大。照旧自己用 C# 写，不依赖第三方库。
    已做：`ImageDecoder` 按开头的字节认 PNG、APNG、JPEG、GIF、WebP（有损、无损、动图）、BMP、ICO 和 SVG，都有尺寸、内存和工作量的上限；动图是 `AnimatedBitmap`（后台先解出下一帧，看不见或用户要减少动态效果时停着），`Image` 直接放。`JpegEncoder` 的输出与 cjpeg 逐字节相同，`BitmapScaler.Resize`、`Bitmap.Crop`、`Path.Dash`。Books 的封面和插图、三个平台的剪贴板都用上了。
+   - JPEG 和 PNG（含 APNG）按 EXIF 方向转正，尺寸也是转正后的，`applyOrientation: false` 取存储的原样；哪些 EXIF 算数、WebP 不转，都照 Chromium 实测的做法。
    - SVG（`SvgImage`）有形状、渐变、图案、虚线、裁剪、遮罩、`use`、样式表、滤镜和混合模式，能画成形状的就画成形状，放多大都清楚。与 Chromium 画的比对；本机一万多个真实的 SVG 没有一个让它崩溃，只有两个本身写坏的被拒绝。
    - SVG 没做的：文字（多数作图软件导出时可以转成轮廓）、标记、内嵌 HTML、动画，滤镜里的湍流、光照、位移、卷积。Books 正文里直接写的 `<svg>` 还不画。
 6. **WebView**：在窗口里显示网页（登录、支付、帮助、HTML 邮件），能和页面互相发消息。用系统自带的：WKWebView、WebView2。
