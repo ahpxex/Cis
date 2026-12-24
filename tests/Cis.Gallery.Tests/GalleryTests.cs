@@ -931,14 +931,13 @@ public class GalleryTests
     {
         var app = new GalleryApp(null);
         app.State.Page.Value = GalleryPage.Media;
-        var file = Path.Combine(Path.GetTempPath(), $"cis-gallery-recording-{Environment.ProcessId}.m4a");
+        var sources = new Dictionary<Uri, HeadlessMediaSource>();
         using var ui = AppSession.Launch(app, new AppSessionOptions
         {
             Platform = TestSystemFonts.With(new HeadlessOptions
             {
                 UsageDescriptions = [PermissionKind.Microphone],
-                // A recording is sound alone.
-                MediaSources = new Dictionary<Uri, HeadlessMediaSource> { [new Uri(file)] = new(TimeSpan.FromSeconds(2), HasVideo: false) },
+                MediaSources = sources,
             }),
         });
         var media = ui.Platform.Media!;
@@ -967,9 +966,14 @@ public class GalleryTests
         ui.Step("two seconds pass", () => ui.Platform.AdvanceTime(TimeSpan.FromSeconds(2)));
         ui.GetByRole(AccessibilityRole.Button, "Stop").Click();
         Shown(ui.GetByText("Recorded 0:02."));
+        // In a folder of its own that nobody else on the computer can write in.
+        var file = Assert.Single(media.Recorders, r => r.Path is not null).Path!;
         Assert.True(File.Exists(file));
+        var folder = Path.GetDirectoryName(file)!;
+        if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(folder));
 
-        // Played back: sound alone, to its end.
+        // Played back: a recording is sound alone, to its end.
+        sources[new Uri(file)] = new HeadlessMediaSource(TimeSpan.FromSeconds(2), HasVideo: false);
         ui.GetByRole(AccessibilityRole.Button, "Play the Recording").Click();
         Shown(ui.GetByRole(AccessibilityRole.Button, "Stop Playing"));
         var player = Assert.Single(media.Players, p => p.Source == new Uri(file));
@@ -980,7 +984,7 @@ public class GalleryTests
         // The page's recording goes with the page.
         app.State.Page.Value = GalleryPage.Button;
         ui.Frames();
-        Assert.False(File.Exists(file));
+        Assert.False(Directory.Exists(folder));
     }
 
     [Fact]

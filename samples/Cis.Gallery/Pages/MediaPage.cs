@@ -163,8 +163,9 @@ public static class MediaPage
         var window = UseWindow();
         var recorder = UseVideoRecorder();
         var playback = UseMediaPlayer(loop: true);
-        // This run's video, in the temporary folder, removed with the page once it is no longer written.
-        var file = Path.Combine(Path.GetTempPath(), $"cis-gallery-recording-{Environment.ProcessId}.mp4");
+        // The video's, removed with the page once it is no longer written.
+        var folder = new RunFolder();
+        var problem = new Signal<string?>(null);
         var gone = false;
         OnCleanup(() =>
         {
@@ -181,6 +182,7 @@ public static class MediaPage
                     if (recorder.State.Peek() == VideoRecorderState.Stopped)
                     {
                         playback.Close();
+                        if (!TryFile(folder, "clip.mp4", problem, out var file)) return;
                         recorder.Start(file, player.Video);
                         player.Play();
                         return;
@@ -190,7 +192,7 @@ public static class MediaPage
                 }, enabled: Bind(() => recorder.State.Value != VideoRecorderState.Finishing && player.VideoSize.Value is not null));
                 Label((TextBuilder text) => Time(text, recorder.Duration.Value), style: LabelStyle.Secondary);
             });
-            Note(() => recorder.Error.Value ?? recorder.State.Value switch
+            Note(() => problem.Value ?? recorder.Error.Value ?? recorder.State.Value switch
             {
                 VideoRecorderState.Starting => "Waiting for a picture…",
                 VideoRecorderState.Recording => "Recording the clip…",
@@ -207,7 +209,7 @@ public static class MediaPage
         async Task FinishAsync()
         {
             await recorder.StopAsync();
-            if (gone || recorder.Error.Peek() is not null || !File.Exists(file)) return;
+            if (gone || recorder.Error.Peek() is not null || recorder.Path.Peek() is not { } file) return;
             playback.Open(new Uri(file));
             playback.Play();
         }
@@ -215,14 +217,24 @@ public static class MediaPage
         async Task RemoveAsync()
         {
             await recorder.StopAsync();
-            try
-            {
-                File.Delete(file);
-            }
-            catch (IOException)
-            {
-                // Its player still has it open: the temporary folder keeps it.
-            }
+            folder.Delete();
+        }
+    }
+
+    /// <summary>The path to record into, in <paramref name="folder"/>; false, <paramref name="problem"/> saying why, where there can't be one.</summary>
+    private static bool TryFile(RunFolder folder, string name, Signal<string?> problem, out string file)
+    {
+        problem.Value = null;
+        file = "";
+        try
+        {
+            file = folder.File(name);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            problem.Value = $"There is nowhere to record into: {e.Message}";
+            return false;
         }
     }
 
@@ -269,9 +281,9 @@ public static class MediaPage
         var window = UseWindow();
         var recorder = UseAudioRecorder();
         var playback = UseMediaPlayer();
-        // This run's recording, in the temporary folder, removed with the page.
-        var file = Path.Combine(Path.GetTempPath(), $"cis-gallery-recording-{Environment.ProcessId}.m4a");
-        OnCleanup(() => File.Delete(file));
+        // The recording's, removed with the page.
+        var folder = new RunFolder();
+        OnCleanup(folder.Delete);
         var problem = new Signal<string?>(null);
         StackPanel(spacing: 10, maxWidth: 320, horizontalAlignment: Alignment.Start, content: () =>
         {
@@ -285,9 +297,8 @@ public static class MediaPage
                         recorder.Stop();
                         return;
                     }
-                    problem.Value = null;
                     playback.Close();
-                    recorder.Start(file);
+                    Record();
                 });
                 Button(() => recorder.State.Value == RecorderState.Paused ? "Resume" : "Pause", onClick: () =>
                 {
@@ -302,7 +313,7 @@ public static class MediaPage
                         playback.Seek(TimeSpan.Zero);
                         return;
                     }
-                    if (playback.Source.Peek() is null) playback.Open(new Uri(file));
+                    if (playback.Source.Peek() is null && recorder.Path.Peek() is { } file) playback.Open(new Uri(file));
                     playback.Play();
                 }, enabled: Bind(() => recorder.State.Value == RecorderState.Stopped && recorder.Path.Value is not null && recorder.Error.Value is null));
             });
@@ -326,9 +337,14 @@ public static class MediaPage
                 Button(Bind(() => permissions.Status(PermissionKind.Microphone) == PermissionStatus.Denied ? "Open System Settings…" : "Allow the Microphone…"),
                     horizontalAlignment: Alignment.Start,
                     visible: Bind(() => permissions.Status(PermissionKind.Microphone) is PermissionStatus.NotDetermined or PermissionStatus.Denied),
-                    onClick: () => window.Dispatcher.Observe(AllowAsync(permissions, PermissionKind.Microphone, "the microphone", () => recorder.Start(file), problem)));
+                    onClick: () => window.Dispatcher.Observe(AllowAsync(permissions, PermissionKind.Microphone, "the microphone", Record, problem)));
             });
         });
+
+        void Record()
+        {
+            if (TryFile(folder, "sound.m4a", problem, out var file)) recorder.Start(file);
+        }
     }
 
     /// <summary>A time as minutes and seconds: 0:03.</summary>

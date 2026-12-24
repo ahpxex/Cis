@@ -11,7 +11,7 @@ public sealed class GalleryApp(GalleryRun? run) : Application
     /// <summary>What the gallery's window shows, which a scripted run drives too (switching pages and themes).</summary>
     public GalleryState State { get; } = new();
 
-    private string? _pictures;
+    private readonly RunFolder _pictures = new();
 
     /// <summary>
     /// The full path of the app's icon as a file, for a notification to show: made the first time, in a folder of this
@@ -22,28 +22,15 @@ public sealed class GalleryApp(GalleryRun? run) : Application
     /// <exception cref="UnauthorizedAccessException">It can't be written.</exception>
     public string NotificationPicture()
     {
-        if (_pictures is null)
-        {
-            var folder = Directory.CreateTempSubdirectory("cis-gallery-").FullName;
-            _pictures = folder;
-            AppIcon.CopyTo(Path.Combine(folder, "icon.png"));
-        }
-        return Path.Combine(_pictures, "icon.png");
+        var picture = _pictures.File("icon.png");
+        if (!File.Exists(picture)) AppIcon.CopyTo(picture);
+        return picture;
     }
 
     public override void OnExiting()
     {
         base.OnExiting();
-        if (_pictures is not { } folder) return;
-        _pictures = null;
-        try
-        {
-            Directory.Delete(folder, recursive: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // The system is reading it still: it is in the temporary folder, which the system clears.
-        }
+        _pictures.Delete();
     }
 
     protected override void OnStarted()
