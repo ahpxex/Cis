@@ -17,14 +17,33 @@ internal static class Sound
 
     public static async Task Script(WindowlessRun run)
     {
-        var media = (WinMedia)run.Platform.Media!;
+        var plays = false;
+        if (run.Platform.Media is WinMedia media)
+        {
+            plays = media.AudioOutputs.Count > 0;
+            await VideosAndStreams(run, media, plays);
+        }
+        else
+        {
+            run.NotChecked("videos and streams of sound: this Windows has no Media Foundation");
+        }
+        await Speech(run, plays);
+        await NowPlaying(run);
+
+        run.Step("gamepads");
+        var gamepads = run.Platform.Gamepads;
+        run.Check(gamepads is not null, "the platform reads gamepads");
+        foreach (var gamepad in gamepads?.Connected ?? []) run.Check(gamepad.IsConnected && gamepad.Name != "", $"a gamepad is named: {gamepad.Name}");
+    }
+
+    private static async Task VideosAndStreams(WindowlessRun run, WinMedia media, bool plays)
+    {
         var checks = new SoundAndVideoChecks(run.Check, WindowlessRun.Within);
 
         run.Step("writing a video");
         await checks.WriteAndPlay(media, System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"cis-window-tests-written-{Environment.ProcessId}.mp4"));
 
         run.Step("a stream of sound");
-        var plays = media.AudioOutputs.Count > 0;
         if (plays)
         {
             await checks.PlaySilence(media);
@@ -42,13 +61,6 @@ internal static class Sound
         media.AudioOutputsChanged -= Changed;
 
         await Microphone(run, media);
-        await Speech(run, plays);
-        await NowPlaying(run);
-
-        run.Step("gamepads");
-        var gamepads = run.Platform.Gamepads;
-        run.Check(gamepads is not null, "the platform reads gamepads");
-        foreach (var gamepad in gamepads?.Connected ?? []) run.Check(gamepad.IsConnected && gamepad.Name != "", $"a gamepad is named: {gamepad.Name}");
     }
 
     private static void Refuses(WindowlessRun run, Action open, string what)
