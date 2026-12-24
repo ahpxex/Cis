@@ -375,7 +375,7 @@ jobs:
       # PipeWire, its session manager and GStreamer's elements for it, and the desktop portal, for the tests that share a
       # screen, a camera and outputs of their own on daemons they start (CIS_REQUIRE_SCREENCAST).
       - name: Install PipeWire and the desktop portal
-        run: sudo apt-get install -y -q --no-install-recommends pipewire pipewire-bin wireplumber gstreamer1.0-pipewire xdg-desktop-portal
+        run: sudo apt-get install -y -q --no-install-recommends pipewire pipewire-bin wireplumber gstreamer1.0-tools gstreamer1.0-pipewire xdg-desktop-portal
 
       # Enchant and Hunspell's American English for the spell checking tests (CIS_REQUIRE_ENCHANT), as a desktop has
       # them.
