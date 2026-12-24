@@ -47,6 +47,9 @@ internal sealed class FakeDesktopPortal : IDisposable
     /// <summary>Whether requests are answered (by <see cref="AutoRespond"/>) before the call's reply, as the documented race has it.</summary>
     public bool RespondBeforeReply { get; set; }
 
+    /// <summary>When set, given what sends the reply of each call that makes a request, to send it later than at once.</summary>
+    public Action<PortalCall, Action>? HoldReply { get; set; }
+
     /// <summary>When set, the request path the portal answers with, as portals older than 0.9 made one up.</summary>
     public Func<PortalCall, string>? OwnPath { get; set; }
 
@@ -152,7 +155,8 @@ internal sealed class FakeDesktopPortal : IDisposable
         {
             var reply = call.CreateReply("o");
             reply.WriteObjectPath(portalCall.RequestPath);
-            call.Reply(reply);
+            if (HoldReply is { } hold) hold(portalCall, () => call.Reply(reply));
+            else call.Reply(reply);
         }
         else if (method.Answer is { } answerCall)
         {

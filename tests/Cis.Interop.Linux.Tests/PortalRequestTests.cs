@@ -97,6 +97,40 @@ public sealed class PortalRequestTests(PrivateBus bus) : IClassFixture<PrivateBu
         Assert.Equal(PortalResponseCode.Cancelled, (await request.Response).Code);
     }
 
+    /// <summary>
+    /// A request given up while the portal's reply is on its way is one the portal has: what it shows would stay up,
+    /// with nobody to answer to.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cancelling_closes_the_request_whether_or_not_the_portal_has_replied(bool replied)
+    {
+        bus.Require();
+        using var portal = await FakeDesktopPortal.StartAsync(bus, s_ask);
+        var held = new TaskCompletionSource<Action>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!replied) portal.HoldReply = (_, reply) => held.SetResult(reply);
+        using var connection = await bus.ConnectAsync().Within();
+        using var cancel = new CancellationTokenSource();
+        var starting = PortalRequest.StartAsync(connection, Interface, "Ask", "sa{sv}", static call => call.WriteString("Still there?"), null, cancel.Token);
+        var call = await portal.NextCallAsync();
+        if (replied)
+        {
+            using var request = await starting.Within();
+            var waiting = request.WaitAsync(cancel.Token);
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting.Within());
+        }
+        else
+        {
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => starting.Within());
+            Assert.False(portal.WasClosed(call));
+            (await held.Task.Within())();
+        }
+        await Waits.UntilAsync(() => portal.WasClosed(call), "the request to be closed");
+    }
+
     [Fact]
     public async Task Responses_on_another_path_or_from_another_sender_are_not_the_requests()
     {

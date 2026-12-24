@@ -55,15 +55,7 @@ internal static class LocationPortal
             call.WriteObjectPath(session);
             call.WriteString(parentWindow);
         }, null, cancellationToken).ConfigureAwait(false);
-        try
-        {
-            return (await request.Response.WaitAsync(cancellationToken).ConfigureAwait(false)).Code;
-        }
-        catch (OperationCanceledException)
-        {
-            request.Close();
-            throw;
-        }
+        return (await request.WaitAsync(cancellationToken).ConfigureAwait(false)).Code;
     }
 
     /// <summary>Closes <paramref name="session"/>: the portal tells it nothing more, and takes its dialog away. No answer is waited for.</summary>
