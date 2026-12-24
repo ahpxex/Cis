@@ -118,6 +118,7 @@ internal sealed class LinuxStatusItem : IStatusItem
         ServiceName = $"org.kde.StatusNotifierItem-{Environment.ProcessId}-{number}";
         Id = number == 1 ? LinuxApp.Id : $"{LinuxApp.Id}-{number}";
         _menu = new LinuxShellMenuTree(platform.Dispatcher);
+        _menu.IconsAreLight = platform.ColorScheme == ColorScheme.Dark;
         _menu.LayoutChanged += OnMenuChanged;
         _iconIsLight = IconIsLight(platform.ColorScheme);
         _labelSettling = platform.Dispatcher.CreateTimer(TellLabelAgain);
@@ -208,8 +209,10 @@ internal sealed class LinuxStatusItem : IStatusItem
     /// <summary>The user's appearance may have changed: the icon is drawn again if the panel's look did.</summary>
     internal void OnColorSchemeChanged(ColorScheme scheme)
     {
+        if (_disposed) return;
+        _menu.IconsAreLight = scheme == ColorScheme.Dark;
         var light = IconIsLight(scheme);
-        if (_disposed || light == _iconIsLight) return;
+        if (light == _iconIsLight) return;
         _iconIsLight = light;
         _pixmaps = [];
         if (_icon is not null) Emit("NewIcon");

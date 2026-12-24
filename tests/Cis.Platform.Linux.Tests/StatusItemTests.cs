@@ -149,6 +149,7 @@ public sealed class StatusItemTests : IDisposable
         {
             var entry = item.Menu.Insert(0, NativeMenuItemKind.Command, () => chosen++);
             entry.Text = "Open_Window";
+            entry.Icon = BusChecks.SquareTemplate(32);
         });
         await BusChecks.Until(() => tray.Signals.Contains("NewStatus Active"), "the item to say it is a menu now");
         Assert.True((await tray.ItemPropertyAsync(item.ServiceName, "ItemIsMenu")).AsBoolean());
@@ -160,6 +161,8 @@ public sealed class StatusItemTests : IDisposable
         var layout = await tray.MenuLayoutAsync(item.ServiceName, LinuxStatusItem.MenuPath);
         Assert.Single(layout.Children);
         Assert.Equal("Open__Window", layout.Children[0].Label);
+        // Its icon is a PNG, as the protocol has it.
+        Assert.Equal([0x89, (byte)'P', (byte)'N', (byte)'G'], layout.Children[0].IconData.Take(4));
         await tray.ClickAsync(item.ServiceName, LinuxStatusItem.MenuPath, layout.Children[0].Id);
         await BusChecks.Until(() => session.Ui.Run(() => chosen).Result == 1, "the command to run");
     }
@@ -340,7 +343,7 @@ internal sealed class Tray : IAsyncDisposable
 }
 
 /// <summary>An entry of a dbusmenu layout: its id, label (null for none) and the entries in its submenu.</summary>
-internal sealed record MenuNode(int Id, string? Label, string? Type, bool Enabled, bool Visible, int ToggleState, IReadOnlyList<MenuNode> Children)
+internal sealed record MenuNode(int Id, string? Label, string? Type, bool Enabled, bool Visible, int ToggleState, IReadOnlyList<MenuNode> Children, byte[] IconData)
 {
     public static MenuNode Of(DBusValue node)
     {
@@ -350,6 +353,7 @@ internal sealed record MenuNode(int Id, string? Label, string? Type, bool Enable
         var toggle = properties.TryGetValue("toggle-state", out var state) ? state.AsVariant().AsInt32() : -1;
         var children = new List<MenuNode>();
         for (var i = 0; i < node[2].Count; i++) children.Add(Of(node[2][i].AsVariant()));
-        return new MenuNode(node[0].AsInt32(), Text("label"), Text("type"), Flag("enabled"), Flag("visible"), toggle, children);
+        return new MenuNode(node[0].AsInt32(), Text("label"), Text("type"), Flag("enabled"), Flag("visible"), toggle, children,
+            properties.TryGetValue("icon-data", out var icon) ? icon.AsVariant().AsBytes().ToArray() : []);
     }
 }

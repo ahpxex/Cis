@@ -1,3 +1,4 @@
+using Cis.Graphics;
 using Cis.Threading;
 
 namespace Cis.Platform.Windows;
@@ -85,6 +86,9 @@ internal sealed class WinShellMenuItem : INativeMenuItem
     private readonly WinShellMenu _menu;
     private readonly Action? _chosen;
     private string _text = "";
+    private string _subtitle = "";
+    private string _toolTip = "";
+    private Bitmap? _icon;
     private bool _isEnabled = true;
     private bool _isVisible = true;
     private bool _isChecked;
@@ -108,6 +112,35 @@ internal sealed class WinShellMenuItem : INativeMenuItem
     {
         get => _text;
         set => Set(ref _text, value ?? "");
+    }
+
+    /// <summary>Kept, but the shell's menus have no place for a second line.</summary>
+    public string Subtitle
+    {
+        get => _subtitle;
+        set
+        {
+            _menu.Dispatcher.VerifyAccess();
+            _subtitle = value ?? "";
+        }
+    }
+
+    /// <summary>Shown by a notification icon's menu; a jump list's entries take theirs from a file, the app's executable.</summary>
+    public Bitmap? Icon
+    {
+        get => _icon;
+        set
+        {
+            _menu.Dispatcher.VerifyAccess();
+            _icon = value;
+        }
+    }
+
+    /// <summary>Shown by the jump list for its tasks; a popup menu of the system shows none.</summary>
+    public string ToolTip
+    {
+        get => _toolTip;
+        set => Set(ref _toolTip, value ?? "");
     }
 
     public bool IsEnabled

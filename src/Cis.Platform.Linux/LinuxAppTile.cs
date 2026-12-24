@@ -55,7 +55,14 @@ internal sealed class LinuxAppTile : IAppTile, IDisposable
     {
         _platform = platform;
         _menu = new LinuxShellMenuTree(platform.Dispatcher);
+        _menu.IconsAreLight = platform.ColorScheme == ColorScheme.Dark;
         _menu.LayoutChanged += OnMenuChanged;
+    }
+
+    /// <summary>The user's appearance changed: the quicklist's icons are drawn for it.</summary>
+    internal void OnColorSchemeChanged(ColorScheme scheme)
+    {
+        if (!_stopped) _menu.IconsAreLight = scheme == ColorScheme.Dark;
     }
 
     /// <summary>The app's entry as the docks name it: its desktop entry's URI.</summary>

@@ -1,3 +1,4 @@
+using Cis.Graphics;
 using Cis.Interop.ObjC;
 
 namespace Cis.Platform.MacOS;
@@ -15,10 +16,16 @@ internal sealed class MacMenuItem : INativeMenuItem
     // Whether the item's NSMenuItem is the platform's own (the Edit or Window menu's), which it doesn't release.
     private readonly bool _shared;
     private string _text = "";
+    private string _subtitle = "";
+    private string _toolTip = "";
+    private Bitmap? _icon;
     private bool _isEnabled = true;
     private bool _isVisible = true;
     private bool _isChecked;
     private MenuShortcut? _shortcut;
+
+    /// <summary>How large the menus show an icon, in points on a side.</summary>
+    private const double IconPoints = 16;
 
     private MacMenuItem(MacPlatform platform, NativeMenuItemKind kind, nint handle, Action? chosen, bool shared)
     {
@@ -73,13 +80,68 @@ internal sealed class MacMenuItem : INativeMenuItem
             _platform.Dispatcher.VerifyAccess();
             if (_text == value) return;
             _text = value;
-            if (Kind is not (NativeMenuItemKind.Command or NativeMenuItemKind.Submenu)) return;
+            if (!HasText) return;
             using var pool = AutoreleasePool.Push();
             Msg.SendVoid(Handle, Sel.Get("setTitle:"), NSString.Create(value));
             // The menu bar shows a menu by its submenu's title.
             if (Submenu is { } submenu) Msg.SendVoid(submenu.Handle, Sel.Get("setTitle:"), NSString.Create(value));
         }
     }
+
+    /// <remarks>AppKit has a place for it from macOS 14.4 on (<c>-[NSMenuItem setSubtitle:]</c>); before, it doesn't show.</remarks>
+    public string Subtitle
+    {
+        get => _subtitle;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _platform.Dispatcher.VerifyAccess();
+            if (_subtitle == value) return;
+            _subtitle = value;
+            if (!HasText || !Msg.SendBool(Handle, Sel.Get("respondsToSelector:"), Sel.Get("setSubtitle:"))) return;
+            using var pool = AutoreleasePool.Push();
+            Msg.SendVoid(Handle, Sel.Get("setSubtitle:"), value.Length > 0 ? NSString.Create(value) : 0);
+        }
+    }
+
+    public Bitmap? Icon
+    {
+        get => _icon;
+        set
+        {
+            _platform.Dispatcher.VerifyAccess();
+            if (ReferenceEquals(_icon, value)) return;
+            _icon = value;
+            if (!HasText) return;
+            using var pool = AutoreleasePool.Push();
+            nint image = 0;
+            if (value is not null)
+            {
+                image = Images.CreateNSImage(value, value.Width / IconPoints);
+                Msg.SendVoid(image, Sel.Get("setTemplate:"), true);
+            }
+            Msg.SendVoid(Handle, Sel.Get("setImage:"), image);
+            if (image != 0) ObjCRuntime.objc_release(image);
+        }
+    }
+
+    public string ToolTip
+    {
+        get => _toolTip;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _platform.Dispatcher.VerifyAccess();
+            if (_toolTip == value) return;
+            _toolTip = value;
+            if (!HasText) return;
+            using var pool = AutoreleasePool.Push();
+            Msg.SendVoid(Handle, Sel.Get("setToolTip:"), value.Length > 0 ? NSString.Create(value) : 0);
+        }
+    }
+
+    /// <summary>Whether it is an entry with a text and what goes with one: a command or a submenu of the app's.</summary>
+    private bool HasText => Kind is NativeMenuItemKind.Command or NativeMenuItemKind.Submenu;
 
     public bool IsEnabled
     {

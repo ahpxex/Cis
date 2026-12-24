@@ -364,7 +364,7 @@ internal sealed unsafe class WinAppTile : IAppTile
             switch (item.Kind)
             {
                 case NativeMenuItemKind.Command:
-                    tasks.Add(new JumpListEntry(item.Text, item.Id));
+                    tasks.Add(new JumpListEntry(item.Text, item.Id, item.ToolTip));
                     break;
                 case NativeMenuItemKind.Separator when tasks.Count > 0 && tasks[^1] is not null:
                     tasks.Add(null);
@@ -385,7 +385,7 @@ internal sealed unsafe class WinAppTile : IAppTile
         foreach (var item in menu.Items)
         {
             if (!item.IsVisible || !item.IsEnabled) continue;
-            if (item.Kind == NativeMenuItemKind.Command) entries.Add(new JumpListEntry(item.Text, item.Id));
+            if (item.Kind == NativeMenuItemKind.Command) entries.Add(new JumpListEntry(item.Text, item.Id, item.ToolTip));
             else if (item.Submenu is WinShellMenu submenu) Collect(submenu, entries);
         }
     }

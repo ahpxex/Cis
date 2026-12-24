@@ -1,3 +1,4 @@
+using Cis.Graphics;
 using Cis.Platform;
 using Cis.Reactive;
 
@@ -109,6 +110,10 @@ internal sealed class MenuBarModel(WindowMenuStyle style) : INativeMenuBar
     internal sealed class Item(NativeMenuItemKind kind, Action? chosen) : INativeMenuItem
     {
         private readonly Signal<string> _text = new("");
+        private readonly Signal<string> _subtitle = new("");
+        private readonly Signal<Bitmap?> _icon = new(null);
+        private readonly Signal<VectorIcon?> _vectorIcon = new(null);
+        private readonly Signal<string> _toolTip = new("");
         private readonly Signal<bool> _enabled = new(true);
         private readonly Signal<bool> _visible = new(true);
         private readonly Signal<bool> _checked = new(false);
@@ -122,6 +127,31 @@ internal sealed class MenuBarModel(WindowMenuStyle style) : INativeMenuBar
         {
             get => _text.Value;
             set => _text.Value = value;
+        }
+
+        public string Subtitle
+        {
+            get => _subtitle.Value;
+            set => _subtitle.Value = value;
+        }
+
+        public Bitmap? Icon
+        {
+            get => _icon.Value;
+            set => _icon.Value = value;
+        }
+
+        /// <summary>The app's icon itself, which the windows draw at their own scale rather than <see cref="Icon"/>'s pixels.</summary>
+        public VectorIcon? VectorIcon
+        {
+            get => _vectorIcon.Value;
+            set => _vectorIcon.Value = value;
+        }
+
+        public string ToolTip
+        {
+            get => _toolTip.Value;
+            set => _toolTip.Value = value;
         }
 
         public bool IsEnabled

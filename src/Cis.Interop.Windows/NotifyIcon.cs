@@ -87,6 +87,54 @@ internal static unsafe partial class NotifyIcon
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial int AppendMenuW(nint menu, uint flags, nuint id, char* text);
 
+    /// <summary>What a menu's entry is (MENUITEMINFOW): here, only its picture is set.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MENUITEMINFOW
+    {
+        public uint cbSize;
+        public uint fMask;
+        public uint fType;
+        public uint fState;
+        public uint wID;
+        public nint hSubMenu;
+        public nint hbmpChecked;
+        public nint hbmpUnchecked;
+        public nuint dwItemData;
+        public char* dwTypeData;
+        public uint cch;
+        public nint hbmpItem;
+    }
+
+    /// <summary>The entry's picture (<c>hbmpItem</c>) is set: a 32-bit bitmap is drawn with its premultiplied alpha.</summary>
+    public const uint MIIM_BITMAP = 0x80;
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int SetMenuItemInfoW(nint menu, uint item, int byPosition, MENUITEMINFOW* info);
+
+    [LibraryImport("user32.dll")]
+    public static partial int GetMenuItemCount(nint menu);
+
+    /// <summary>How a menu looks (MENUINFO): here, only its style is set.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MENUINFO
+    {
+        public uint cbSize;
+        public uint fMask;
+        public uint dwStyle;
+        public uint cyMax;
+        public nint hbrBack;
+        public uint dwContextHelpID;
+        public nuint dwMenuData;
+    }
+
+    public const uint MIM_STYLE = 0x10;
+
+    /// <summary>A check and a picture share their place: an entry shows its check, or else its picture.</summary>
+    public const uint MNS_CHECKORBMP = 0x04000000;
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int SetMenuInfo(nint menu, MENUINFO* info);
+
     public const uint MF_STRING = 0x0;
     public const uint MF_GRAYED = 0x1;
     public const uint MF_CHECKED = 0x8;

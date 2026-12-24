@@ -51,13 +51,22 @@ public static class MenuPage
                         MenuButton(style: ButtonStyle.Borderless, chevron: false, accessibilityLabel: "More actions", toolTip: "More actions",
                             content: () => Icon(Icons.More), menu: () =>
                             {
-                                MenuItem("Duplicate", onClick: () => last.Value = "Duplicated.");
+                                MenuItem("Duplicate", subtitle: "With its comments", onClick: () => last.Value = "Duplicated.");
                                 MenuItem("Rename…", icon: Icons.Edit, onClick: () => last.Value = "Renaming.");
                                 MenuSeparator();
                                 MenuItem("Move to Trash", icon: Icons.Trash, onClick: () => last.Value = "Moved to the trash.");
                             });
                     });
                     Note(() => $"{last.Value} Lines {(wrap.Value ? "wrap" : "don't wrap")}; zoomed to {zoom.Value}%.");
+                });
+            });
+            Example("Second lines", () =>
+            {
+                // A line under an item's text, smaller, for what the choice means; the app's menus outside its windows have them too, on macOS.
+                MenuButton(text: "Share", horizontalAlignment: Alignment.Start, menu: () =>
+                {
+                    MenuItem("Copy Link", icon: Icons.Copy, subtitle: "Anyone with the link can read");
+                    MenuItem("Send a Copy", subtitle: "Changes to it don't come back");
                 });
             });
             Example("A context menu", () =>

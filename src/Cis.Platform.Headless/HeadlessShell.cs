@@ -127,6 +127,9 @@ public sealed class HeadlessMenuItem : INativeMenuItem
     private readonly HeadlessPlatform _platform;
     private readonly Action? _chosen;
     private string _text = "";
+    private string _subtitle = "";
+    private string _toolTip = "";
+    private Bitmap? _icon;
     private bool _isEnabled = true;
     private bool _isVisible = true;
     private bool _isChecked;
@@ -150,6 +153,38 @@ public sealed class HeadlessMenuItem : INativeMenuItem
             ArgumentNullException.ThrowIfNull(value);
             _platform.Dispatcher.VerifyAccess();
             _text = value;
+        }
+    }
+
+    public string Subtitle
+    {
+        get => _subtitle;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _platform.Dispatcher.VerifyAccess();
+            _subtitle = value;
+        }
+    }
+
+    public Bitmap? Icon
+    {
+        get => _icon;
+        set
+        {
+            _platform.Dispatcher.VerifyAccess();
+            _icon = value;
+        }
+    }
+
+    public string ToolTip
+    {
+        get => _toolTip;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _platform.Dispatcher.VerifyAccess();
+            _toolTip = value;
         }
     }
 
@@ -219,7 +254,10 @@ public sealed class HeadlessMenuItem : INativeMenuItem
             _ => $"\"{_text}\"",
         };
         if (_isChecked) text = "✓ " + text;
+        if (_subtitle.Length > 0) text += $" / \"{_subtitle}\"";
         if (_shortcut is { } s) text += $" {s.Modifiers}+{s.Key}";
+        if (_icon is not null) text += " (icon)";
+        if (_toolTip.Length > 0) text += $" (tooltip \"{_toolTip}\")";
         if (!_isEnabled) text += " (disabled)";
         if (!_isVisible) text += " (hidden)";
         return text;

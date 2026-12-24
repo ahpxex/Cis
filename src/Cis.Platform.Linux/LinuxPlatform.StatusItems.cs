@@ -129,6 +129,7 @@ public sealed partial class LinuxPlatform
         if (scheme == _statusIconScheme) return;
         _statusIconScheme = scheme;
         foreach (var item in _statusItems.ToArray()) item.OnColorSchemeChanged(scheme);
+        _appTile?.OnColorSchemeChanged(scheme);
     }
 
     private void StopStatusItems()

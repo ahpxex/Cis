@@ -5,7 +5,7 @@ namespace Cis.UI;
 /// <summary>
 /// Builds the menus a window's menu bar opens (<see cref="WindowMenuBar"/>) from the app's menu bar as the window draws
 /// it (<see cref="MenuBarModel"/>), one for each title or one for all of them (<see cref="BuildMain"/>): each time one
-/// opens, as a menu button's are. What an entry shows (its text, check,
+/// opens, as a menu button's are. What an entry shows (its text, icon, check,
 /// keys, whether it is enabled and shown) follows the app's changes while the menu is open; the entries themselves are
 /// those there when it opened.
 /// </summary>
@@ -163,11 +163,14 @@ internal static class WindowMenus
         }
     }
 
-    /// <summary>An entry for <paramref name="item"/>, showing its text and enabled and shown as it is.</summary>
+    /// <summary>An entry for <paramref name="item"/>, showing its text, subtitle, icon and tooltip, and enabled and shown as it is.</summary>
     private static MenuItem Entry(MenuBarModel.Item item)
     {
         var entry = new MenuItem();
         entry.Bind(() => item.Text, text => entry.Text = text);
+        entry.Bind(() => item.Subtitle, subtitle => entry.Subtitle = subtitle);
+        entry.Bind(() => item.VectorIcon, icon => entry.Icon = icon);
+        entry.Bind(() => item.ToolTip, toolTip => entry.ToolTip = toolTip.Length > 0 ? toolTip : null);
         entry.Bind(() => item.IsEnabled, enabled => entry.IsEnabled = enabled);
         entry.Bind(() => item.IsVisible, shown => entry.IsVisible = shown);
         return entry;

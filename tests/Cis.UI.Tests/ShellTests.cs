@@ -154,6 +154,38 @@ public class ShellTests
     }
 
     [Fact]
+    public void An_entrys_icon_second_line_and_tooltip_are_in_the_systems_menu_and_follow_their_values()
+    {
+        var where = new Signal<string>("Not synced yet");
+        var icon = new Signal<VectorIcon?>(Icons.Check);
+        var tip = new Signal<string>("Fetches what changed");
+        var app = App();
+        app.MenuBar = () => MenuItem("File", submenu: () =>
+        {
+            MenuItem("Sync", icon: icon, subtitle: where, toolTip: tip);
+            MenuItem("Close");
+        });
+        var platform = Launch(app);
+        var bar = platform.MenuBar!;
+        Assert.Equal(
+            """
+            "File"
+              "Sync" / "Not synced yet" (icon) (tooltip "Fetches what changed")
+              "Close"
+
+            """, bar.Menus.Describe());
+        // Sixteen points at a Retina screen's scale, by its coverage.
+        var drawn = bar.Menus.Find("File", "Sync")!.Icon!;
+        Assert.Equal((32, 32), (drawn.Width, drawn.Height));
+
+        where.Value = "Synced at 9:41";
+        icon.Value = null;
+        tip.Value = "";
+        platform.RunPending();
+        Assert.Equal("\"Sync\" / \"Synced at 9:41\"", bar.Menus.Find("File", "Sync")!.ToString());
+    }
+
+    [Fact]
     public void Choosing_a_command_runs_what_it_does_and_one_that_cant_be_chosen_doesnt()
     {
         var log = new List<string>();

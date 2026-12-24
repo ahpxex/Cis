@@ -61,12 +61,13 @@ public static partial class Markup
     }
 
     private static MenuItem NewMenuItem(Prop<string> text, Action? onClick, Prop<VectorIcon?>? icon, KeyGesture? shortcut, Prop<bool>? isChecked,
-        Content? submenu, Prop<Theme>? theme)
+        Content? submenu, Prop<string>? subtitle, Prop<Theme>? theme)
     {
         var item = new MenuItem { Shortcut = shortcut };
         text.Apply(item, static (i, v) => i.Text = v);
         icon?.Apply(item, static (i, v) => i.Icon = v);
         isChecked?.Apply(item, static (i, v) => i.IsChecked = v);
+        subtitle?.Apply(item, static (i, v) => i.Subtitle = v);
         if (onClick is not null) item.Click += onClick;
         if (submenu is not null) item.Submenu = MenuMaker(submenu, Builder.ThemeFor(theme), Builder.Target.Window, Builder.Target.Values);
         return item;
