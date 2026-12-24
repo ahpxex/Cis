@@ -81,7 +81,7 @@ public class GalleryTests
             Assert.Equal("close", replies[^1].Step.Words[0]);
             ui.WaitUntil(() => ui.View.IsClosed);
             var shots = Directory.GetFiles(output, "*.png");
-            Assert.Equal(58, shots.Length);
+            Assert.Equal(replies.Count(static r => r.Step.Words[0] == "screenshot"), shots.Length);
             var (width, height, _) = Png.Decode(File.ReadAllBytes(Path.Combine(output, "gallery-small.png")));
             Assert.Equal((1280, 960), (width, height));
         }
