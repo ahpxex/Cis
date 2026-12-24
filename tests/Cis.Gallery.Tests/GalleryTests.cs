@@ -81,7 +81,7 @@ public class GalleryTests
             Assert.Equal("close", replies[^1].Step.Words[0]);
             ui.WaitUntil(() => ui.View.IsClosed);
             var shots = Directory.GetFiles(output, "*.png");
-            Assert.Equal(58, shots.Length);
+            Assert.Equal(replies.Count(static r => r.Step.Words[0] == "screenshot"), shots.Length);
             var (width, height, _) = Png.Decode(File.ReadAllBytes(Path.Combine(output, "gallery-small.png")));
             Assert.Equal((1280, 960), (width, height));
         }
@@ -681,6 +681,39 @@ public class GalleryTests
         app.State.Dark.Value = false;
         Assert.False(bar.Find("View", "Dark Theme")!.IsChecked);
         app.Windows[0].Close();
+    }
+
+    [Fact]
+    public void The_devices_page_follows_what_is_connected_and_reads_the_one_opened()
+    {
+        var app = new GalleryApp(null);
+        app.State.Page.Value = GalleryPage.Devices;
+        using var ui = AppSession.Launch(app, new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions()) });
+        var hid = ui.Platform.Hid!;
+        Expect(ui.GetByText("No device is connected.")).ToBeVisible();
+        var pad = new HidDevice("pad", 0x1234, 0x5678, "Macro pad") { Usages = [new HidUsage(0xFF00, 1)], MaxInputReport = 4 };
+        ui.Step("the user connects two devices", () =>
+        {
+            hid.Connect(pad);
+            hid.Connect(new HidDevice("keys", 1, 2, "Keyboard") { Usages = [new HidUsage(HidUsage.GenericDesktopPage, 6)] });
+        });
+        Expect(ui.GetByRole(AccessibilityRole.Button, "Open Keyboard")).Not.ToBeEnabled();
+        ui.GetByRole(AccessibilityRole.Button, "Open Macro pad").Click();
+        Expect(ui.GetByText("Listening to Macro pad. No report yet.")).ToBeVisible();
+        Expect(ui.GetByRole(AccessibilityRole.Button, "Close Macro pad")).ToBeVisible();
+        ui.Step("the device sends a report", () => hid.Connections[0].SendFromDevice(2, [0xCA, 0xFE]));
+        Expect(ui.GetByText("Listening to Macro pad. Report 2: CAFE")).ToBeVisible();
+        ui.Step("the user unplugs it", () => hid.Disconnect(pad));
+        Expect(ui.GetByText("The device “Macro pad” is no longer connected.")).ToBeVisible();
+        Expect(ui.GetByText("Macro pad", LabelMatch.Exact)).Not.ToBeVisible();
+
+        // Left open, it is closed with its page.
+        ui.Step("the user connects it again", () => hid.Connect(pad));
+        ui.GetByRole(AccessibilityRole.Button, "Open Macro pad").Click();
+        Expect(ui.GetByText("Listening to Macro pad. No report yet.")).ToBeVisible();
+        app.State.Page.Value = GalleryPage.Label;
+        ui.Frames();
+        Assert.Empty(hid.Connections);
     }
 
     [Fact]
