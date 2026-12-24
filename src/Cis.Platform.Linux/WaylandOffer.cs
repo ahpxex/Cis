@@ -71,10 +71,10 @@ internal abstract class WaylandOffer(WaylandConnection wayland, nint proxy)
         return null;
     }
 
-    /// <summary>The image offered (PNG, else JPEG), decoded off the UI thread; null for none or one that doesn't decode.</summary>
+    /// <summary>The image offered, in the most faithful of the image types offered, decoded off the UI thread; null for none or one that doesn't decode.</summary>
     public async Task<Bitmap?> ReadImageAsync()
     {
-        foreach (var type in (ReadOnlySpan<string>)[ClipboardTypes.Png, ClipboardTypes.Jpeg])
+        foreach (var type in ClipboardTypes.ImageTypes)
         {
             if (!Has(type)) continue;
             if (await ReadAsync(type) is not { } bytes) return null;
