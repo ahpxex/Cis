@@ -202,9 +202,16 @@
     with a system library's name would run as the app (Downloads, for an installer). An app linked to a library of its
     own that it ships beside it (not one it loads itself, which this doesn't touch) sets CisSystemImportsOnly to false;
     it can then have no installer (CisPackages=setup).
+
+    The flag is for the libraries the executable names, not those they pass its calls on to: secur32's functions are
+    sspicli's, ncrypt's are bcrypt's and three of crypt32's are dpapi's, which Windows looks for in the usual order,
+    beside the executable first, as the process starts. So these three are loaded when first called, by when an
+    installer has every library come from the system's folder.
   -->
   <ItemGroup Condition="'$(_CisForWindows)' == 'true' and '$(CisSystemImportsOnly)' != 'false'">
     <LinkerArg Include="/DEPENDENTLOADFLAG:0x800" />
+    <!-- 4199: an app that calls nothing of one of them has nothing to delay. -->
+    <LinkerArg Include="/DELAYLOAD:secur32.dll /DELAYLOAD:ncrypt.dll /DELAYLOAD:crypt32.dll delayimp.lib /IGNORE:4199" />
   </ItemGroup>
 
   <!--
