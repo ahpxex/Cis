@@ -16,6 +16,9 @@ public sealed partial class HeadlessPlatform
     private HeadlessUpdateInstaller? _updates;
     private HeadlessScreenCapture? _screenCapture;
     private HeadlessMedia? _media;
+    private HeadlessNowPlaying? _nowPlaying;
+    private HeadlessSpeech? _speech;
+    private HeadlessGamepads? _gamepads;
 
     /// <summary>The files and folders the app showed in the file manager (<see cref="IPlatform.RevealFile"/>), in order.</summary>
     public IReadOnlyList<string> RevealedFiles => _revealedFiles;
@@ -195,6 +198,42 @@ public sealed partial class HeadlessPlatform
     }
 
     IMedia? IPlatform.Media => Media;
+
+    /// <summary>What the app shows as playing, and the media keys a test presses; null without <see cref="HeadlessOptions.HasNowPlaying"/>.</summary>
+    public HeadlessNowPlaying? NowPlaying
+    {
+        get
+        {
+            if (!Options.HasNowPlaying) return null;
+            lock (_servicesLock) return _nowPlaying ??= new HeadlessNowPlaying(Dispatcher);
+        }
+    }
+
+    INowPlaying? IPlatform.NowPlaying => NowPlaying;
+
+    /// <summary>Speech read at the clock's pace, a word at a time; null without <see cref="HeadlessOptions.HasSpeech"/>.</summary>
+    public HeadlessSpeech? Speech
+    {
+        get
+        {
+            if (!Options.HasSpeech) return null;
+            lock (_servicesLock) return _speech ??= new HeadlessSpeech(this);
+        }
+    }
+
+    ISpeech? IPlatform.Speech => Speech;
+
+    /// <summary>Gamepads the test connects and holds; null without <see cref="HeadlessOptions.HasGamepads"/>.</summary>
+    public HeadlessGamepads? Gamepads
+    {
+        get
+        {
+            if (!Options.HasGamepads) return null;
+            lock (_servicesLock) return _gamepads ??= new HeadlessGamepads(Dispatcher);
+        }
+    }
+
+    IGamepads? IPlatform.Gamepads => Gamepads;
 
     private static void CheckFullPath(string path)
     {

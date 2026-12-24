@@ -42,6 +42,39 @@ public interface IMedia
 
     /// <summary>A recorder of the microphone, not recording yet. Dispose it when done.</summary>
     IAudioRecorder CreateAudioRecorder();
+
+    /// <summary>
+    /// What sound can be played on now (<see cref="IMediaPlayer.AudioOutput"/>, <see cref="OpenAudioOutput"/>), the default
+    /// first; empty without any. Reading them asks nothing.
+    /// </summary>
+    IReadOnlyList<AudioOutputDevice> AudioOutputs { get; }
+
+    /// <summary>One of <see cref="AudioOutputs"/> came or went, or the user chose another default. Raised on the UI thread.</summary>
+    event Action? AudioOutputsChanged;
+
+    /// <summary>
+    /// Opens a stream of sound the app makes, stopped: once started, <paramref name="fill"/> is called for the samples as
+    /// they are needed.
+    /// </summary>
+    /// <param name="format">The samples' format, converted to the device's as needed.</param>
+    /// <param name="fill">Gives the samples, on the system's audio thread.</param>
+    /// <param name="device">Where it plays; null for the default device, whichever that is by then.</param>
+    /// <exception cref="InvalidOperationException">There is no such device, or it can't be opened.</exception>
+    IAudioOutput OpenAudioOutput(AudioFormat format, AudioFill fill, AudioOutputDevice? device = null);
+
+    /// <summary>
+    /// Listens to the system's default microphone, giving <paramref name="heard"/> its samples as they come, until disposed.
+    /// </summary>
+    /// <exception cref="UnauthorizedAccessException">The user hasn't allowed the app the microphone (<see cref="PermissionKind.Microphone"/>).</exception>
+    /// <exception cref="InvalidOperationException">There is no microphone, or it can't be opened.</exception>
+    IAudioInput OpenMicrophone(AudioFormat format, AudioHeard heard);
+
+    /// <summary>
+    /// Starts writing a video into <paramref name="path"/>, an <c>.mp4</c> file, replaced if it exists.
+    /// </summary>
+    /// <exception cref="ArgumentException">The path isn't a full path, or the options aren't valid (<see cref="VideoWriterOptions.Validate"/>).</exception>
+    /// <exception cref="InvalidOperationException">The system can't encode it (it has no H.264 encoder), or the file can't be written.</exception>
+    IVideoWriter CreateVideoWriter(string path, VideoWriterOptions options);
 }
 
 /// <summary>A camera the system has (<see cref="IMedia.Cameras"/>).</summary>

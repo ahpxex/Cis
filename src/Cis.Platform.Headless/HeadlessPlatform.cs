@@ -145,6 +145,28 @@ public sealed record HeadlessOptions
     /// <summary>Whether the system has a microphone to record.</summary>
     public bool HasMicrophone { get; init; } = true;
 
+    /// <summary>What sound can be played on (<see cref="IMedia.AudioOutputs"/>): speakers unless set (<see cref="HeadlessMedia.SetAudioOutputs"/> changes them).</summary>
+    public IReadOnlyList<AudioOutputDevice> AudioOutputs { get; init; } = [new AudioOutputDevice("headless-speakers", "Headless Speakers", IsDefault: true)];
+
+    /// <summary>Whether the system can encode videos (<see cref="IMedia.CreateVideoWriter"/>).</summary>
+    public bool HasVideoEncoder { get; init; } = true;
+
+    /// <summary>Whether the system shows what the app plays and has media controls (<see cref="IPlatform.NowPlaying"/>).</summary>
+    public bool HasNowPlaying { get; init; } = true;
+
+    /// <summary>Whether the system reads text aloud (<see cref="IPlatform.Speech"/>).</summary>
+    public bool HasSpeech { get; init; } = true;
+
+    /// <summary>Whether speech can be had without playing it (<see cref="ISpeech.CanSynthesize"/>).</summary>
+    public bool SynthesizesSpeech { get; init; } = true;
+
+    /// <summary>The voices the system has (<see cref="ISpeech.Voices"/>).</summary>
+    public IReadOnlyList<SpeechVoice> Voices { get; init; } =
+        [new SpeechVoice("headless-en", "Headless", "en-US"), new SpeechVoice("headless-zh", "Headless (Chinese)", "zh-CN")];
+
+    /// <summary>Whether the platform reads gamepads (<see cref="IPlatform.Gamepads"/>); <see cref="HeadlessGamepads.Connect"/> connects one.</summary>
+    public bool HasGamepads { get; init; } = true;
+
     /// <summary>The biometric sensor the user has enrolled in (<see cref="IUserAuthentication.Biometry"/>); none unless set.</summary>
     public Biometry Biometry { get; init; }
 
