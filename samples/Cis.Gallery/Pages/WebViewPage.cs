@@ -53,7 +53,7 @@ public static class WebViewPage
             {
                 Note("The page is HTML of the app's, shown by WebKit on a Mac and by WebView2 on Windows. It gets nothing of the " +
                     "app's by itself: these two talk because the app named the page's origin. Links that want a window of their own open in your browser.");
-                StackPanel(spacing: 10, maxWidth: 460, horizontalAlignment: Alignment.Start, content: () =>
+                StackPanel(spacing: 10, content: () =>
                 {
                     Label(() => page.IsLoading.Value ? "Loading…" : page.Title.Value is { Length: > 0 } title ? title : "No page", fontWeight: 600);
                     WebView(page, height: 200, accessibilityLabel: PageName);
