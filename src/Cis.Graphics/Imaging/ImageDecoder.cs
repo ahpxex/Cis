@@ -21,6 +21,9 @@ public enum ImageFormat
 
     /// <summary>A Windows icon or cursor.</summary>
     Ico,
+
+    /// <summary>SVG: shapes rather than pixels (<see cref="SvgImage"/>).</summary>
+    Svg,
 }
 
 /// <summary>
@@ -29,14 +32,15 @@ public enum ImageFormat
 /// </summary>
 /// <remarks>
 /// <para>
-/// <see cref="Decode"/> gives pixels: one picture, whatever the file (the first frame of an animation).
-/// <see cref="DecodeImage"/> gives what the file is: an <see cref="AnimatedBitmap"/> for one that moves.
+/// <see cref="Decode"/> gives pixels: one picture, whatever the file (the first frame of an animation, an SVG at the
+/// size it says it has). <see cref="DecodeImage"/> gives what the file is: an <see cref="AnimatedBitmap"/> for one that
+/// moves, an <see cref="SvgImage"/> for one made of shapes.
 /// </para>
 /// <para>
 /// Data is untrusted, as each decoder takes it (<see cref="PngDecoder"/>, <see cref="JpegDecoder"/>,
-/// <see cref="GifDecoder"/>, <see cref="WebPDecoder"/>, <see cref="BmpDecoder"/>, <see cref="IcoDecoder"/>): anything
-/// that can't be decoded, including a format not read here, fails with <see cref="InvalidDataException"/>, or false from
-/// the <c>Try</c> methods.
+/// <see cref="GifDecoder"/>, <see cref="WebPDecoder"/>, <see cref="BmpDecoder"/>, <see cref="IcoDecoder"/>,
+/// <see cref="SvgImage"/>): anything that can't be decoded, including a format not read here, fails with
+/// <see cref="InvalidDataException"/>, or false from the <c>Try</c> methods.
 /// </para>
 /// </remarks>
 public static class ImageDecoder
@@ -44,7 +48,7 @@ public static class ImageDecoder
     /// <summary>The default limit on width times height: 32 megapixels, 128 MB decoded.</summary>
     public const int DefaultMaxPixels = 32 << 20;
 
-    /// <summary>Which format <paramref name="data"/> is in, from its first bytes (32 are enough).</summary>
+    /// <summary>Which format <paramref name="data"/> is in, from its first bytes (32 are enough, but for an SVG with a comment before its picture).</summary>
     public static ImageFormat Detect(ReadOnlySpan<byte> data)
     {
         if (data.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A])) return ImageFormat.Png;
@@ -54,6 +58,7 @@ public static class ImageDecoder
         if (WebPDecoder.HasSignature(data)) return ImageFormat.WebP;
         if (BmpDecoder.HasSignature(data)) return ImageFormat.Bmp;
         if (IcoDecoder.HasSignature(data)) return ImageFormat.Ico;
+        if (SvgImage.HasSignature(data)) return ImageFormat.Svg;
         return ImageFormat.Unknown;
     }
 
@@ -69,15 +74,28 @@ public static class ImageDecoder
         ImageFormat.WebP => WebPDecoder.Decode(data, maxPixels),
         ImageFormat.Bmp => BmpDecoder.Decode(data, maxPixels),
         ImageFormat.Ico => IcoDecoder.Decode(data, maxPixels),
-        _ => throw new InvalidDataException("The data is in none of the image formats read here (PNG, JPEG, GIF, WebP, BMP, ICO)."),
+        ImageFormat.Svg => Rasterize(SvgImage.Decode(data), maxPixels),
+        _ => throw new InvalidDataException("The data is in none of the image formats read here (PNG, JPEG, GIF, WebP, BMP, ICO, SVG)."),
     };
 
+    private static Bitmap Rasterize(SvgImage image, int maxPixels)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxPixels);
+        var (width, height) = PixelSize(image.NaturalSize);
+        if ((long)width * height > Math.Min(maxPixels, DefaultMaxPixels)) throw new InvalidDataException($"The SVG is {width} x {height}, more than the {maxPixels} pixels allowed.");
+        return image.Rasterize(width, height);
+    }
+
+    /// <summary>The whole pixels an SVG's size takes.</summary>
+    private static (int Width, int Height) PixelSize(Size size) => (Math.Max(1, (int)MathF.Ceiling(size.Width)), Math.Max(1, (int)MathF.Ceiling(size.Height)));
+
     /// <summary>
-    /// Decodes an image as what it is: an <see cref="AnimatedBitmap"/> if it has more than one frame, else a
-    /// <see cref="Bitmap"/>. Throws as <see cref="Decode"/> does; <paramref name="maxPixels"/> is the limit on one frame.
+    /// Decodes an image as what it is: an <see cref="AnimatedBitmap"/> if it has more than one frame, an
+    /// <see cref="SvgImage"/> if it is made of shapes, else a <see cref="Bitmap"/>. Throws as <see cref="Decode"/> does;
+    /// <paramref name="maxPixels"/> is the limit on one frame, and an SVG has none, as it has no pixels.
     /// </summary>
     public static DrawableImage DecodeImage(ReadOnlySpan<byte> data, int maxPixels = DefaultMaxPixels) =>
-        AnimatedBitmap.Open(data, maxPixels) ?? (DrawableImage)Decode(data, maxPixels);
+        Detect(data) == ImageFormat.Svg ? SvgImage.Decode(data) : AnimatedBitmap.Open(data, maxPixels) ?? (DrawableImage)Decode(data, maxPixels);
 
     /// <summary>Decodes an image to pixels; false if it is in no format read here, malformed, unsupported or larger than <paramref name="maxPixels"/>.</summary>
     public static bool TryDecode(ReadOnlySpan<byte> data, [NotNullWhen(true)] out Bitmap? bitmap, int maxPixels = DefaultMaxPixels)
@@ -130,6 +148,9 @@ public static class ImageDecoder
                 return BmpDecoder.TryReadSize(data, out width, out height);
             case ImageFormat.Ico:
                 return IcoDecoder.TryReadSize(data, out width, out height);
+            case ImageFormat.Svg when SvgImage.TryReadSize(data, out var size):
+                (width, height) = PixelSize(size);
+                return true;
             default:
                 width = height = 0;
                 return false;

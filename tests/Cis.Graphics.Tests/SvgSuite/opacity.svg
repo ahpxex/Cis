@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90">
+  <g opacity=".5"><rect x="10" y="10" width="40" height="40" fill="red"/><rect x="30" y="25" width="40" height="40" fill="blue"/></g>
+  <g fill-opacity=".5" stroke-opacity=".4" stroke="black" stroke-width="8"><rect x="80" y="12" width="30" height="30" fill="lime"/></g>
+  <circle cx="95" cy="66" r="14" fill="orange" stroke="purple" stroke-width="8" opacity=".6"/>
+  <g opacity=".7"><g opacity=".7"><rect x="12" y="62" width="50" height="20" fill="#000"/></g></g>
+</svg>
