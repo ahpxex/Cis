@@ -374,7 +374,7 @@ public class MenuItem : ButtonBase
     private readonly Icon _lead = new() { Size = 14 };
     private readonly Box _leadSlot = new() { Width = 16, Height = 16 };
     private readonly Label _text = new() { MaxLines = 1 };
-    private readonly Label _subtitle;
+    private Label? _subtitle;
     private readonly Label _shortcut;
     private readonly Icon _chevron = new() { Source = Icons.ChevronRight, Size = 12, IsVisible = false };
     private VectorIcon? _icon;
@@ -387,19 +387,14 @@ public class MenuItem : ButtonBase
     {
         // The keys after the text are quieter than it, highlighted or not.
         _shortcut = new Label { MaxLines = 1, IsVisible = false, Style = LabelStyle.Secondary };
-        // What more there is to say, under the text: a little smaller than it, and quieter.
-        _subtitle = new Label { MaxLines = 1, IsVisible = false, Style = LabelStyle.Secondary };
-        var texts = new StackPanel();
-        texts.Add(_text);
-        texts.Add(_subtitle);
         _leadSlot.Add(_lead);
         _lead.HorizontalAlignment = Alignment.Center;
         _lead.VerticalAlignment = Alignment.Center;
         _row.Add(_leadSlot);
-        _row.Add(texts);
+        _row.Add(_text);
         _row.Add(_shortcut);
         _row.Add(_chevron);
-        _row.SetGrow(texts, 1);
+        _row.SetGrow(_text, 1);
         _row.SetShrink(_shortcut, 0);
         _row.SetShrink(_leadSlot, 0);
         Content = _row;
@@ -445,16 +440,29 @@ public class MenuItem : ButtonBase
     /// </summary>
     public string Subtitle
     {
-        get => _subtitle.Text;
+        get => _subtitle?.Text ?? "";
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            if (_subtitle.Text == value) return;
-            _subtitle.Text = value;
-            _subtitle.IsVisible = value.Length > 0;
+            if (Subtitle == value) return;
+            var subtitle = _subtitle ??= AddSubtitle();
+            subtitle.Text = value;
+            subtitle.IsVisible = value.Length > 0;
             NotifyAccessibilityChanged(AccessibilityChanges.Label);
             Menu?.OnEntryChanged(this);
         }
+    }
+
+    /// <summary>The line under the text, quieter than it, made with the first subtitle: most items never have one.</summary>
+    private Label AddSubtitle()
+    {
+        var subtitle = new Label { MaxLines = 1, Style = LabelStyle.Secondary };
+        var place = _row.Children.IndexOf(_text);
+        _row.RemoveAt(place);
+        var lines = new StackPanel { _text, subtitle };
+        _row.Insert(place, lines);
+        _row.SetGrow(lines, 1);
+        return subtitle;
     }
 
     /// <summary>
