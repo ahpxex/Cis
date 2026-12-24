@@ -42,6 +42,27 @@ internal sealed partial class WindowScript
         Check(_systemEvents.SequenceEqual([SystemEvent.ScreensSlept, SystemEvent.ScreensWoke]),
             $"the screens going off and coming on are told, once each (dimmed is still on): {string.Join(", ", _systemEvents)}");
 
+        // The battery saver (until Windows 11 24H2) and the energy saver (since): saving power while either is on.
+        _systemEvents.Clear();
+        var saving = platform.IsLowPowerMode;
+        if (saving)
+        {
+            _notChecked.Add("the energy saver coming on, as it is on");
+        }
+        else
+        {
+            PowerSetting(hidden, GUID_POWER_SAVING_STATUS, 1);
+            var saves = platform.IsLowPowerMode;
+            PowerSetting(hidden, GUID_ENERGY_SAVER_STATUS, 2);
+            PowerSetting(hidden, GUID_POWER_SAVING_STATUS, 0);
+            saves &= platform.IsLowPowerMode;
+            PowerSetting(hidden, GUID_ENERGY_SAVER_STATUS, 0);
+            Check(saves && !platform.IsLowPowerMode && _systemEvents.SequenceEqual([SystemEvent.LowPowerModeChanged, SystemEvent.LowPowerModeChanged]),
+                $"saving power is told as it starts and ends, once each: {string.Join(", ", _systemEvents)}");
+        }
+        Check(platform.IdleTime is { } idle && idle >= TimeSpan.Zero, $"how long since the last input is known: {platform.IdleTime}");
+        Check(platform.PreferredLanguages is { Count: > 0 } languages && languages.All(language => language.Length >= 2), $"the user's languages are known: {string.Join(", ", platform.PreferredLanguages)}");
+
         var refused = false;
         try
         {
@@ -78,9 +99,12 @@ internal sealed partial class WindowScript
     }
 
     /// <summary>Sends the hidden window what Windows sends as the console's screens change: 0 off, 1 on, 2 dimmed.</summary>
-    private static unsafe void DisplayState(nint hidden, uint state)
+    private static void DisplayState(nint hidden, uint state) => PowerSetting(hidden, GUID_CONSOLE_DISPLAY_STATE, state);
+
+    /// <summary>Sends the hidden window what Windows sends as a power setting it is registered for changes.</summary>
+    private static unsafe void PowerSetting(nint hidden, Guid which, uint value)
     {
-        var setting = new POWERBROADCAST_SETTING { PowerSetting = GUID_CONSOLE_DISPLAY_STATE, DataLength = sizeof(uint), Data = state };
+        var setting = new POWERBROADCAST_SETTING { PowerSetting = which, DataLength = sizeof(uint), Data = value };
         _ = SendMessageW(hidden, WM_POWERBROADCAST, PBT_POWERSETTINGCHANGE, (nint)(&setting));
     }
 

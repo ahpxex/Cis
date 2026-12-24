@@ -66,7 +66,7 @@ public sealed class SessionPowerTests : IDisposable
         await using var session = await ShellSession.StartAsync(_sessionBus, _systemBus);
         await session.LaunchAsync();
         var first = await login.Inhibitors.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().Within();
-        Assert.Equal(("sleep", "delay"), (first.What, first.Mode));
+        Assert.Equal(("sleep:shutdown", "delay"), (first.What, first.Mode));
         Assert.True(session.Platform.HoldsSleepDelay);
 
         login.PrepareForSleep(true);
@@ -82,6 +82,28 @@ public sealed class SessionPowerTests : IDisposable
 
         await session.StopAsync();
         await second.Released.Within();
+    }
+
+    [Fact]
+    public async Task Shutting_down_is_told_with_time_held_for_the_app_and_calling_it_off_takes_the_hold_again()
+    {
+        _systemBus.Require();
+        await using var login = await Login.StartAsync(_systemBus, locked: false);
+        await using var session = await ShellSession.StartAsync(_sessionBus, _systemBus);
+        await session.LaunchAsync();
+        var first = await login.Inhibitors.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().Within();
+
+        login.PrepareForShutdown(true);
+        await first.Released.Within();
+        Assert.Equal([SystemEvent.SessionEnding], Events(session));
+
+        login.PrepareForShutdown(false);
+        _ = await login.Inhibitors.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().Within();
+        await BusChecks.Until(() => session.Platform.HoldsSleepDelay, "the hold to be taken again");
+        // A later shutdown is told anew.
+        login.PrepareForShutdown(true);
+        await BusChecks.Until(() => Events(session).Count == 2, "the second shutdown to be told");
+        Assert.Equal([SystemEvent.SessionEnding, SystemEvent.SessionEnding], Events(session));
     }
 
     [Fact]
@@ -148,7 +170,7 @@ public sealed class SessionPowerTests : IDisposable
                     new("GetSessionByPID", [new("pid", "u")], [new("session", "o")]),
                     new("Inhibit", [new("what", "s"), new("who", "s"), new("why", "s"), new("mode", "s")], [new("fd", "h")]),
                 ],
-                signals: [new("PrepareForSleep", [new("start", "b")])]), login.HandleManager);
+                signals: [new("PrepareForSleep", [new("start", "b")]), new("PrepareForShutdown", [new("start", "b")])]), login.HandleManager);
             login._objects.Add(connection.RegisterObject("/org/freedesktop/login1", DBusObject.Of(manager)));
             login._objects.Add(connection.RegisterObject(SessionPath, DBusObject.Of(session)));
             Assert.Equal(DBusRequestNameReply.PrimaryOwner, await connection.RequestNameAsync("org.freedesktop.login1").Within());
@@ -207,9 +229,13 @@ public sealed class SessionPowerTests : IDisposable
             Connection.EmitPropertiesChanged(SessionPath, "org.freedesktop.login1.Session", [.. changes.Select(c => new KeyValuePair<string, DBusValue>(c.Name, c.Value))]);
         }
 
-        public void PrepareForSleep(bool start)
+        public void PrepareForSleep(bool start) => Prepare("PrepareForSleep", start);
+
+        public void PrepareForShutdown(bool start) => Prepare("PrepareForShutdown", start);
+
+        private void Prepare(string member, bool start)
         {
-            var signal = DBusMessageWriter.Signal("/org/freedesktop/login1", "org.freedesktop.login1.Manager", "PrepareForSleep", "b");
+            var signal = DBusMessageWriter.Signal("/org/freedesktop/login1", "org.freedesktop.login1.Manager", member, "b");
             signal.WriteBoolean(start);
             Connection.Send(signal);
         }
