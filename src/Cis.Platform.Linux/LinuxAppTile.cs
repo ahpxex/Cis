@@ -98,6 +98,18 @@ internal sealed class LinuxAppTile : IAppTile, IDisposable
         }
     }
 
+    /// <inheritdoc/>
+    /// <remarks>Kept and not shown: the docks' protocol has an amount alone.</remarks>
+    public TileProgressState ProgressState
+    {
+        get;
+        set
+        {
+            _platform.Dispatcher.VerifyAccess();
+            field = value;
+        }
+    }
+
     public INativeMenu Menu => _menu.Root;
 
     internal LinuxShellMenuTree MenuTree => _menu;

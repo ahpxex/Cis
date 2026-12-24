@@ -96,6 +96,9 @@ public partial class HeadlessTests
         tile.Progress = -1;
         Assert.Equal(0, tile.Progress);
         Assert.Throws<ArgumentException>(() => tile.Progress = double.NaN);
+        Assert.Equal(TileProgressState.Normal, tile.ProgressState);
+        tile.ProgressState = TileProgressState.Error;
+        Assert.Equal(TileProgressState.Error, tile.ProgressState);
         tile.Progress = null;
         Assert.Null(tile.Progress);
 

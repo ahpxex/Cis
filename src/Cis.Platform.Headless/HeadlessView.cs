@@ -777,6 +777,31 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         return true;
     }
 
+    /// <summary>The buttons under the window's preview (<see cref="TrySetThumbnailButtons"/>); press one with <see cref="PressThumbnailButton"/>.</summary>
+    public IReadOnlyList<ThumbnailButton> ThumbnailButtons { get; private set; } = [];
+
+    /// <inheritdoc/>
+    /// <remarks>Kept on a multi-view platform, as Windows shows them, unless <see cref="HeadlessOptions.SupportsThumbnailButtons"/> says otherwise.</remarks>
+    public bool TrySetThumbnailButtons(IReadOnlyList<ThumbnailButton> buttons)
+    {
+        ThrowIfClosed();
+        ArgumentNullException.ThrowIfNull(buttons);
+        if (buttons.Count > ThumbnailButton.Most) throw new ArgumentException($"A window shows {ThumbnailButton.Most} thumbnail buttons at most.", nameof(buttons));
+        if (!_platform.SupportsMultipleViews || !_platform.Options.SupportsThumbnailButtons) return false;
+        ThumbnailButtons = [.. buttons];
+        return true;
+    }
+
+    /// <summary>Presses the button <paramref name="toolTip"/> names, as the user would; false when there is none, or it is disabled.</summary>
+    public bool PressThumbnailButton(string toolTip)
+    {
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        if (ThumbnailButtons.FirstOrDefault(button => button.ToolTip == toolTip) is not { IsEnabled: true } found) return false;
+        found.Pressed();
+        return true;
+    }
+
     /// <summary>The window's tab group (<see cref="ViewOptions.TabGroup"/>), recorded: the headless platform has no tabs.</summary>
     public string? TabGroup { get; }
 

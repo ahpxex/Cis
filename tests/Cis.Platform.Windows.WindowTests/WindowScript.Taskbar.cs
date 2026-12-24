@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using Cis.Graphics;
 using static Cis.Interop.Windows.User32;
 
 namespace Cis.Platform.Windows.WindowTests;
@@ -46,6 +47,30 @@ internal sealed partial class WindowScript
         Check(platform.TaskbarButtons.Contains(Hwnd) && tile.ButtonUpdates == updates + 1,
             $"a button made anew shows them again: {tile.ButtonUpdates - updates} updates");
         if (button) Check(tile.LastFailure is null, $"the taskbar took them again: {tile.LastFailure}");
+        foreach (var state in (TileProgressState[])[TileProgressState.Paused, TileProgressState.Error, TileProgressState.Indeterminate, TileProgressState.Normal])
+        {
+            updates = tile.ButtonUpdates;
+            tile.ProgressState = state;
+            if (button) Check(tile.ButtonUpdates == updates + 1 && tile.LastFailure is null, $"the taskbar takes {state}: {tile.LastFailure}");
+        }
+
+        // The buttons under the window's preview: added, changed, pressed as the taskbar says so, and added again to a button made anew.
+        var view = (WinView)_view!;
+        var pressed = new List<string>();
+        ThumbnailButton Thumbnail(string name, bool enabled = true) => new(Bitmap.Create(32, 32, 0, static (pixels, _) => pixels.Fill(255)), name, () => pressed.Add(name)) { IsEnabled = enabled };
+        Check(view.TrySetThumbnailButtons([Thumbnail("Previous", enabled: false), Thumbnail("Play")]), "Windows shows thumbnail buttons");
+        if (button) Check(view.ThumbnailButtonUpdates == 1 && tile.LastFailure is null, $"the taskbar took them: {tile.LastFailure}");
+        void Press(int id) => _ = SendMessageW(Hwnd, WM_COMMAND, (nuint)((Interop.Windows.Taskbar.THBN_CLICKED << 16) | (uint)id), 0);
+        Press(0);
+        Press(1);
+        Press(2);
+        Check(pressed is ["Play"], $"a press reaches the app, not one of a disabled or missing button: {string.Join(", ", pressed)}");
+        _ = view.TrySetThumbnailButtons([Thumbnail("Previous"), Thumbnail("Pause"), Thumbnail("Next")]);
+        if (button) Check(view.ThumbnailButtonUpdates == 2 && tile.LastFailure is null, $"and took more of them: {tile.LastFailure}");
+        Press(2);
+        Check(pressed is ["Play", "Next"], $"the new ones are pressed: {string.Join(", ", pressed)}");
+        _ = view.TrySetThumbnailButtons([]);
+
         tile.Progress = 2;
         Check(tile.Progress == 1, $"progress past the end is the end: {tile.Progress}");
         tile.Progress = -1;

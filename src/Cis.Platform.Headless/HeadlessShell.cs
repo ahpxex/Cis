@@ -297,6 +297,7 @@ public sealed class HeadlessAppTile : IAppTile
     private readonly List<AttentionRequest> _attention = [];
     private string? _badge;
     private double? _progress;
+    private TileProgressState _progressState;
 
     internal HeadlessAppTile(HeadlessPlatform platform)
     {
@@ -322,6 +323,16 @@ public sealed class HeadlessAppTile : IAppTile
             _platform.Dispatcher.VerifyAccess();
             if (value is { } v && double.IsNaN(v)) throw new ArgumentException("Progress is a number from 0 to 1, or null for none.", nameof(value));
             _progress = value is { } p ? Math.Clamp(p, 0, 1) : null;
+        }
+    }
+
+    public TileProgressState ProgressState
+    {
+        get => _progressState;
+        set
+        {
+            _platform.Dispatcher.VerifyAccess();
+            _progressState = value;
         }
     }
 

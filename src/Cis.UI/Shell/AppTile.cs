@@ -60,6 +60,22 @@ public sealed class AppTile
     }
 
     /// <summary>
+    /// How the <see cref="Progress"/> shows: going on (the default), paused (yellow) or stopped on an error (red), or a task
+    /// nobody knows the end of, which shows without a <see cref="Progress"/> too. Linux docks show the amount alone.
+    /// </summary>
+    public Prop<TileProgressState> ProgressState
+    {
+        get => _progressState;
+        set
+        {
+            _progressState = value;
+            ApplyProgress();
+        }
+    }
+
+    private Prop<TileProgressState> _progressState;
+
+    /// <summary>
     /// The block that builds the app's commands in the menu of its icon (its <c>MenuItem</c>s and
     /// <c>MenuSeparator</c>s; on macOS, above the Dock's own Options, Hide and Quit); null for none. Built once and
     /// kept up to date as its signals change, as the menu bar is.
@@ -127,6 +143,7 @@ public sealed class AppTile
         if (_tile is not { } tile) return;
         _progressOwner = new Owner();
         _progress.Apply(_progressOwner, value => tile.Progress = value);
+        _progressState.Apply(_progressOwner, value => tile.ProgressState = value);
     }
 
     private void BuildMenu()

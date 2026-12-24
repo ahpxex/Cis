@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using static Cis.Interop.Windows.Taskbar;
 
 namespace Cis.Interop.Windows;
 
@@ -22,6 +23,14 @@ internal unsafe struct ITaskbarList3
     /// <summary>Whether the button shows a progress bar, and how (<c>TBPF_</c> of <see cref="Taskbar"/>).</summary>
     public int SetProgressState(nint hwnd, int flags) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<ITaskbarList3*, nint, int, int>)Com.Slot(ref this, 10))(Com.This(ref this), hwnd, flags);
+
+    /// <summary>Adds the buttons under the window's preview: once for a window, <paramref name="count"/> of them, 7 at most.</summary>
+    public int ThumbBarAddButtons(nint hwnd, uint count, THUMBBUTTON* buttons) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ITaskbarList3*, nint, uint, THUMBBUTTON*, int>)Com.Slot(ref this, 15))(Com.This(ref this), hwnd, count, buttons);
+
+    /// <summary>Changes the buttons added, each found by its id.</summary>
+    public int ThumbBarUpdateButtons(nint hwnd, uint count, THUMBBUTTON* buttons) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ITaskbarList3*, nint, uint, THUMBBUTTON*, int>)Com.Slot(ref this, 16))(Com.This(ref this), hwnd, count, buttons);
 
     /// <summary>
     /// Puts <paramref name="icon"/> over a corner of the button (0 takes it off), described for the screen reader by
@@ -129,8 +138,40 @@ internal static unsafe partial class Taskbar
     /// <summary>No progress bar (<c>TBPF_NOPROGRESS</c>).</summary>
     public const int TBPF_NOPROGRESS = 0;
 
+    /// <summary>A bar moving along without an amount (<c>TBPF_INDETERMINATE</c>).</summary>
+    public const int TBPF_INDETERMINATE = 1;
+
     /// <summary>A progress bar of the value set (<c>TBPF_NORMAL</c>).</summary>
     public const int TBPF_NORMAL = 2;
+
+    /// <summary>The bar of the value set, red (<c>TBPF_ERROR</c>).</summary>
+    public const int TBPF_ERROR = 4;
+
+    /// <summary>The bar of the value set, yellow (<c>TBPF_PAUSED</c>).</summary>
+    public const int TBPF_PAUSED = 8;
+
+    /// <summary>A button of a window's thumbnail toolbar (<c>THUMBBUTTON</c>).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe struct THUMBBUTTON
+    {
+        public const int TipLength = 260;
+
+        public uint dwMask;
+        public uint iId;
+        public uint iBitmap;
+        public nint hIcon;
+        public fixed char szTip[TipLength];
+        public uint dwFlags;
+    }
+
+    /// <summary>Which of a <see cref="THUMBBUTTON"/>'s fields say something: its icon, its tooltip, its flags.</summary>
+    public const uint THB_ICON = 2, THB_TOOLTIP = 4, THB_FLAGS = 8;
+
+    /// <summary>A <see cref="THUMBBUTTON"/>'s flags: whether it can be pressed, puts the preview away, or isn't there.</summary>
+    public const uint THBF_ENABLED = 0, THBF_DISABLED = 1, THBF_DISMISSONCLICK = 2, THBF_HIDDEN = 8;
+
+    /// <summary>In the high word of a <c>WM_COMMAND</c>: the button whose id the low word has was pressed.</summary>
+    public const uint THBN_CLICKED = 0x1800;
 
     /// <summary>A property's key: its set and its id within it.</summary>
     [StructLayout(LayoutKind.Sequential)]

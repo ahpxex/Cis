@@ -200,6 +200,9 @@ public sealed record HeadlessOptions
     /// </summary>
     public Rect MainScreen { get; init; } = new(0, 0, 1440, 900);
 
+    /// <summary>Whether windows have buttons under their previews (<see cref="IPlatformView.TrySetThumbnailButtons"/>), as on Windows.</summary>
+    public bool SupportsThumbnailButtons { get; init; } = true;
+
     /// <summary>
     /// The screens the platform reports (<see cref="IPlatform.Screens"/>), the main one first, with its bounds
     /// <see cref="MainScreen"/>; <see cref="HeadlessPlatform.SetScreens"/> changes them. Null: one screen,

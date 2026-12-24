@@ -335,6 +335,29 @@ public partial class Window : IViewHandler
     private bool _documentEdited;
 
     /// <summary>
+    /// The buttons under the preview the system shows of the window from its icon, seven at most: on Windows, the thumbnail
+    /// toolbar of its taskbar button (a player's Previous, Play and Next). Only there: what they do should be in the window
+    /// as well. None at first; setting them, open or not, replaces those before, so an app whose buttons change sets them
+    /// from an effect.
+    /// </summary>
+    /// <exception cref="ArgumentException">There are more than seven (<see cref="Cis.Platform.ThumbnailButton.Most"/>).</exception>
+    public IReadOnlyList<ThumbnailButton> ThumbnailButtons
+    {
+        get => _thumbnailButtons;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (value.Count > Cis.Platform.ThumbnailButton.Most) throw new ArgumentException($"A window has {Cis.Platform.ThumbnailButton.Most} thumbnail buttons at most.", nameof(value));
+            _thumbnailButtons = [.. value];
+            ShowThumbnailButtons();
+        }
+    }
+
+    private IReadOnlyList<ThumbnailButton> _thumbnailButtons = [];
+
+    private void ShowThumbnailButtons() => _ = _view?.TrySetThumbnailButtons([.. _thumbnailButtons.Select(button => button.ToPlatform())]);
+
+    /// <summary>
     /// The group of windows the window may be shown as a tab of (<see cref="ViewOptions.TabGroup"/>): on macOS, windows of
     /// one group can be merged into one window with a tab each. Null, as at first, for a window never shown as a tab.
     /// Given to the platform when the window opens.
@@ -821,6 +844,7 @@ public partial class Window : IViewHandler
         _cursorView = _view;
         if (_representedFile is not null) _ = _view.TrySetRepresentedFile(_representedFile);
         if (_documentEdited) _ = _view.TrySetDocumentEdited(true);
+        if (_thumbnailButtons.Count > 0) ShowThumbnailButtons();
         _metrics = _view.Metrics;
         _placement.Value = _view.Placement;
         _menuBarApplication.Value = MayShowMenuBar ? application : null;

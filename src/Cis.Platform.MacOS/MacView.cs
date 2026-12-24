@@ -836,6 +836,13 @@ internal sealed partial class MacView : IPlatformView
         return true;
     }
 
+    public bool TrySetThumbnailButtons(IReadOnlyList<ThumbnailButton> buttons)
+    {
+        ArgumentNullException.ThrowIfNull(buttons);
+        return buttons.Count > ThumbnailButton.Most
+            ? throw new ArgumentException($"A window shows {ThumbnailButton.Most} thumbnail buttons at most.", nameof(buttons)) : false;
+    }
+
     /// <summary>The window's file (<see cref="TrySetRepresentedFile"/>), for the end-to-end tests.</summary>
     internal string? RepresentedFile
     {

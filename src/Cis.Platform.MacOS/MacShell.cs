@@ -56,6 +56,21 @@ internal sealed unsafe class MacAppTile : IAppTile
         }
     }
 
+    public TileProgressState ProgressState
+    {
+        get => _progressState;
+        set
+        {
+            _platform.Dispatcher.VerifyAccess();
+            if (_progressState == value) return;
+            _progressState = value;
+            _drawnPixels = -1;
+            ShowProgress();
+        }
+    }
+
+    private TileProgressState _progressState;
+
     public MacMenu Menu { get; }
 
     INativeMenu IAppTile.Menu => Menu;
@@ -87,7 +102,7 @@ internal sealed unsafe class MacAppTile : IAppTile
     /// <summary>The app's icon changed (<see cref="MacPlatform.SetApplicationIcon"/>): a progress picture is drawn again over it.</summary>
     public void OnIconChanged()
     {
-        if (_progress is null) return;
+        if (_progress is null && _progressState != TileProgressState.Indeterminate) return;
         // The bar is as wide as it was, the icon under it isn't.
         _drawnPixels = -1;
         ShowProgress();
@@ -95,7 +110,8 @@ internal sealed unsafe class MacAppTile : IAppTile
 
     /// <summary>
     /// Shows the progress as the tile's content: the app's icon as the Dock draws it, with a rounded bar over its foot,
-    /// dark under the part to go and white over the part done; none puts the icon back. The picture is drawn again only
+    /// dark under the part to go and white over the part done (yellow while paused, red on an error), or three short
+    /// pieces along it for a task nobody knows the end of; none puts the icon back. The picture is drawn again only
     /// when the filled part's width changes by a pixel of the main screen, so progress told at every piece of a download
     /// draws the Dock icon as often as it looks different.
     /// </summary>
@@ -103,8 +119,10 @@ internal sealed unsafe class MacAppTile : IAppTile
     {
         using var pool = AutoreleasePool.Push();
         var tile = DockTile;
-        if (_progress is not { } progress)
+        var indeterminate = _progressState == TileProgressState.Indeterminate;
+        if (_progress is null && !indeterminate)
         {
+            if (_progressView == 0) return;
             Msg.SendVoid(tile, Sel.Get("setContentView:"), 0);
             Msg.SendVoid(tile, Sel.Get("display"));
             if (_progressView != 0) _platform.ReleaseLater(_progressView);
@@ -116,7 +134,8 @@ internal sealed unsafe class MacAppTile : IAppTile
         var height = size.Height * 0.12;
         var track = new CGRect(size.Width * 0.1, size.Height * 0.08, size.Width * 0.8, height);
         var inset = height * 0.18;
-        var inner = new CGRect(track.X + inset, track.Y + inset, (track.Width - (2 * inset)) * progress, height - (2 * inset));
+        var full = track.Width - (2 * inset);
+        var inner = new CGRect(track.X + inset, track.Y + inset, indeterminate ? full : full * _progress!.Value, height - (2 * inset));
         var screen = Msg.Send(ObjCRuntime.GetClass("NSScreen"), Sel.Get("mainScreen"));
         var scale = screen == 0 ? 1 : Msg.SendDouble(screen, Sel.Get("backingScaleFactor"));
         var pixels = (long)Math.Round(inner.Width * scale);
@@ -131,8 +150,21 @@ internal sealed unsafe class MacAppTile : IAppTile
             // NSCompositingOperationSourceOver.
             ((delegate* unmanaged<nint, nint, CGRect, CGRect, nuint, double, void>)Msg.Handle)(icon, Sel.Get("drawInRect:fromRect:operation:fraction:"),
                 new CGRect(0, 0, size.Width, size.Height), default, 2, 1.0);
-            Fill(track, height / 2, 0, 0.6);
-            if (inner.Width > 0) Fill(inner, inner.Height / 2, 1, 1);
+            Fill(track, height / 2, Gray(0, 0.6));
+            if (indeterminate)
+            {
+                var piece = full / 5;
+                for (var i = 0; i < 3; i++) Fill(new CGRect(inner.X + (2 * i * piece), inner.Y, piece, inner.Height), inner.Height / 2, Gray(1, 1));
+            }
+            else if (inner.Width > 0)
+            {
+                Fill(inner, inner.Height / 2, _progressState switch
+                {
+                    TileProgressState.Paused => Msg.Send(ObjCRuntime.GetClass("NSColor"), Sel.Get("systemYellowColor")),
+                    TileProgressState.Error => Msg.Send(ObjCRuntime.GetClass("NSColor"), Sel.Get("systemRedColor")),
+                    _ => Gray(1, 1),
+                });
+            }
         }
         finally
         {
@@ -151,11 +183,12 @@ internal sealed unsafe class MacAppTile : IAppTile
         Msg.SendVoid(tile, Sel.Get("display"));
     }
 
-    /// <summary>Fills a rounded rectangle in the image being drawn, in a gray of <paramref name="white"/> at <paramref name="alpha"/>.</summary>
-    private static void Fill(CGRect rect, double radius, double white, double alpha)
+    private static nint Gray(double white, double alpha) =>
+        ((delegate* unmanaged<nint, nint, double, double, nint>)Msg.Handle)(ObjCRuntime.GetClass("NSColor"), Sel.Get("colorWithWhite:alpha:"), white, alpha);
+
+    /// <summary>Fills a rounded rectangle in the image being drawn, in <paramref name="color"/> (an <c>NSColor</c>).</summary>
+    private static void Fill(CGRect rect, double radius, nint color)
     {
-        var color = ((delegate* unmanaged<nint, nint, double, double, nint>)Msg.Handle)(ObjCRuntime.GetClass("NSColor"), Sel.Get("colorWithWhite:alpha:"),
-            white, alpha);
         Msg.SendVoid(color, Sel.Get("setFill"));
         var path = ((delegate* unmanaged<nint, nint, CGRect, double, double, nint>)Msg.Handle)(ObjCRuntime.GetClass("NSBezierPath"),
             Sel.Get("bezierPathWithRoundedRect:xRadius:yRadius:"), rect, radius, radius);

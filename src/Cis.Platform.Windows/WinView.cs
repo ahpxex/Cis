@@ -805,6 +805,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         if (message == WinPlatform.TaskbarButtonCreatedMessage && message != 0)
         {
             _platform.OnTaskbarButtonCreated(hwnd);
+            OnTaskbarButtonForThumbnail();
             return 0;
         }
         switch (message)
@@ -889,6 +890,9 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
                 return 1;
             case WM_CLOSE:
                 if (AskToClose()) Destroy();
+                return 0;
+            case WM_COMMAND when (wParam >> 16 & 0xFFFF) == Taskbar.THBN_CLICKED:
+                OnThumbnailButton((int)(wParam & 0xFFFF));
                 return 0;
             case WM_DESTROY:
                 OnDestroying();

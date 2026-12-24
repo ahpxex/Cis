@@ -323,6 +323,14 @@ public interface IPlatformView : IDisposable
     bool TrySetDocumentEdited(bool edited);
 
     /// <summary>
+    /// The buttons under the preview the system shows of the window from its icon, <see cref="ThumbnailButton.Most"/> at
+    /// most, in place of those before: on Windows, the thumbnail toolbar of its taskbar button. None at first.
+    /// </summary>
+    /// <returns>False where windows have no such preview (only Windows has).</returns>
+    /// <exception cref="ArgumentException">There are more than <see cref="ThumbnailButton.Most"/>.</exception>
+    bool TrySetThumbnailButtons(IReadOnlyList<ThumbnailButton> buttons);
+
+    /// <summary>
     /// Shows <paramref name="view"/> as a tab of this desktop window, after this window's own tab, chosen; both must be of
     /// the same <see cref="ViewOptions.TabGroup"/>. Each view stays a view of its own: choosing a tab makes its window the
     /// active one, the others hidden behind it (their handlers told, as for a covered window).

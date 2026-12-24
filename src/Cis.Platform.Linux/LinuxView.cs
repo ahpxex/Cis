@@ -785,6 +785,13 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
 
     public bool TrySetDocumentEdited(bool edited) => false;
 
+    public bool TrySetThumbnailButtons(IReadOnlyList<ThumbnailButton> buttons)
+    {
+        ArgumentNullException.ThrowIfNull(buttons);
+        return buttons.Count > ThumbnailButton.Most
+            ? throw new ArgumentException($"A window shows {ThumbnailButton.Most} thumbnail buttons at most.", nameof(buttons)) : false;
+    }
+
     public bool TryAddTab(IPlatformView view) => false;
 
     public void SetCursor(PointerCursor cursor)

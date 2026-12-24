@@ -81,5 +81,6 @@ public sealed partial class WinPlatform
     private void OnTaskbarThemeChanged()
     {
         foreach (var item in _statusItems.Values.ToArray()) item.OnTaskbarThemeChanged();
+        foreach (var view in _views.ToArray()) view.OnTaskbarThemeChanged();
     }
 }

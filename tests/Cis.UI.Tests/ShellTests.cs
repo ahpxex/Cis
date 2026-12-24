@@ -354,10 +354,12 @@ public class ShellTests
     {
         var count = new Signal<int>(2);
         var progress = new Signal<double?>(null);
+        var failed = new Signal<bool>(false);
         var chosen = 0;
         var app = App();
         app.Tile.Badge = new Computed<string?>(() => count.Value > 0 ? count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
         app.Tile.Progress = progress;
+        app.Tile.ProgressState = new Computed<TileProgressState>(() => failed.Value ? TileProgressState.Error : TileProgressState.Normal);
         app.Tile.Menu = () =>
         {
             MenuItem("New Reminder", onClick: () => chosen++);
@@ -379,6 +381,9 @@ public class ShellTests
         Assert.Equal("\"New Reminder\"\n", tile.Menu.Describe());
         progress.Value = 1.5;
         Assert.Equal(1, tile.Progress);
+        Assert.Equal(TileProgressState.Normal, tile.ProgressState);
+        failed.Value = true;
+        Assert.Equal(TileProgressState.Error, tile.ProgressState);
         tile.Menu.Find("New Reminder")!.Choose();
         Assert.Equal(1, chosen);
 
@@ -408,6 +413,30 @@ public class ShellTests
         Assert.Equal([AttentionRequest.Informational], platform.AppTile.AttentionRequests);
         informational.Dispose();
         Assert.Empty(platform.AppTile.AttentionRequests);
+    }
+
+    [Fact]
+    public void A_windows_thumbnail_buttons_show_from_its_opening_and_as_they_change()
+    {
+        var log = new List<string>();
+        var app = new Application(() =>
+        {
+            var window = Window("Player", content: () => Label("Song"));
+            window.ThumbnailButtons = [new(Icons.ChevronLeft, "Previous", () => log.Add("previous")) { IsEnabled = false }, new(Icons.ChevronRight, "Next", () => log.Add("next"))];
+            return window;
+        });
+        var platform = Launch(app);
+        var view = (HeadlessView)app.MainWindow!.View!;
+        Assert.Equal(["Previous", "Next"], view.ThumbnailButtons.Select(button => button.ToolTip));
+        Assert.Equal((32, 32), (view.ThumbnailButtons[0].Icon.Width, view.ThumbnailButtons[0].Icon.Height));
+        Assert.False(view.PressThumbnailButton("Previous"));
+        Assert.True(view.PressThumbnailButton("Next"));
+        Assert.Equal(["next"], log);
+        app.MainWindow.ThumbnailButtons = [];
+        Assert.Empty(view.ThumbnailButtons);
+        var many = Enumerable.Repeat(new ThumbnailButton(Icons.Check, "A", () => { }), 8).ToArray();
+        Assert.Throws<ArgumentException>(() => app.MainWindow.ThumbnailButtons = many);
+        Assert.True(platform.Exit());
     }
 
     [Fact]

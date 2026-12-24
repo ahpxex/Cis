@@ -187,8 +187,18 @@ internal sealed partial class WindowScript
         tile.Progress = 0.95;
         Check(Msg.Send(progressView, Sel.Get("image")) != drawn, "progress a pixel or more draws the bar again");
         ObjCRuntime.objc_release(drawn);
+        foreach (var state in (TileProgressState[])[TileProgressState.Paused, TileProgressState.Error, TileProgressState.Indeterminate])
+        {
+            drawn = ObjCRuntime.objc_retain(Msg.Send(progressView, Sel.Get("image")));
+            tile.ProgressState = state;
+            Check(Msg.Send(progressView, Sel.Get("image")) != drawn, $"{state} draws the bar its own way");
+            ObjCRuntime.objc_release(drawn);
+        }
         tile.Progress = null;
+        Check(Msg.Send(dockTile, Sel.Get("contentView")) == progressView, "a task without an end shows without an amount");
+        tile.ProgressState = TileProgressState.Error;
         Check(Msg.Send(dockTile, Sel.Get("contentView")) == 0, "no progress puts the icon back");
+        tile.ProgressState = TileProgressState.Normal;
         Check(Msg.Send(AppDelegate, Sel.Get("applicationDockMenu:"), App) == 0, "without commands, the Dock has no menu of the app's");
         var dockCommand = tile.Menu.Insert(0, NativeMenuItemKind.Command, () => chosen.Add("dock"));
         dockCommand.Text = "New Reminder";

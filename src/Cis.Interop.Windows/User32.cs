@@ -93,6 +93,7 @@ internal static unsafe partial class User32
     public const uint WM_SYSDEADCHAR = 0x0107;
     public const uint WM_TIMER = 0x0113;
     public const uint WM_MOUSEMOVE = 0x0200;
+    public const uint WM_COMMAND = 0x0111;
     public const uint WM_LBUTTONDOWN = 0x0201;
     public const uint WM_LBUTTONUP = 0x0202;
     public const uint WM_LBUTTONDBLCLK = 0x0203;
