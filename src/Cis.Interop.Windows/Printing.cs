@@ -35,9 +35,19 @@ internal static unsafe partial class Printing
     public const int DevModeDriverExtraOffset = 70;
     public const int DevModeFieldsOffset = 72;
     public const int DevModeOrientationOffset = 76;
+    public const int DevModeCopiesOffset = 86;
+    public const int DevModeDuplexOffset = 94;
+    public const int DevModeCollateOffset = 100;
     public const uint DM_ORIENTATION = 0x00000001;
+    public const uint DM_COPIES = 0x00000100;
+    public const uint DM_DUPLEX = 0x00001000;
+    public const uint DM_COLLATE = 0x00008000;
     public const short DMORIENT_PORTRAIT = 1;
     public const short DMORIENT_LANDSCAPE = 2;
+    public const short DMDUP_SIMPLEX = 1;
+    public const short DMDUP_VERTICAL = 2;
+    public const short DMDUP_HORIZONTAL = 3;
+    public const short DMCOLLATE_TRUE = 1;
 
     /// <summary>The size of <c>DEVMODEW</c> without the driver's own bytes (its <c>dmSize</c>).</summary>
     public const ushort DevModeSize = 220;
@@ -72,6 +82,25 @@ internal static unsafe partial class Printing
     /// </summary>
     [LibraryImport("winspool.drv")]
     public static partial int GetDefaultPrinterW(char* name, uint* length);
+
+    // winspool.h: EnumPrinters's flags.
+    public const uint PRINTER_ENUM_LOCAL = 0x00000002;
+    public const uint PRINTER_ENUM_CONNECTIONS = 0x00000004;
+
+    /// <summary>
+    /// The printers of the kinds <paramref name="flags"/> say into <paramref name="printers"/>, at <paramref name="level"/>
+    /// 4 as <see cref="PRINTER_INFO_4W"/>, which the computer knows without asking them; <paramref name="needed"/> is the
+    /// bytes they take. Zero where they didn't fit.
+    /// </summary>
+    [LibraryImport("winspool.drv")]
+    public static partial int EnumPrintersW(uint flags, char* name, uint level, byte* printers, uint size, uint* needed, uint* returned);
+
+    /// <summary>What a printer can do: for <see cref="DC_DUPLEX"/>, 1 where it prints both sides; -1 where it can't be asked.</summary>
+    [LibraryImport("winspool.drv", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int DeviceCapabilitiesW(string device, string? port, ushort capability, char* output, void* devMode);
+
+    // wingdi.h
+    public const ushort DC_DUPLEX = 7;
 
     /// <summary>Opens printer <paramref name="name"/> for reading its settings; the caller closes it. Nonzero where it opened.</summary>
     [LibraryImport("winspool.drv", StringMarshalling = StringMarshalling.Utf16)]
@@ -131,6 +160,15 @@ internal static unsafe partial class Printing
     public const int PrintDocumentPackageCompletion_Completed = 1;
     public const int PrintDocumentPackageCompletion_Canceled = 2;
     public const int PrintDocumentPackageCompletion_Failed = 3;
+}
+
+/// <summary>A printer's name and where it is (<c>PRINTER_INFO_4W</c>); the strings lie after the array they came in.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct PRINTER_INFO_4W
+{
+    public char* pPrinterName;
+    public char* pServerName;
+    public uint Attributes;
 }
 
 /// <summary>The print dialog's description and answer (<c>PRINTDLGW</c>, naturally aligned on 64-bit Windows).</summary>

@@ -86,6 +86,33 @@ public sealed class RelaunchTests : IDisposable
     }
 
     [Fact]
+    public void The_program_gets_its_arguments_as_they_are()
+    {
+        // Arguments cmd would act on, were they ever read as its own, and those a command line quotes with care.
+        string[] arguments = ["-n", "a b", Awkward, "\"quoted\"", @"C:\folder\", @"C:\my folder\", "x\\\"y", "", "& echo pwned > pwned.txt", "%PATH%", "^", "|", "日本語"];
+        var folder = Folder;
+        // PowerShell reads its command line as every Windows program does, and writes down what it got.
+        var script = System.IO.Path.Combine(_root, "record.ps1");
+        File.WriteAllText(script, $"[IO.File]::WriteAllLines('{Marker}.part', [string[]]($args | ForEach-Object {{ '[' + $_ + ']' }}))\r\n[IO.File]::Move('{Marker}.part', '{Marker}')\r\n");
+        var powershell = System.IO.Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        var relaunch = WinAfterExit.Relaunch(powershell, folder, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, .. arguments]);
+        relaunch.CloseAsIfExited();
+        Assert.Equal(0, relaunch.Wait());
+
+        Assert.Equal(arguments.Select(argument => $"[{argument}]"), WaitForMarker(Marker));
+        Assert.Empty(Directory.GetFileSystemEntries(folder));
+    }
+
+    [Fact]
+    public void Arguments_cmd_cant_pass_on_are_refused()
+    {
+        var program = System.IO.Path.Combine(_root, "Notes.exe");
+        Assert.Throws<ArgumentException>(() => WinAfterExit.Relaunch(program, _root, ["two\nlines"]));
+        Assert.Throws<ArgumentException>(() => WinAfterExit.Relaunch(program, _root, [new string('a', 8000)]));
+        Assert.Equal("^\"a^&b^\" ^\"\\^\"^\"", WinAfterExit.ShellArguments(["a&b", "\""]));
+    }
+
+    [Fact]
     public void The_program_gets_the_users_own_environment_and_nothing_of_the_apps()
     {
         const string Name = "CIS_RELAUNCH_TEST_SHOULD_NOT_PASS";

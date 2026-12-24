@@ -40,12 +40,14 @@ internal sealed class MacUpdateInstaller : IUpdateInstaller
     /// <summary>The running app's updater; null when the process isn't an app bundle's code (run with <c>dotnet</c>, say).</summary>
     public static MacUpdateInstaller? Create()
     {
-        var bundle = MainBundlePath();
-        if (bundle is null || !bundle.EndsWith(".app", StringComparison.Ordinal)) return null;
+        if (RunningBundle() is not { } bundle) return null;
         // The code running must be that bundle's: not, say, a host that loaded the app from elsewhere.
         if (MacCodeIdentity.OfRunningApp() is not { } running || !SamePath(running.Path, bundle)) return null;
         return new MacUpdateInstaller(bundle, running.Identity, Opener, app => ["-n", app]);
     }
+
+    /// <summary>The app bundle the process runs from; null outside one.</summary>
+    internal static string? RunningBundle() => MainBundlePath() is { } bundle && bundle.EndsWith(".app", StringComparison.Ordinal) ? bundle : null;
 
     private static string? MainBundlePath()
     {
@@ -279,7 +281,7 @@ internal sealed class MacUpdateInstaller : IUpdateInstaller
     /// <summary>The bundle's modification time is now: LaunchServices and the Finder look again at what it holds.</summary>
     private unsafe void Touch() => _ = UpdatePosix.utimes(AppPath, null);
 
-    public IUpdateRelaunch RelaunchAfterExit()
+    public IRelaunch RelaunchAfterExit()
     {
         try
         {

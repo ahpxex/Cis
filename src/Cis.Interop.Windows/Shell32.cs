@@ -44,6 +44,17 @@ internal static unsafe partial class Shell32
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
     public static partial int SHParseDisplayName(string name, nint bindContext, void** idList, uint attributesAsked, uint* attributes);
 
+    /// <summary>
+    /// An ID list for a file of the full path <paramref name="path"/>, there or not, made without looking at the disk; the
+    /// caller frees it with <see cref="Ole32.CoTaskMemFree"/>. Null where it can't be made.
+    /// </summary>
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial void* SHSimpleIDListFromPath(string path);
+
+    /// <summary>The shell item of the full ID list <paramref name="idList"/>, as <paramref name="iid"/>.</summary>
+    [LibraryImport("shell32.dll")]
+    public static partial int SHCreateItemFromIDList(void* idList, Guid* iid, void** item);
+
     /// <summary>Tells the shell something changed that it shows: here, that file types' and schemes' associations did (<see cref="SHCNE_ASSOCCHANGED"/>).</summary>
     [LibraryImport("shell32.dll")]
     public static partial void SHChangeNotify(int eventId, uint flags, nint item1, nint item2);
@@ -139,11 +150,41 @@ internal static unsafe partial class Shell32
     /// <summary>The command line the verb runs (<c>ASSOCSTR_COMMAND</c>).</summary>
     public const int ASSOCSTR_COMMAND = 1;
 
+    /// <summary>The program of the command line (<c>ASSOCSTR_EXECUTABLE</c>).</summary>
+    public const int ASSOCSTR_EXECUTABLE = 2;
+
+    /// <summary>The name of the program (<c>ASSOCSTR_FRIENDLYAPPNAME</c>).</summary>
+    public const int ASSOCSTR_FRIENDLYAPPNAME = 4;
+
+    /// <summary>The app user model id of the app the user's settings give the type or scheme (<c>ASSOCSTR_APPID</c>).</summary>
+    public const int ASSOCSTR_APPID = 21;
+
+    // What an item's image is (SIIGBF): its icon, or its thumbnail, failing where it has none.
+    public const uint SIIGBF_ICONONLY = 0x4;
+    public const uint SIIGBF_THUMBNAILONLY = 0x8;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SIZE
+    {
+        public int cx;
+        public int cy;
+    }
+
     /// <summary>The COM object the verb is handed to instead (<c>ASSOCSTR_DELEGATEEXECUTE</c>): a packaged app's, Explorer's own.</summary>
     public const int ASSOCSTR_DELEGATEEXECUTE = 18;
 
     /// <summary>The drop target the verb's files are dropped on instead (<c>ASSOCSTR_DROPTARGET</c>).</summary>
     public const int ASSOCSTR_DROPTARGET = 17;
+}
+
+/// <summary>Makes the picture Explorer shows an item of the shell by (<c>IShellItemImageFactory</c>), which every item gives.</summary>
+internal unsafe struct IShellItemImageFactory
+{
+    public static readonly Guid IID = new(0xBCC18B79, 0xBA16, 0x442F, 0x80, 0xC4, 0x8A, 0x59, 0xC3, 0x0C, 0x46, 0x3B);
+
+    /// <summary>The picture within <paramref name="size"/>, as a GDI bitmap the caller deletes.</summary>
+    public int GetImage(Shell32.SIZE size, uint flags, nint* bitmap) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IShellItemImageFactory*, Shell32.SIZE, uint, nint*, int>)Com.Slot(ref this, 3))(Com.This(ref this), size, flags, bitmap);
 }
 
 /// <summary>A drag source's side of the shell's drag image helper: puts the drag's image on its data object.</summary>
