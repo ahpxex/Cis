@@ -58,7 +58,6 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     private Size _size;
     // The size it has, or last had, floating: neither maximized nor in full screen.
     private Size _floatingSize;
-    private readonly List<Size> _ownSizes = [];
     private int _scale120;
     private int _bufferScale = 1;
     // The size and corners the opaque region was last set for: the whole surface of a view that isn't transparent, less its corners.
@@ -263,8 +262,9 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         XdgSurface.AckConfigure(proxy, serial);
         var first = !_configured;
         _configured = true;
-        _maximized = _pendingMaximized;
         var wasFullScreen = _fullScreen;
+        var placeChanges = (_maximized, _fullScreen, _tiled) != (_pendingMaximized, _pendingFullScreen, _pendingTiled);
+        _maximized = _pendingMaximized;
         _fullScreen = _pendingFullScreen;
         _tiled = _pendingTiled;
         KeepKiosk(wasFullScreen);
@@ -273,7 +273,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         if (_pendingWidth > 0 && _pendingHeight > 0)
         {
             var offered = new Size(_pendingWidth, _pendingHeight);
-            if (!AnswersOwnSize(offered)) _size = Offered(offered);
+            if (_committedSizes.Takes(offered, placeChanges)) _size = Offered(offered);
         }
         else if (!_maximized && !_fullScreen)
         {
@@ -294,28 +294,13 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _frameRequested = true;
         // The configure is answered with a frame of its size, now, so the buffer that comes with the acknowledgment
         // has it; the first one too, which maps the window.
-        if ((changed || first) && Visible) ProduceFrame(synchronous: true);
+        if ((changed || first) && Visible)
+        {
+            ProduceFrame(synchronous: true);
+            if (!_closed) WaitForAnswer(isOwn: false);
+        }
         // Popups asked for beside it before it was shown go now.
         if (first && !_closed) PlaceWaitingPopups();
-    }
-
-    /// <summary>
-    /// Whether a configure's size answers one the window gave itself (<see cref="TryResize"/>), which it keeps. A
-    /// compositor may answer each size a window commits with a configure of that size (sway does for a floating
-    /// window); when the window resizes itself twice before the first answer comes, that answer is stale, and following
-    /// it would set the window back, its commit answered in turn, the two sizes alternating for good. Any other size is
-    /// the compositor's own and ends the run of answers waited for.
-    /// </summary>
-    private bool AnswersOwnSize(Size offered)
-    {
-        var at = _maximized || _fullScreen ? -1 : _ownSizes.IndexOf(offered);
-        if (at < 0)
-        {
-            _ownSizes.Clear();
-            return false;
-        }
-        _ownSizes.RemoveRange(0, at + 1);
-        return true;
     }
 
     void XdgToplevel.IEvents.Close(nint proxy)
@@ -649,13 +634,12 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         if (_fullScreen || _maximized || Kind == WindowKind.Popup) return false;
         var kept = KeepToLimits(size);
         _size = _floatingSize = new Size(MathF.Round(kept.Width), MathF.Round(kept.Height));
-        // Remembered while answers may come (a few: a compositor that doesn't answer leaves only the latest ones).
-        _ownSizes.Add(_size);
-        if (_ownSizes.Count > 4) _ownSizes.RemoveAt(0);
         if (!UpdateMetrics()) return true;
         TellPlacement();
         _frameRequested = true;
-        if (Visible) ProduceFrame(synchronous: true);
+        if (!Visible) return true;
+        ProduceFrame(synchronous: true);
+        if (!_closed) WaitForAnswer(isOwn: true);
         return true;
     }
 
