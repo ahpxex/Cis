@@ -350,6 +350,27 @@ public class ShellTests
     }
 
     [Fact]
+    public void A_component_takes_its_progress_and_state_off_the_icon_one_after_the_other_as_it_goes()
+    {
+        var app = App();
+        var tile = Launch(app).AppTile!;
+        var component = new Owner();
+        component.Run(() =>
+        {
+            app.Tile.Progress = new Computed<double?>(() => 0.5);
+            app.Tile.ProgressState = new Computed<TileProgressState>(() => TileProgressState.Paused);
+        });
+        Assert.Equal(TileProgressState.Paused, tile.ProgressState);
+
+        // What the component made is gone by the time it takes them off: taking one off doesn't read the other.
+        component.Dispose();
+        app.Tile.Progress = (double?)null;
+        app.Tile.ProgressState = TileProgressState.Normal;
+        Assert.Null(tile.Progress);
+        Assert.Equal(TileProgressState.Normal, tile.ProgressState);
+    }
+
+    [Fact]
     public void The_icons_badge_progress_and_menu_follow_their_values_from_launch_and_on()
     {
         var count = new Signal<int>(2);

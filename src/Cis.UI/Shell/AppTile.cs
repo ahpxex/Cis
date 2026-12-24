@@ -26,6 +26,7 @@ public sealed class AppTile
     private IAppTile? _tile;
     private Owner? _badgeOwner;
     private Owner? _progressOwner;
+    private Owner? _progressStateOwner;
     private Menu? _builtMenu;
     private NativeMenuMirror? _mirror;
 
@@ -69,7 +70,7 @@ public sealed class AppTile
         set
         {
             _progressState = value;
-            ApplyProgress();
+            ApplyProgressState();
         }
     }
 
@@ -112,6 +113,7 @@ public sealed class AppTile
         _tile = platform.AppTile;
         ApplyBadge();
         ApplyProgress();
+        ApplyProgressState();
         BuildMenu();
     }
 
@@ -122,7 +124,8 @@ public sealed class AppTile
     {
         _badgeOwner?.Dispose();
         _progressOwner?.Dispose();
-        _badgeOwner = _progressOwner = null;
+        _progressStateOwner?.Dispose();
+        _badgeOwner = _progressOwner = _progressStateOwner = null;
         DisposeMenu();
         _tile = null;
     }
@@ -143,7 +146,16 @@ public sealed class AppTile
         if (_tile is not { } tile) return;
         _progressOwner = new Owner();
         _progress.Apply(_progressOwner, value => tile.Progress = value);
-        _progressState.Apply(_progressOwner, value => tile.ProgressState = value);
+    }
+
+    // Apart from the progress: each is set on its own, and the one left alone may follow something that is gone already.
+    private void ApplyProgressState()
+    {
+        _progressStateOwner?.Dispose();
+        _progressStateOwner = null;
+        if (_tile is not { } tile) return;
+        _progressStateOwner = new Owner();
+        _progressState.Apply(_progressStateOwner, value => tile.ProgressState = value);
     }
 
     private void BuildMenu()
