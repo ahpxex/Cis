@@ -77,6 +77,8 @@ public static class Catalog
         new(GalleryPage.EmptyState, "Content", "Empty state", "What a page shows with nothing to show.", ["EmptyState"]),
         new(GalleryPage.Media, "Content", "Video", "Video played in the window, the camera's preview, and the microphone recorded and played back.",
             ["VideoView", "UseMediaPlayer", "MediaPlayer", "UseCamera", "CameraFeed", "UseAudioRecorder", "AudioRecorder", "Video", "Media", "Camera", "Microphone", "Audio"]),
+        new(GalleryPage.WebView, "Content", "Web page", "A web page in the window, by the system's browser engine: what it and the app say to each other.",
+            ["WebView", "UseWebPage", "WebPage", "Browser", "HTML", "JavaScript"]),
         new(GalleryPage.Devices, "Content", "Devices", "Devices the app speaks to itself: listed as they are connected, opened, their reports read.",
             ["Devices", "Hid", "OpenAsync", "USB"]),
         new(GalleryPage.ProgressBar, "Feedback", "Progress bar", "How far work has gone, or that it goes on.", ["ProgressBar"]),
@@ -251,6 +253,9 @@ public static class Catalog
                 break;
             case GalleryPage.Media:
                 MediaPage.Build();
+                break;
+            case GalleryPage.WebView:
+                WebViewPage.Build();
                 break;
             case GalleryPage.Devices:
                 DevicesPage.Build();

@@ -1111,6 +1111,13 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
             else if (e.Kind == KeyEventKind.Down && e.Key == Key.Escape) SendComposition("", default);
             return true;
         }
+        // A web page with the keyboard gets the keys, but those of shortcuts only after the app.
+        if (_platform.WebViews?.WithKeyboard(this) is { } page)
+        {
+            const KeyModifiers ShortcutModifiers = KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta;
+            if ((e.Modifiers & ShortcutModifiers) != 0 && (_handler.OnKey(e) || _platform.PerformMenuShortcut(e))) return true;
+            return page.TakeKey(e);
+        }
         if (_handler.OnKey(e)) return true;
         // A key the handler left may be a menu command's shortcut, which the menu bar takes before text input does.
         if (_platform.PerformMenuShortcut(e)) return true;
@@ -1837,6 +1844,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         IsFrameRequested = false;
         FrameDueAt = null;
         TextInput = null;
+        _platform.WebViews?.Leave(this);
         _platform.Remove(this);
         _renderer.Dispose();
         _handler.OnClosed();

@@ -405,6 +405,16 @@ internal static unsafe partial class User32
     [LibraryImport("user32.dll")]
     public static partial int IsWindow(nint hwnd);
 
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial nint SetParent(nint hwnd, nint parent);
+
+    [LibraryImport("user32.dll")]
+    public static partial int IsChild(nint parent, nint hwnd);
+
+    /// <summary>Keeps a window's drawing and hit testing to a region (which it owns from then on); 0 for all of it.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial int SetWindowRgn(nint hwnd, nint region, int redraw);
+
     // ---- events of windows (WinEvents) -------------------------------------------------------------------
 
     /// <summary>The DWM cloaked a window: it is shown, but none of it is drawn (another virtual desktop, an app's own cloaking).</summary>

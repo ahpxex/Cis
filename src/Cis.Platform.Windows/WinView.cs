@@ -579,6 +579,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         // The windows it owns close first, as their owner is still there (and their render threads stop before
         // Windows destroys their windows with it).
         CloseOwned();
+        TakeOutWebViews();
         _loop.Dispose();
         _ = DestroyWindow(Handle);
     }
@@ -738,6 +739,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         if (!_minimized && !_fullScreen && IsZoomed(Handle) == 0) _restoreBounds = ContentBounds();
         MoveOwned();
         HoldPointer();
+        TellPagesMoved();
         TellPlacement();
     }
 
@@ -911,9 +913,11 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
             case WM_SETFOCUS:
                 OnKeyboard(true);
                 if (!_closed) ReleaseKeysLetGo();
+                if (!_closed) ReturnKeyboardToPage();
                 return 0;
             case WM_KILLFOCUS:
-                OnKeyboard(false);
+                // To a page in it, the keyboard is the view's still.
+                if (!IsPageWindow((nint)wParam)) OnKeyboard(false);
                 return 0;
             case WM_ACTIVATEAPP:
                 _platform.OnActivateApp(wParam != 0);
@@ -975,6 +979,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         if (_closed) return;
         ReleasePointerLock();
         _closed = true;
+        TakeOutWebViews();
         LeaveOwner();
         if (_frameTimer) _ = KillTimer(Handle, FrameTimerId);
         _frameTimer = false;

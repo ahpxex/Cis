@@ -15,6 +15,8 @@ public sealed unsafe partial class MacPlatform
     private bool _updatesRead;
     private MacScreenCapture? _screenCapture;
     private MacMedia? _media;
+    private MacWebViews? _webViews;
+    private MacBrowserSignIn? _browserSignIn;
     private MacHid? _hid;
     private MacRecentDocuments? _recentDocuments;
     private string[]? _urlSchemes;
@@ -175,6 +177,18 @@ public sealed unsafe partial class MacPlatform
             return _updates;
         }
     }
+
+    /// <inheritdoc cref="IPlatform.WebViews"/>
+    /// <remarks>WebKit (<see cref="MacWebViews"/>), loaded with the first page.</remarks>
+    public IWebViews WebViews => _webViews ??= new MacWebViews(this);
+
+    IWebViews? IPlatform.WebViews => WebViews;
+
+    /// <inheritdoc cref="IPlatform.BrowserSignIn"/>
+    /// <remarks><c>ASWebAuthenticationSession</c> (<see cref="MacBrowserSignIn"/>).</remarks>
+    public IBrowserSignIn BrowserSignIn => _browserSignIn ??= new MacBrowserSignIn(this);
+
+    IBrowserSignIn? IPlatform.BrowserSignIn => BrowserSignIn;
 
     /// <inheritdoc/>
     /// <remarks>ScreenCaptureKit (<see cref="MacScreenCapture"/>), from macOS 14; null before.</remarks>

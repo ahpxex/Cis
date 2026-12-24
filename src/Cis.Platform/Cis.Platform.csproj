@@ -10,7 +10,6 @@
     <InternalsVisibleTo Include="Cis.Platform.MacOS" />
     <InternalsVisibleTo Include="Cis.Platform.Windows" />
     <InternalsVisibleTo Include="Cis.Platform.Linux" />
-    <!-- The sizes of a window kept at a ratio, which it resizes by as they do. -->
     <InternalsVisibleTo Include="Cis.Platform.Headless" />
     <InternalsVisibleTo Include="Cis.Platform.Tests" />
     <InternalsVisibleTo Include="Cis.Platform.MacOS.WindowTests" />

@@ -24,6 +24,10 @@ namespace Cis.Platform.Windows;
 /// What the handler throws while it takes this input takes the platform's failure path, as from the system's own
 /// input: it never comes out of these calls. Once the app failed, input reaches nothing, as the system's doesn't.
 /// </para>
+/// <para>
+/// Input at a web page goes to its engine by its own automation (<see cref="WinWebView.SendMouse"/>), but for shortcuts,
+/// which are the handler's first as when the user presses them there.
+/// </para>
 /// </remarks>
 internal sealed unsafe partial class WinView : IViewInput
 {
@@ -83,6 +87,7 @@ internal sealed unsafe partial class WinView : IViewInput
             }
             if (TakesAsTitleBar(kind, position, button, clickCount)) return;
             _lastPointer = position;
+            if (SendMouseToPage(kind, position, button, modifiers, Math.Max(clickCount, 1), time)) return;
             if (kind == PointerEventKind.Up)
             {
                 _pointer.Released(button, position, PointerType.Mouse, modifiers, time, Math.Max(clickCount, 1));
@@ -141,6 +146,12 @@ internal sealed unsafe partial class WinView : IViewInput
         ThrowIfDialogUp();
         ThrowIfPointerPasses();
         if (_platform.Failed) return;
+        if (PageAt(position) is { } page)
+        {
+            // A notch of the wheel, three lines, is 100 points in a page.
+            page.SendScroll(position, unit == ScrollUnit.Line ? delta * (100f / 3) : delta, modifiers);
+            return;
+        }
         var scroll = new ScrollEvent(position, delta, unit, GesturePhase.None, false, modifiers, WinClock.Now);
         AsCallback(() => _handler.OnScroll(scroll));
     }
@@ -174,6 +185,13 @@ internal sealed unsafe partial class WinView : IViewInput
                 used = true;
                 return;
             }
+            if (PageWithKeyboard is { } page)
+            {
+                used = true;
+                if (IsShortcut(key, modifiers) && _handler.OnKey(e)) return;
+                page.SendKey(kind, key, physical, modifiers, virtualKey, modifier == KeyModifiers.None ? CharactersOf(virtualKey, scanCode, modifiers, layout) : null);
+                return;
+            }
             if (kind == KeyEventKind.Up)
             {
                 used = _handler.OnKey(e);
@@ -181,7 +199,10 @@ internal sealed unsafe partial class WinView : IViewInput
             }
             _highSurrogate = '\0';
             used = _handler.OnKey(e) || (!_closed && (PerformBinding(e) || ToggleFullScreenByKey(e)));
-            if (!used && !_closed && modifier == KeyModifiers.None) used = TypeCharacters(virtualKey, scanCode, modifiers, layout);
+            if (used || _closed || modifier != KeyModifiers.None || _textInput is not { } client || _textInputOptions.IsReadOnly) return;
+            if (CharactersOf(virtualKey, scanCode, modifiers, layout) is not { } text) return;
+            client.CommitText(text);
+            used = true;
         });
         return used;
     }
@@ -196,17 +217,15 @@ internal sealed unsafe partial class WinView : IViewInput
     };
 
     /// <summary>
-    /// Types what the layout makes of the key with <paramref name="modifiers"/> held, as its character messages would:
-    /// text into the text input client, never control characters (Enter, Tab, Ctrl plus a letter), nothing for a dead
-    /// key alone, and nothing with Alt alone or the Windows key held. Ctrl and Alt together are AltGr's characters.
+    /// The text the layout makes of the key with <paramref name="modifiers"/> held, as its character messages would have
+    /// it, or null for none: never control characters (Enter, Tab, Ctrl plus a letter), nothing for a dead key alone, and
+    /// nothing with Alt alone or the Windows key held. Ctrl and Alt together are AltGr's characters.
     /// </summary>
-    /// <returns>Whether text was typed.</returns>
-    private bool TypeCharacters(int virtualKey, int scanCode, KeyModifiers modifiers, nint layout)
+    private static string? CharactersOf(int virtualKey, int scanCode, KeyModifiers modifiers, nint layout)
     {
         var control = (modifiers & KeyModifiers.Control) != 0;
         var alt = (modifiers & KeyModifiers.Alt) != 0;
-        if ((alt && !control) || (modifiers & KeyModifiers.Meta) != 0) return false;
-        if (_textInput is not { } client || _textInputOptions.IsReadOnly) return false;
+        if ((alt && !control) || (modifiers & KeyModifiers.Meta) != 0) return null;
 
         var state = stackalloc byte[256];
         new Span<byte>(state, 256).Clear();
@@ -217,14 +236,13 @@ internal sealed unsafe partial class WinView : IViewInput
         // The flag leaves a dead key the user pressed pending: the user's next key still combines with it.
         var count = ToUnicodeEx((uint)virtualKey, (uint)(scanCode & 0xFF), state, buffer, 8, TOUNICODE_NO_STATE_CHANGE, layout);
         // Negative: a dead key, which types nothing until the next.
-        if (count <= 0) return false;
+        if (count <= 0) return null;
         var text = new ReadOnlySpan<char>(buffer, Math.Min(count, 8));
         foreach (var c in text)
         {
-            if (char.IsControl(c)) return false;
+            if (char.IsControl(c)) return null;
         }
-        client.CommitText(text.ToString());
-        return true;
+        return text.ToString();
     }
 
     // ---- text ------------------------------------------------------------------------------------------------
@@ -234,6 +252,11 @@ internal sealed unsafe partial class WinView : IViewInput
         ArgumentNullException.ThrowIfNull(text);
         ObjectDisposedException.ThrowIf(_closed, this);
         if (Focus == InputFocus.None) throw new InvalidOperationException("Text goes to the view that has the keyboard: take it with TakeFocus first.");
+        if (PageWithKeyboard is { } page)
+        {
+            if (!_platform.Failed) page.SendText(text);
+            return;
+        }
         if (_textInput is not { } client) throw new InvalidOperationException("No text input is active: focus an element that takes text first.");
         if (_platform.Failed || _textInputOptions.IsReadOnly) return;
         AsCallback(() => client.CommitText(text));
