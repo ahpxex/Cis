@@ -68,7 +68,7 @@ public static partial class PngDecoder
     public static bool TryReadSize(ReadOnlySpan<byte> png, out int width, out int height)
     {
         width = height = 0;
-        if (png.Length < 33 || !png[..8].SequenceEqual(Signature)) return false;
+        if (png.Length < 24 || !png[..8].SequenceEqual(Signature)) return false;
         if (BinaryPrimitives.ReadUInt32BigEndian(png[8..]) != 13 || BinaryPrimitives.ReadUInt32BigEndian(png[12..]) != Ihdr) return false;
         var w = BinaryPrimitives.ReadUInt32BigEndian(png[16..]);
         var h = BinaryPrimitives.ReadUInt32BigEndian(png[20..]);
