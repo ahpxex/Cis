@@ -26,6 +26,10 @@ internal static class WindowsSetup
         {
             throw new PackageException("A Windows installer runs from where it was downloaded to, and this executable would load libraries from there. Publish with PublishAot, and without CisSystemImportsOnly set to false.");
         }
+        if (Imports(program).Intersect(Forwarding, StringComparer.OrdinalIgnoreCase).FirstOrDefault() is { } forwarding)
+        {
+            throw new PackageException($"A Windows installer runs from where it was downloaded to, and this executable imports {forwarding}, which loads libraries from there as it starts. Link it with /DELAYLOAD:{forwarding}, as Cis.targets does.");
+        }
         var path = Path.Combine(folder, $"{app.FileName}-{app.Version}-{architecture}-Setup.exe");
         File.Copy(program, path, overwrite: true);
         try
@@ -43,6 +47,44 @@ internal static class WindowsSetup
 
     /// <summary><c>LOAD_LIBRARY_SEARCH_SYSTEM32</c>: a library is looked for in the system's folder alone.</summary>
     public const int SearchSystem32 = 0x800;
+
+    /// <summary>
+    /// The libraries .NET is linked to whose functions are another library's, which Windows looks for in its usual order
+    /// (the executable's own folder first) whatever the executable's flags: secur32's are sspicli's, ncrypt's bcrypt's,
+    /// some of crypt32's dpapi's. Those of other libraries are always the system's (its KnownDLLs).
+    /// </summary>
+    public static readonly string[] Forwarding = ["secur32.dll", "ncrypt.dll", "crypt32.dll"];
+
+    /// <summary>The libraries the executable at <paramref name="program"/> has loaded as it starts: its import table, without those it loads when it first calls them.</summary>
+    /// <exception cref="PackageException">It isn't a Windows program.</exception>
+    public static IReadOnlyList<string> Imports(string program)
+    {
+        try
+        {
+            using var file = File.OpenRead(program);
+            using var reader = new PEReader(file);
+            var directory = reader.PEHeaders.PEHeader?.ImportTableDirectory ?? throw new BadImageFormatException("no optional header");
+            var names = new List<string>();
+            if (directory.RelativeVirtualAddress == 0) return names;
+            // IMAGE_IMPORT_DESCRIPTOR: five 32-bit fields, the fourth the address of the library's name; one of zeros ends them.
+            var descriptors = reader.GetSectionData(directory.RelativeVirtualAddress).GetReader();
+            while (descriptors.RemainingBytes >= 20)
+            {
+                descriptors.Offset += 12;
+                var name = descriptors.ReadInt32();
+                descriptors.Offset += 4;
+                if (name == 0) break;
+                var text = reader.GetSectionData(name).GetReader();
+                var length = text.IndexOf(0);
+                names.Add(text.ReadUTF8(length < 0 ? throw new BadImageFormatException("an import without a name") : length));
+            }
+            return names;
+        }
+        catch (BadImageFormatException ex)
+        {
+            throw new PackageException($"{program} isn't a Windows program: {ex.Message}", ex);
+        }
+    }
 
     /// <summary>
     /// Where the executable at <paramref name="program"/> has Windows look for the libraries it imports (its load
