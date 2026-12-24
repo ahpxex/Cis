@@ -31,6 +31,37 @@ internal static unsafe partial class CfgMgr32
     [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf16)]
     public static partial uint CM_Locate_DevNodeW(uint* devInst, string deviceId, uint flags);
 
+    /// <summary>How many characters <see cref="CM_Get_Device_Interface_ListW"/> needs for the interfaces of a class that devices have now.</summary>
+    [LibraryImport(Library)]
+    public static partial uint CM_Get_Device_Interface_List_SizeW(uint* length, Guid* interfaceClass, char* deviceId, uint flags);
+
+    /// <summary>The interfaces of a class that devices have now: paths, each ended by a zero, and another at the end.</summary>
+    [LibraryImport(Library)]
+    public static partial uint CM_Get_Device_Interface_ListW(Guid* interfaceClass, char* deviceId, char* buffer, uint length, uint flags);
+
+    /// <summary>
+    /// Has <paramref name="callback"/> called, on a thread of the system's, as an interface the filter names comes or goes:
+    /// the notification, the context, what happened, its data and its size; it answers 0.
+    /// </summary>
+    [LibraryImport(Library)]
+    public static partial uint CM_Register_Notification(NotifyFilter* filter, nint context, delegate* unmanaged<nint, nint, uint, nint, uint, uint> callback, nint* notification);
+
+    /// <summary>Ends a notification, waiting for a callback that runs; not to be called from one.</summary>
+    [LibraryImport(Library)]
+    public static partial uint CM_Unregister_Notification(nint notification);
+
+    /// <summary>CM_NOTIFY_FILTER for the interfaces of a class (CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE, 0). Its union is as long as an instance id, 200 characters.</summary>
+    [StructLayout(LayoutKind.Sequential, Size = 416)]
+    public struct NotifyFilter
+    {
+        /// <summary>The structure's size, 416.</summary>
+        public uint Size;
+        public uint Flags;
+        public uint FilterType;
+        public uint Reserved;
+        public Guid InterfaceClass;
+    }
+
     [LibraryImport(Library)]
     public static partial uint CM_Get_DevNode_PropertyW(uint devInst, DevPropKey* key, uint* type, byte* buffer, uint* size, uint flags);
 }

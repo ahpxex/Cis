@@ -215,6 +215,8 @@ public sealed partial class WinPlatform : IPlatform
                 _screenCapture?.EndWithRun();
                 EndShellWorker();
                 _media?.EndWithRun();
+                _hid?.Dispose();
+                _hid = null;
                 foreach (var view in _views.ToArray()) view.Dispose();
                 _appIcon.Reset();
                 // A drag automation's mouse had is given up with the app.
@@ -801,6 +803,10 @@ public sealed partial class WinPlatform : IPlatform
 
     public IMedia? Media => _media ??= new WinMedia(this);
     private WinMedia? _media;
+
+    /// <inheritdoc/>
+    public IHidDevices? Hid => _hid ??= new WinHid(Dispatcher);
+    private WinHid? _hid;
 
     /// <inheritdoc/>
     /// <remarks>

@@ -20,6 +20,7 @@ public sealed partial class HeadlessPlatform
     private HeadlessDefaultApps? _defaultApps;
     private HeadlessPrinters? _printers;
     private HeadlessLocation? _location;
+    private HeadlessHid? _hid;
 
     /// <summary>The files and folders the app showed in the file manager (<see cref="IPlatform.RevealFile"/>), in order.</summary>
     public IReadOnlyList<string> RevealedFiles => _revealedFiles;
@@ -220,6 +221,18 @@ public sealed partial class HeadlessPlatform
     }
 
     IMedia? IPlatform.Media => Media;
+
+    /// <summary>The human interface devices connected, played by the test, none at first; null without <see cref="HeadlessOptions.HasHid"/>.</summary>
+    public HeadlessHid? Hid
+    {
+        get
+        {
+            if (!Options.HasHid) return null;
+            lock (_servicesLock) return _hid ??= new HeadlessHid(this);
+        }
+    }
+
+    IHidDevices? IPlatform.Hid => Hid;
 
     private static void CheckFullPath(string path)
     {

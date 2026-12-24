@@ -20,6 +20,12 @@ public partial class Application
     public ScreenCaptureCenter ScreenCapture { get; }
 
     /// <summary>
+    /// The human interface devices the app can speak to itself: macro pads, foot switches, scales, lamps. Not keyboards,
+    /// pointers and security keys, which no app opens.
+    /// </summary>
+    public HidCenter Hid { get; }
+
+    /// <summary>
     /// The biometric sensor the user can authenticate with (<see cref="AuthenticateUserAsync"/>): Touch ID on a Mac
     /// that has it and a finger enrolled, a face or fingerprint the user set up Windows Hello with on Windows, a
     /// fingerprint enrolled with fprintd that polkit's PAM stack verifies on Linux; <see cref="Platform.Biometry.None"/>
