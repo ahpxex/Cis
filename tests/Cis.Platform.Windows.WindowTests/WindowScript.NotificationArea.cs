@@ -123,6 +123,7 @@ internal sealed partial class WindowScript
         Check(item.IconsDrawn == again + 1 && item.IsShown == shown, $"when the taskbar starts again the icon is added again: shown {item.IsShown}");
 
         // Removed with its menu open: the menu closes and nothing is chosen.
+        item.MenuOpensOn = StatusItemMenuPress.Any;
         Send(NIN_KEYSELECT);
         menu = await PopupMenu(item);
         Check(menu != 0, "Enter on the icon opens the menu");
