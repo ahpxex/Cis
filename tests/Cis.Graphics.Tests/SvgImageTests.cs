@@ -283,7 +283,7 @@ public sealed class SvgImageTests
 
     /// <summary>
     /// What ends, however busy the machine: the limits stop these after five seconds each unoptimized, alone, and
-    /// without them they go on for hours.
+    /// without them forty thousand pictures of a million pixels would be painted.
     /// </summary>
     private static readonly TimeSpan s_end = TimeSpan.FromMinutes(2);
 
