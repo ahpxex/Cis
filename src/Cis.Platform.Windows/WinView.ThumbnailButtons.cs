@@ -8,21 +8,21 @@ namespace Cis.Platform.Windows;
 /// its taskbar button shows.
 /// </summary>
 /// <remarks>
-/// The taskbar takes a window's buttons once and only changes them afterwards, so all <see cref="ThumbnailButton.Most"/>
+/// The taskbar takes a window's buttons once and only changes them afterwards, so all <see cref="ViewThumbnailButton.Most"/>
 /// are added the first time, those not used hidden. It takes them only once the window's taskbar button exists, and again
 /// when Explorer makes that anew. The icons are drawn from their templates in the taskbar's own color, again when the
 /// user turns it light or dark; the taskbar copies them.
 /// </remarks>
 internal sealed unsafe partial class WinView
 {
-    private IReadOnlyList<ThumbnailButton> _thumbnailButtons = [];
+    private IReadOnlyList<ViewThumbnailButton> _thumbnailButtons = [];
     private bool _thumbnailButtonsAdded;
 
-    public bool TrySetThumbnailButtons(IReadOnlyList<ThumbnailButton> buttons)
+    public bool TrySetThumbnailButtons(IReadOnlyList<ViewThumbnailButton> buttons)
     {
         ArgumentNullException.ThrowIfNull(buttons);
         ObjectDisposedException.ThrowIf(_closed, this);
-        if (buttons.Count > ThumbnailButton.Most) throw new ArgumentException($"A window shows {ThumbnailButton.Most} thumbnail buttons at most.", nameof(buttons));
+        if (buttons.Count > ViewThumbnailButton.Most) throw new ArgumentException($"A window shows {ViewThumbnailButton.Most} thumbnail buttons at most.", nameof(buttons));
         _thumbnailButtons = [.. buttons];
         if (_platform.HasTaskbarButton(Handle)) ShowThumbnailButtons();
         return true;
@@ -50,10 +50,10 @@ internal sealed unsafe partial class WinView
         var size = GetSystemMetricsForDpi(SM_CXSMICON, _dpi);
         if (size <= 0) size = 16;
         var light = WinStatusItem.TaskbarIsLight;
-        var buttons = stackalloc THUMBBUTTON[ThumbnailButton.Most];
+        var buttons = stackalloc THUMBBUTTON[ViewThumbnailButton.Most];
         try
         {
-            for (var i = 0; i < ThumbnailButton.Most; i++)
+            for (var i = 0; i < ViewThumbnailButton.Most; i++)
             {
                 buttons[i] = new THUMBBUTTON { dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS, iId = (uint)i, dwFlags = THBF_HIDDEN };
                 if (i >= _thumbnailButtons.Count) continue;
@@ -62,7 +62,7 @@ internal sealed unsafe partial class WinView
                 button.ToolTip.AsSpan(0, Math.Min(button.ToolTip.Length, THUMBBUTTON.TipLength - 1)).CopyTo(new Span<char>(buttons[i].szTip, THUMBBUTTON.TipLength));
                 buttons[i].dwFlags = (button.IsEnabled ? THBF_ENABLED : THBF_DISABLED) | (button.ClosesPreview ? THBF_DISMISSONCLICK : 0);
             }
-            if (_platform.Tile is { } tile && tile.SetThumbnailButtons(Handle, buttons, ThumbnailButton.Most, add: !_thumbnailButtonsAdded))
+            if (_platform.Tile is { } tile && tile.SetThumbnailButtons(Handle, buttons, ViewThumbnailButton.Most, add: !_thumbnailButtonsAdded))
             {
                 _thumbnailButtonsAdded = true;
                 ThumbnailButtonUpdates++;
@@ -70,7 +70,7 @@ internal sealed unsafe partial class WinView
         }
         finally
         {
-            for (var i = 0; i < ThumbnailButton.Most; i++)
+            for (var i = 0; i < ViewThumbnailButton.Most; i++)
             {
                 if (buttons[i].hIcon != 0) _ = DestroyIcon(buttons[i].hIcon);
             }

@@ -340,14 +340,14 @@ public partial class Window : IViewHandler
     /// as well. None at first; setting them, open or not, replaces those before, so an app whose buttons change sets them
     /// from an effect.
     /// </summary>
-    /// <exception cref="ArgumentException">There are more than seven (<see cref="Cis.Platform.ThumbnailButton.Most"/>).</exception>
+    /// <exception cref="ArgumentException">There are more than seven (<see cref="ViewThumbnailButton.Most"/>).</exception>
     public IReadOnlyList<ThumbnailButton> ThumbnailButtons
     {
         get => _thumbnailButtons;
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            if (value.Count > Cis.Platform.ThumbnailButton.Most) throw new ArgumentException($"A window has {Cis.Platform.ThumbnailButton.Most} thumbnail buttons at most.", nameof(value));
+            if (value.Count > ViewThumbnailButton.Most) throw new ArgumentException($"A window has {ViewThumbnailButton.Most} thumbnail buttons at most.", nameof(value));
             _thumbnailButtons = [.. value];
             ShowThumbnailButtons();
         }

@@ -1,3 +1,5 @@
+using Cis.Platform;
+
 namespace Cis.UI;
 
 /// <summary>A button under the preview the system shows of a window from its icon (<see cref="Window.ThumbnailButtons"/>).</summary>
@@ -16,6 +18,6 @@ public sealed record ThumbnailButton(VectorIcon Icon, string ToolTip, Action Pre
     /// <summary>Whether pressing it puts the preview away.</summary>
     public bool ClosesPreview { get; init; }
 
-    internal Platform.ThumbnailButton ToPlatform() =>
+    internal ViewThumbnailButton ToPlatform() =>
         new(IconBitmaps.Render(Icon, IconPixels, IconScale), ToolTip, Pressed) { IsEnabled = IsEnabled, ClosesPreview = ClosesPreview };
 }

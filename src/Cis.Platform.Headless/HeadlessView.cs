@@ -778,15 +778,15 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     }
 
     /// <summary>The buttons under the window's preview (<see cref="TrySetThumbnailButtons"/>); press one with <see cref="PressThumbnailButton"/>.</summary>
-    public IReadOnlyList<ThumbnailButton> ThumbnailButtons { get; private set; } = [];
+    public IReadOnlyList<ViewThumbnailButton> ThumbnailButtons { get; private set; } = [];
 
     /// <inheritdoc/>
     /// <remarks>Kept on a multi-view platform, as Windows shows them, unless <see cref="HeadlessOptions.SupportsThumbnailButtons"/> says otherwise.</remarks>
-    public bool TrySetThumbnailButtons(IReadOnlyList<ThumbnailButton> buttons)
+    public bool TrySetThumbnailButtons(IReadOnlyList<ViewThumbnailButton> buttons)
     {
         ThrowIfClosed();
         ArgumentNullException.ThrowIfNull(buttons);
-        if (buttons.Count > ThumbnailButton.Most) throw new ArgumentException($"A window shows {ThumbnailButton.Most} thumbnail buttons at most.", nameof(buttons));
+        if (buttons.Count > ViewThumbnailButton.Most) throw new ArgumentException($"A window shows {ViewThumbnailButton.Most} thumbnail buttons at most.", nameof(buttons));
         if (!_platform.SupportsMultipleViews || !_platform.Options.SupportsThumbnailButtons) return false;
         ThumbnailButtons = [.. buttons];
         return true;

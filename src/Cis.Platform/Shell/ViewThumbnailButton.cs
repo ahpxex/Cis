@@ -12,7 +12,7 @@ namespace Cis.Platform;
 /// </param>
 /// <param name="ToolTip">What it does, shown as its tooltip and read by assistive technology.</param>
 /// <param name="Pressed">What pressing it calls, on the UI thread; the window stays where it is.</param>
-public sealed record ThumbnailButton(Bitmap Icon, string ToolTip, Action Pressed)
+public sealed record ViewThumbnailButton(Bitmap Icon, string ToolTip, Action Pressed)
 {
     /// <summary>How many a window shows at most.</summary>
     public const int Most = 7;
