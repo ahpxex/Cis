@@ -45,6 +45,9 @@ public sealed class MediaPlayer : IDisposable
     private float _volume = 1;
     private bool _muted;
     private bool _looping;
+    private AudioOutputDevice? _output;
+    // Bumped whenever what plays changed by other than time going by: a state, a seek done, another rate.
+    private readonly Signal<int> _turns = new(0);
     private bool _disposed;
 
     /// <summary>A player of <paramref name="app"/>'s platform, nothing open. Dispose it when done.</summary>
@@ -93,6 +96,7 @@ public sealed class MediaPlayer : IDisposable
             if (!(value is >= 0.25f and <= 4)) throw new ArgumentOutOfRangeException(nameof(value), value, "A rate is from 0.25 to 4.");
             _rate = value;
             _player?.Rate = value;
+            _turns.Value = _turns.Peek() + 1;
         }
     }
 
@@ -118,6 +122,26 @@ public sealed class MediaPlayer : IDisposable
             _player?.IsMuted = value;
         }
     }
+
+    /// <summary>
+    /// Where its sound plays, one of the app's <see cref="AudioCenter.Outputs"/>; null for the system's default, whichever that
+    /// is as time goes by.
+    /// </summary>
+    public AudioOutputDevice? AudioOutput
+    {
+        get => _output;
+        set
+        {
+            _output = value;
+            _player?.AudioOutput = value;
+        }
+    }
+
+    /// <summary>
+    /// Changes whenever what plays changed by other than time going by (a state, a seek done, another rate): what follows it
+    /// shows <see cref="Position"/> anew then, and counts on by itself otherwise. Tracked.
+    /// </summary>
+    internal IReadOnlySignal<int> Turns => _turns;
 
     /// <inheritdoc cref="IMediaPlayer.IsLooping"/>
     public bool IsLooping
@@ -235,6 +259,7 @@ public sealed class MediaPlayer : IDisposable
             player.Volume = _volume;
             player.IsMuted = _muted;
             player.IsLooping = _looping;
+            if (_output is not null) player.AudioOutput = _output;
             player.Changed += Sync;
             _ticker = platform.Dispatcher.CreateTimer(Tick);
         }
@@ -255,12 +280,16 @@ public sealed class MediaPlayer : IDisposable
         var size = player.VideoSize;
         var source = player.Source;
         var changed = state != _state.Peek() || size != _videoSize.Peek() || source != _source.Peek();
-        _source.Value = source;
-        _duration.Value = player.Duration;
-        _videoSize.Value = size;
-        _error.Value = player.Error;
-        _position.Value = player.Position;
-        _state.Value = state;
+        Reactive.Reactive.Batch(() =>
+        {
+            _source.Value = source;
+            _duration.Value = player.Duration;
+            _videoSize.Value = size;
+            _error.Value = player.Error;
+            _position.Value = player.Position;
+            _state.Value = state;
+            _turns.Value = _turns.Peek() + 1;
+        });
         if (state == MediaState.Playing) _ticker?.Start(PositionInterval);
         else _ticker?.Stop();
         if (changed) Changed?.Invoke();

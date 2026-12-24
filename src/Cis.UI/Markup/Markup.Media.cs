@@ -75,4 +75,40 @@ public static partial class Markup
         window.WhenOpened(_ => recorder.Attach(window.Platform ?? throw new InvalidOperationException("An open window has a platform.")));
         return recorder;
     }
+
+    /// <summary>
+    /// A recorder of video for the block (<see cref="VideoRecorder"/>): <c>var camera = UseCamera(); var recorder =
+    /// UseVideoRecorder(); Button(text: () =&gt; recorder.IsRecording ? "Stop" : "Record", onClick: () =&gt; { if
+    /// (recorder.IsRecording) _ = recorder.StopAsync(); else recorder.Start(path, camera.Video, microphone: true); })</c>.
+    /// </summary>
+    /// <remarks>
+    /// It belongs to the block: when what the block built goes, a recording going on is finished, which the app's end waits
+    /// for. It comes to life when the window opens, and asks for no permission: the app asks before.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">Called outside a content block, or in one not built for a window.</exception>
+    [RequiresContentBlock]
+    public static VideoRecorder UseVideoRecorder()
+    {
+        var window = UseWindow();
+        var recorder = new VideoRecorder();
+        OnCleanup(recorder.Dispose);
+        window.WhenOpened(_ => recorder.Attach(window.Application ?? throw new InvalidOperationException("An open window has an application.")));
+        return recorder;
+    }
+
+    /// <summary>
+    /// What reads text aloud for the block (<see cref="Speaker"/>): <c>var speaker = UseSpeaker(); Button("Read", onClick:
+    /// () =&gt; speaker.Speak(article))</c>.
+    /// </summary>
+    /// <remarks>It belongs to the block: when what the block built goes, it falls silent. It comes to life when the window opens.</remarks>
+    /// <exception cref="InvalidOperationException">Called outside a content block, or in one not built for a window.</exception>
+    [RequiresContentBlock]
+    public static Speaker UseSpeaker()
+    {
+        var window = UseWindow();
+        var speaker = new Speaker();
+        OnCleanup(speaker.Dispose);
+        window.WhenOpened(_ => speaker.Attach(window.Platform ?? throw new InvalidOperationException("An open window has a platform.")));
+        return speaker;
+    }
 }
