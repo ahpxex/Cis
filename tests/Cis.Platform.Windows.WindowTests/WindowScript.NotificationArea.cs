@@ -21,7 +21,12 @@ internal sealed partial class WindowScript
         var platform = (WinPlatform)_platform!;
         Check(platform.SupportsStatusItems, "the platform keeps status items");
         var presses = 0;
-        var item = (WinStatusItem)platform.CreateStatusItem(() => presses++);
+        var told = new List<StatusItemPress>();
+        var item = (WinStatusItem)platform.CreateStatusItem(press =>
+        {
+            presses++;
+            told.Add(press);
+        });
         var shown = item.IsShown;
         if (!shown) NotChecked("the notification icon in the notification area: the shell took none (no taskbar here)");
         item.Text = "5";
@@ -47,6 +52,27 @@ internal sealed partial class WindowScript
         Send(WM_CONTEXTMENU);
         Send(0x0200); // WM_MOUSEMOVE over it: nothing
         Check(presses == 3, $"without a menu a click, the keyboard and the menu key press it, a move doesn't: {presses} presses");
+        Check(told is [{ Button: PointerButtons.Primary }, { Button: PointerButtons.Primary }, { Button: PointerButtons.Secondary }], $"each with its button: {string.Join(", ", told)}");
+
+        // A double click as the shell tells it, the release after it selecting the icon again; and the middle button.
+        told.Clear();
+        Send(WM_LBUTTONDOWN);
+        Send(NIN_SELECT);
+        Send(WM_LBUTTONDBLCLK);
+        Send(NIN_SELECT);
+        Send(WM_MBUTTONUP);
+        Check(told.SequenceEqual([new(PointerButtons.Primary), new(PointerButtons.Primary, 2), new(PointerButtons.Middle)]),
+            $"a double click is a press and its second click, the middle button its own: {string.Join(", ", told)}");
+        Send(WM_LBUTTONDOWN);
+        Send(NIN_SELECT);
+        Check(told.Count == 4, "and a click after it is a press again");
+        presses = 3;
+        if (shown)
+        {
+            var bounds = item.Bounds;
+            Check(bounds is { Width: > 4, Height: > 4 } at && platform.Screens.Any(screen => screen.Bounds.Intersects(at)), $"the shell says where it is: {bounds}");
+        }
+        Check(!item.TakesDrops, "the notification area takes no drops");
 
         var chosen = new List<string>();
         var open = (WinShellMenuItem)item.Menu.Insert(0, NativeMenuItemKind.Command, () => chosen.Add("Open"));
@@ -75,6 +101,12 @@ internal sealed partial class WindowScript
         await Until(() => chosen.Count > 0);
         Check(chosen is ["Open"], $"the command chosen ran once the menu closed: {string.Join(", ", chosen)}");
         Check(IsWindow(menu) == 0 || IsWindowVisible(menu) == 0, "and the menu is gone");
+
+        // A menu for the secondary button leaves the primary one to the app.
+        item.MenuOpensOn = StatusItemMenuPress.Secondary;
+        Send(NIN_SELECT);
+        Check(presses == 4 && item.OpenMenu is null, $"with a menu for the secondary button, a click tells the app: {presses}");
+        presses = 3;
 
         // Dismissed with Esc: nothing chosen.
         Send(WM_CONTEXTMENU);

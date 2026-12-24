@@ -54,10 +54,10 @@ public sealed partial class LinuxPlatform
     /// <inheritdoc/>
     /// <remarks>
     /// Made while there is a session bus, whether or not a tray is there now: the item shows in the one there is, or the
-    /// next to appear.
+    /// next to appear. The StatusNotifierItem protocol has no drops: <c>dragged</c> is never called.
     /// </remarks>
     /// <exception cref="NotSupportedException">There is no session bus.</exception>
-    public IStatusItem CreateStatusItem(Action? pressed)
+    public IStatusItem CreateStatusItem(Action<StatusItemPress>? pressed, Func<DragEvent, DropEffects>? dragged = null)
     {
         Dispatcher.VerifyAccess();
         if (Failed) throw new InvalidOperationException("The application failed; no more status items show.");

@@ -288,11 +288,11 @@ public sealed partial class MacPlatform : IPlatform
 
     public bool SupportsStatusItems => true;
 
-    public IStatusItem CreateStatusItem(Action? pressed)
+    public IStatusItem CreateStatusItem(Action<StatusItemPress>? pressed, Func<DragEvent, DropEffects>? dragged = null)
     {
         Dispatcher.VerifyAccess();
         if (_stopping) throw new InvalidOperationException("The application is shutting down.");
-        var item = new MacStatusItem(this, pressed);
+        var item = new MacStatusItem(this, pressed, dragged);
         _statusItems.Add(item);
         return item;
     }

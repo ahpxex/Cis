@@ -30,6 +30,20 @@ internal static unsafe partial class NotifyIcon
         public nint hBalloonIcon;
     }
 
+    /// <summary>Which icon <see cref="Shell_NotifyIconGetRect"/> asks of (<c>NOTIFYICONIDENTIFIER</c>).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct NOTIFYICONIDENTIFIER
+    {
+        public uint cbSize;
+        public nint hWnd;
+        public uint uID;
+        public Guid guidItem;
+    }
+
+    /// <summary>Where the icon is on the desktop, in physical pixels: an HRESULT.</summary>
+    [LibraryImport("shell32.dll")]
+    public static partial int Shell_NotifyIconGetRect(NOTIFYICONIDENTIFIER* identifier, User32.RECT* rect);
+
     public const uint NIM_ADD = 0;
     public const uint NIM_MODIFY = 1;
     public const uint NIM_DELETE = 2;

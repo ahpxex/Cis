@@ -21,8 +21,11 @@ public sealed partial class WinPlatform
     public bool SupportsStatusItems => true;
 
     /// <inheritdoc/>
-    /// <remarks>An icon in the taskbar's notification area (<see cref="WinStatusItem"/>).</remarks>
-    public IStatusItem CreateStatusItem(Action? pressed)
+    /// <remarks>
+    /// An icon in the taskbar's notification area (<see cref="WinStatusItem"/>), which is Explorer's and takes no drops:
+    /// <c>dragged</c> is never called.
+    /// </remarks>
+    public IStatusItem CreateStatusItem(Action<StatusItemPress>? pressed, Func<DragEvent, DropEffects>? dragged = null)
     {
         Dispatcher.VerifyAccess();
         if (_stopping) throw new InvalidOperationException("The application is shutting down.");

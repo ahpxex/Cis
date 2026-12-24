@@ -97,7 +97,10 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
         {
             Icon = Icons.Check,
             Text = new Computed<string>(() => dueToday.Value ?? ""),
-            ToolTip = "Due Today",
+            ToolTip = TodayPanel.Title,
+            // Pressed, a panel to add to and tick off; the secondary button has the menu the app's icon has (and some
+            // Linux trays open it for any press).
+            Panel = () => TodayPanel.Build(store),
             Menu = () => TodoMenus.DueToday(store),
         };
         _showingToday = new Effect(() =>

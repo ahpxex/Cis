@@ -148,6 +148,15 @@ public sealed partial class MacPlatform
         return result;
     }
 
+    /// <summary><paramref name="rect"/>, in AppKit's screen coordinates (y up from the main screen's bottom), on the desktop.</summary>
+    internal static Rect? OnDesktop(CGRect rect)
+    {
+        var screens = Msg.Send(ObjCRuntime.GetClass("NSScreen"), Sel.Get("screens"));
+        if (Msg.Send(screens, Sel.Get("count")) == 0) return null;
+        var first = Msg.SendRect(Msg.Send(screens, Sel.Get("objectAtIndex:"), 0), Sel.Get("frame"));
+        return ToDesktop(rect, first.Y + first.Height);
+    }
+
     private static Rect ToDesktop(CGRect rect, double top) =>
         new((float)rect.X, (float)(top - (rect.Y + rect.Height)), (float)rect.Width, (float)rect.Height);
 

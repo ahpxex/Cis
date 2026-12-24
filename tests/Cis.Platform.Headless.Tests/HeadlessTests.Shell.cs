@@ -111,7 +111,7 @@ public partial class HeadlessTests
     {
         var platform = new HeadlessPlatform();
         var pressed = 0;
-        var item = (HeadlessStatusItem)platform.CreateStatusItem(() => pressed++);
+        var item = (HeadlessStatusItem)platform.CreateStatusItem(_ => pressed++);
         Assert.Same(item, Assert.Single(platform.StatusItems));
 
         Assert.True(item.Press());

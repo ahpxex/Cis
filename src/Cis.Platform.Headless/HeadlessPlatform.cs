@@ -515,11 +515,11 @@ public sealed partial class HeadlessPlatform : IPlatform
     /// <summary>The status items in the bar, in the order they were made.</summary>
     public IReadOnlyList<HeadlessStatusItem> StatusItems => _statusItems;
 
-    public IStatusItem CreateStatusItem(Action? pressed)
+    public IStatusItem CreateStatusItem(Action<StatusItemPress>? pressed, Func<DragEvent, DropEffects>? dragged = null)
     {
         Dispatcher.VerifyAccess();
         if (!SupportsStatusItems) throw new NotSupportedException("This platform has no bar for status items.");
-        var item = new HeadlessStatusItem(this, pressed);
+        var item = new HeadlessStatusItem(this, pressed, dragged);
         _statusItems.Add(item);
         return item;
     }

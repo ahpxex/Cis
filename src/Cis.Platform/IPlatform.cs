@@ -299,10 +299,15 @@ public interface IPlatform
     /// shows; disposing it takes it out.
     /// </summary>
     /// <param name="pressed">
-    /// What pressing it calls, on the UI thread, while its menu is empty (with entries, pressing it opens the menu).
+    /// What pressing it calls, on the UI thread, while its menu is empty or for a press that doesn't open it
+    /// (<see cref="IStatusItem.MenuOpensOn"/>).
+    /// </param>
+    /// <param name="dragged">
+    /// Told of a drag over it, its leaving and its drop, as <see cref="IViewHandler.OnDrag"/> is, positions being in the
+    /// item, where the platform takes drops there (<see cref="IStatusItem.TakesDrops"/>); null for an item that takes none.
     /// </param>
     /// <exception cref="NotSupportedException">The platform has no such bar (<see cref="SupportsStatusItems"/>).</exception>
-    IStatusItem CreateStatusItem(Action? pressed);
+    IStatusItem CreateStatusItem(Action<StatusItemPress>? pressed, Func<DragEvent, DropEffects>? dragged = null);
 
     /// <summary>
     /// The screens the desktop is shown on, the main one first; changes are told through

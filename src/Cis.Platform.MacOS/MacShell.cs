@@ -185,13 +185,21 @@ internal sealed unsafe class MacAppTile : IAppTile
 /// pressed (the application delegate's <c>cisStatusItemPressed:</c>); with entries, the menu is the status item's and
 /// opens on a press.
 /// </summary>
+/// <remarks>
+/// Over the button lies a view of the item's own (<see cref="CocoaClasses.StatusView"/>), as the button tells its action
+/// neither which mouse button pressed nor of a double click, and takes no drags: it takes the mouse while the app is told
+/// of presses, and leaves it to the button, whose menus then open as every other's do, while any press opens the menu.
+/// VoiceOver presses the button itself.
+/// </remarks>
 internal sealed class MacStatusItem : IStatusItem
 {
     // NSVariableStatusItemLength.
     private const double VariableLength = -1;
 
     private readonly MacPlatform _platform;
-    private readonly Action? _pressed;
+    private readonly Action<StatusItemPress>? _pressed;
+    private readonly MacDropTarget? _dropTarget;
+    private nint _view;
     private nint _item;
     private string _text = "";
     private string _toolTip = "";
@@ -199,7 +207,7 @@ internal sealed class MacStatusItem : IStatusItem
     private float _iconScale = 1;
     private bool _menuShown;
 
-    public MacStatusItem(MacPlatform platform, Action? pressed)
+    public MacStatusItem(MacPlatform platform, Action<StatusItemPress>? pressed, Func<DragEvent, DropEffects>? dragged)
     {
         _platform = platform;
         _pressed = pressed;
@@ -210,11 +218,26 @@ internal sealed class MacStatusItem : IStatusItem
         Button = Msg.Send(_item, Sel.Get("button"));
         Msg.SendVoid(Button, Sel.Get("setTarget:"), platform.DelegateHandle);
         Msg.SendVoid(Button, Sel.Get("setAction:"), Sel.Get("cisStatusItemPressed:"));
+        _view = CocoaClasses.StatusView.CreateInstance(this);
+        Msg.SendVoid(_view, Sel.Get("setFrame:"), Msg.SendRect(Button, Sel.Get("bounds")));
+        // NSViewWidthSizable | NSViewHeightSizable: the button's size follows what it shows.
+        Msg.SendVoid(_view, Sel.Get("setAutoresizingMask:"), 2 | 16);
+        Msg.SendVoid(Button, Sel.Get("addSubview:"), _view);
+        if (dragged is not null)
+        {
+            _dropTarget = new MacDropTarget(platform, _view, dragged);
+            Msg.SendVoid(_view, Sel.Get("registerForDraggedTypes:"), MacDragging.DraggedTypes(platform.DataTypes));
+        }
         Menu = new MacMenu(platform, MacMenu.NewNSMenu(""), owned: true, changed: OnMenuChanged);
     }
 
+    /// <summary>The item's own view over its button (+1 reference), until the item is disposed; for the tests.</summary>
+    internal nint View => _view;
+
     /// <summary>The <c>NSStatusItem</c> (+1 reference), until the item is disposed.</summary>
     public nint Handle => _item;
+
+    internal bool Failed => _platform.Failed;
 
     /// <summary>The item's button: the <c>sender</c> of its action.</summary>
     public nint Button { get; private set; }
@@ -273,6 +296,7 @@ internal sealed class MacStatusItem : IStatusItem
             _toolTip = value;
             using var pool = AutoreleasePool.Push();
             Msg.SendVoid(Button, Sel.Get("setToolTip:"), value.Length == 0 ? 0 : NSString.Create(value));
+            Msg.SendVoid(_view, Sel.Get("setToolTip:"), value.Length == 0 ? 0 : NSString.Create(value));
             Msg.SendVoid(Button, Sel.Get("setAccessibilityLabel:"), value.Length == 0 ? 0 : NSString.Create(value));
         }
     }
@@ -306,19 +330,100 @@ internal sealed class MacStatusItem : IStatusItem
         Msg.SendVoid(Button, Sel.Get("setImagePosition:"), _icon is not null && _text.Length == 0 ? 1 : 2);
     }
 
-    /// <summary>The menu gained its first entry or lost its last: a press opens it, or tells the app.</summary>
+    public StatusItemMenuPress MenuOpensOn
+    {
+        get;
+        set
+        {
+            _platform.Dispatcher.VerifyAccess();
+            field = value;
+            OnMenuChanged();
+        }
+    }
+
+    public Rect? Bounds
+    {
+        get
+        {
+            _platform.Dispatcher.VerifyAccess();
+            if (_item == 0) return null;
+            using var pool = AutoreleasePool.Push();
+            var window = Msg.Send(Button, Sel.Get("window"));
+            if (window == 0) return null;
+            var inWindow = Msg.SendRect(Button, Sel.Get("convertRect:toView:"), Msg.SendRect(Button, Sel.Get("bounds")), 0);
+            var bounds = MacPlatform.OnDesktop(Msg.SendRect(window, Sel.Get("convertRectToScreen:"), inWindow));
+            // Off every screen until the system has put it in the bar, and where it (or an app that tidies the bar) keeps
+            // the items there is no room for.
+            return bounds is { } at && _platform.Screens.Any(screen => screen.Bounds.Contains(new Point(at.X + at.Width / 2, at.Y + at.Height / 2))) ? at : null;
+        }
+    }
+
+    public bool TakesDrops => true;
+
+    internal MacDropTarget? DropTarget => _item == 0 ? null : _dropTarget;
+
+    /// <summary>The menu gained its first entry or lost its last, or opens on other presses: a press opens it, or tells the app.</summary>
     private void OnMenuChanged()
     {
-        var show = Menu.Count > 0;
+        var show = Menu.Count > 0 && MenuOpensOn == StatusItemMenuPress.Any;
         if (show == _menuShown || _item == 0) return;
         _menuShown = show;
         Msg.SendVoid(_item, Sel.Get("setMenu:"), show ? Menu.Handle : 0);
     }
 
-    /// <summary>The user pressed it, its menu being empty.</summary>
+    /// <summary>Whether the item's view takes the mouse, for the app to be told of presses, rather than the button to open the menu.</summary>
+    internal bool TakesMouse => _item != 0 && !_menuShown;
+
+    /// <summary>The button's action: assistive technology pressed it (the item's view has the mouse), its menu not opening for it.</summary>
     public void OnPressed()
     {
-        if (_item != 0 && Menu.Count == 0) _pressed?.Invoke();
+        if (TakesMouse) _pressed?.Invoke(new StatusItemPress(PointerButtons.Primary));
+    }
+
+    /// <summary>
+    /// A mouse button went down over the item's view (<paramref name="down"/>) or up again: it shows as pressed while down,
+    /// and a release over it is a press; the secondary button opens the menu, if there is one, as it goes down.
+    /// </summary>
+    internal void OnMouse(nint e, PointerButtons button, bool down)
+    {
+        if (!TakesMouse) return;
+        // A Control-click is a secondary click, as it is anywhere on a Mac.
+        if (button == PointerButtons.Primary && (down ? (Msg.Send(e, Sel.Get("modifierFlags")) & NS.ModifierControl) != 0 : _controlClick))
+        {
+            button = PointerButtons.Secondary;
+        }
+        if (down)
+        {
+            _controlClick = button == PointerButtons.Secondary;
+            if (button == PointerButtons.Secondary && Menu.Count > 0)
+            {
+                OpenMenu();
+                return;
+            }
+            Msg.SendVoid(Button, Sel.Get("highlight:"), true);
+            return;
+        }
+        var menuOpened = button == PointerButtons.Secondary && Menu.Count > 0;
+        if (menuOpened) return;
+        Msg.SendVoid(Button, Sel.Get("highlight:"), false);
+        var at = EventTranslation.Position(e, _view);
+        var bounds = Msg.SendRect(_view, Sel.Get("bounds"));
+        if (at.X < 0 || at.Y < 0 || at.X >= bounds.Width || at.Y >= bounds.Height) return;
+        var clicks = (int)Msg.Send(e, Sel.Get("clickCount"));
+        // A third quick click starts over, as the first of another double click.
+        _pressed?.Invoke(new StatusItemPress(button, clicks > 0 && clicks % 2 == 0 ? 2 : 1));
+    }
+
+    private bool _controlClick;
+
+    /// <summary>Opens the menu under the item, as AppKit does for a press of one that has it, and returns once it closed.</summary>
+    private void OpenMenu()
+    {
+        var item = _item;
+        Msg.SendVoid(item, Sel.Get("setMenu:"), Menu.Handle);
+        Msg.SendVoid(Button, Sel.Get("performClick:"), 0);
+        // What was chosen may have removed the item.
+        if (_item == item) Msg.SendVoid(item, Sel.Get("setMenu:"), _menuShown ? Menu.Handle : 0);
     }
 
     public void Dispose()
@@ -330,6 +435,10 @@ internal sealed class MacStatusItem : IStatusItem
         Msg.SendVoid(_item, Sel.Get("setMenu:"), 0);
         Msg.SendVoid(bar, Sel.Get("removeStatusItem:"), _item);
         Menu.ReleaseAll();
+        CocoaClasses.StatusView.ClearPeer(_view);
+        Msg.SendVoid(_view, Sel.Get("removeFromSuperview"));
+        _platform.ReleaseLater(_view);
+        _view = 0;
         _platform.ReleaseLater(_item);
         _item = 0;
         Button = 0;

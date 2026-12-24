@@ -1472,63 +1472,21 @@ internal sealed partial class MacView : IPlatformView
         Msg.SendVoid(_view, Sel.Get("registerForDraggedTypes:"), MacDragging.DraggedTypes(_platform.DataTypes));
     }
 
-    /// <summary>Where the drag over the view was last: a drag that leaves may come with no dragging info.</summary>
-    private Point _dragAt;
+    private MacDropTarget? _dropTarget;
 
-    /// <summary>The drag over the view (its <c>draggingSequenceNumber</c>) and what it carries, worked out as it came.</summary>
-    private nint _dragSequence;
-    private MacDragging.Kinds? _dragKinds;
-
-    private MacDragging.Kinds KindsOf(nint info)
-    {
-        var sequence = MacDragging.Sequence(info);
-        if (_dragKinds is not { } kinds || sequence != _dragSequence)
-        {
-            kinds = MacDragging.KindsOn(MacDragging.Pasteboard(info), _platform.DataTypes, MacDragSession.Current);
-            _dragSequence = sequence;
-            _dragKinds = kinds;
-        }
-        return kinds;
-    }
+    private MacDropTarget DropTarget => _dropTarget ??= new MacDropTarget(_platform, _view, e => _handler.OnDrag(e));
 
     /// <summary><c>draggingEntered:</c> and <c>draggingUpdated:</c>: what a drop where the drag is would do.</summary>
-    internal nuint OnDragOver(nint info)
-    {
-        if (_closed || !_ready) return MacDragging.OperationNone;
-        var kinds = KindsOf(info);
-        var e = MacDragging.Event(DragEventKind.Over, info, _view, kinds);
-        _dragAt = e.Position;
-        return MacDragging.Operation(_handler.OnDrag(e), MacDragging.SourceMask(info));
-    }
+    internal nuint OnDragOver(nint info) => _closed || !_ready ? MacDragging.OperationNone : DropTarget.Over(info);
 
     /// <summary><c>draggingExited:</c>: the drag left the view, or was given up over it.</summary>
     internal void OnDragExited(nint info)
     {
-        if (_closed || !_ready) return;
-        var e = info != 0
-            ? MacDragging.Event(DragEventKind.Leave, info, _view, KindsOf(info))
-            : new DragEvent(DragEventKind.Leave, _dragAt, DropEffects.None, KeyModifiers.None);
-        _ = _handler.OnDrag(e);
+        if (!_closed && _ready) DropTarget.Exited(info);
     }
 
     /// <summary><c>performDragOperation:</c>: what the drag carries, read now; whether the handler took it.</summary>
-    internal bool OnDrop(nint info)
-    {
-        if (_closed || !_ready) return false;
-        var kinds = KindsOf(info);
-        // A drag of this app's hands over what it started with, as it is; another's is read from its pasteboard.
-        var content = kinds.Local is { } local
-            ? local.Start.Content ?? new ClipboardContent()
-            : MacClipboard.ContentOn(MacDragging.Pasteboard(info), kinds.DataTypes);
-        if (content.IsEmpty && kinds.Local is null)
-        {
-            // Nothing to hand over after all (a URL that isn't a file's, data larger than is read): the drag is gone.
-            _ = _handler.OnDrag(new DragEvent(DragEventKind.Leave, _dragAt, DropEffects.None, KeyModifiers.None, kinds.Formats, kinds.DataTypes));
-            return false;
-        }
-        var e = MacDragging.Event(DragEventKind.Drop, info, _view, kinds, content);
-        return MacDragging.Operation(_handler.OnDrag(e), MacDragging.SourceMask(info)) != MacDragging.OperationNone;
-    }
+    internal bool OnDrop(nint info) => !_closed && _ready && DropTarget.Drop(info);
 
     /// <summary>The mouse event being handled that a drag may start from: a press or move of the primary button.</summary>
     private nint _dragFrom;

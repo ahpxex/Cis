@@ -206,7 +206,12 @@ internal sealed partial class WindowScript
 
         Step("status item");
         var pressed = 0;
-        var status = platform.CreateStatusItem(() => pressed++);
+        var presses = new List<StatusItemPress>();
+        var status = platform.CreateStatusItem(press =>
+        {
+            pressed++;
+            presses.Add(press);
+        });
         var button = ((MacStatusItem)status).Button;
         status.Text = "Cis";
         status.ToolTip = "Cis window tests";
@@ -222,6 +227,37 @@ internal sealed partial class WindowScript
         Check(Msg.Send(button, Sel.Get("imagePosition")) == 1, "the icon alone without text");
         using (AutoreleasePool.Push()) Msg.SendVoid(button, Sel.Get("performClick:"), 0);
         Check(pressed == 1, $"a press without a menu tells the app: {pressed}");
+        var over = ((MacStatusItem)status).View;
+        var area = Msg.SendRect(over, Sel.Get("frame"));
+        var middle = new CGPoint(area.X + area.Width / 2, area.Y + area.Height / 2);
+        // The mouse as AppKit gives it to the view over the button: events at a point of the item's window.
+        void Mouse(string selector, nint type, nint clicks = 1, nint flags = 0, double away = 0)
+        {
+            using var pool = AutoreleasePool.Push();
+            var window = Msg.Send(button, Sel.Get("window"));
+            var frame = Msg.SendRect(button, Sel.Get("convertRect:toView:"), Msg.SendRect(button, Sel.Get("bounds")), 0);
+            var at = new CGPoint(frame.X + frame.Width / 2 + away, frame.Y + frame.Height / 2);
+            Msg.SendVoid(over, Sel.Get(selector), SyntheticEvents.Mouse(type, at, flags, Msg.Send(window, Sel.Get("windowNumber")), clicks, 1));
+        }
+        bool TakesMouse() => Msg.Send(over, Sel.Get("hitTest:"), middle) == over;
+        Check(TakesMouse(), "without a menu the item's own view takes the mouse");
+        presses.Clear();
+        Mouse("mouseDown:", NS.EventTypeLeftMouseDown);
+        Check(presses.Count == 0, "going down isn't a press yet");
+        Mouse("mouseUp:", NS.EventTypeLeftMouseUp);
+        Mouse("mouseDown:", NS.EventTypeLeftMouseDown, clicks: 2);
+        Mouse("mouseUp:", NS.EventTypeLeftMouseUp, clicks: 2);
+        Mouse("rightMouseDown:", NS.EventTypeRightMouseDown);
+        Mouse("rightMouseUp:", NS.EventTypeRightMouseUp);
+        Mouse("mouseDown:", NS.EventTypeLeftMouseDown, flags: NS.ModifierControl);
+        Mouse("mouseUp:", NS.EventTypeLeftMouseUp);
+        // Let go beside it: no press.
+        Mouse("mouseDown:", NS.EventTypeLeftMouseDown);
+        Mouse("mouseUp:", NS.EventTypeLeftMouseUp, away: 500);
+        StatusItemPress[] told = [new(PointerButtons.Primary), new(PointerButtons.Primary, 2), new(PointerButtons.Secondary), new(PointerButtons.Secondary)];
+        Check(presses.SequenceEqual(told), $"each click tells the app its button, the second of a double click so: {string.Join(", ", presses)}");
+        Check(status.TakesDrops, "and takes drops");
+        pressed = 1;
         var statusCommand = status.Menu.Insert(0, NativeMenuItemKind.Command, () => chosen.Add("status"));
         statusCommand.Text = "Start Timer";
         var nsStatus = ((MacStatusItem)status).Handle;
@@ -229,6 +265,14 @@ internal sealed partial class WindowScript
         Check(statusMenu != 0 && Titles(statusMenu) == "Start Timer", "with a command, the item opens its menu");
         Msg.SendVoid(AppDelegate, Sel.Get("cisStatusItemPressed:"), button);
         Check(pressed == 1, "and doesn't tell the app of a press");
+        Check(!TakesMouse(), "whose button has the mouse then, to open it");
+        status.MenuOpensOn = StatusItemMenuPress.Secondary;
+        Check(TakesMouse() && Msg.Send(nsStatus, Sel.Get("menu")) == 0, "a menu only the secondary button opens leaves the item the mouse");
+        Mouse("mouseDown:", NS.EventTypeLeftMouseDown);
+        Mouse("mouseUp:", NS.EventTypeLeftMouseUp);
+        Check(pressed == 2 && presses[^1] == new StatusItemPress(PointerButtons.Primary), "and the primary button tells the app");
+        status.MenuOpensOn = StatusItemMenuPress.Any;
+        pressed = 1;
         status.Menu.RemoveAt(0);
         Check(Msg.Send(nsStatus, Sel.Get("menu")) == 0, "without one, it has no menu again");
         status.Dispose();
@@ -254,6 +298,23 @@ internal sealed partial class WindowScript
         tile.Menu.Insert(0, NativeMenuItemKind.Command).Text = "Left in the Dock";
         LeftStatusItem = (MacStatusItem)platform.CreateStatusItem(null);
         LeftStatusItem.Text = "Left";
+    }
+
+    /// <summary>The item left in the menu bar, once the system put it there: its bounds are in the strip along the top of its screen.</summary>
+    private async Task StatusItemBounds()
+    {
+        Step("status item: bounds");
+        var screens = _platform!.Screens;
+        Rect? bounds = null;
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+        while (DateTime.UtcNow < deadline)
+        {
+            bounds = LeftStatusItem!.Bounds;
+            if (bounds is { } at && screens.Any(screen => at.Y >= screen.Bounds.Y && at.Bottom <= screen.WorkArea.Y + 1 && at.X >= screen.Bounds.X && at.Right <= screen.Bounds.Right)) return;
+            await Task.Delay(50);
+        }
+        if (bounds is null) NotChecked("where a status item is: the menu bar has no room for it, or an app that tidies the bar hides it");
+        else Check(false, $"the status item says where it is in the menu bar: {bounds}, screens {string.Join(", ", screens.Select(s => (s.Bounds, s.WorkArea)))}");
     }
 
     private void Permissions(IPlatform platform)

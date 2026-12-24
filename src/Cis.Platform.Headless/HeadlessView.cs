@@ -740,7 +740,8 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         {
             TrySetHidden(false);
             TrySetMinimized(false);
-            foreach (var other in _platform.Views)
+            // A copy: losing the keyboard may close a view, as it does a panel put away so.
+            foreach (var other in _platform.Views.ToArray())
             {
                 if (other != this && !other.IsClosed && other._windowFocused) other.SetFocus(false);
             }
