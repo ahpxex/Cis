@@ -10,7 +10,7 @@ public partial class Application
     private readonly Signal<Biometry> _biometry = new(Biometry.None);
     private readonly Signal<bool> _canAuthenticateUser = new(false);
 
-    /// <summary>The permissions the user grants the app: the camera, microphone, screen recording, accessibility.</summary>
+    /// <summary>The permissions the user grants the app: the camera, microphone, screen recording, accessibility, the location.</summary>
     public PermissionCenter Permissions { get; }
 
     /// <summary>
