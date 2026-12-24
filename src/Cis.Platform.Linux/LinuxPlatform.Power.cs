@@ -118,7 +118,7 @@ public sealed partial class LinuxPlatform
         _systemBusStarted.TrySetResult(bus);
         // Authenticating the user is read on it too, but not waited for: what polkit and fprintd say is told as it comes.
         _ = StartUserAuthentication();
-        await Task.WhenAll(WatchLoginAsync(bus), WatchPowerAsync(bus)).ConfigureAwait(true);
+        await Task.WhenAll(WatchLoginAsync(bus), WatchPowerAsync(bus), WatchPowerProfileAsync(bus), FindGeoClueAsync(bus)).ConfigureAwait(true);
     }
 
     private void StopSystem()
@@ -129,6 +129,8 @@ public sealed partial class LinuxPlatform
         _userAuthentication = null;
         foreach (var match in _systemMatches) match.Dispose();
         _systemMatches.Clear();
+        _idleTime?.Dispose();
+        _idleTime = null;
         _sleepDelay?.Dispose();
         _sleepDelay = null;
         _systemBus?.Dispose();
@@ -154,6 +156,8 @@ public sealed partial class LinuxPlatform
         {
             var sleep = new DBusMatchRule { Sender = FreedesktopNames.Login, Path = FreedesktopNames.LoginPath, Interface = FreedesktopNames.LoginManagerInterface, Member = "PrepareForSleep" };
             if (!KeepMatch(await bus.AddMatchAsync(sleep, OnPrepareForSleep).ConfigureAwait(true))) return;
+            var shutdown = new DBusMatchRule { Sender = FreedesktopNames.Login, Path = FreedesktopNames.LoginPath, Interface = FreedesktopNames.LoginManagerInterface, Member = "PrepareForShutdown" };
+            if (!KeepMatch(await bus.AddMatchAsync(shutdown, OnPrepareForShutdown).ConfigureAwait(true))) return;
             await TakeSleepDelayAsync(bus).ConfigureAwait(true);
             if (_stopping || await FindLoginSessionAsync(bus).ConfigureAwait(true) is not { } session) return;
             var changes = new DBusMatchRule { Sender = FreedesktopNames.Login, Path = session, Interface = DBusConnection.PropertiesInterface, Member = "PropertiesChanged" };
@@ -262,14 +266,14 @@ public sealed partial class LinuxPlatform
         }
     }
 
-    /// <summary>Holds a delay lock on sleep (see the remarks of the class), unless one is held or being taken.</summary>
+    /// <summary>Holds a delay lock on sleep and shutting down (see the remarks of the class), unless one is held or being taken.</summary>
     private async Task TakeSleepDelayAsync(DBusConnection bus)
     {
         if (_sleepDelay is not null || _takingSleepDelay || !bus.UnixFdsSupported) return;
         _takingSleepDelay = true;
         try
         {
-            var handle = await FreedesktopNames.InhibitLoginAsync(bus, "sleep", LinuxApp.Name, "Finishing what can't wait before the computer sleeps", "delay").ConfigureAwait(true);
+            var handle = await FreedesktopNames.InhibitLoginAsync(bus, "sleep:shutdown", LinuxApp.Name, "Finishing what can't wait before the computer sleeps or shuts down", "delay").ConfigureAwait(true);
             if (_stopping || _sleepDelay is not null) handle.Dispose();
             else _sleepDelay = handle;
         }

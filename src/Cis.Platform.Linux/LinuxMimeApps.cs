@@ -177,7 +177,8 @@ internal static class LinuxMimeApps
         return best;
     }
 
-    private static IEnumerable<string> ReadLines(string path)
+    /// <summary>The lines of the file at <paramref name="path"/>; none where it can't be read.</summary>
+    internal static IEnumerable<string> ReadLines(string path)
     {
         string text;
         try

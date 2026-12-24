@@ -5,7 +5,7 @@ namespace Cis.Platform.Linux.Tests;
 
 /// <summary>
 /// The permissions as Linux's desktops keep them (<see cref="LinuxPermissions"/>): an app outside a sandbox is asked
-/// nothing; a sandboxed one's camera is the desktop portal's, read from a permission store and a Camera portal of the
+/// nothing but its location (<see cref="LocationTests"/>); a sandboxed one's camera is the desktop portal's, read from a permission store and a Camera portal of the
 /// test's own.
 /// </summary>
 public sealed class PermissionsTests
@@ -14,6 +14,7 @@ public sealed class PermissionsTests
     private const string Refused = "org.example.Refused";
     private const string Unasked = "org.example.Unasked";
 
+    // All but the location's, which is asked for wherever the app runs (LocationTests).
     private static readonly PermissionKind[] s_kinds = [PermissionKind.Camera, PermissionKind.Microphone, PermissionKind.ScreenRecording, PermissionKind.Accessibility];
 
     [Fact]
@@ -49,8 +50,8 @@ public sealed class PermissionsTests
         using var desktop = await DesktopFixture.StartAsync();
         using var portal = await CameraPortalAsync(desktop.Bus);
         using var store = await FakePermissionStore.StartAsync(desktop.Bus);
-        store.Answers[Allowed] = "yes";
-        store.Answers[Refused] = "no";
+        store.Camera[Allowed] = ["yes"];
+        store.Camera[Refused] = ["no"];
         foreach (var (app, expected) in new[] { (Allowed, PermissionStatus.Granted), (Refused, PermissionStatus.Denied), (Unasked, PermissionStatus.NotDetermined) })
         {
             var host = await desktop.HostAsync(sandboxed: true, sandboxAppId: app);
@@ -63,7 +64,7 @@ public sealed class PermissionsTests
             Assert.Equal(PermissionStatus.Granted, await desktop.Ui.Run(() => permissions.Status(PermissionKind.Microphone)));
             Assert.Equal(PermissionStatus.Granted, await desktop.Ui.Run(() => permissions.Status(PermissionKind.ScreenRecording)));
         }
-        Assert.Equal((PermissionStore.DevicesTable, PermissionStore.CameraEntry), store.Lookups[0]);
+        Assert.Equal([(PermissionStore.DevicesTable, PermissionStore.CameraEntry)], store.Lookups.Distinct());
         Assert.DoesNotContain(portal.Calls, call => call.Method == "AccessCamera");
         Assert.Empty(desktop.Logged);
     }
@@ -113,7 +114,7 @@ public sealed class PermissionsTests
         using var desktop = await DesktopFixture.StartAsync();
         using var portal = await CameraPortalAsync(desktop.Bus);
         using var store = await FakePermissionStore.StartAsync(desktop.Bus);
-        store.Answers[Allowed] = "yes";
+        store.Camera[Allowed] = ["yes"];
         using var permissions = new LinuxPermissions(await desktop.HostAsync(sandboxed: true, sandboxAppId: Allowed), Allowed);
         Assert.Equal(PermissionStatus.Granted, await desktop.Ui.Run(() => permissions.Status(PermissionKind.Camera)));
 
@@ -143,6 +144,10 @@ public sealed class PermissionsTests
         Assert.Equal<string[]?>(["gnome-control-center", "applications", Allowed], LinuxPermissions.SettingsCommand(PermissionKind.Camera, true, Allowed, gnome: true, kde: false, flatpak: true));
         Assert.Equal<string[]?>(["gnome-control-center", "applications", "snap.example"], LinuxPermissions.SettingsCommand(PermissionKind.Microphone, true, "snap.example", gnome: true, kde: false, flatpak: false));
         Assert.Equal<string[]?>(["systemsettings", "kcm_flatpak"], LinuxPermissions.SettingsCommand(PermissionKind.Camera, true, Allowed, gnome: false, kde: true, flatpak: true));
+        // The location's page lists every app it is told to, sandboxed or not.
+        Assert.Equal<string[]?>(["gnome-control-center", "privacy"], LinuxPermissions.SettingsCommand(PermissionKind.Location, true, Allowed, gnome: true, kde: false, flatpak: true));
+        Assert.Equal<string[]?>(["gnome-control-center", "privacy"], LinuxPermissions.SettingsCommand(PermissionKind.Location, false, null, gnome: true, kde: false, flatpak: false));
+        Assert.Null(LinuxPermissions.SettingsCommand(PermissionKind.Location, true, Allowed, gnome: false, kde: true, flatpak: true));
         // KDE's page is of Flatpaks only; other desktops have none; nothing governs what no one asks.
         Assert.Null(LinuxPermissions.SettingsCommand(PermissionKind.Camera, true, "snap.example", gnome: false, kde: true, flatpak: false));
         Assert.Null(LinuxPermissions.SettingsCommand(PermissionKind.Camera, true, Allowed, gnome: false, kde: false, flatpak: true));
@@ -191,74 +196,10 @@ public sealed class PermissionsTests
         var deadline = DateTime.UtcNow + Waits.Timeout;
         while (true)
         {
-            store.Changed(deleted, entry);
+            store.Changed(PermissionStore.DevicesTable, PermissionStore.CameraEntry, deleted, [.. entry.Select(e => (e.App, new[] { e.Answer }))]);
             await Task.Delay(20, TestContext.Current.CancellationToken);
             if (await desktop.Ui.Run(() => permissions.Status(PermissionKind.Camera)) == expected) return;
             if (DateTime.UtcNow > deadline) Assert.Fail($"The camera never read {expected} after the store's change.");
         }
-    }
-
-    /// <summary>
-    /// A permission store of the test's own (<c>xdg-permission-store</c>): the camera's entry of the devices table, its
-    /// answers by app, and its <c>Changed</c> signal.
-    /// </summary>
-    private sealed class FakePermissionStore : IDisposable
-    {
-        private readonly FakeService _service;
-        private readonly List<(string Table, string Id)> _lookups = [];
-
-        private FakePermissionStore(FakeService service) => _service = service;
-
-        /// <summary>The camera's answers by app id; an app missing wasn't asked.</summary>
-        public Dictionary<string, string> Answers { get; } = [];
-
-        public IReadOnlyList<(string Table, string Id)> Lookups
-        {
-            get
-            {
-                lock (_lookups) return [.. _lookups];
-            }
-        }
-
-        public static async Task<FakePermissionStore> StartAsync(PrivateBus bus)
-        {
-            FakePermissionStore? store = null;
-            var info = new DBusInterfaceInfo(PermissionStore.Interface,
-                [new DBusMethodInfo("Lookup", [new("table", "s"), new("id", "s")], [new("permissions", "a{sas}"), new("data", "v")])],
-                [new DBusSignalInfo("Changed", [new("table", "s"), new("id", "s"), new("deleted", "b"), new("data", "v"), new("permissions", "a{sas}")])]);
-            var service = await FakeService.StartAsync(bus, PermissionStore.Name, PermissionStore.Path, info, call =>
-            {
-                var reader = call.GetReader();
-                var (table, id) = (reader.ReadString(), reader.ReadString());
-                lock (store!._lookups) store._lookups.Add((table, id));
-                if (table != PermissionStore.DevicesTable || id != PermissionStore.CameraEntry)
-                {
-                    call.ReplyError(PermissionStore.NotFoundError, $"No entry {id}");
-                    return;
-                }
-                var reply = call.CreateReply("a{sas}v");
-                reply.WriteValue(Entry([.. store.Answers.Select(a => (a.Key, a.Value))]));
-                reply.WriteVariant(DBusValue.Byte(0));
-                call.Reply(reply);
-            });
-            store = new FakePermissionStore(service);
-            return store;
-        }
-
-        /// <summary>Tells everyone the camera's entry changed to <paramref name="entry"/> (or was deleted).</summary>
-        public void Changed(bool deleted, params (string App, string Answer)[] entry) =>
-            _service.Signal(PermissionStore.Path, PermissionStore.Interface, "Changed", "ssbva{sas}", signal =>
-            {
-                signal.WriteString(PermissionStore.DevicesTable);
-                signal.WriteString(PermissionStore.CameraEntry);
-                signal.WriteBoolean(deleted);
-                signal.WriteVariant(DBusValue.Byte(0));
-                signal.WriteValue(Entry(entry));
-            });
-
-        public void Dispose() => _service.Dispose();
-
-        private static DBusValue Entry((string App, string Answer)[] answers) =>
-            DBusValue.Array("{sas}", [.. answers.Select(a => DBusValue.DictEntry(DBusValue.String(a.App), DBusValue.StringArray(a.Answer)))]);
     }
 }

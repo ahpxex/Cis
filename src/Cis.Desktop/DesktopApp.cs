@@ -140,6 +140,20 @@ public static class DesktopApp
     /// </summary>
     /// <exception cref="PlatformNotSupportedException">No backend exists yet for this operating system.</exception>
     public static ISystemFonts InstalledFonts => Backend.Required.InstalledFonts;
+
+    /// <summary>
+    /// Where the app keeps its files for the user, by the system's conventions, before it runs too: for the state an app
+    /// loads before its first window. Once it runs, <see cref="Application.Folders"/> gives those of its own name.
+    /// </summary>
+    /// <param name="appName">
+    /// The name the folders go by; unless given, the app's own as the system knows it (its bundle's, its executable's).
+    /// </param>
+    /// <exception cref="PlatformNotSupportedException">No backend exists yet for this operating system.</exception>
+    public static AppFolders FoldersOf(string? appName = null)
+    {
+        var backend = Backend.Required;
+        return backend.FoldersOf(appName ?? backend.Identity.Name);
+    }
 }
 
 /// <summary>

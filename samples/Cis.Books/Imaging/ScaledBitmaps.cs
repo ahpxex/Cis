@@ -118,7 +118,7 @@ public sealed class ScaledBitmaps<TKey, TSource> where TKey : notnull
 
     /// <summary>
     /// The picture known by <paramref name="key"/>, shrunk to fit <paramref name="width"/> × <paramref name="height"/>
-    /// pixels (keeping its proportions; a smaller one is kept at its size), read from <paramref name="source"/> if it
+    /// pixels (keeping its proportions; a smaller one is kept at its size, an SVG drawn as large as fits), read from <paramref name="source"/> if it
     /// isn't kept. Reactive: what reads it is updated when it is ready, and a picture not there yet is asked for.
     /// </summary>
     public Picture Get(TKey key, TSource source, int width, int height)
@@ -253,9 +253,16 @@ public sealed class ScaledBitmaps<TKey, TSource> where TKey : notnull
         }
     }
 
-    /// <summary>The picture decoded and shrunk to fit; null if it can't be decoded.</summary>
+    /// <summary>The picture decoded and shrunk to fit; null if it can't be decoded. An SVG is drawn at the size that fits, sharp when that is larger than its own too.</summary>
     private static Bitmap? Decode(byte[] data, int width, int height, int maxPixels)
     {
+        if (ImageDecoder.Detect(data) == ImageFormat.Svg)
+        {
+            if (!SvgImage.TryDecode(data, out var svg)) return null;
+            var size = svg.NaturalSize;
+            var scale = Math.Min(width / size.Width, height / size.Height);
+            return svg.Rasterize(Math.Clamp((int)MathF.Round(size.Width * scale), 1, width), Math.Clamp((int)MathF.Round(size.Height * scale), 1, height));
+        }
         if (!ImageDecoder.TryDecode(data, out var bitmap, maxPixels)) return null;
         var (w, h) = BitmapScaler.Fit(bitmap.Width, bitmap.Height, width, height);
         return w == bitmap.Width && h == bitmap.Height ? bitmap : BitmapScaler.Downscale(bitmap, w, h);

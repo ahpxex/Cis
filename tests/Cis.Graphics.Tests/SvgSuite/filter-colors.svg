@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180" viewBox="0 0 240 180">
+  <linearGradient id="g"><stop stop-color="#f40"/><stop offset=".5" stop-color="#28c8"/><stop offset="1" stop-color="#ff0"/></linearGradient>
+  <filter id="f0" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#3a8f50" flood-opacity=".8" result="f"/><feBlend in="f" in2="SourceGraphic" mode="multiply"/></filter>
+  <filter id="f1" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#3a8f50" flood-opacity=".8" result="f"/><feBlend in="f" in2="SourceGraphic" mode="screen"/></filter>
+  <filter id="f2" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#3a8f50" flood-opacity=".8" result="f"/><feBlend in="f" in2="SourceGraphic" mode="overlay"/></filter>
+  <filter id="f3" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#3a8f50" flood-opacity=".8" result="f"/><feBlend in="f" in2="SourceGraphic" mode="darken"/></filter>
+  <filter id="f4" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#3a8f50" flood-opacity=".8" result="f"/><feBlend in="f" in2="SourceGraphic" mode="lighten"/></filter>
+  <filter id="f5" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#3a8f50" flood-opacity=".8" result="f"/><feBlend in="f" in2="SourceGraphic" mode="color-dodge"/></filter>
+  <filter id="f6" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#3a8f50" flood-opacity=".8" result="f"/><feBlend in="f" in2="SourceGraphic" mode="color-burn"/></filter>
+  <filter id="f7" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#3a8f50" flood-opacity=".8" result="f"/><feBlend in="f" in2="SourceGraphic" mode="hard-light"/></filter>
+  <filter id="f8" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#3a8f50" flood-opacity=".8" result="f"/><feBlend in="f" in2="SourceGraphic" mode="soft-light"/></filter>
+  <filter id="f9" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#3a8f50" flood-opacity=".8" result="f"/><feBlend in="f" in2="SourceGraphic" mode="difference"/></filter>
+  <filter id="f10" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#3a8f50" flood-opacity=".8" result="f"/><feBlend in="f" in2="SourceGraphic" mode="exclusion"/></filter>
+  <filter id="f11" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#3a8f50" flood-opacity=".8" result="f"/><feBlend in="f" in2="SourceGraphic" mode="hue"/></filter>
+  <filter id="f12" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#3a8f50" flood-opacity=".8" result="f"/><feBlend in="f" in2="SourceGraphic" mode="saturation"/></filter>
+  <filter id="f13" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#3a8f50" flood-opacity=".8" result="f"/><feBlend in="f" in2="SourceGraphic" mode="color"/></filter>
+  <filter id="f14" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#3a8f50" flood-opacity=".8" result="f"/><feBlend in="f" in2="SourceGraphic" mode="luminosity"/></filter>
+  <filter id="f15" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#3a8f50" flood-opacity=".8" result="f"/><feBlend in="f" in2="SourceGraphic" mode="normal"/></filter>
+  <filter id="f16" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 1 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 -1 1.2" result="f"/><feComposite in="f" in2="SourceGraphic" operator="over"/></filter>
+  <filter id="f17" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 1 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 -1 1.2" result="f"/><feComposite in="f" in2="SourceGraphic" operator="in"/></filter>
+  <filter id="f18" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 1 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 -1 1.2" result="f"/><feComposite in="f" in2="SourceGraphic" operator="out"/></filter>
+  <filter id="f19" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 1 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 -1 1.2" result="f"/><feComposite in="f" in2="SourceGraphic" operator="atop"/></filter>
+  <filter id="f20" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 1 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 -1 1.2" result="f"/><feComposite in="f" in2="SourceGraphic" operator="xor"/></filter>
+  <filter id="f21" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 1 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 -1 1.2" result="f"/><feComposite in="f" in2="SourceGraphic" operator="lighter"/></filter>
+  <filter id="f22" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 1 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 -1 1.2" result="f"/><feComposite in="f" in2="SourceGraphic" operator="arithmetic" k1=".5" k2=".6" k3=".3" k4=".05"/></filter>
+  <filter id="f23" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values=".3"/></filter>
+  <filter id="f24" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix type="hueRotate" values="100"/></filter>
+  <filter id="f25" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix type="luminanceToAlpha"/></filter>
+  <filter id="f26" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="1 .2 0 0 0  0 .5 0 0 .3  .2 0 1 0 0  0 0 0 .8 .1"/></filter>
+  <filter id="f27" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="table" tableValues="1 0 .5"/><feFuncG type="discrete" tableValues="0 .4 .7 1"/><feFuncB type="linear" slope=".5" intercept=".3"/><feFuncA type="gamma" amplitude=".9" exponent="2" offset=".1"/></feComponentTransfer></filter>
+  <filter id="f28" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#3a8f50" flood-opacity=".8" result="f"/><feBlend in="f" in2="SourceGraphic" mode="multiply" color-interpolation-filters="linearRGB"/></filter>
+  <filter id="f29" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#3a8f50" flood-opacity=".8" result="f"/><feBlend in="f" in2="SourceGraphic" mode="screen" color-interpolation-filters="linearRGB"/></filter>
+  <filter id="f30" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values=".3" color-interpolation-filters="linearRGB"/></filter>
+  <filter id="f31" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" radius="2"/></filter>
+  <filter id="f32" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feTurbulence/><feComposite in="SourceGraphic" operator="over"/></filter>
+  <rect x="6" y="6" width="28" height="28" fill="url(#g)" filter="url(#f0)"/>
+  <rect x="39" y="6" width="28" height="28" fill="url(#g)" filter="url(#f1)"/>
+  <rect x="72" y="6" width="28" height="28" fill="url(#g)" filter="url(#f2)"/>
+  <rect x="105" y="6" width="28" height="28" fill="url(#g)" filter="url(#f3)"/>
+  <rect x="138" y="6" width="28" height="28" fill="url(#g)" filter="url(#f4)"/>
+  <rect x="171" y="6" width="28" height="28" fill="url(#g)" filter="url(#f5)"/>
+  <rect x="204" y="6" width="28" height="28" fill="url(#g)" filter="url(#f6)"/>
+  <rect x="6" y="40" width="28" height="28" fill="url(#g)" filter="url(#f7)"/>
+  <rect x="39" y="40" width="28" height="28" fill="url(#g)" filter="url(#f8)"/>
+  <rect x="72" y="40" width="28" height="28" fill="url(#g)" filter="url(#f9)"/>
+  <rect x="105" y="40" width="28" height="28" fill="url(#g)" filter="url(#f10)"/>
+  <rect x="138" y="40" width="28" height="28" fill="url(#g)" filter="url(#f11)"/>
+  <rect x="171" y="40" width="28" height="28" fill="url(#g)" filter="url(#f12)"/>
+  <rect x="204" y="40" width="28" height="28" fill="url(#g)" filter="url(#f13)"/>
+  <rect x="6" y="74" width="28" height="28" fill="url(#g)" filter="url(#f14)"/>
+  <rect x="39" y="74" width="28" height="28" fill="url(#g)" filter="url(#f15)"/>
+  <rect x="72" y="74" width="28" height="28" fill="url(#g)" filter="url(#f16)"/>
+  <rect x="105" y="74" width="28" height="28" fill="url(#g)" filter="url(#f17)"/>
+  <rect x="138" y="74" width="28" height="28" fill="url(#g)" filter="url(#f18)"/>
+  <rect x="171" y="74" width="28" height="28" fill="url(#g)" filter="url(#f19)"/>
+  <rect x="204" y="74" width="28" height="28" fill="url(#g)" filter="url(#f20)"/>
+  <rect x="6" y="108" width="28" height="28" fill="url(#g)" filter="url(#f21)"/>
+  <rect x="39" y="108" width="28" height="28" fill="url(#g)" filter="url(#f22)"/>
+  <rect x="72" y="108" width="28" height="28" fill="url(#g)" filter="url(#f23)"/>
+  <rect x="105" y="108" width="28" height="28" fill="url(#g)" filter="url(#f24)"/>
+  <rect x="138" y="108" width="28" height="28" fill="url(#g)" filter="url(#f25)"/>
+  <rect x="171" y="108" width="28" height="28" fill="url(#g)" filter="url(#f26)"/>
+  <rect x="204" y="108" width="28" height="28" fill="url(#g)" filter="url(#f27)"/>
+  <rect x="6" y="142" width="28" height="28" fill="url(#g)" filter="url(#f28)"/>
+  <rect x="39" y="142" width="28" height="28" fill="url(#g)" filter="url(#f29)"/>
+  <rect x="72" y="142" width="28" height="28" fill="url(#g)" filter="url(#f30)"/>
+  <rect x="105" y="142" width="28" height="28" fill="url(#g)" filter="url(#f31)"/>
+  <rect x="138" y="142" width="28" height="28" fill="url(#g)" filter="url(#f32)"/>
+</svg>

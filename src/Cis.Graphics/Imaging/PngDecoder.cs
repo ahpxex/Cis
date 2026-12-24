@@ -7,7 +7,8 @@ namespace Cis.Graphics;
 
 /// <summary>
 /// Decodes PNG images into <see cref="Bitmap"/>s: every color type and bit depth of the PNG specification, palette
-/// and color-key transparency (<c>tRNS</c>), and Adam7 interlacing.
+/// and color-key transparency (<c>tRNS</c>), and Adam7 interlacing. An animated PNG decodes to its still image, as the
+/// format means it to; <see cref="AnimatedBitmap"/> plays it.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -22,7 +23,7 @@ namespace Cis.Graphics;
 /// image data that ends early, a palette index past the palette.
 /// </para>
 /// </remarks>
-public static class PngDecoder
+public static partial class PngDecoder
 {
     /// <summary>The default limit on width times height: 32 megapixels, 128 MB decoded.</summary>
     public const int DefaultMaxPixels = 32 << 20;
@@ -67,7 +68,7 @@ public static class PngDecoder
     public static bool TryReadSize(ReadOnlySpan<byte> png, out int width, out int height)
     {
         width = height = 0;
-        if (png.Length < 33 || !png[..8].SequenceEqual(Signature)) return false;
+        if (png.Length < 24 || !png[..8].SequenceEqual(Signature)) return false;
         if (BinaryPrimitives.ReadUInt32BigEndian(png[8..]) != 13 || BinaryPrimitives.ReadUInt32BigEndian(png[12..]) != Ihdr) return false;
         var w = BinaryPrimitives.ReadUInt32BigEndian(png[16..]);
         var h = BinaryPrimitives.ReadUInt32BigEndian(png[20..]);
@@ -84,6 +85,9 @@ public static class PngDecoder
         public int BitDepth;
         public int ColorType;
         public bool Interlaced;
+
+        /// <summary>The header of a frame of this image: the same but for the size.</summary>
+        public Header ForFrames() => (Header)MemberwiseClone();
 
         /// <summary>Palette as premultiplied RGBA, alpha from <c>tRNS</c>; 256 entries, those past the palette unused.</summary>
         public byte[]? Palette;
@@ -244,31 +248,14 @@ public static class PngDecoder
     private static Bitmap Inflate(Header header, byte[] compressed, int compressedLength)
     {
         var pixels = new byte[(long)header.Width * header.Height * 4];
-        var maxRow = header.RowBytes(header.Width);
-        if (maxRow > int.MaxValue - 1) Fail("The PNG's rows are too long.");
-        var rowLength = (int)maxRow;
+        var rowLength = RowLength(header);
         var current = ArrayPool<byte>.Shared.Rent(rowLength + 1);
         var previous = ArrayPool<byte>.Shared.Rent(rowLength + 1);
         try
         {
             using var source = new MemoryStream(compressed, 0, compressedLength, writable: false);
             using var zlib = new ZLibStream(source, CompressionMode.Decompress);
-            if (!header.Interlaced)
-            {
-                DecodePass(header, zlib, pixels, 0, 0, 1, 1, header.Width, header.Height, current, previous);
-            }
-            else
-            {
-                var adam7 = Adam7;
-                for (var pass = 0; pass < 7; pass++)
-                {
-                    int x0 = adam7[pass * 4], y0 = adam7[(pass * 4) + 1], dx = adam7[(pass * 4) + 2], dy = adam7[(pass * 4) + 3];
-                    var columns = (header.Width - x0 + dx - 1) / dx;
-                    var rows = (header.Height - y0 + dy - 1) / dy;
-                    if (columns <= 0 || rows <= 0) continue;
-                    DecodePass(header, zlib, pixels, x0, y0, dx, dy, columns, rows, current, previous);
-                }
-            }
+            DecodeRows(header, new InflatedStream(zlib), pixels, current, previous);
         }
         finally
         {
@@ -278,9 +265,43 @@ public static class PngDecoder
         return Bitmap.Adopt(header.Width, header.Height, pixels);
     }
 
+    /// <summary>The runtime's inflater, for a still image.</summary>
+    private readonly struct InflatedStream(ZLibStream stream) : IInflatedData
+    {
+        public bool TryFill(Span<byte> buffer) => stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false) == buffer.Length;
+    }
+
+    private static int RowLength(Header header)
+    {
+        var length = header.RowBytes(header.Width);
+        if (length > int.MaxValue - 1) Fail("The PNG's rows are too long.");
+        return (int)length;
+    }
+
+    /// <summary>Reads the image's rows (its passes', when interlaced) from inflated <paramref name="data"/> into <paramref name="pixels"/>.</summary>
+    private static void DecodeRows<T>(Header header, T data, Span<byte> pixels, byte[] current, byte[] previous)
+        where T : IInflatedData
+    {
+        if (!header.Interlaced)
+        {
+            DecodePass(header, data, pixels, 0, 0, 1, 1, header.Width, header.Height, current, previous);
+            return;
+        }
+        var adam7 = Adam7;
+        for (var pass = 0; pass < 7; pass++)
+        {
+            int x0 = adam7[pass * 4], y0 = adam7[(pass * 4) + 1], dx = adam7[(pass * 4) + 2], dy = adam7[(pass * 4) + 3];
+            var columns = (header.Width - x0 + dx - 1) / dx;
+            var rows = (header.Height - y0 + dy - 1) / dy;
+            if (columns <= 0 || rows <= 0) continue;
+            DecodePass(header, data, pixels, x0, y0, dx, dy, columns, rows, current, previous);
+        }
+    }
+
     /// <summary>Inflates, unfilters and converts one pass's rows (the whole image when not interlaced).</summary>
-    private static void DecodePass(Header header, ZLibStream zlib, byte[] pixels, int x0, int y0, int dx, int dy, int columns, int rows,
+    private static void DecodePass<T>(Header header, T data, Span<byte> pixels, int x0, int y0, int dx, int dy, int columns, int rows,
         byte[] currentBuffer, byte[] previousBuffer)
+        where T : IInflatedData
     {
         var length = (int)header.RowBytes(columns);
         var unit = header.FilterUnit;
@@ -289,7 +310,7 @@ public static class PngDecoder
         previous.Clear();
         for (var row = 0; row < rows; row++)
         {
-            if (zlib.ReadAtLeast(current, current.Length, throwOnEndOfStream: false) < current.Length) Fail("The PNG's image data ends early.");
+            if (!data.TryFill(current)) Fail("The PNG's image data ends early.");
             Unfilter(current[0], current[1..], previous[1..], unit);
             Convert(header, current[1..], pixels, x0, y0 + (row * dy), dx, columns);
             var swap = current;
@@ -334,9 +355,9 @@ public static class PngDecoder
     }
 
     /// <summary>Writes one unfiltered row's pixels, premultiplied, at every <paramref name="dx"/>th column from <paramref name="x0"/>.</summary>
-    private static void Convert(Header header, ReadOnlySpan<byte> row, byte[] pixels, int x0, int y, int dx, int columns)
+    private static void Convert(Header header, ReadOnlySpan<byte> row, Span<byte> pixels, int x0, int y, int dx, int columns)
     {
-        var output = pixels.AsSpan((int)((long)y * header.Width * 4));
+        var output = pixels[(y * header.Width * 4)..];
         var depth = header.BitDepth;
         for (var i = 0; i < columns; i++)
         {

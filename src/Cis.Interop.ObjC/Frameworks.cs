@@ -16,6 +16,7 @@ internal static class Frameworks
     public const string UserNotifications = "/System/Library/Frameworks/UserNotifications.framework/UserNotifications";
     public const string Security = "/System/Library/Frameworks/Security.framework/Security";
     public const string ServiceManagement = "/System/Library/Frameworks/ServiceManagement.framework/ServiceManagement";
+    public const string CoreLocation = "/System/Library/Frameworks/CoreLocation.framework/CoreLocation";
     public const string AVFoundation = "/System/Library/Frameworks/AVFoundation.framework/AVFoundation";
     public const string AVFAudio = "/System/Library/Frameworks/AVFAudio.framework/AVFAudio";
     public const string LocalAuthentication = "/System/Library/Frameworks/LocalAuthentication.framework/LocalAuthentication";
@@ -24,6 +25,8 @@ internal static class Frameworks
     public const string CoreMedia = "/System/Library/Frameworks/CoreMedia.framework/CoreMedia";
     public const string CoreVideo = "/System/Library/Frameworks/CoreVideo.framework/CoreVideo";
     public const string PDFKit = "/System/Library/Frameworks/PDFKit.framework/PDFKit";
+    public const string QuickLookThumbnailing = "/System/Library/Frameworks/QuickLookThumbnailing.framework/QuickLookThumbnailing";
+    public const string QuickLookUI = "/System/Library/Frameworks/Quartz.framework/Frameworks/QuickLookUI.framework/QuickLookUI";
     public const string WebKit = "/System/Library/Frameworks/WebKit.framework/WebKit";
     public const string AuthenticationServices = "/System/Library/Frameworks/AuthenticationServices.framework/AuthenticationServices";
     public const string Accessibility = "/System/Library/Frameworks/Accessibility.framework/Accessibility";
@@ -39,12 +42,15 @@ internal static class Frameworks
     private static readonly Lazy<nint> s_userNotifications = new(() => NativeLibrary.Load(UserNotifications));
     private static readonly Lazy<nint> s_security = new(() => NativeLibrary.Load(Security));
     private static readonly Lazy<nint> s_serviceManagement = new(() => NativeLibrary.Load(ServiceManagement));
+    private static readonly Lazy<nint> s_coreLocation = new(() => NativeLibrary.Load(CoreLocation));
     private static readonly Lazy<nint> s_avFoundation = new(() => NativeLibrary.Load(AVFoundation));
     private static readonly Lazy<nint> s_avfAudio = new(() => NativeLibrary.Load(AVFAudio));
     private static readonly Lazy<nint> s_localAuthentication = new(() => NativeLibrary.Load(LocalAuthentication));
     private static readonly Lazy<nint> s_applicationServices = new(() => NativeLibrary.Load(ApplicationServices));
     private static readonly Lazy<nint> s_screenCaptureKit = new(() => NativeLibrary.Load(ScreenCaptureKit));
     private static readonly Lazy<nint> s_pdfKit = new(() => NativeLibrary.Load(PDFKit));
+    private static readonly Lazy<nint> s_quickLookThumbnailing = new(() => NativeLibrary.Load(QuickLookThumbnailing));
+    private static readonly Lazy<nint> s_quickLookUI = new(() => NativeLibrary.Load(QuickLookUI));
     private static readonly Lazy<nint> s_webKit = new(() => NativeLibrary.Load(WebKit));
     private static readonly Lazy<nint> s_authenticationServices = new(() => NativeLibrary.Load(AuthenticationServices));
     private static readonly Lazy<nint> s_accessibility = new(() => NativeLibrary.TryLoad(Accessibility, out var handle) ? handle : 0);
@@ -79,6 +85,9 @@ internal static class Frameworks
     /// <summary>Loads LocalAuthentication, whose <c>LAContext</c> asks the user to authenticate.</summary>
     public static void EnsureLocalAuthenticationLoaded() => _ = s_localAuthentication.Value;
 
+    /// <summary>Loads CoreLocation, whose <c>CLLocationManager</c> tells where the device is.</summary>
+    public static void EnsureCoreLocationLoaded() => _ = s_coreLocation.Value;
+
     /// <summary>Loads WebKit, whose <c>WKWebView</c> shows web pages; only an app that shows one pays for it.</summary>
     public static void EnsureWebKitLoaded() => _ = s_webKit.Value;
 
@@ -87,6 +96,12 @@ internal static class Frameworks
 
     /// <summary>Loads PDFKit, whose <c>PDFDocument</c> reads a PDF and prints it.</summary>
     public static void EnsurePDFKitLoaded() => _ = s_pdfKit.Value;
+
+    /// <summary>Loads QuickLookThumbnailing, whose <c>QLThumbnailGenerator</c> makes pictures of what is in files (macOS 10.15 and later).</summary>
+    public static void EnsureQuickLookThumbnailingLoaded() => _ = s_quickLookThumbnailing.Value;
+
+    /// <summary>Loads QuickLookUI, whose <c>QLPreviewPanel</c> shows previews of files.</summary>
+    public static void EnsureQuickLookUILoaded() => _ = s_quickLookUI.Value;
 
     /// <summary>ApplicationServices, whose HIServices answer whether the process may use the accessibility interfaces.</summary>
     public static nint ApplicationServicesHandle => s_applicationServices.Value;

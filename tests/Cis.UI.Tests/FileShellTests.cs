@@ -92,6 +92,41 @@ public sealed class FileShellTests : IDisposable
     }
 
     [Fact]
+    public async Task Files_are_shown_by_the_systems_icons_and_thumbnails_and_the_app_asks_to_open_its_own()
+    {
+        var before = new Application();
+        var a = NewFile("a.note");
+        Assert.Throws<InvalidOperationException>(() => { _ = before.GetFileIconAsync(a, 32); });
+        Assert.Throws<InvalidOperationException>(() => { _ = before.FindDefaultAppAsync(a); });
+        Assert.False(before.CanPreviewFiles || before.PreviewFiles(a) || before.CanFindDefaultApps);
+        before.ClosePreview();
+
+        var note = DefaultAppTarget.Extension("note");
+        var app = new Application(() => Window("Files", size: new Size(300, 200), content: () => Label("Hello")));
+        var platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions { DeclaredTargets = [note] }));
+        platform.Launch(app);
+        async Task<T> Given<T>(Task<T> asked)
+        {
+            platform.RunUntil(asked);
+            return await asked;
+        }
+        Assert.Equal(48, (await Given(app.GetFileIconAsync(a, 48)))!.Width);
+        Assert.Null(await Given(app.GetFileThumbnailAsync(a, 48)));
+        Assert.True(app.CanPreviewFiles && app.PreviewFiles(a));
+        Assert.Equal([a], platform.FileImages.Previewed);
+        app.ClosePreview();
+        Assert.Empty(platform.FileImages.Previewed);
+
+        Assert.True(app.CanFindDefaultApps);
+        Assert.Null(await Given(app.FindDefaultAppAsync(a)));
+        Assert.Equal(DefaultAppChange.Made, await Given(app.MakeDefaultAppAsync(note)));
+        var opener = await Given(app.FindDefaultAppAsync(a));
+        Assert.Equal(HeadlessDefaultApps.ThisApp, opener);
+        Assert.Equal(opener, await Given(app.FindDefaultAppAsync(note)));
+        Assert.Null(await Given(app.GetAppIconAsync(opener!, 32)));
+    }
+
+    [Fact]
     public async Task The_share_menu_points_at_the_anchor_and_tells_the_service_chosen()
     {
         Element? button = null;

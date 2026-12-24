@@ -65,6 +65,11 @@ internal static unsafe partial class WinShell
     /// has an app (<see cref="HasApp"/>); a shortcut, whose type has none, if what it points at does (where it points at
     /// no file, at an app or a place of the shell, Explorer opens that).
     /// </summary>
+    /// <remarks>
+    /// Only for opening the item (<see cref="Open"/>), which the user asked for: what a shortcut points at is looked for
+    /// wherever it is, on another computer too, as opening it does. Saying what opens a file (<see cref="WinDefaultApps"/>)
+    /// or showing it (<see cref="WinFileImages"/>) keeps to this computer (<see cref="WinNamedPlaces"/>).
+    /// </remarks>
     internal static bool Opens(string path, int depth)
     {
         if (Directory.Exists(path)) return true;
@@ -149,6 +154,11 @@ internal static unsafe partial class WinShell
     /// What the shortcut at <paramref name="path"/> points at: the file or folder's path, empty where it points at no
     /// file (an app, a place of the shell); null where it isn't a shortcut or points at nothing.
     /// </summary>
+    /// <remarks>
+    /// Only what is written in the shortcut is read (<c>IPersistFile::Load</c>, <c>GetPath</c>), never whether it is
+    /// there: not <c>IShellLink::Resolve</c>, which looks for the target, on the network if it is there, and searches for
+    /// it if it isn't. The path may be anyone's, so it is looked at only as <see cref="WinNamedPlaces.IsLocal"/> says.
+    /// </remarks>
     internal static string? ShortcutTarget(string path)
     {
         var clsid = Shell32.CLSID_ShellLink;

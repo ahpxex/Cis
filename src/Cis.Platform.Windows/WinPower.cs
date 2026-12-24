@@ -12,6 +12,13 @@ internal static unsafe class WinPower
         return GetSystemPowerStatus(&status) == 0 ? new PowerState(PowerSource.Unknown, null, false) : StateOf(status);
     }
 
+    /// <summary>Whether the battery saver is on now (<c>SystemStatusFlag</c>).</summary>
+    public static bool IsBatterySaverOn()
+    {
+        SYSTEM_POWER_STATUS status;
+        return GetSystemPowerStatus(&status) != 0 && status.SystemStatusFlag == 1;
+    }
+
     /// <summary>
     /// The power as <paramref name="status"/> has it: a computer without a battery runs on the mains, whatever the line
     /// says; with one, the line says which (the battery's charge in 0 to 1, where known).

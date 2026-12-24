@@ -27,7 +27,7 @@ public sealed class SetupTests : IDisposable
 
     public SetupTests() =>
         _places = new SetupPlaces(In("Programs"), In("Start menu"), In("Desktop"),
-            new WinRegistrationKeys($@"{_root}\Classes", $@"{_root}\Run", $@"{_root}\StartupApproved", $@"{_root}\Uninstall"));
+            new WinRegistrationKeys($@"{_root}\Classes", $@"{_root}\Run", $@"{_root}\StartupApproved", $@"{_root}\Uninstall", $@"{_root}\Software"));
 
     public void Dispose()
     {

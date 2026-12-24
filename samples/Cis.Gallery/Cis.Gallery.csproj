@@ -26,11 +26,13 @@
     <!-- Published for Linux, the icon in the app folder's share folder (Cis.targets). -->
     <CisLinuxIcon>Assets/AppIcon.png</CisLinuxIcon>
   </PropertyGroup>
-  <!-- Why the video page may ask for the camera (Cis.targets writes it into the bundle's Info.plist): the system asks
-       only an app that says, and only when the user shows the camera's preview. -->
+  <!-- Why the video page may ask for the camera and the microphone, and the windows page for the location (Cis.targets
+       writes it into the bundle's Info.plist): the system asks only an app that says, and only when the user starts what
+       needs it. -->
   <ItemGroup>
     <CisUsageDescription Include="Camera" Text="Cis Gallery shows the camera's preview on its Video page, only while you ask it to." />
     <CisUsageDescription Include="Microphone" Text="Cis Gallery records the microphone on its Video page, only while you ask it to, and plays it back to you." />
+    <CisUsageDescription Include="Location" Text="Cis Gallery shows where this Mac is on its Windows page, only while you ask it to." />
   </ItemGroup>
   <!-- A build that isn't published opens the repository's DevTools with the developer tools' shortcut (Option-Command-I
        on the Mac), built with the sample (Cis.targets). -->
@@ -42,6 +44,8 @@
   <ItemGroup>
     <!-- The icon the app shows while it runs (AppIcon.cs); Assets/AppIcon.icns is the bundle's. -->
     <EmbeddedResource Include="Assets/AppIcon.png" LogicalName="AppIcon.png" />
+    <!-- The animated picture the image page plays (Cis.Generators sample-animation). -->
+    <EmbeddedResource Include="Assets/orbit.png" LogicalName="orbit.png" />
     <!-- The clip the video page plays (Cis.Generators sample-video), beside the executable: AVFoundation plays files. -->
     <None Include="Assets/sample.mp4" Link="sample.mp4" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

@@ -53,6 +53,20 @@ public sealed class ScaledBitmapsTests
     }
 
     [Fact]
+    public void An_svg_is_drawn_at_the_size_that_fits_larger_than_its_own_too()
+    {
+        var reads = new List<string>();
+        var svg = "<svg xmlns='http://www.w3.org/2000/svg' width='20' height='10'><rect width='10' height='10' fill='red'/><rect x='10' width='10' height='10' fill='blue'/></svg>"u8.ToArray();
+        var pictures = Pictures(new() { ["a"] = svg, ["b"] = "<svg"u8.ToArray() }, reads);
+        var bitmap = Loaded(pictures, "a", 100, 100).Bitmap!;
+        Assert.Equal((100, 50), (bitmap.Width, bitmap.Height));
+        // Sharp at its middle, where a picture grown from 20 pixels would have a slope between the colors.
+        Assert.Equal(Color.FromRgb(255, 0, 0), bitmap.GetPixel(49, 25));
+        Assert.Equal(Color.FromRgb(0, 0, 255), bitmap.GetPixel(50, 25));
+        Assert.Equal(PictureStatus.Missing, Loaded(pictures, "b", 100, 100).Status);
+    }
+
+    [Fact]
     public void A_picture_that_cant_be_shown_is_missing_at_every_size_and_not_read_again()
     {
         var reads = new List<string>();

@@ -58,7 +58,8 @@ public sealed class Flattener : IPathSink
     {
         EnsureContour();
         var t = p.Transform(_transform);
-        if (t != _last) Target.Add(t);
+        // A contour that goes nowhere keeps both its points: stroked with round or square caps it is a dot.
+        if (t != _last || Target.OpenCount == 1) Target.Add(t);
         _last = t;
     }
 

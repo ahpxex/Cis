@@ -21,8 +21,9 @@ namespace Cis.Platform.Linux;
 /// date (<c>update-desktop-database</c>, <c>update-mime-database</c>, where installed).
 /// </para>
 /// <para>
-/// The app never makes itself the default app of a type or scheme, which is the user's to choose (as on Windows): with
-/// no other app for one it is the one the desktop opens it with, else it is among those Open With offers.
+/// The app doesn't make itself the default app of a type or scheme as it starts, which is the user's to choose: with no
+/// other app for one it is the one the desktop opens it with, else it is among those Open With offers, until the user
+/// asks it to be the one (<see cref="LinuxDefaultApps"/>).
 /// </para>
 /// </remarks>
 internal static class LinuxLinks

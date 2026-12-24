@@ -24,8 +24,8 @@ public sealed partial class WinPlatform
             scheme => WinShell.Query(scheme, Shell32.ASSOCF_IS_PROTOCOL | Shell32.ASSOCF_INIT_IGNOREUNKNOWN, Shell32.ASSOCSTR_COMMAND));
 
     /// <summary>
-    /// Writes the keys of the app's declared schemes and document types for its executable (<see cref="WinSystemRun"/>)
-    /// and its entry among the installed apps (<see cref="WinUninstall"/>), and reads what the system started this run to
+    /// Writes the keys of the app's declared schemes and document types for its executable (<see cref="WinSystemRun"/>),
+    /// its capabilities, by which Settings offers it as their default (<see cref="WinDefaultPrograms"/>), and its entry among the installed apps (<see cref="WinUninstall"/>), and reads what the system started this run to
     /// open, for once the app has launched.
     /// </summary>
     private void StartSystemRuns()
@@ -36,6 +36,7 @@ public sealed partial class WinPlatform
             if (DeclaredUrlSchemes.Count > 0) WinSystemRun.Register("URL schemes", () => WinUrlSchemes.Register(DeclaredUrlSchemes, owner, executable));
             var types = WinDocumentTypes.Declared(AppContext.GetData, owner);
             if (types.Count > 0) WinSystemRun.Register("document types", () => WinDocumentTypes.Register(types, owner, executable, AppId));
+            if (types.Count + DeclaredUrlSchemes.Count > 0) WinSystemRun.Register("capabilities", () => WinDefaultPrograms.Register(DeclaredUrlSchemes, types, owner, executable, WinRegistrationKeys.User));
             WinUninstall.RegisterThisApp(owner);
         }
         if (SystemRunArguments is { } arguments) _ = OpenedBySystem(arguments, out _launchFiles, out _launchLinks);

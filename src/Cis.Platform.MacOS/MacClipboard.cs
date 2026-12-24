@@ -11,7 +11,7 @@ namespace Cis.Platform.MacOS;
 /// so <see cref="Formats"/> can be asked whenever a Paste command's state is worked out.
 /// </para>
 /// <para>
-/// Images: PNG and JPEG are decoded by Cis's own decoders. Other bitmap formats the system reads (TIFF, which AppKit
+/// Images: PNG, JPEG, WebP, GIF and BMP are decoded by Cis's own decoders. Other bitmap formats the system reads (TIFF, which AppKit
 /// writes for an <c>NSImage</c>, HEIC and the rest) are turned into PNG by <c>NSBitmapImageRep</c> first, off the UI
 /// thread. An image put on the pasteboard is offered as PNG and as TIFF, which older apps read alone, both promised and
 /// encoded on other threads (<see cref="MacPromisedImage"/>), so a large one doesn't hold the UI thread.
@@ -36,6 +36,9 @@ internal sealed class MacClipboard : IClipboard, IDisposable
 {
     private const string PngType = MacPromisedImage.PngType;
     private const string JpegType = "public.jpeg";
+    private const string WebPType = "org.webmproject.webp";
+    private const string GifType = "com.compuserve.gif";
+    private const string BmpType = "com.microsoft.bmp";
     private const string TextType = "public.utf8-plain-text";
     internal const string FileUrlType = "public.file-url";
     internal const string HtmlType = "public.html";
@@ -201,11 +204,11 @@ internal sealed class MacClipboard : IClipboard, IDisposable
         return Task.Run(() => Decode(data, ours));
     }
 
-    /// <summary>The image's bytes on <paramref name="pasteboard"/>, and whether Cis's own decoders read them (PNG, JPEG).</summary>
+    /// <summary>The image's bytes on <paramref name="pasteboard"/>, and whether Cis's own decoders read them.</summary>
     private static (byte[] Data, bool Ours)? ImageDataOn(nint pasteboard)
     {
         using var pool = AutoreleasePool.Push();
-        var type = Msg.Send(pasteboard, Sel.Get("availableTypeFromArray:"), Types(PngType, JpegType));
+        var type = Msg.Send(pasteboard, Sel.Get("availableTypeFromArray:"), Types(PngType, JpegType, WebPType, GifType, BmpType));
         var ours = type != 0;
         if (type == 0) type = Msg.Send(pasteboard, Sel.Get("availableTypeFromArray:"), BitmapTypes());
         if (type == 0) return null;

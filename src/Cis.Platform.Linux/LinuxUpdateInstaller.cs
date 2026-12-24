@@ -56,13 +56,13 @@ internal sealed class LinuxUpdateInstaller : IUpdateInstaller
     private const string LocalTree = "/usr/local";
 
     private readonly LinuxAppFolder _app;
-    private readonly Func<string, IUpdateRelaunch> _relaunch;
+    private readonly Func<string, IRelaunch> _relaunch;
     private readonly Func<string, string, int> _exchange;
 
     /// <param name="app">The app's folder, which updates replace.</param>
     /// <param name="relaunch">What runs a program after the process ends.</param>
     /// <param name="exchange">What trades two folders' places in one step: 0, or the <c>errno</c> (<see cref="Libc.Exchange"/>; tests give one that fails).</param>
-    internal LinuxUpdateInstaller(LinuxAppFolder app, Func<string, IUpdateRelaunch>? relaunch = null, Func<string, string, int>? exchange = null)
+    internal LinuxUpdateInstaller(LinuxAppFolder app, Func<string, IRelaunch>? relaunch = null, Func<string, string, int>? exchange = null)
     {
         _app = app;
         _relaunch = relaunch ?? (program => LinuxRelaunch.Start(program, []));
@@ -405,7 +405,7 @@ internal sealed class LinuxUpdateInstaller : IUpdateInstaller
         _ = Libc.Flush(staging, wholeFileSystem: false);
     }
 
-    public IUpdateRelaunch RelaunchAfterExit()
+    public IRelaunch RelaunchAfterExit()
     {
         try
         {
@@ -571,7 +571,7 @@ internal sealed record LinuxExternalUpdates(string AppPath, string Refusal) : IU
         Task.FromException<IStagedUpdate>(new UpdateInstallException(UpdateInstallProblem.CannotReplace, Refusal));
 
     /// <exception cref="UpdateInstallException">Always: nothing was installed here to open (<see cref="UpdateInstallProblem.CannotReplace"/>).</exception>
-    public IUpdateRelaunch RelaunchAfterExit() => throw new UpdateInstallException(UpdateInstallProblem.CannotReplace, Refusal);
+    public IRelaunch RelaunchAfterExit() => throw new UpdateInstallException(UpdateInstallProblem.CannotReplace, Refusal);
 
     /// <summary>Nothing: no update was ever staged here.</summary>
     public void CleanUp()

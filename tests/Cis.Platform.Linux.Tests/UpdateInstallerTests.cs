@@ -74,7 +74,7 @@ public sealed class UpdateInstallerTests : IDisposable
 
     private string Installed(string version = "1.0", string name = "Notes") => Build(_apps, version, name);
 
-    private LinuxUpdateInstaller Install(string version = "1.0", string name = "Notes", Func<string, IUpdateRelaunch>? relaunch = null,
+    private LinuxUpdateInstaller Install(string version = "1.0", string name = "Notes", Func<string, IRelaunch>? relaunch = null,
         Func<string, string, int>? exchange = null) =>
         new(LinuxAppFolder.Read(Installed(version, name)), relaunch, exchange);
 

@@ -19,7 +19,8 @@ namespace Cis.Generators;
 /// <c>shaping-fonts</c> builds the test fonts the shaping reference is written for, <c>colr-reference</c> has Chrome
 /// draw the color glyphs of the synthetic COLR font, and <c>jpeg-suite</c> has libjpeg-turbo encode and decode the JPEG
 /// decoder's test images. <c>walk-book</c> writes the book the books app's walk script reads, <c>app-icons</c> draws
-/// the samples' app icons, and <c>sample-video</c> has AVFoundation encode the clip the gallery plays (on macOS only).
+/// the samples' app icons, <c>sample-animation</c> the animated picture the gallery plays, and <c>sample-video</c> has
+/// AVFoundation encode its clip (on macOS only).
 /// </remarks>
 internal static class Program
 {
@@ -48,6 +49,7 @@ internal static class Program
         new("walk-book", "", WalkBook.Run),
         new("app-icons", "", AppIcons.Run),
         new("sample-video", "", SampleVideo.Run),
+        new("sample-animation", "", SampleAnimation.Run),
     ];
 
     public static int Main(string[] args)

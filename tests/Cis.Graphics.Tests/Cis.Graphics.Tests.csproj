@@ -22,4 +22,10 @@
     <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />
   </ItemGroup>
 
+  <!-- The pictures the JPEG suite's images were made from, for the encoder to make them again. -->
+  <ItemGroup>
+    <Compile Include="../../tools/Cis.Generators/Jpeg/SuitePicture.cs" Link="JpegSuite/SuitePicture.cs" />
+    <Compile Include="../../tools/Cis.Generators/PythonRandom.cs" Link="JpegSuite/PythonRandom.cs" />
+  </ItemGroup>
+
 </Project>
