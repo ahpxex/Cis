@@ -1,3 +1,4 @@
+using System.Globalization;
 using Cis.Graphics;
 using Cis.Platform;
 using Cis.Reactive;
@@ -12,7 +13,8 @@ namespace Cis.Gallery;
 /// Windows: what the gallery's own window shows of a document (its file and unsaved changes) and lets the user do with
 /// it; windows of other shapes (a utility panel, a panel over other apps on the system's material, a borderless window
 /// drawn in any shape, documents as tabs); a file as the system shows it; the app as a whole: the alert sound, whether it
-/// is in the Dock (the taskbar, as the platform calls it), and what the system tells it; and the computer's condition.
+/// is in the Dock (the taskbar, as the platform calls it), and what the system tells it; and the computer: its
+/// condition, its printers, and where it is, once the user asks and allows it.
 /// </summary>
 public static class WindowsPage
 {
@@ -40,6 +42,7 @@ public static class WindowsPage
             AFile(window, names);
             TheApp(window, names);
             TheComputer(window, names);
+            WhereItIs(window, names);
             if (platform?.KeyBindings == KeyBindingStyle.Pc)
             {
                 Keyboard(
@@ -397,10 +400,44 @@ public static class WindowsPage
                     }));
                     KeyValue("Saving power", Bind(() => app?.IsLowPowerMode == true ? "Yes" : "No"));
                     KeyValue("Languages", string.Join(", ", app?.PreferredLanguages ?? []));
+                    if (app is not null) KeyValue("Printers", Bind(Printers(app)));
                 });
                 Note("An app that does less while the user is away, the computer is hot or its power is low reads these, and is told as they change.");
                 Button("Open the Gallery Again", horizontalAlignment: Alignment.Start, onClick: () => _ = app?.Restart());
                 Note("Closes the gallery as Quit does, then opens it anew, as an app does for a setting that needs it.");
+            });
+        });
+    }
+
+    /// <summary>The names of the printers, for the user to choose the one an app prints on without the dialog.</summary>
+    private static Func<string> Printers(Application app)
+    {
+        var printers = Load(static () => 0, async (_, _) => await app.GetPrintersAsync(), []);
+        return () => printers.Current.Value is { Count: > 0 } list ? string.Join(", ", list.Select(printer => printer.IsDefault ? $"{printer.Name} (the default)" : printer.Name)) : "None";
+    }
+
+    /// <summary>Where the computer is, found only while the user asks (the scripted runs never do), and once they allow it.</summary>
+    private static void WhereItIs(Window window, SystemNames names)
+    {
+        if (window.Application is not { SupportsLocation: true } app) return;
+        Example($"Where this {names.Device} is", () =>
+        {
+            var here = UseLocation();
+            var problem = new Signal<string?>(null);
+            bool IsDenied() => app.Permissions.Status(PermissionKind.Location) == PermissionStatus.Denied;
+            StackPanel(spacing: 12, content: () =>
+            {
+                Button(Bind(() => here.IsRunning.Value ? "Stop Following" : IsDenied() ? $"Open {names.Settings}…" : $"Find This {names.Device}"),
+                    horizontalAlignment: Alignment.Start, onClick: () =>
+                    {
+                        problem.Value = null;
+                        if (here.IsRunning.Peek()) here.Stop();
+                        else window.Dispatcher.Observe(AllowAsync(app.Permissions, PermissionKind.Location, "the location", () => here.Start(), problem));
+                    });
+                Note(() => problem.Value ?? here.Error.Value ?? (here.Current.Value is { } place
+                    ? string.Create(CultureInfo.CurrentCulture, $"{place.Latitude:0.0000}, {place.Longitude:0.0000}, to {place.Accuracy:N0} meters")
+                    : here.IsRunning.Value ? "Looking…" : "Not looked for."));
+                Note("The system asks you the first time. The location is followed while you ask, told every fifty meters, and stops as you leave the page.");
             });
         });
     }

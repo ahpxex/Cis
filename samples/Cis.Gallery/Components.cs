@@ -1,4 +1,5 @@
 using Cis.Platform;
+using Cis.Reactive;
 using Cis.UI;
 using static Cis.UI.Markup;
 
@@ -66,6 +67,28 @@ public static class Components
 
     /// <summary>Words under an example's controls that follow what using them did.</summary>
     public static void Note(Func<string> text) => Label(text, style: LabelStyle.Secondary, wrapping: TextWrapping.Wrap);
+
+    /// <summary>
+    /// Asks for <paramref name="kind"/> and goes on (<paramref name="allowed"/>) once allowed; refused before, opens
+    /// the system's settings. macOS asks only for an app run as its bundle, which says why it uses the camera, the
+    /// microphone and the location: run otherwise, the page says so (<paramref name="problem"/>).
+    /// </summary>
+    public static async Task AllowAsync(PermissionCenter permissions, PermissionKind kind, string what, Action allowed, Signal<string?> problem)
+    {
+        if (permissions.Status(kind) == PermissionStatus.Denied)
+        {
+            permissions.OpenSettings(kind);
+            return;
+        }
+        try
+        {
+            if (await permissions.RequestAsync(kind) == PermissionStatus.Granted) allowed();
+        }
+        catch (InvalidOperationException e)
+        {
+            problem.Value = $"Couldn't ask for {what}. {e.Message}";
+        }
+    }
 
     /// <summary>How the page's controls are used with the keyboard: each key or keys, and what it does.</summary>
     public static void Keyboard(params (string Keys, string Does)[] keys) =>
