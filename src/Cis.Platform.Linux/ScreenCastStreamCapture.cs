@@ -56,7 +56,7 @@ internal sealed unsafe class ScreenCastStreamCapture : IDisposable
     /// <c>target-object</c> takes a node's name or serial, which the portal doesn't give).
     /// </remarks>
     public static string PipeWireSource(SafeFileHandle remote, uint node) =>
-        string.Create(CultureInfo.InvariantCulture, $"pipewiresrc name=source fd={remote.DangerousGetHandle()} path={node} client-name=Cis");
+        string.Create(CultureInfo.InvariantCulture, $"{Gst.PipeWireSource} name=source fd={remote.DangerousGetHandle()} path={node} client-name=Cis");
 
     /// <summary>
     /// Starts the pictures of <paramref name="sourceDescription"/> (a <c>gst-launch</c> description whose first

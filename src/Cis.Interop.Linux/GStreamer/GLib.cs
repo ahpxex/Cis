@@ -74,12 +74,36 @@ internal static unsafe partial class GLib
     [LibraryImport(GObjectLibrary)]
     public static partial void g_object_get_property(nint instance, byte* name, GValue* value);
 
+    /// <summary>A property's <c>GParamSpec</c> in <paramref name="objectClass"/> (an object's first field), or 0 where it has none so named.</summary>
+    [LibraryImport(GObjectLibrary)]
+    public static partial nint g_object_class_find_property(nint objectClass, byte* name);
+
+    /// <summary>
+    /// Calls <paramref name="handler"/> whenever the object emits the signal, with its arguments and then
+    /// <paramref name="data"/>, for as long as the object lives; on whichever thread emits it.
+    /// </summary>
+    [LibraryImport(GObjectLibrary)]
+    public static partial nuint g_signal_connect_data(nint instance, byte* signal, void* handler, nint data, nint destroyData, int flags);
+
+    /// <summary>The number of the signal named among those of <paramref name="type"/>, or 0 where it has none.</summary>
+    [LibraryImport(GObjectLibrary)]
+    public static partial uint g_signal_lookup(byte* name, nuint type);
+
     /// <summary>Whether <paramref name="type"/> is <paramref name="ancestor"/> or derives from it.</summary>
     [LibraryImport(GObjectLibrary)]
     public static partial int g_type_is_a(nuint type, nuint ancestor);
 
     /// <summary>The GType of an object (<c>G_OBJECT_TYPE</c>): its class's first field.</summary>
     public static nuint TypeOf(nint instance) => **(nuint**)instance;
+
+    /// <summary>Whether a GObject has a property named <paramref name="name"/>.</summary>
+    public static bool HasProperty(nint instance, ReadOnlySpan<byte> name)
+    {
+        fixed (byte* property = name)
+        {
+            return g_object_class_find_property(*(nint*)instance, property) != 0;
+        }
+    }
 
     /// <summary>Sets a <c>gboolean</c> property of a GObject.</summary>
     public static void SetBoolean(nint instance, ReadOnlySpan<byte> name, bool value)
