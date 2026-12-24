@@ -84,6 +84,13 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
     protected override void OnStarted()
     {
         Icon = AppIcon.Load();
+        About = new AboutInfo
+        {
+            Name = "Cis Todo",
+            Credits = "A reminders app, written with Cis.",
+            Copyright = "© 2026 Cis contributors",
+            Website = new Uri("https://github.com/ahpxex/Cis"),
+        };
         // Reminders dragged in from another copy of the app show as reminders, not only their titles.
         RegisterDataTypes(ReminderTransfer.DataType);
         MenuBar = () => TodoMenus.Bar(_view, () => MainWindow, ShowsToday,

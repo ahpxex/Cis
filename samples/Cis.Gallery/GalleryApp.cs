@@ -1,3 +1,4 @@
+using Cis.Platform;
 using Cis.UI;
 
 namespace Cis.Gallery;
@@ -13,6 +14,13 @@ public sealed class GalleryApp(GalleryRun? run) : Application
     protected override void OnStarted()
     {
         Icon = AppIcon.Load();
+        About = new AboutInfo
+        {
+            Name = "Cis Gallery",
+            Credits = "Every control of Cis, the C# framework for native apps, on a page of its own.",
+            Copyright = "© 2026 Cis contributors",
+            Website = new Uri("https://github.com/ahpxex/Cis"),
+        };
         MenuBar = () => GalleryMenus.Bar(State);
         // A scripted run needs its window seen to get frames: above other apps' windows, it keeps going while the
         // machine is in use.

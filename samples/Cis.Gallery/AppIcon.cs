@@ -10,10 +10,21 @@ internal static class AppIcon
 {
     public static Bitmap Load()
     {
-        using var stream = typeof(AppIcon).Assembly.GetManifestResourceStream("AppIcon.png")
-            ?? throw new InvalidOperationException("The app's icon isn't built into it (Assets/AppIcon.png).");
+        using var stream = Open();
         var png = new byte[stream.Length];
         stream.ReadExactly(png);
         return PngDecoder.Decode(png);
     }
+
+    /// <summary>Writes the picture to a file, for the system to read (a notification's image).</summary>
+    public static void CopyTo(string path)
+    {
+        using var stream = Open();
+        using var file = File.Create(path);
+        stream.CopyTo(file);
+    }
+
+    private static Stream Open() =>
+        typeof(AppIcon).Assembly.GetManifestResourceStream("AppIcon.png")
+            ?? throw new InvalidOperationException("The app's icon isn't built into it (Assets/AppIcon.png).");
 }

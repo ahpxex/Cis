@@ -517,6 +517,11 @@ audit
 screenshot path=${OUT}/gallery-windows.png
 click label=Resize role=CheckBox                     # back, before the walk resizes the window
 wait label=Resize role=CheckBox checked=true
+click "label=Paused" role=RadioButton reveal=true      # a task on the app's icon, paused, and taken off again
+wait "label=Paused" role=RadioButton checked=true
+screenshot path=${OUT}/gallery-windows-outside.png
+click "label=None" role=RadioButton reveal=true
+audit
 
 click label=Drawing role=ListItem reveal=true
 click "label=Pause animation"
