@@ -28,6 +28,13 @@ public partial class HeadlessTests
 
         public void OnMetricsChanged(in ViewMetrics metrics) => Calls.Add($"metrics {metrics.Size.Width}x{metrics.Size.Height}@{metrics.Scale}");
 
+        /// <summary>How far the mouse moved while the view had the pointer locked.</summary>
+        public List<PointerMotion> Motions { get; } = [];
+
+        public void OnPointerMotion(in PointerMotion motion) => Motions.Add(motion);
+
+        public void OnPointerLockEnded() => Calls.Add("pointer lock ended");
+
         public void OnColorSchemeChanged(ColorScheme scheme) => Calls.Add($"scheme {scheme}");
 
         public void OnScrollBarStyleChanged(ScrollBarStyle style) => Calls.Add($"scroll bars {style}");

@@ -175,7 +175,7 @@ public class TableTests
         var divider = new Point(kind.Bounds.Right, kind.Bounds.Y + (kind.Bounds.Height / 2));
         // Over the divider, the pointer says it resizes.
         ui.Driver.MoveTo(divider);
-        Assert.Equal(PointerCursor.ResizeLeftRight, ui.View.Cursor);
+        Assert.Equal(PointerCursor.ResizeColumn, ui.View.Cursor);
 
         // Kind 100 → 130: the name, filling, gives up the 30 it took over its width, and the rows stay as wide.
         ui.Driver.Drag(divider, new Point(divider.X + 30, divider.Y));

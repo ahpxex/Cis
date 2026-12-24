@@ -21,7 +21,7 @@ public partial class Window
     // The mouse or pen whose position shapes the pointer (the last that moved over the view; touch has no pointer to
     // shape), and the shape last given to the view.
     private long? _cursorPointer;
-    private PointerCursor _cursor;
+    private PointerCursor _cursor = PointerCursor.Arrow;
     private readonly PointerEventArgs _pointerArgs = new();
     private readonly KeyEventArgs _keyArgs = new();
     private readonly EditCommandEventArgs _editArgs = new();
@@ -1163,6 +1163,7 @@ public partial class Window
     private void ReleaseFocusAndCaptures(Element element)
     {
         OnFocusLost(element);
+        if (_pointerLockElement is { } locked && IsWithin(locked, element)) ReleasePointer();
         while (FindCapture(element) is { } id)
         {
             var capture = _captures[id];
@@ -1199,6 +1200,7 @@ public partial class Window
     private void ResetInput()
     {
         if (_content is { } content) ReleaseInput(content);
+        ForgetPointerLock();
         _captures.Clear();
         _pointers.Clear();
         _dismissingPointers.Clear();

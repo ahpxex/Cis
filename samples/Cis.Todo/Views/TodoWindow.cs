@@ -28,7 +28,7 @@ public static class TodoWindow
     public static Window Create(ViewState view, SystemNames names, Prop<Theme>? theme = null, Size? size = null, Action? onClosed = null,
         IReadOnlyList<CrashReport>? crashReports = null, UpdateCenter? updates = null, Signal<bool>? showingUpdates = null) =>
         Window("Reminders", size: size ?? DefaultSize, minSize: MinSize, theme: theme, titleBar: TitleBarStyle.Overlay, extendsIntoSafeArea: true,
-            onClosed: onClosed, content: () => Content(view, crashReports, updates, showingUpdates, names));
+            placementName: "reminders", onClosed: onClosed, content: () => Content(view, crashReports, updates, showingUpdates, names));
 
     private static void Content(ViewState view, IReadOnlyList<CrashReport>? crashReports, UpdateCenter? updates, Signal<bool>? showingUpdates,
         SystemNames names)

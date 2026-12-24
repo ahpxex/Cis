@@ -249,6 +249,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         await Placement(view);
         await WindowStates(view);
         await WindowShapes(view);
+        await WindowTraits(view);
         await Printing();
         await PopupWindows(view);
         await SystemState(view);
@@ -259,12 +260,25 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         static nint CursorNamed(string name) => Msg.Send(ObjCRuntime.GetClass("NSCursor"), Sel.Get(name));
         static nint Current() => Msg.Send(ObjCRuntime.GetClass("NSCursor"), Sel.Get("currentCursor"));
         foreach (var (shape, name) in new[] { (PointerCursor.Text, "IBeamCursor"), (PointerCursor.PointingHand, "pointingHandCursor"),
-            (PointerCursor.ResizeLeftRight, "resizeLeftRightCursor"), (PointerCursor.ResizeUpDown, "resizeUpDownCursor"), (PointerCursor.Arrow, "arrowCursor") })
+            (PointerCursor.Grabbing, "closedHandCursor"), (PointerCursor.NotAllowed, "operationNotAllowedCursor"), (PointerCursor.Arrow, "arrowCursor") })
         {
             view.SetCursor(shape);
             Msg.SendVoid(view.NativeView, Sel.Get("cursorUpdate:"), 0);
             Check(Current() == CursorNamed(name), $"the {shape} pointer shows as NSCursor's {name}");
         }
+        foreach (var cursor in PointerCursor.Shapes) Check(MacCursors.OfShape(cursor.Shape) != 0, $"AppKit has a cursor for {cursor}");
+        view.SetCursor(PointerCursor.Hidden);
+        Msg.SendVoid(view.NativeView, Sel.Get("cursorUpdate:"), 0);
+        Check(Current() == MacCursors.Hidden, "the hidden pointer shows as an image of nothing");
+        var drawn = new byte[24 * 24 * 4];
+        Array.Fill(drawn, (byte)255);
+        view.SetCursor(PointerCursor.FromImage(new Cis.Graphics.Bitmap(24, 24, drawn), new Point(6, 6), scale: 2));
+        Msg.SendVoid(view.NativeView, Sel.Get("cursorUpdate:"), 0);
+        var hotSpot = Msg.SendPoint(Current(), Sel.Get("hotSpot"));
+        Check(hotSpot.X == 6 && hotSpot.Y == 6, "the app's image shows as the pointer, pointing with its hot spot");
+        view.SetCursor(PointerCursor.Arrow);
+        Msg.SendVoid(view.NativeView, Sel.Get("cursorUpdate:"), 0);
+        Check(Current() == CursorNamed("arrowCursor"), "the arrow is back");
 
         Step("appearance");
         // The user's setting as the app has it (NSApp's appearance stands in for the system's here) and an appearance the

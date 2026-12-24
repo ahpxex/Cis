@@ -86,6 +86,7 @@ internal static unsafe class CocoaClasses
             .AddMethod("windowWillExitFullScreen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&WillExitFullScreen, VoidObject)
             .AddMethod("windowDidExitFullScreen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DidExitFullScreen, VoidObject)
             .AddMethod("windowDidFailToExitFullScreen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DidFailToExitFullScreen, VoidObject)
+            .AddMethod("window:willUseFullScreenPresentationOptions:", (nint)(delegate* unmanaged<nint, nint, nint, nuint, nuint>)&FullScreenPresentation, "Q@:@Q")
             .AddMethod("cisDisplayLinkFired:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DisplayLinkFired, VoidObject)
             .AddMethod("cisFrameTimerFired:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&FrameTimerFired, VoidObject)
             .AddMethod("performKeyEquivalent:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&PerformKeyEquivalent, BoolObject)
@@ -1033,6 +1034,21 @@ internal static unsafe class CocoaClasses
     [UnmanagedCallersOnly]
     private static void DidFailToExitFullScreen(nint self, nint cmd, nint notification) =>
         TellView(self, static view => view.OnFullScreenTransition(FullScreenStage.Failed));
+
+    /// <summary><c>window:willUseFullScreenPresentationOptions:</c>: AppKit's own, or what kiosk mode holds back.</summary>
+    [UnmanagedCallersOnly]
+    private static nuint FullScreenPresentation(nint self, nint cmd, nint window, nuint proposed)
+    {
+        try
+        {
+            return ViewPeer(self) is { } view ? (nuint)view.PresentationInFullScreen((nint)proposed) : proposed;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return proposed;
+        }
+    }
 
     /// <summary>Passes a window's move or full-screen notification to its view, keeping exceptions on this side of AppKit.</summary>
     private static void TellView(nint self, Action<MacView> told)

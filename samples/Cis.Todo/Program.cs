@@ -56,6 +56,9 @@ var app = new TodoApp(store, storage, followClock: true, alerts: storage is not 
 {
     Updates = updateOptions is null ? null : new UpdateCenter(updateOptions) { AllowAdHocSigned = true },
 };
+// The window opens where it was last: kept with the user's other apps' unless the run is one apart from the user's.
+if (storage is null) app.WindowPlacements.KeepForThisRun();
+else if (arguments.Contains("--data")) app.WindowPlacements.File = Path.Combine(Path.GetDirectoryName(storage.Path)!, "window-placements.json");
 DesktopApp.Run(app, new DesktopOptions
 {
     AllowAutomation = true,

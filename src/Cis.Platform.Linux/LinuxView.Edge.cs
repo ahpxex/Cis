@@ -55,7 +55,7 @@ internal sealed partial class LinuxView
         // shadow's edge and maximize the two together.
         XdgSurface.SetWindowGeometry(_xdgSurface, 0, 0, width, height);
         _shadowStyle = StyleOf(_activated);
-        if (IsRounded) (_shadow ??= new WindowShadow(_wayland, _surface)).Show(width, height, _metrics.Scale, _shadowStyle);
+        if (IsRounded) (_shadow ??= new WindowShadow(_wayland, _surface)).Show(width, height, _metrics.Scale, _shadowStyle, _opacity);
         else _shadow?.Hide();
     }
 

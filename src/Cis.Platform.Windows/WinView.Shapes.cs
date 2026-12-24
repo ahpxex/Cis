@@ -103,15 +103,16 @@ internal sealed unsafe partial class WinView
         {
             uint style = 0;
             // On the taskbar and in Alt+Tab: a standard window of its own. An owned window is on neither.
-            if (_kind == WindowKind.Standard && _owner is null) style |= WS_EX_APPWINDOW;
-            // A panel or a popup window: on neither, and a panel's caption is the small one.
-            if (_kind != WindowKind.Standard) style |= WS_EX_TOOLWINDOW;
+            if (_kind == WindowKind.Standard && _owner is null && _listed) style |= WS_EX_APPWINDOW;
+            // A panel, a popup window or one the app left out (TrySetListed): on neither, and its caption is the small one.
+            if (_kind != WindowKind.Standard || !_listed) style |= WS_EX_TOOLWINDOW;
             // A panel floats above other windows, whatever it is asked; a popup window is just above its owner, so
             // topmost only if the owner is (Windows makes owned windows topmost with their owner later).
-            if (_topmost || _kind is WindowKind.Utility or WindowKind.NonActivating || (_kind == WindowKind.Popup && _owner!.IsTopmostNow)) style |= WS_EX_TOPMOST;
+            if (_topmost || _kiosk || _kind is WindowKind.Utility or WindowKind.NonActivating || (_kind == WindowKind.Popup && _owner!.IsTopmostNow)) style |= WS_EX_TOPMOST;
             if (_kind == WindowKind.Popup) style |= WS_EX_NOACTIVATE;
             if (_composed) style |= WS_EX_NOREDIRECTIONBITMAP;
             if (_ignoresPointer) style |= WS_EX_LAYERED | WS_EX_TRANSPARENT;
+            if (_opacity < 1) style |= WS_EX_LAYERED;
             return style;
         }
     }

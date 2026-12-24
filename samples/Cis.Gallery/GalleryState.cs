@@ -58,6 +58,7 @@ public enum GalleryPage
     AskFirst,
     Windows,
     Drawing,
+    Cursor,
     Animation,
     DocumentReader,
 }

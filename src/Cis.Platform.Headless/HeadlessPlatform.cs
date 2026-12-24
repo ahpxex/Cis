@@ -208,6 +208,12 @@ public sealed record HeadlessOptions
     /// </summary>
     public bool HasAlerts { get; init; } = true;
 
+    /// <summary>The ways views can hold the pointer (<see cref="IPlatformView.TrySetPointerLock"/>): both, as at first; macOS has only <see cref="PointerLock.Locked"/>.</summary>
+    public IReadOnlyList<PointerLock> PointerLocks { get; init; } = [PointerLock.Confined, PointerLock.Locked];
+
+    /// <summary>What an app can ask of its windows on a multi-view platform, which desktops differ in: all of it unless set.</summary>
+    public HeadlessWindowTraits WindowTraits { get; init; } = HeadlessWindowTraits.All;
+
     /// <summary>Whether views can start drags that leave them (<see cref="IPlatformView.SupportsDragOut"/>).</summary>
     public bool SupportsDragOut { get; init; } = true;
 

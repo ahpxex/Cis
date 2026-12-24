@@ -58,6 +58,32 @@ public sealed class PointerEventArgs : RoutedEventArgs
     /// a control takes the capture when pressed so that it sees the release even off itself.
     /// </summary>
     public void Capture(Element element) => Window.Capture(Event, element);
+
+    /// <summary>
+    /// Locks the mouse pointer where it is, hidden, its motion going to <paramref name="element"/>
+    /// (<see cref="Element.PointerMotion"/>), until <see cref="ReleasePointer"/>: see <see cref="Cis.UI.Window.LockPointer"/>,
+    /// which says when it isn't.
+    /// </summary>
+    public bool LockPointer(Element element) => Window.LockPointer(element);
+
+    /// <summary>Lets go of the pointer the window locked or confined (<see cref="Cis.UI.Window.ReleasePointer"/>): on the release that ends a drag it locked for.</summary>
+    public void ReleasePointer() => Window.ReleasePointer();
+}
+
+/// <summary>How far the mouse moved while the pointer is locked, routed to the element it is locked for (<see cref="Window.LockPointer"/>).</summary>
+public sealed class PointerMotionEventArgs : RoutedEventArgs
+{
+    internal PointerMotion Motion { get; set; }
+
+    /// <summary>The movement in logical units, positive to the right and down (<see cref="PointerMotion.Delta"/>).</summary>
+    public System.Numerics.Vector2 Delta => Motion.Delta;
+
+    /// <summary>The buttons held.</summary>
+    public PointerButtons Buttons => Motion.Buttons;
+
+    public KeyModifiers Modifiers => Motion.Modifiers;
+
+    public TimeSpan Timestamp => Motion.Timestamp;
 }
 
 /// <summary>A key event routed to the focused element and up.</summary>

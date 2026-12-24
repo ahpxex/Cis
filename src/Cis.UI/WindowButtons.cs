@@ -85,9 +85,27 @@ internal sealed class WindowButtons : Element
     /// <summary>Whether the window has a title bar's strip to put the buttons in: none in full screen, where they hide.</summary>
     public bool HasStrip
     {
-        get => !HidesItself;
-        set => HidesItself = !value;
+        get => _hasStrip;
+        set
+        {
+            _hasStrip = value;
+            HidesItself = !(_hasStrip && _isAsked);
+        }
     }
+
+    /// <summary>Whether the app wants them (<see cref="Window.ShowsWindowButtons"/>).</summary>
+    public bool IsAsked
+    {
+        get => _isAsked;
+        set
+        {
+            _isAsked = value;
+            HidesItself = !(_hasStrip && _isAsked);
+        }
+    }
+
+    private bool _hasStrip = true;
+    private bool _isAsked = true;
 
     /// <summary>Which button is at <paramref name="point"/>, in the window's coordinates, if any is.</summary>
     public WindowRegion? RegionAt(Point point)

@@ -702,7 +702,7 @@ public class Table<T> : ListBox<T>
         {
             _cell = cell;
             _column = cell.Column;
-            Cursor = PointerCursor.ResizeLeftRight;
+            Cursor = PointerCursor.ResizeColumn;
         }
 
         /// <summary>A finger drags it across to size the column, rather than scrolling the table.</summary>
