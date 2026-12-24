@@ -43,8 +43,8 @@ public static class PointerPage
         });
 
     private static void Tile(string name, PointerCursor cursor) =>
-        Box(width: 148, height: 52, cornerRadius: 8, background: Themed(t => t.Surface), borderBrush: Themed(t => t.Border), borderWidth: 1, cursor: cursor,
-            padding: new Thickness(8, 0), horizontalAlignment: Alignment.Start,
+        Box(width: 148, minHeight: 52, cornerRadius: 8, background: Themed(t => t.Surface), borderBrush: Themed(t => t.Border), borderWidth: 1, cursor: cursor,
+            padding: new Thickness(8, 6), horizontalAlignment: Alignment.Start,
             content: () => Label(name, fontSize: 12, textAlignment: TextAlignment.Center, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center));
 
     /// <summary>A number dragged by its name with the pointer locked, as design tools have it, and the pointer kept in the window.</summary>
