@@ -982,6 +982,28 @@ internal static unsafe partial class User32
     /// <summary>The battery's charge, in percent (<c>GUID_BATTERY_PERCENTAGE_REMAINING</c>).</summary>
     public static readonly Guid GUID_BATTERY_PERCENTAGE_REMAINING = new(0xA7AD8041, 0xB45A, 0x4CAE, 0x87, 0xA3, 0xEE, 0xCB, 0xB4, 0x68, 0xA9, 0xE1);
 
+    /// <summary>Whether the battery saver (on Windows 11, the energy saver) is on, 0 or 1 (<c>GUID_POWER_SAVING_STATUS</c>).</summary>
+    public static readonly Guid GUID_POWER_SAVING_STATUS = new(0xE00958C0, 0xC213, 0x4ACE, 0xAC, 0x77, 0xFE, 0xCC, 0xED, 0x2E, 0xEE, 0xA5);
+
+    /// <summary>
+    /// The energy saver since Windows 11 24H2, which a computer without a battery has too: 0 off, 1 standard, 2 high savings
+    /// (<c>GUID_ENERGY_SAVER_STATUS</c>); earlier ones never tell it.
+    /// </summary>
+    public static readonly Guid GUID_ENERGY_SAVER_STATUS = new(0x550E8400, 0xE29B, 0x41D4, 0xA7, 0x16, 0x44, 0x66, 0x55, 0x44, 0x00, 0x00);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct LASTINPUTINFO
+    {
+        public uint cbSize;
+
+        /// <summary>When the last input came, in <c>GetTickCount</c>'s milliseconds.</summary>
+        public uint dwTime;
+    }
+
+    /// <summary>When the session's last input came.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial int GetLastInputInfo(LASTINPUTINFO* info);
+
     /// <summary>What powers the computer: 0 the mains, 1 the battery, 2 a UPS (<c>GUID_ACDC_POWER_SOURCE</c>).</summary>
     public static readonly Guid GUID_ACDC_POWER_SOURCE = new(0x5D3E9A59, 0xE9D5, 0x4B00, 0xA6, 0xBD, 0xFF, 0x34, 0xFF, 0x51, 0x65, 0x48);
 

@@ -218,4 +218,72 @@ public class WindowsPageTests
         ui.GetByRole(AccessibilityRole.Button, "About the Gallery").Click();
         Assert.Equal("Cis Gallery", ui.Platform.AboutPanel!.Shown?.Name);
     }
+
+    [Fact]
+    public void A_file_chosen_is_shown_by_its_icon_its_app_and_the_systems_preview()
+    {
+        using var ui = Launch();
+        ShowPage(ui);
+        ui.Platform.DefaultApps.Set(DefaultAppTarget.Extension("txt"), new InstalledApp("Text Editor", "/Applications/Text Editor.app", "com.example.text", IsThisApp: false));
+        var file = Path.Combine(Path.GetTempPath(), $"cis-gallery-shown-{Environment.ProcessId}.txt");
+        File.WriteAllText(file, "a file");
+        try
+        {
+            Expect(ui.GetByRole(AccessibilityRole.Button, "Preview")).ToBeDisabled();
+            ui.GetByRole(AccessibilityRole.Button, "Choose a File…").Click();
+            ui.View.AnswerOpenFiles(file);
+            Expect(ui.GetByText($"{Path.GetFileName(file)} opens with Text Editor.")).ToHaveCount(1);
+            Expect(ui.GetByRole(AccessibilityRole.Image, "Icon")).ToHaveCount(1);
+            Expect(ui.GetByRole(AccessibilityRole.Image, "Thumbnail")).ToHaveCount(0);
+            ui.GetByRole(AccessibilityRole.Button, "Preview").Click();
+            Assert.Equal([file], ui.Platform.FileImages.Previewed);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public void The_computers_condition_shows_as_it_changes_and_the_gallery_opens_itself_again()
+    {
+        using var ui = Launch();
+        ShowPage(ui);
+        ui.Platform.SetIdleTime(TimeSpan.FromMinutes(10));
+        ui.AdvanceTime(TimeSpan.FromSeconds(1));
+        // 600 s, and the seconds that pass while the test looks.
+        Expect(ui.GetByText("60", LabelMatch.Prefix)).ToHaveCount(1);
+        ui.Platform.SetThermalState(ThermalState.Serious);
+        Expect(ui.GetByText("Hot")).ToHaveCount(1);
+        ui.GetByRole(AccessibilityRole.Button, "Open the Gallery Again").Click();
+        Assert.NotNull(ui.Platform.RelaunchArguments);
+    }
+
+    [Fact]
+    public void Where_the_computer_is_shows_once_the_user_asked_and_allowed_it_and_stops_with_the_page()
+    {
+        using var ui = AppSession.Launch(new GalleryApp(null),
+            new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions { Scale = 2, UsageDescriptions = [PermissionKind.Location] }) });
+        ui.Platform.Printers!.Install(new Printer("lp1", "Office", IsDefault: true, CanPrintBothSides: true));
+        ShowPage(ui);
+        Expect(ui.GetByText("Office (the default)")).ToHaveCount(1);
+
+        var location = ui.Platform.Location!;
+        Assert.Empty(ui.Platform.Permissions!.Asking);
+        Expect(ui.GetByText("Not looked for.")).ToHaveCount(1);
+        ui.GetByRole(AccessibilityRole.Button, "Find This PC").Click();
+        Assert.Equal([PermissionKind.Location], ui.Platform.Permissions.Asking);
+        ui.Step("the user allows the location", () => ui.Platform.Permissions.Answer(PermissionKind.Location, allow: true));
+        Expect(ui.GetByText("Looking…")).ToHaveCount(1);
+        Assert.Equal([LocationAccuracy.Street], location.Asking);
+        location.MoveTo(new Location(48.8606, 2.3376, 25, null, DateTimeOffset.UnixEpoch));
+        Expect(ui.GetByText("to 25 meters", LabelMatch.Contains)).ToHaveCount(1);
+
+        ui.GetByRole(AccessibilityRole.Button, "Stop Following").Click();
+        Assert.Empty(location.Asking);
+        ui.GetByRole(AccessibilityRole.Button, "Find This PC").Click();
+        Assert.Single(location.Asking);
+        ui.GetByRole(AccessibilityRole.ListItem, "Label").Click();
+        Assert.Empty(location.Asking);
+    }
 }

@@ -73,6 +73,16 @@ public sealed class Path
     }
 
     /// <summary>
+    /// The path cut into dashes, to be stroked: <paramref name="pattern"/> gives the lengths of a dash, a gap, a dash
+    /// and so on in turn, over and over (twice over, if they are an odd number, so dashes and gaps change places), and
+    /// <paramref name="offset"/> how far into it each contour starts. Curves stay curves, so the dashes can be drawn
+    /// at any scale; a dash of no length is a dot with round or square caps. A pattern with no length, or so short that
+    /// the path would have a hundred thousand dashes, gives the path itself.
+    /// </summary>
+    /// <remarks>Make it once and keep it: renderers cache what they draw by the path's identity.</remarks>
+    public Path Dash(ReadOnlySpan<float> pattern, float offset = 0) => Dasher.Dash(this, pattern, offset);
+
+    /// <summary>
     /// The path SVG path data describes (the <c>d</c> attribute of an SVG <c>&lt;path&gt;</c>), as
     /// <see cref="PathBuilder.AddPathData"/> reads it.
     /// </summary>

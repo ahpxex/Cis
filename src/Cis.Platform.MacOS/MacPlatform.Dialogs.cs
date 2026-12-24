@@ -55,6 +55,9 @@ public sealed partial class MacPlatform
     /// <summary>The run ends: the panels close without telling the app.</summary>
     private void TakeDownPanels()
     {
+        if (_fileImages is { HasPreviews: true } previews) previews.ClosePreview();
+        _fileImages = null;
+        _defaultApps = null;
         _colorPanel?.TakeDown();
         _colorPanel = null;
         _fontPanel?.TakeDown();

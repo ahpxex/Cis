@@ -46,6 +46,30 @@ public sealed partial class PrintingTests
     }
 
     [Fact]
+    public async Task A_document_prints_on_the_printer_chosen_without_a_panel()
+    {
+        using var ui = new UIHarness(new Window { Title = "Labels", InitialSize = new Size(200, 150) });
+        var document = new PrintDocument(() => Label("Emma")) { PaperSize = PaperSizes.A5 };
+        var options = new PrintJobOptions { PrinterId = "labels", Copies = 2 };
+        Assert.True(ui.Window.SupportsPrintingDirectly);
+        ui.Platform.Printers!.Install(new Printer("labels", "Label printer", IsDefault: false, CanPrintBothSides: false));
+
+        var printed = ui.Platform.RunAsApp(() => ui.Window.PrintAsync(document, options));
+        ui.Platform.RunUntil(printed);
+        Assert.Equal(PrintResult.Printed, await printed);
+        Assert.Null(ui.View.PrintRequest);
+        var job = Assert.Single(ui.Platform.Printers.Jobs);
+        Assert.Equal(("labels", "Labels", PrintOrientation.Portrait), (job.Printer.Id, job.Request.Title, job.Request.Orientation));
+        Assert.Same(options, job.Options);
+        Assert.Equal(["Emma"], PdfStructure.Read(job.Request.Document.ToArray()).PageTexts());
+        Assert.Throws<ArgumentOutOfRangeException>(() => { _ = ui.Window.PrintAsync(document, options with { Copies = 0 }); });
+
+        using var dialogOnly = new UIHarness(new Window { InitialSize = new Size(200, 150) }, new HeadlessOptions { HasPrinters = false });
+        Assert.False(dialogOnly.Window.SupportsPrintingDirectly);
+        Assert.Equal(PrintOutcome.Failed, (await dialogOnly.Window.PrintAsync(document, options)).Outcome);
+    }
+
+    [Fact]
     public void An_element_taller_than_a_page_is_cut_across_pages_and_what_follows_goes_on_after_it()
     {
         using var ui = new UIHarness();

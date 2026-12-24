@@ -6,13 +6,14 @@ namespace Cis.Platform.Windows;
 
 /// <summary>
 /// Where the app's registrations are, under the user's key: its classes, the programs opened at login (and which of them
-/// the user turned off), and the installed apps. The tests give keys of their own.
+/// the user turned off), the installed apps, and the software's settings, where its capabilities are
+/// (<see cref="WinDefaultPrograms"/>). The tests give keys of their own.
 /// </summary>
-internal sealed record WinRegistrationKeys(string Classes, string Run, string StartupApproved, string Uninstall)
+internal sealed record WinRegistrationKeys(string Classes, string Run, string StartupApproved, string Uninstall, string Software)
 {
     /// <summary>The user's own, where the app writes.</summary>
     public static WinRegistrationKeys User { get; } =
-        new(WinSystemRun.ClassesKey, WinLaunchAtLogin.RunKey, WinLaunchAtLogin.ApprovedKey, WinUninstall.UninstallKey);
+        new(WinSystemRun.ClassesKey, WinLaunchAtLogin.RunKey, WinLaunchAtLogin.ApprovedKey, WinUninstall.UninstallKey, WinDefaultPrograms.SoftwareKey);
 }
 
 /// <summary>
@@ -37,7 +38,8 @@ internal sealed record WinRegistrationKeys(string Classes, string Run, string St
 /// scheduled), its jump list and recent documents, while the keys they are found by are there; its keys among the user's
 /// classes (every one marked as the app's: its schemes' and program ids', those an earlier version wrote too, its user
 /// model id's and its toast activator's) and the toasts' icon; its program ids in the extensions' Open with lists and as
-/// their default; its value among the programs opened at login, where it runs this app; and its entry. Once the run has
+/// their default; its capabilities among the registered applications (<see cref="WinDefaultPrograms"/>); its value among
+/// the programs opened at login, where it runs this app; and its entry. Once the run has
 /// ended, its folder goes too (<see cref="WinAfterExit.RemoveFolder"/>), with what an update left beside it. The user's
 /// own data stays (the app's settings and documents, its secrets in the credential manager), as Windows' uninstallers
 /// leave it: installing the app again finds it.
@@ -204,6 +206,7 @@ internal sealed class WinUninstall
                 changed = true;
             }
         }
+        changed |= WinDefaultPrograms.Remove(owner, keys);
         if (appId is not null)
         {
             using var installed = Registry.CurrentUser.OpenSubKey(keys.Uninstall, writable: true);

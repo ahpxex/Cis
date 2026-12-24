@@ -381,7 +381,7 @@ internal sealed unsafe partial class MacWebView : IWebView
     internal static Bitmap PictureOf(nint image)
     {
         var picture = image == 0 ? 0 : Msg.Send(image, Sel.Get("CGImageForProposedRect:context:hints:"), 0, 0, 0);
-        return picture == 0 ? throw new InvalidOperationException("WebKit gave no picture of the page.") : MacScreenCapture.BitmapOf(picture);
+        return picture == 0 ? throw new InvalidOperationException("WebKit gave no picture of the page.") : Images.BitmapOf(picture);
     }
 
     // ---- the keyboard and the pointer --------------------------------------------------------------------------------

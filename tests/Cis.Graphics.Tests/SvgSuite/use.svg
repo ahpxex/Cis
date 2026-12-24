@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <defs><g id="leaf"><path d="M0 0q10-10 20 0q-10 10-20 0z"/><circle cx="10" r="2" fill="white"/></g>
+    <symbol id="s" viewBox="0 0 10 10"><rect width="10" height="10" rx="2" fill="currentColor"/><path d="M2 5l2 2 4-4" stroke="white" fill="none"/></symbol></defs>
+  <use href="#leaf" x="10" y="15" fill="green"/>
+  <use xlink:href="#leaf" transform="translate(40 15) rotate(40)" fill="olive"/>
+  <use href="#s" x="75" y="5" width="30" height="30" color="#06c"/>
+  <use href="#s" x="5" y="45" width="50" height="30" color="#c06"/>
+  <svg x="65" y="45" width="45" height="35" viewBox="0 0 90 50" preserveAspectRatio="xMaxYMin slice"><rect width="90" height="50" fill="#ddd"/><circle cx="60" cy="25" r="22" fill="#444"/></svg>
+  <use href="#missing"/>
+</svg>

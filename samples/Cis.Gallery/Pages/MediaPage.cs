@@ -230,28 +230,6 @@ public static class MediaPage
         });
     }
 
-    /// <summary>
-    /// Asks for <paramref name="kind"/> and goes on (<paramref name="allowed"/>) once allowed; refused before, opens
-    /// System Settings. The system asks only an app run as its bundle, which says why it uses the camera and the
-    /// microphone: run otherwise, the page says so.
-    /// </summary>
-    private static async Task AllowAsync(PermissionCenter permissions, PermissionKind kind, string what, Action allowed, Signal<string?> problem)
-    {
-        if (permissions.Status(kind) == PermissionStatus.Denied)
-        {
-            permissions.OpenSettings(kind);
-            return;
-        }
-        try
-        {
-            if (await permissions.RequestAsync(kind) == PermissionStatus.Granted) allowed();
-        }
-        catch (InvalidOperationException e)
-        {
-            problem.Value = $"Couldn't ask for {what}. {e.Message}";
-        }
-    }
-
     /// <summary>A time as minutes and seconds: 0:03.</summary>
     private static string Time(TimeSpan time) => $"{(int)time.TotalMinutes}:{time.Seconds:00}";
 

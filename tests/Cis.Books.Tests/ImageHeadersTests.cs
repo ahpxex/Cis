@@ -33,10 +33,18 @@ public sealed class ImageHeadersTests
     }
 
     [Fact]
+    public void An_svg_has_the_size_it_says_and_the_start_of_one_is_enough()
+    {
+        Assert.Equal((120, 80), ImageHeaders.TryReadSize("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 120 80\"><path d=\"M0 0"u8));
+        // One that says none has the size a web page gives it.
+        Assert.Equal((300, 150), ImageHeaders.TryReadSize("<svg xmlns=\"http://www.w3.org/2000/svg\"/>"u8));
+    }
+
+    [Fact]
     public void Headers_that_give_no_size_or_one_past_the_limit_give_none()
     {
         Assert.Null(ImageHeaders.TryReadSize([]));
-        Assert.Null(ImageHeaders.TryReadSize("<svg xmlns=\"http://www.w3.org/2000/svg\"/>"u8));
+        Assert.Null(ImageHeaders.TryReadSize("<html><body/></html>"u8));
         Assert.Null(ImageHeaders.TryReadSize(Png(0, 10)));
         Assert.Null(ImageHeaders.TryReadSize(Png(ImageHeaders.MaxSide + 1, 10)));
         Assert.Null(ImageHeaders.TryReadSize(Png(uint.MaxValue, 10)));

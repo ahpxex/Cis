@@ -5,14 +5,15 @@ namespace Cis.Platform.MacOS;
 
 /// <summary>
 /// The privacy permissions (<see cref="IPermissions"/>), as macOS's TCC keeps them: the camera and microphone through
-/// <c>AVCaptureDevice</c>, screen recording through CoreGraphics' preflight and request, accessibility through
-/// HIServices' trust check. The settings are the Privacy &amp; Security panes of System Settings.
+/// <c>AVCaptureDevice</c>, the location through <c>CLLocationManager</c> (<see cref="MacLocation"/>), screen recording
+/// through CoreGraphics' preflight and request, accessibility through HIServices' trust check. The settings are the
+/// Privacy &amp; Security panes of System Settings.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Asking for the camera or microphone without the usage description in the bundle's Info.plist makes the system end
-/// the process, so the request checks the main bundle for it first and throws instead; a process outside a bundle has
-/// none. The status reads ask nothing and show nothing.
+/// the process, and asking for the location without one does nothing, so the request checks the main bundle for it first
+/// and throws instead; a process outside a bundle has none. The status reads ask nothing and show nothing.
 /// </para>
 /// <para>
 /// Screen recording and accessibility have no answer to wait for: the system's prompt (shown once per app) leads the
@@ -27,9 +28,12 @@ internal sealed unsafe partial class MacPermissions(MacPlatform platform) : IPer
     private const nint Denied = 2;
 
     /// <inheritdoc/>
-    public PermissionStatus Status(PermissionKind permission) => Read(permission);
+    public PermissionStatus Status(PermissionKind permission) => permission == PermissionKind.Location ? platform.Location.Status : Read(permission);
 
-    /// <summary>The status of <paramref name="permission"/> as TCC says now; asks nothing, on any thread.</summary>
+    /// <summary>
+    /// The status of <paramref name="permission"/> as TCC says now; asks nothing, on any thread. The location's isn't
+    /// among them: a location manager, which the UI thread has, says it (<see cref="MacLocation.Status"/>).
+    /// </summary>
     internal static PermissionStatus Read(PermissionKind permission)
     {
         switch (permission)
@@ -55,7 +59,12 @@ internal sealed unsafe partial class MacPermissions(MacPlatform platform) : IPer
     public Task<PermissionStatus> RequestAsync(PermissionKind permission)
     {
         platform.Dispatcher.VerifyAccess();
-        var status = Read(permission);
+        var status = Status(permission);
+        if (permission == PermissionKind.Location)
+        {
+            CheckDeclared(permission);
+            return status == PermissionStatus.NotDetermined ? platform.Location.RequestAsync() : Task.FromResult(status);
+        }
         if (permission is PermissionKind.Camera or PermissionKind.Microphone)
         {
             CheckDeclared(permission);
@@ -89,23 +98,30 @@ internal sealed unsafe partial class MacPermissions(MacPlatform platform) : IPer
             PermissionKind.Microphone => "Privacy_Microphone",
             PermissionKind.ScreenRecording => "Privacy_ScreenCapture",
             PermissionKind.Accessibility => "Privacy_Accessibility",
+            PermissionKind.Location => "Privacy_LocationServices",
             _ => throw new ArgumentOutOfRangeException(nameof(permission), permission, "Not a permission."),
         };
         platform.OpenUrl(new Uri("x-apple.systempreferences:com.apple.preference.security?" + pane));
     }
 
-    /// <summary>Throws unless the main bundle says why the app uses <paramref name="permission"/> (the camera or microphone).</summary>
+    /// <summary>Throws unless the main bundle says why the app uses <paramref name="permission"/> (the camera, the microphone or the location).</summary>
     internal static void CheckDeclared(PermissionKind permission)
     {
         var key = UsageDescriptionKey(permission);
         if (Declares(key)) return;
         throw new InvalidOperationException(
-            $"The app doesn't declare why it uses the {(permission == PermissionKind.Camera ? "camera" : "microphone")}: its bundle's Info.plist has no {key} (CisUsageDescription), without which macOS ends an app that asks.");
+            permission == PermissionKind.Location
+                ? $"The app doesn't declare why it uses the location: its bundle's Info.plist has no {key} (CisUsageDescription), without which macOS doesn't ask the user."
+                : $"The app doesn't declare why it uses the {(permission == PermissionKind.Camera ? "camera" : "microphone")}: its bundle's Info.plist has no {key} (CisUsageDescription), without which macOS ends an app that asks.");
     }
 
     /// <summary>The Info.plist key that says why the app uses <paramref name="permission"/>.</summary>
-    internal static string UsageDescriptionKey(PermissionKind permission) =>
-        permission == PermissionKind.Camera ? "NSCameraUsageDescription" : "NSMicrophoneUsageDescription";
+    internal static string UsageDescriptionKey(PermissionKind permission) => permission switch
+    {
+        PermissionKind.Camera => "NSCameraUsageDescription",
+        PermissionKind.Location => "NSLocationWhenInUseUsageDescription",
+        _ => "NSMicrophoneUsageDescription",
+    };
 
     internal static PermissionStatus StatusOf(nint status) => status switch
     {

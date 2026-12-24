@@ -21,6 +21,7 @@ public sealed partial class MacPlatform
     [
         ("cisWillSleep:", "NSWorkspaceWillSleepNotification"),
         ("cisDidWake:", "NSWorkspaceDidWakeNotification"),
+        ("cisWillPowerOff:", "NSWorkspaceWillPowerOffNotification"),
     ];
 
     /// <summary>Selectors of the delegate's that tell a <see cref="SystemEvent"/> (see <see cref="OnSystemNotification"/>).</summary>
@@ -28,7 +29,7 @@ public sealed partial class MacPlatform
     [
         "cisWillSleep:", "cisDidWake:", "cisSystemColorsChanged:",
         "applicationDidBecomeActive:", "applicationDidResignActive:", "applicationDidHide:", "applicationDidUnhide:",
-        "applicationDidChangeScreenParameters:", "cisInputSettingsChanged:",
+        "applicationDidChangeScreenParameters:", "cisInputSettingsChanged:", "cisWillPowerOff:", ConditionSelector,
     ];
 
     private void ObserveSystem()
@@ -39,6 +40,7 @@ public sealed partial class MacPlatform
         Msg.SendVoid(DefaultCenter(), Sel.Get("addObserver:selector:name:object:"), _delegate, Sel.Get("cisSystemColorsChanged:"),
             Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSSystemColorsDidChangeNotification"), 0);
         ObserveInputSettings();
+        ObserveCondition();
         _power = MacPower.Read();
         _powerSource = MacPower.Observe();
         _screens = null;
@@ -62,6 +64,12 @@ public sealed partial class MacPlatform
     /// <summary>One of <see cref="SystemEventSelectors"/> was sent to the delegate (its selector names which).</summary>
     internal void OnSystemNotification(nint selector)
     {
+        // Off the UI thread, unlike the others.
+        if (selector == Sel.Get(ConditionSelector))
+        {
+            Dispatcher.Post(UpdateCondition);
+            return;
+        }
         if (selector == Sel.Get("cisInputSettingsChanged:"))
         {
             UpdateInputSettings();
@@ -78,6 +86,7 @@ public sealed partial class MacPlatform
         SystemEvent e;
         if (selector == Sel.Get("cisWillSleep:")) e = SystemEvent.WillSleep;
         else if (selector == Sel.Get("cisDidWake:")) e = SystemEvent.Woke;
+        else if (selector == Sel.Get("cisWillPowerOff:")) e = SystemEvent.SessionEnding;
         else if (selector == Sel.Get("cisSystemColorsChanged:")) e = SystemEvent.ColorsChanged;
         else if (selector == Sel.Get("applicationDidBecomeActive:")) e = SystemEvent.Activated;
         else if (selector == Sel.Get("applicationDidResignActive:")) e = SystemEvent.Deactivated;

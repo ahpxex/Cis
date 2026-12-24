@@ -38,7 +38,7 @@ public readonly record struct PageNumber(int Number, int Count);
 public delegate bool PagePainter(int page, DrawingContext context, Size size);
 
 /// <summary>
-/// A document to print or export as PDF (<see cref="Window.PrintAsync"/>, <see cref="Window.ExportPdfAsync"/>): pages
+/// A document to print or export as PDF (<see cref="Window.PrintAsync(PrintDocument)"/>, <see cref="Window.ExportPdfAsync"/>): pages
 /// built from a content block, as the window's are, or drawn by the app.
 /// </summary>
 /// <remarks>

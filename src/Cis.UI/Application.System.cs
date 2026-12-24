@@ -13,6 +13,8 @@ public partial class Application
     private readonly Signal<bool> _isHidden = new(false);
     private readonly Signal<bool> _sessionLocked = new(false);
     private readonly Signal<PowerState> _power = new(new PowerState(PowerSource.Unknown, null, false));
+    private readonly Signal<ThermalState> _thermalState = new(ThermalState.Unknown);
+    private readonly Signal<bool> _lowPowerMode = new(false);
     // Bumped when the user's system colors change, so what reads them reads them again.
     private readonly Signal<int> _systemColors = new(0);
     private ActivationPolicy _activationPolicy;
@@ -117,11 +119,69 @@ public partial class Application
     /// <exception cref="InvalidOperationException">The app hasn't launched yet.</exception>
     public bool Quit() => (_platform ?? throw new InvalidOperationException("The app hasn't launched yet.")).Quit();
 
+    /// <summary>
+    /// Quits the app as <see cref="Quit"/> does and opens it again once it has ended, with <paramref name="arguments"/>:
+    /// after a setting that takes a new start, or to come back from a fault.
+    /// </summary>
+    /// <param name="arguments">What the new process is given as its arguments: none unless given (not this one's).</param>
+    /// <returns>
+    /// Whether the app is ending: false if a window refused to close, or where an app can't be opened again; it goes on
+    /// running then, and won't be opened when it does end.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">The app hasn't launched yet, or the system couldn't arrange it.</exception>
+    public bool Restart(params IReadOnlyList<string> arguments)
+    {
+        var platform = _platform ?? throw new InvalidOperationException("The app hasn't launched yet.");
+        Dispatcher.VerifyAccess();
+        if (platform.RelaunchAfterExit(arguments) is not { } relaunch) return false;
+        var ending = false;
+        try
+        {
+            ending = platform.Quit();
+        }
+        finally
+        {
+            if (!ending) relaunch.Cancel();
+        }
+        return ending;
+    }
+
     /// <summary>Whether the user's session is locked, or switched away from: the user isn't at the app. Tracked.</summary>
     public bool IsSessionLocked => _sessionLocked.Value;
 
     /// <summary>What powers the computer and how charged its battery is. Tracked.</summary>
     public PowerState Power => _power.Value;
+
+    /// <summary>
+    /// How hot the computer is: what an app with heavy work slows down by. <see cref="ThermalState.Unknown"/> before
+    /// launch and where the platform doesn't say. Tracked.
+    /// </summary>
+    public ThermalState ThermalState => _thermalState.Value;
+
+    /// <summary>
+    /// Whether the system saves power now, at the price of speed: do without what isn't needed too (an animation in the
+    /// background, a fetch ahead of time). Tracked.
+    /// </summary>
+    public bool IsLowPowerMode => _lowPowerMode.Value;
+
+    /// <summary>
+    /// How long ago the user last used an input device, in any app; null before launch or where the platform doesn't say.
+    /// Not tracked: read it from a timer. On Linux the first reading starts the watching, and may be null.
+    /// </summary>
+    public TimeSpan? IdleTime => _platform?.IdleTime;
+
+    /// <summary>
+    /// The languages the user reads, the best first, as language tags (<c>zh-Hans-CN</c>, <c>en-GB</c>); empty before
+    /// launch or where the system doesn't say. Not tracked: apps take a change as they start.
+    /// </summary>
+    public IReadOnlyList<string> PreferredLanguages => _platform?.PreferredLanguages ?? [];
+
+    /// <summary>
+    /// Where the app keeps its files for the user: its data, its cache, its logs, what is temporary. Known before launch
+    /// too with <c>DesktopApp.FoldersOf</c>, for state that is loaded before the first window.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The app hasn't launched yet.</exception>
+    public AppFolders Folders => (_platform ?? throw new InvalidOperationException("The app hasn't launched yet.")).Folders;
 
     /// <summary>
     /// Keeps the computer (or its screens too) from sleeping for want of the user while the app works on: a download,
@@ -190,6 +250,8 @@ public partial class Application
         _isHidden.Value = platform.IsHidden;
         _sessionLocked.Value = platform.IsSessionLocked;
         _power.Value = platform.Power;
+        _thermalState.Value = platform.ThermalState;
+        _lowPowerMode.Value = platform.IsLowPowerMode;
     }
 
     /// <summary>Lets the computer sleep as the app ends.</summary>

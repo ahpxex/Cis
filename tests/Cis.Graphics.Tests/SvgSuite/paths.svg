@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90">
+  <path d="M10 10h20v20h-20z m5 5h10v10h-10z" fill="#246" fill-rule="evenodd"/>
+  <path d="M40 30C40 5 60 5 60 30S80 55 80 30" fill="none" stroke="#c40" stroke-width="3"/>
+  <path d="M85 30q8-30 16 0t16 0" fill="none" stroke="#04c" stroke-width="2"/>
+  <path d="M15 60a15 10 30 1 0 25 5" fill="none" stroke="purple" stroke-width="3"/>
+  <path d="M60 60a10 10 0 0110 10 10 10 0 01-10 10L50 70z" fill="orange"/>
+  <path d="M90 50L110 50 L100 80" stroke="black" stroke-width="6" fill="none" stroke-linejoin="round" stroke-linecap="square"/>
+  <path d="M85,85 l5-5.5.5,5z" fill="red"/>
+</svg>

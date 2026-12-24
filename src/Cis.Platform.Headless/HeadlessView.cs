@@ -847,6 +847,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     /// </summary>
     public void SendPointer(in PointerEvent e)
     {
+        _platform.NoteInput();
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         ThrowIfDialogUp();
@@ -1022,6 +1023,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
 
     public void SendScroll(in ScrollEvent e)
     {
+        _platform.NoteInput();
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         ThrowIfDialogUp();
@@ -1031,6 +1033,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
 
     public void SendGesture(in GestureEvent e)
     {
+        _platform.NoteInput();
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         ThrowIfDialogUp();
@@ -1054,6 +1057,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     /// </returns>
     public bool SendKey(in KeyEvent e)
     {
+        _platform.NoteInput();
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         if (!IsFocused) throw new InvalidOperationException("Key events go to the focused view; call SetFocus(true) first.");
@@ -1222,6 +1226,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     /// </summary>
     public void SendText(string text, TextRange? replace = null)
     {
+        _platform.NoteInput();
         using var app = _platform.EnterAppCode();
         var client = EditableTextInput();
         ArgumentNullException.ThrowIfNull(text);

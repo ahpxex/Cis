@@ -6,6 +6,7 @@ namespace Cis.Platform.Windows.WindowTests;
 /// <summary>
 /// Permissions and Windows Hello through the platform: each permission reads as the consent store says, never
 /// undetermined, and a request answers at once with it, asking nothing; screen recording and accessibility are granted.
+/// The location is the one Windows does ask about, for a desktop app too, so it is read here and never requested.
 /// Windows Hello was read off the UI thread as the platform started (the launch doesn't wait for it), and once read it
 /// can ask as its verifier says; a group policy broadcast reads it again; biometry only is unavailable at
 /// once, as its prompt offers the PIN regardless; where it isn't set up (the VM has no PIN) asking reads again and answers
@@ -24,13 +25,15 @@ internal sealed partial class WindowScript
             Check(false, "Windows has permissions");
             return;
         }
-        foreach (var kind in Enum.GetValues<PermissionKind>())
+        foreach (var kind in Enum.GetValues<PermissionKind>().Where(k => k != PermissionKind.Location))
         {
             var status = permissions.Status(kind);
             Check(status == WinPermissions.Read(kind) && status != PermissionStatus.NotDetermined, $"{kind} reads as the consent store says, never undetermined: {status}");
             var request = permissions.RequestAsync(kind);
             Check(request.IsCompletedSuccessfully && request.Result == status, $"and a request answers at once with it: {request.Status}");
         }
+        // Read only: a request would show Windows' prompt over the desktop, and its answer is the whole computer's.
+        Check(permissions.Status(PermissionKind.Location) == WinPermissions.Read(PermissionKind.Location), $"the location reads as Windows says, asking nothing: {permissions.Status(PermissionKind.Location)}");
         Check(permissions.Status(PermissionKind.ScreenRecording) == PermissionStatus.Granted && permissions.Status(PermissionKind.Accessibility) == PermissionStatus.Granted, "screen recording and accessibility are every desktop app's");
         if (_platform.UserAuthentication is not WinUserAuthentication hello)
         {
