@@ -70,8 +70,7 @@ internal static unsafe class LinuxCameras
         Enumerate((device, found) =>
         {
             if (found.Id != camera.Id) return false;
-            var element = GStreamer.gst_device_create_element(device, null);
-            source = element == 0 ? 0 : GStreamer.gst_object_ref_sink(element);
+            source = GstDevices.CreateElement(device);
             return true;
         });
         return source;

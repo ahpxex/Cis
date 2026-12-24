@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace Cis.Interop.Linux;
 
@@ -71,6 +72,41 @@ internal static unsafe partial class PipeWire
     /// <summary>Ends the connection and destroys what was made on it.</summary>
     [LibraryImport(Library)]
     public static partial int pw_core_disconnect(Interface* core);
+
+    /// <summary>Connects to the daemon the library finds (its configuration and the process's variables say which); null where it can't.</summary>
+    [LibraryImport(Library)]
+    public static partial Interface* pw_context_connect(nint context, nint properties, nuint userDataSize);
+
+    /// <summary>The core's connection, taken from it (the caller's now), or a negative error; the core is only to be disconnected after.</summary>
+    [LibraryImport(Library)]
+    public static partial int pw_core_steal_fd(Interface* core);
+
+    /// <summary>
+    /// A connection to the user's PipeWire that nothing was sent on yet, for a client of its own; null where PipeWire
+    /// isn't installed or running. Any thread.
+    /// </summary>
+    public static SafeFileHandle? Connect()
+    {
+        if (!IsAvailable) return null;
+        // Its loop never runs: the client that connects, only to hand the connection over, never gets to say anything.
+        var loop = pw_thread_loop_new(null, 0);
+        if (loop == 0) return null;
+        var context = pw_context_new(pw_thread_loop_get_loop(loop), 0, 0);
+        try
+        {
+            if (context == 0) return null;
+            var core = pw_context_connect(context, 0, 0);
+            if (core is null) return null;
+            var fd = pw_core_steal_fd(core);
+            _ = pw_core_disconnect(core);
+            return fd < 0 ? null : new SafeFileHandle(fd, ownsHandle: true);
+        }
+        finally
+        {
+            if (context != 0) pw_context_destroy(context);
+            pw_thread_loop_destroy(loop);
+        }
+    }
 
     /// <summary>Lets go of a client's side of an object, its listeners included.</summary>
     [LibraryImport(Library)]

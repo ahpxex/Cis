@@ -389,6 +389,14 @@ internal static unsafe partial class GStreamer
     [LibraryImport(Library)]
     public static partial nint gst_device_get_properties(nint device);
 
+    /// <summary>A device provider's factory (a reference), or null where it isn't installed.</summary>
+    [LibraryImport(Library)]
+    public static partial nint gst_device_provider_factory_find(byte* name);
+
+    /// <summary>The factory's provider, one for the process (a reference); null where it can't be made.</summary>
+    [LibraryImport(Library)]
+    public static partial nint gst_device_provider_factory_get(nint factory);
+
     /// <summary>An element (floating) that reads the device, or null when it can't be made.</summary>
     [LibraryImport(Library)]
     public static partial nint gst_device_create_element(nint device, byte* name);

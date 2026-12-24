@@ -59,8 +59,7 @@ internal sealed unsafe class LinuxAudioDevices(Func<Dispatcher> dispatcher) : ID
         Enumerate((found, output) =>
         {
             if (output.Id != device.Id) return false;
-            var element = GStreamer.gst_device_create_element(found, null);
-            sink = element == 0 ? 0 : GStreamer.gst_object_ref_sink(element);
+            sink = GstDevices.CreateElement(found);
             return true;
         });
         return sink;

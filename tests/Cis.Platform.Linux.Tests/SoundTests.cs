@@ -93,7 +93,81 @@ public sealed partial class SoundTests
     }
 
     [Fact]
-    public async Task Devices_are_listed_followed_and_played_on()
+    public Task Devices_are_listed_followed_and_played_on() => WithPipeWireAsync(async pipeWire =>
+    {
+        using var ui = new UiThread();
+        var media = CreateMedia(ui);
+        var changes = 0;
+        await ui.Run(() => media.AudioOutputsChanged += () => changes++);
+        pipeWire.StartSink("cis-null");
+        await pipeWire.FindNodeAsync("cis-null");
+        await BusChecks.Until(() => ui.Run(() => changes > 0 && media.AudioOutputs.Any(output => output.Id == "cis-null")), "the device");
+        var device = (await ui.Run(() => media.AudioOutputs)).Single(output => output.Id == "cis-null");
+        Assert.Equal("Cis Null", device.Name);
+        var asked = 0;
+        var output = await ui.Run(() => media.OpenAudioOutput(new AudioFormat(48000, 2), _ => Interlocked.Increment(ref asked), device));
+        await ui.Run(output.Start);
+        await BusChecks.Until(() => ui.Run(() => output.Filled > TimeSpan.FromMilliseconds(300)), "sound on it");
+        Assert.Null(await ui.Run(() => output.Error));
+        await ui.Run(output.Dispose);
+        // Listing, of cameras and microphones too, leaves the watching as it is.
+        _ = await ui.Run(() => media.Cameras);
+        _ = LinuxMicrophones.Any();
+        var before = await ui.Run(() => changes);
+        pipeWire.StopSource("cis-null");
+        await BusChecks.Until(() => ui.Run(() => changes > before && media.AudioOutputs.All(output => output.Id != "cis-null")), "it to be gone");
+        await ui.Run(() => Assert.Throws<InvalidOperationException>(() => media.OpenAudioOutput(AudioFormat.Default, static _ => { }, device)));
+        await ui.Run(media.Dispose);
+        ui.ThrowIfFailed();
+    });
+
+    /// <summary>
+    /// What plays or shows a camera uses the connection GStreamer's plugin shares, which outlives the listing; the
+    /// provider leaves what it had on a connection there, pointing at devices that are gone: a node that goes, or the
+    /// connection's end, then ended the process.
+    /// </summary>
+    [Fact]
+    public Task Listing_devices_while_the_plugins_connection_is_used_leaves_nothing_on_it() => WithPipeWireAsync(async pipeWire =>
+    {
+        pipeWire.StartSink("cis-null");
+        pipeWire.StartSink("cis-other");
+        await pipeWire.FindNodeAsync("cis-null");
+        await pipeWire.FindNodeAsync("cis-other");
+        // An element of the plugin's connects as it becomes ready.
+        var player = Gst.Make("pipewiresink");
+        Assert.NotEqual(GStreamer.StateChangeFailure, GStreamer.gst_element_set_state(player, GStreamer.StateReady));
+
+        Assert.Equal(2, CountSinks());
+        GstDevices.Watch(static () => { })!.Dispose();
+        Assert.Equal(2, CountSinks());
+
+        pipeWire.StopSource("cis-other");
+        await BusChecks.Until(() => Task.FromResult(CountSinks() == 1), "the sink to go");
+        _ = GStreamer.gst_element_set_state(player, GStreamer.StateNull);
+        GStreamer.gst_object_unref(player);
+        Assert.Equal(1, CountSinks());
+
+        // PipeWire gone: nothing is listed, and nothing waits for it.
+        pipeWire.Stop();
+        Assert.Equal(0, CountSinks());
+
+        static int CountSinks()
+        {
+            var count = 0;
+            GstDevices.Visit("Audio/Sink", device =>
+            {
+                // WirePlumber has a sink of its own while there is no other.
+                if (NameOf(device) == "Cis Null") count++;
+                return false;
+            });
+            return count;
+        }
+    });
+
+    private static unsafe string? NameOf(nint device) => GLib.TakeUtf8(GStreamer.gst_device_get_display_name(device));
+
+    /// <summary>Runs <paramref name="test"/> with a PipeWire of its own that the process's GStreamer finds; skipped where none is installed.</summary>
+    private static async Task WithPipeWireAsync(Func<PrivatePipeWire, Task> test)
     {
         if (PrivatePipeWire.Missing() is { } missing)
         {
@@ -110,30 +184,7 @@ public sealed partial class SoundTests
         foreach (var (name, _) in kept) _ = setenv(name, pipeWire.Variables()[name], 1);
         try
         {
-            using var ui = new UiThread();
-            var media = CreateMedia(ui);
-            var changes = 0;
-            await ui.Run(() => media.AudioOutputsChanged += () => changes++);
-            pipeWire.StartSink("cis-null");
-            await pipeWire.FindNodeAsync("cis-null");
-            await BusChecks.Until(() => ui.Run(() => changes > 0 && media.AudioOutputs.Any(output => output.Id == "cis-null")), "the device");
-            var device = (await ui.Run(() => media.AudioOutputs)).Single(output => output.Id == "cis-null");
-            Assert.Equal("Cis Null", device.Name);
-            var asked = 0;
-            var output = await ui.Run(() => media.OpenAudioOutput(new AudioFormat(48000, 2), _ => Interlocked.Increment(ref asked), device));
-            await ui.Run(output.Start);
-            await BusChecks.Until(() => ui.Run(() => output.Filled > TimeSpan.FromMilliseconds(300)), "sound on it");
-            Assert.Null(await ui.Run(() => output.Error));
-            await ui.Run(output.Dispose);
-            // Listing, of cameras and microphones too, leaves the watching as it is.
-            _ = await ui.Run(() => media.Cameras);
-            _ = LinuxMicrophones.Any();
-            var before = await ui.Run(() => changes);
-            pipeWire.StopSource("cis-null");
-            await BusChecks.Until(() => ui.Run(() => changes > before && media.AudioOutputs.All(output => output.Id != "cis-null")), "it to be gone");
-            await ui.Run(() => Assert.Throws<InvalidOperationException>(() => media.OpenAudioOutput(AudioFormat.Default, static _ => { }, device)));
-            await ui.Run(media.Dispose);
-            ui.ThrowIfFailed();
+            await test(pipeWire);
         }
         finally
         {
