@@ -46,9 +46,18 @@ internal sealed partial class WindowScript
                 Check(at is { } placed && Placed(placed), $"sway put the owner at (40, 300): {at}");
                 if (at is { } rect)
                 {
-                    // A press on the owner's content, as a user's: the token the app makes is for that input. The hand
-                    // waits as the other steps' do, so sway has the pointer over the window before the button.
-                    devices.MoveTo((uint)(rect.X + rect.Width / 2), (uint)(rect.Y + rect.Height - 30), 1280, 800);
+                    // A press on the owner's content, as a user's: the token the app makes is for that input. Sway tells
+                    // the new place before it has the window there (once the app took the configure), and a press before
+                    // that lands on the workspace: so the pointer moves until the owner has it, and only then presses.
+                    var spot = new Point(rect.X + rect.Width / 2, rect.Y + rect.Height - 30);
+                    owner.Pointers.Clear();
+                    var nudge = 0;
+                    await Until(() =>
+                    {
+                        devices.MoveTo((uint)spot.X + (uint)(nudge++ % 2), (uint)spot.Y, 1280, 800);
+                        return owner.Pointers.Count > 0;
+                    });
+                    Check(owner.Pointers.Count > 0, $"the pointer came over the owner at {spot} (sway has it at {rect})");
                     await Delay(s_handTime);
                     devices.Button(BTN_LEFT, down: true);
                     await Delay(s_handTime);

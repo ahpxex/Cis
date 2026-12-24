@@ -15,6 +15,7 @@ public sealed unsafe partial class MacPlatform
     private bool _updatesRead;
     private MacScreenCapture? _screenCapture;
     private MacMedia? _media;
+    private MacHid? _hid;
     private MacRecentDocuments? _recentDocuments;
     private string[]? _urlSchemes;
     private MacGlobalShortcuts? _globalShortcuts;
@@ -184,6 +185,12 @@ public sealed unsafe partial class MacPlatform
     public IMedia Media => _media ??= new MacMedia(this);
 
     IMedia? IPlatform.Media => Media;
+
+    /// <inheritdoc cref="IPlatform.Hid"/>
+    /// <remarks>IOKit (<see cref="MacHid"/>).</remarks>
+    public IHidDevices Hid => _hid ??= new MacHid(Dispatcher);
+
+    IHidDevices? IPlatform.Hid => Hid;
 
     private static string[] ReadUrlSchemes()
     {
