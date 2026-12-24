@@ -241,7 +241,8 @@ public sealed class HeadlessWebView : IWebView
     {
         WebBridge.CheckMessage(json);
         Check();
-        if (Origin is { } origin && Options.MessageOrigins.Contains(origin)) _messages.Add(json);
+        // As the backends decide it: by the page that shows, not the one coming.
+        if (Current is { } page && WebBridge.MessageScript(Options.MessageOrigins, json, page.Url?.AbsoluteUri, null, page.Url is null) is not null) _messages.Add(json);
     }
 
     /// <inheritdoc/>

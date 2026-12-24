@@ -96,9 +96,35 @@ internal static class WebBridge
             """;
     }
 
-    /// <summary>The script that gives the page <paramref name="json"/>, if it is of an origin that may have it.</summary>
-    public static string MessageScript(IReadOnlyList<string> origins, string json) =>
-        $"(() => {{ {OriginTest(origins)} window.__cisReceive?.({Quote(json)}); }})();";
+    /// <summary>
+    /// The script that gives the page <paramref name="json"/>; null where the page shown may not have it, by what the
+    /// engine says of it (as for <see cref="AllowedSender"/>): then nothing is sent, so a page of another origin never
+    /// has the message in its hands.
+    /// </summary>
+    /// <remarks>
+    /// The script asks again, for the one origin it was made for: the page may have gone on before it ran. It runs among
+    /// the page's own objects, which the page may have changed, so it asks only of what no page can change (the window,
+    /// its top and its location) and calls nothing before it has its answer.
+    /// </remarks>
+    public static string? MessageScript(IReadOnlyList<string> origins, string json, string? documentUrl, string? engineOrigin, bool showsHtml) =>
+        AllowedSender(origins, documentUrl, engineOrigin, showsHtml) is { } origin
+            ? $"(() => {{ {OriginTest([origin])} window.__cisReceive({Quote(json)}); }})();"
+            : null;
+
+    /// <summary>Whether what a page sent is a message: JSON, and not too long. A page can use the engine's channel without <c>cis</c>.</summary>
+    public static bool IsMessage(string? json)
+    {
+        if (json is null || json.Length > MaxMessageLength) return false;
+        try
+        {
+            CheckMessage(json);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>Checks that a message the app sends is JSON, as what it isn't would fail in the page, far from the mistake.</summary>
     public static void CheckMessage(string json)
@@ -114,18 +140,19 @@ internal static class WebBridge
         }
     }
 
-    // Returns from the function it is in, unless the page is the top one and of one of the origins.
+    // Returns from the function it is in, unless the page is the top one and of one of the origins. window, top and
+    // location, with all it has, can't be redefined by a page (they are [LegacyUnforgeable] in the HTML standard), and
+    // === calls nothing: no method of a prototype, which the page could have replaced, is used.
     private static string OriginTest(IReadOnlyList<string> origins)
     {
-        var list = new StringBuilder();
-        var html = false;
+        var test = new StringBuilder();
         foreach (var origin in origins)
         {
-            if (origin == WebOrigins.Html) html = true;
-            else list.Append(list.Length > 0 ? "," : "").Append(Quote(origin));
+            if (test.Length > 0) test.Append(" || ");
+            // A page given as HTML is at about:blank, whatever the engine says of its origin.
+            test.Append(origin == WebOrigins.Html ? "location.href === \"about:blank\"" : $"location.origin === {Quote(origin)}");
         }
-        // A page given as HTML is at about:blank, whatever the engine says of its origin.
-        return $"if (window !== window.top || !([{list}].includes(location.origin){(html ? " || location.href === 'about:blank'" : "")})) return;";
+        return $"if (window !== window.top || !({(test.Length > 0 ? test : "false")})) return;";
     }
 
     /// <summary><paramref name="text"/> as a JavaScript string: JSON's writing of it, which is one (what HTML minds is escaped too).</summary>

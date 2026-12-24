@@ -51,6 +51,50 @@ public class WebBridgeTests
         Assert.Null(WebBridge.AllowedSender(["https://example.com"], "about:blank", null, true));
     }
 
+    [Fact]
+    public void A_message_is_written_only_for_a_page_the_engine_says_may_have_it()
+    {
+        string[] origins = ["https://example.com", "https://other.example", WebOrigins.Html];
+        Assert.Null(WebBridge.MessageScript(origins, "1", "https://evil.example/", null, false));
+        Assert.Null(WebBridge.MessageScript(origins, "1", "https://example.com/", "null", false));
+        Assert.Null(WebBridge.MessageScript(origins, "1", "about:blank", "https://evil.example", true));
+        Assert.Null(WebBridge.MessageScript(origins, "1", "about:blank", null, false));
+        Assert.Null(WebBridge.MessageScript([], "1", "https://example.com/", null, false));
+
+        // For the one origin asked about, not the others that may have messages too.
+        var script = WebBridge.MessageScript(origins, "{\"secret\":1}", "https://example.com/page", null, false)!;
+        Assert.Contains("location.origin === \"https://example.com\"", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("other.example", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("about:blank", script, StringComparison.Ordinal);
+        Assert.Contains("location.href === \"about:blank\"", WebBridge.MessageScript(origins, "1", null, null, true)!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The page can replace what its prototypes have (Array.prototype.includes), so nothing of theirs may decide who gets
+    /// a message: until the script knows where it is, it calls no function.
+    /// </summary>
+    [Fact]
+    public void Where_a_script_is_is_asked_without_calling_anything_a_page_can_replace()
+    {
+        string[] origins = ["https://example.com", "http://127.0.0.1:8080", WebOrigins.Html];
+        const string Test = "if (window !== window.top || !(location.origin === \"https://example.com\")) return;";
+        Assert.StartsWith("(() => { " + Test, WebBridge.MessageScript(origins, "1", "https://example.com/", null, false), StringComparison.Ordinal);
+        var start = WebBridge.StartScript(origins, "post(s)");
+        var asked = start[..start.IndexOf("return;", StringComparison.Ordinal)];
+        Assert.Contains("location.origin === \"https://example.com\" || location.origin === \"http://127.0.0.1:8080\" || location.href === \"about:blank\"", asked, StringComparison.Ordinal);
+        Assert.DoesNotContain("includes", start, StringComparison.Ordinal);
+        Assert.Contains("!(false)", WebBridge.StartScript([], "post(s)"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void What_a_page_sends_past_the_script_is_read_as_a_message_or_dropped()
+    {
+        Assert.True(WebBridge.IsMessage("{\"a\":1}"));
+        Assert.False(WebBridge.IsMessage("not json"));
+        Assert.False(WebBridge.IsMessage(null));
+        Assert.False(WebBridge.IsMessage(new string('1', WebBridge.MaxMessageLength + 1)));
+    }
+
     [Theory]
     [InlineData("report.pdf", "report.pdf")]
     [InlineData("../../.ssh/authorized_keys", "authorized_keys")]
