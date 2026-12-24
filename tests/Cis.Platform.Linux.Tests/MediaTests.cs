@@ -530,44 +530,6 @@ public sealed class MediaTests
         ui.ThrowIfFailed();
     }
 
-    [Fact]
-    public async Task A_sound_plays_muted_to_its_end_without_a_picture()
-    {
-        RequireGStreamer("playbin", "wavparse", "autoaudiosink");
-        using var ui = new UiThread();
-        var media = CreateMedia(ui);
-        var player = await ui.Run(media.CreatePlayer);
-        var sound = Path.Combine(Path.GetTempPath(), $"cis-media-tests-{Environment.ProcessId}-{Guid.NewGuid():N}.wav");
-        try
-        {
-            await File.WriteAllBytesAsync(sound, Wave(TimeSpan.FromSeconds(0.5)), TestContext.Current.CancellationToken);
-            await ui.Run(() =>
-            {
-                player.IsMuted = true;
-                player.Open(new Uri(sound));
-            });
-            await Until(ui, () => player.State is not MediaState.Loading);
-            await ui.Run(() =>
-            {
-                Assert.True(player.State == MediaState.Ready && player.VideoSize is null && player.Duration is { } duration && Math.Abs(duration.TotalSeconds - 0.5) < 0.05,
-                    $"a sound opens ready, without pictures: {Describe(player)}, {player.VideoSize}");
-                player.Play();
-            });
-            await Until(ui, () =>
-            {
-                player.UpdateVideo();
-                return player.State != MediaState.Playing;
-            });
-            await ui.Run(() => Assert.True(player.State == MediaState.Ended && !player.Video.HasFrame, $"the sound plays to its end, with no picture: {Describe(player)}"));
-        }
-        finally
-        {
-            File.Delete(sound);
-            await ui.Run(player.Dispose);
-        }
-        ui.ThrowIfFailed();
-    }
-
     // ---- the camera ------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -916,7 +878,7 @@ public sealed class MediaTests
     }
 
     /// <summary>Waits until <paramref name="condition"/>, checked on the UI thread, holds, failing after the tests' patience.</summary>
-    private static async Task Until(UiThread ui, Func<bool> condition, [CallerArgumentExpression(nameof(condition))] string? what = null)
+    internal static async Task Until(UiThread ui, Func<bool> condition, [CallerArgumentExpression(nameof(condition))] string? what = null)
     {
         var waited = Stopwatch.StartNew();
         while (!await ui.Run(condition))
@@ -977,7 +939,7 @@ public sealed class MediaTests
     }
 
     // A 16-bit mono WAV file of a 440 Hz tone at a quarter of full scale.
-    private static byte[] Wave(TimeSpan length)
+    internal static byte[] Wave(TimeSpan length)
     {
         const int Rate = 22_050;
         var samples = (int)(length.TotalSeconds * Rate);
@@ -1003,7 +965,7 @@ public sealed class MediaTests
     private static double WaitScale =>
         double.TryParse(Environment.GetEnvironmentVariable("CIS_WAIT_SCALE"), NumberStyles.Float, CultureInfo.InvariantCulture, out var scale) && scale >= 1 ? scale : 1;
 
-    private static string Describe(IMediaPlayer player) =>
+    internal static string Describe(IMediaPlayer player) =>
         $"{player.State} at {player.Position} of {player.Duration}{(player.Error is { } error ? $" ({error})" : "")}";
 
     // A picture taken to look at, let go without a scene: no renderer holds it.

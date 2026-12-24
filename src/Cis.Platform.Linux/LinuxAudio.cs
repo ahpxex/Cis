@@ -52,9 +52,20 @@ internal sealed unsafe class LinuxAudioDevices(Func<Dispatcher> dispatcher) : ID
     /// A sink element (a reference of the caller's) playing on <paramref name="device"/>, or 0 where it isn't connected;
     /// null for the system's default, whichever that is.
     /// </summary>
+    /// <remarks>
+    /// PipeWire's own element never plays: its streaming thread and PipeWire's take two locks in opposite orders as the
+    /// first sound comes (1.0), or PipeWire's waits for that sound holding the lock that stopping needs (1.2 on), and the
+    /// app's UI thread waits with them for good. PipeWire's outputs are played on through PulseAudio's interface instead,
+    /// by the same names, as every desktop's apps play.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">It can't be played on, saying why.</exception>
     public static nint CreateSink(AudioOutputDevice? device)
     {
-        if (device is null) return Gst.Make("autoaudiosink");
+        if (device is null)
+        {
+            var any = Gst.Make("autoaudiosink");
+            return any != 0 ? any : throw new InvalidOperationException("GStreamer can't play sound: autoaudiosink (gst-plugins-good) isn't installed.");
+        }
         nint sink = 0;
         Enumerate((found, output) =>
         {
@@ -62,7 +73,26 @@ internal sealed unsafe class LinuxAudioDevices(Func<Dispatcher> dispatcher) : ID
             sink = GstDevices.CreateElement(found);
             return true;
         });
-        return sink;
+        // PipeWire's plays on the node of a path.
+        if (sink == 0 || !GLib.HasProperty(sink, "path"u8)) return sink;
+        GStreamer.gst_object_unref(sink);
+        return CreatePulseSink(device);
+    }
+
+    private static nint CreatePulseSink(AudioOutputDevice device)
+    {
+        var sink = Gst.Make("pulsesink");
+        if (sink == 0) throw new InvalidOperationException($"{device.Name} can't be played on: GStreamer's pulsesink (gst-plugins-good) isn't installed.");
+        GLib.SetString(sink, "device"u8, device.Id);
+        // Ready, it is connected to the server, and knows the output it is to play on.
+        var isServed = GStreamer.gst_element_set_state(sink, GStreamer.StateReady) != GStreamer.StateChangeFailure;
+        var name = isServed ? GLib.GetString(sink, "device-name"u8) : null;
+        _ = GStreamer.gst_element_set_state(sink, GStreamer.StateNull);
+        if (name is not null) return sink;
+        GStreamer.gst_object_unref(sink);
+        throw new InvalidOperationException(isServed
+            ? $"{device.Name} can't be played on: PulseAudio's server has no such output."
+            : $"{device.Name} can't be played on: nothing answers as PulseAudio's server (for PipeWire that is pipewire-pulse).");
     }
 
     private void Watch()
@@ -142,7 +172,7 @@ internal sealed unsafe class LinuxAudioOutput : IAudioOutput
         var frames = format.SampleRate * BlockTime / 1000;
         _block = new float[frames * format.Channels];
         var sink = LinuxAudioDevices.CreateSink(device);
-        if (sink == 0) throw new InvalidOperationException(device is null ? "GStreamer can't play sound: autoaudiosink (gst-plugins-good) isn't installed." : $"{device.Name} isn't connected.");
+        if (sink == 0) throw new InvalidOperationException($"{device!.Name} isn't connected.");
         try
         {
             _pipeline = Gst.ParsePipeline(string.Create(CultureInfo.InvariantCulture,

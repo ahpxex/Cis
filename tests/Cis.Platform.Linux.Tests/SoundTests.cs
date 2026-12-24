@@ -13,10 +13,10 @@ namespace Cis.Platform.Linux.Tests;
 /// </summary>
 public sealed partial class SoundTests
 {
-    private static readonly string[] s_daemonVariables = ["PIPEWIRE_RUNTIME_DIR", "PIPEWIRE_REMOTE"];
+    private static readonly string[] s_daemonVariables = ["PIPEWIRE_RUNTIME_DIR", "PIPEWIRE_REMOTE", "PULSE_SERVER"];
 
     [Fact]
-    public async Task A_video_is_written_and_plays_back_as_it_was()
+    public Task A_video_is_written_and_plays_back_as_it_was() => WithSoundAsync(static async () =>
     {
         RequireGStreamer("mp4mux", "h264parse", "appsrc");
         if (!Array.Exists(LinuxVideoWriter.Encoders, encoder => Gst.HasElement(encoder.Element))) Missing("GStreamer has no H.264 encoder");
@@ -33,10 +33,10 @@ public sealed partial class SoundTests
             File.Delete(path);
             await ui.Run(media.Dispose);
         }
-    }
+    });
 
     [Fact]
-    public async Task A_stream_asks_for_its_sound_while_it_plays()
+    public Task A_stream_asks_for_its_sound_while_it_plays() => WithSoundAsync(static async () =>
     {
         RequireGStreamer("appsrc", "autoaudiosink");
         using var ui = new UiThread();
@@ -44,7 +44,45 @@ public sealed partial class SoundTests
         await ui.Run(() => Checks().PlaySilence(media, mayLackOutputs: true)).WaitAsync(Waits.Timeout * 3, TestContext.Current.CancellationToken);
         await ui.Run(media.Dispose);
         ui.ThrowIfFailed();
-    }
+    });
+
+    [Fact]
+    public Task A_sound_plays_muted_to_its_end_without_a_picture() => WithSoundAsync(static async () =>
+    {
+        RequireGStreamer("playbin", "wavparse", "autoaudiosink");
+        using var ui = new UiThread();
+        var media = CreateMedia(ui);
+        var player = await ui.Run(media.CreatePlayer);
+        var sound = Path.Combine(Path.GetTempPath(), $"cis-media-tests-{Environment.ProcessId}-{Guid.NewGuid():N}.wav");
+        try
+        {
+            await File.WriteAllBytesAsync(sound, MediaTests.Wave(TimeSpan.FromSeconds(0.5)), TestContext.Current.CancellationToken);
+            await ui.Run(() =>
+            {
+                player.IsMuted = true;
+                player.Open(new Uri(sound));
+            });
+            await MediaTests.Until(ui, () => player.State is not MediaState.Loading);
+            await ui.Run(() =>
+            {
+                Assert.True(player.State == MediaState.Ready && player.VideoSize is null && player.Duration is { } duration && Math.Abs(duration.TotalSeconds - 0.5) < 0.05,
+                    $"a sound opens ready, without pictures: {MediaTests.Describe(player)}, {player.VideoSize}");
+                player.Play();
+            });
+            await MediaTests.Until(ui, () =>
+            {
+                player.UpdateVideo();
+                return player.State != MediaState.Playing;
+            });
+            await ui.Run(() => Assert.True(player.State == MediaState.Ended && !player.Video.HasFrame, $"the sound plays to its end, with no picture: {MediaTests.Describe(player)}"));
+        }
+        finally
+        {
+            File.Delete(sound);
+            await ui.Run(player.Dispose);
+        }
+        ui.ThrowIfFailed();
+    });
 
     [Fact]
     public async Task A_microphones_samples_come_as_they_are_heard()
@@ -122,6 +160,39 @@ public sealed partial class SoundTests
     });
 
     /// <summary>
+    /// An app that plays a sound now and then opens, starts and stops an output each time: none waits for PipeWire's
+    /// thread, nor does stopping before anything was heard.
+    /// </summary>
+    [Fact]
+    public Task An_output_starts_and_stops_over_and_over() => WithPipeWireAsync(static async pipeWire =>
+    {
+        using var ui = new UiThread();
+        var media = CreateMedia(ui);
+        pipeWire.StartSink("cis-null");
+        await pipeWire.FindNodeAsync("cis-null");
+        var device = new AudioOutputDevice("cis-null", "Cis Null", false);
+        for (var i = 0; i < 60; i++)
+        {
+            var waits = i % 3 != 0;
+            var output = await ui.Run(() =>
+            {
+                var opened = media.OpenAudioOutput(new AudioFormat(48000, 2), static _ => { }, device);
+                opened.Start();
+                return opened;
+            }).WaitAsync(Waits.Timeout, TestContext.Current.CancellationToken);
+            if (waits) await Task.Delay(i, TestContext.Current.CancellationToken);
+            await ui.Run(output.Dispose).WaitAsync(Waits.Timeout, TestContext.Current.CancellationToken);
+            Assert.Null(output.Error);
+        }
+        // Only its PulseAudio server plays: without it, the output says so.
+        pipeWire.StopPulse();
+        var error = await ui.Run(() => Assert.Throws<InvalidOperationException>(() => media.OpenAudioOutput(AudioFormat.Default, static _ => { }, device)));
+        Assert.Contains("pipewire-pulse", error.Message, StringComparison.Ordinal);
+        await ui.Run(media.Dispose);
+        ui.ThrowIfFailed();
+    });
+
+    /// <summary>
     /// What plays or shows a camera uses the connection GStreamer's plugin shares, which outlives the listing; the
     /// provider leaves what it had on a connection there, pointing at devices that are gone: a node that goes, or the
     /// connection's end, then ended the process.
@@ -129,6 +200,8 @@ public sealed partial class SoundTests
     [Fact]
     public Task Listing_devices_while_the_plugins_connection_is_used_leaves_nothing_on_it() => WithPipeWireAsync(async pipeWire =>
     {
+        // PulseAudio's provider would list each once more.
+        pipeWire.StopPulse();
         pipeWire.StartSink("cis-null");
         pipeWire.StartSink("cis-other");
         await pipeWire.FindNodeAsync("cis-null");
@@ -185,6 +258,17 @@ public sealed partial class SoundTests
     });
 
     private static unsafe string? NameOf(nint device) => GLib.TakeUtf8(GStreamer.gst_device_get_display_name(device));
+
+    /// <summary>
+    /// Runs <paramref name="test"/>, which plays on the default output, with a PipeWire of its own, whose is a sink that
+    /// goes nowhere; where none is installed, with what the computer has.
+    /// </summary>
+    private static Task WithSoundAsync(Func<Task> test) => PrivatePipeWire.Missing() is not null ? test() : WithPipeWireAsync(async pipeWire =>
+    {
+        pipeWire.StartSink("cis-null");
+        await pipeWire.FindNodeAsync("cis-null");
+        await test();
+    });
 
     /// <summary>Runs <paramref name="test"/> with a PipeWire of its own that the process's GStreamer finds; skipped where none is installed.</summary>
     private static async Task WithPipeWireAsync(Func<PrivatePipeWire, Task> test)

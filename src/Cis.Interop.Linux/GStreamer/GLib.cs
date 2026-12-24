@@ -55,6 +55,10 @@ internal static unsafe partial class GLib
     [LibraryImport(GObjectLibrary)]
     public static partial int g_value_get_int(GValue* value);
 
+    /// <summary>The value's own text, which it frees.</summary>
+    [LibraryImport(GObjectLibrary)]
+    public static partial byte* g_value_get_string(GValue* value);
+
     [LibraryImport(GObjectLibrary)]
     public static partial double g_value_get_double(GValue* value);
 
@@ -164,6 +168,20 @@ internal static unsafe partial class GLib
             g_object_get_property(instance, property, &v);
         }
         var value = g_value_get_int(&v);
+        g_value_unset(&v);
+        return value;
+    }
+
+    /// <summary>Reads a string property of a GObject; null for none.</summary>
+    public static string? GetString(nint instance, ReadOnlySpan<byte> name)
+    {
+        GValue v = default;
+        g_value_init(&v, TypeString);
+        fixed (byte* property = name)
+        {
+            g_object_get_property(instance, property, &v);
+        }
+        var value = Utf8(g_value_get_string(&v));
         g_value_unset(&v);
         return value;
     }
