@@ -41,8 +41,12 @@ public static class WindowsPage
             OtherShapes(window, names, platform?.SupportsWindowTabs ?? true);
             AFile(window, names);
             TheApp(window, names);
-            TheComputer(window, names);
-            WhereItIs(window, names);
+            // What the system says of itself, once the window is open in the app that asks.
+            Show(() => window.Application is not null, () =>
+            {
+                TheComputer(window, window.Application!, names);
+                WhereItIs(window, window.Application!, names);
+            });
             if (platform?.KeyBindings == KeyBindingStyle.Pc)
             {
                 Keyboard(
@@ -375,13 +379,12 @@ public static class WindowsPage
     }
 
     /// <summary>The computer's condition, which an app does less by, and what the system knows of its user.</summary>
-    private static void TheComputer(Window window, SystemNames names)
+    private static void TheComputer(Window window, Application app, SystemNames names)
     {
         Example($"This {names.Device}", () =>
         {
-            var app = window.Application;
             var idle = new Signal<string>("");
-            void Read() => idle.Value = app?.IdleTime is { } time ? $"{(int)time.TotalSeconds} s ago" : "Not told";
+            void Read() => idle.Value = app.IdleTime is { } time ? $"{(int)time.TotalSeconds} s ago" : "Not told";
             Read();
             OnCleanup(window.Dispatcher.StartTimer(TimeSpan.FromSeconds(1), Read).Dispose);
 
@@ -390,7 +393,7 @@ public static class WindowsPage
                 KeyValueList(content: () =>
                 {
                     KeyValue("Last key or pointer", idle);
-                    KeyValue("Heat", Bind(() => app?.ThermalState switch
+                    KeyValue("Heat", Bind(() => app.ThermalState switch
                     {
                         ThermalState.Nominal => "Cool",
                         ThermalState.Fair => "Warm",
@@ -398,12 +401,12 @@ public static class WindowsPage
                         ThermalState.Critical => "Very hot",
                         _ => "Not told",
                     }));
-                    KeyValue("Saving power", Bind(() => app?.IsLowPowerMode == true ? "Yes" : "No"));
-                    KeyValue("Languages", string.Join(", ", app?.PreferredLanguages ?? []));
-                    if (app is not null) KeyValue("Printers", Bind(Printers(app)));
+                    KeyValue("Saving power", Bind(() => app.IsLowPowerMode ? "Yes" : "No"));
+                    KeyValue("Languages", string.Join(", ", app.PreferredLanguages));
+                    KeyValue("Printers", Bind(Printers(app)));
                 });
                 Note("An app that does less while the user is away, the computer is hot or its power is low reads these, and is told as they change.");
-                Button("Open the Gallery Again", horizontalAlignment: Alignment.Start, onClick: () => _ = app?.Restart());
+                Button("Open the Gallery Again", horizontalAlignment: Alignment.Start, onClick: () => _ = app.Restart());
                 Note("Closes the gallery as Quit does, then opens it anew, as an app does for a setting that needs it.");
             });
         });
@@ -417,9 +420,9 @@ public static class WindowsPage
     }
 
     /// <summary>Where the computer is, found only while the user asks (the scripted runs never do), and once they allow it.</summary>
-    private static void WhereItIs(Window window, SystemNames names)
+    private static void WhereItIs(Window window, Application app, SystemNames names)
     {
-        if (window.Application is not { SupportsLocation: true } app) return;
+        if (!app.SupportsLocation) return;
         Example($"Where this {names.Device} is", () =>
         {
             var here = UseLocation();
