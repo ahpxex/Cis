@@ -138,7 +138,7 @@
   <Target Name="CisDevToolsOption" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" DependsOnTargets="ResolveProjectReferences"
           Condition="'$(_IsPublishing)' != 'true' and ('$(CisDevTools)' != '' or '$(CisDevToolsProject)' != '')">
     <PropertyGroup>
-      <_CisDevToolsPath Condition="'$(CisDevTools)' != ''">$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)', '$(CisDevTools)'))</_CisDevToolsPath>
+      <_CisDevToolsPath Condition="'$(CisDevTools)' != ''">$([System.IO.Path]::GetFullPath('$(CisDevTools)', '$(MSBuildProjectDirectory)'))</_CisDevToolsPath>
       <_CisDevToolsPath Condition="'$(CisDevTools)' == ''">@(CisDevToolsBuilt->'%(FullPath)')</_CisDevToolsPath>
     </PropertyGroup>
     <Error Condition="'$(_CisDevToolsPath)' == ''" Text="CisDevToolsProject '$(CisDevToolsProject)' built nothing to open as DevTools." />
