@@ -216,6 +216,8 @@ public sealed partial class WinPlatform : IPlatform
                 _hid?.Dispose();
                 _hid = null;
                 foreach (var view in _views.ToArray()) view.Dispose();
+                _webViews?.End();
+                _webViews = null;
                 _appIcon.Reset();
                 // A drag automation's mouse had is given up with the app.
                 InAppDrag?.Cancel();
@@ -824,7 +826,9 @@ public sealed partial class WinPlatform : IPlatform
 
     private WinScreenCapture? _screenCapture;
 
-    public IWebViews? WebViews => null;
+    /// <inheritdoc/>
+    public IWebViews? WebViews => _webViews ??= new WinWebViews(this);
+    private WinWebViews? _webViews;
 
     public IBrowserSignIn? BrowserSignIn => null;
 
