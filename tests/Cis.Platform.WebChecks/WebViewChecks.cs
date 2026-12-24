@@ -268,10 +268,13 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
         Check(await Until(() => recorder.State is { Title: "Two", IsLoading: false }), $"a script takes it on: {recorder.State}");
         Check(recorder.Navigations is [{ IsUserInitiated: false, IsRedirect: false } one] && one.Url == new Uri(home, "/two"), $"the app was asked: {string.Join(", ", recorder.Navigations)}");
         Check(recorder.State is { CanGoBack: true, CanGoForward: false }, "it can go back");
+        // From one the app loaded: a page a script left by itself the engine may pass over, as browsers do.
+        web.Load(new Uri(home, "/three"));
+        Check(await Until(() => recorder.State is { Title: "Three", IsLoading: false }), $"on by the app: {recorder.State}");
         web.GoBack();
-        Check(await Until(() => recorder.State is { Title: "Home", CanGoForward: true, IsLoading: false }), $"back: {recorder.State}");
+        Check(await Until(() => recorder.State is { Title: "Two", CanGoForward: true, IsLoading: false }), $"back: {recorder.State}");
         web.GoForward();
-        Check(await Until(() => recorder.State is { Title: "Two", IsLoading: false }), $"and forward: {recorder.State}");
+        Check(await Until(() => recorder.State is { Title: "Three", IsLoading: false }), $"and forward: {recorder.State}");
         var loaded = recorder.Loaded;
         recorder.Navigations.Clear();
         web.Reload();
@@ -298,7 +301,9 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
         Check(recorder.Failures.Count == 0, $"and nothing failed: {string.Join(", ", recorder.Failures)}");
 
         recorder.NewWindows.Clear();
-        Check(await web.RunScriptAsync("return window.open('/two') === null") == "true", "a page opens no window by itself");
+        // Null, or a window closed at once, as the engine has it.
+        await web.RunScriptAsync("window.opened = window.open('/two')");
+        Check(await Until(async () => await web.RunScriptAsync("return !opened || opened.closed") == "true"), "a page opens no window by itself");
         Check(recorder.NewWindows.All(asked => !asked.IsUserInitiated), "and isn't taken for the user");
     }
 
@@ -384,6 +389,8 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
                 return Page("<!doctype html><script>try { webkit.messageHandlers.cis.postMessage('\"frame\"') } catch {} try { chrome.webview.postMessage('\"frame\"') } catch {} if (window.cis) cis.postMessage('frame')</script>");
             case "/two":
                 return Page("<!doctype html><title>Two</title>Two");
+            case "/three":
+                return Page("<!doctype html><title>Three</title>Three");
             case "/thief":
                 return Page("""
                     <!doctype html><title>Thief</title><script>
@@ -456,15 +463,15 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
         }
     }
 
-    /// <summary>Whether <paramref name="condition"/> holds within ten seconds (times <c>CIS_WAIT_SCALE</c>).</summary>
-    public static Task<bool> Until(Func<bool> condition) => Until(() => Task.FromResult(condition()));
+    /// <summary>Whether <paramref name="condition"/> holds within <paramref name="seconds"/> (times <c>CIS_WAIT_SCALE</c>).</summary>
+    public static Task<bool> Until(Func<bool> condition, double seconds = 10) => Until(() => Task.FromResult(condition()), seconds);
 
-    public static async Task<bool> Until(Func<Task<bool>> condition)
+    public static async Task<bool> Until(Func<Task<bool>> condition, double seconds = 10)
     {
         var clock = Stopwatch.StartNew();
         while (!await condition())
         {
-            if (clock.Elapsed.TotalSeconds > 10 * s_waitScale) return false;
+            if (clock.Elapsed.TotalSeconds > seconds * s_waitScale) return false;
             await Task.Delay(10);
         }
         return true;
