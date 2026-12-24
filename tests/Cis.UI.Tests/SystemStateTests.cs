@@ -53,6 +53,74 @@ public class SystemStateTests
     }
 
     [Fact]
+    public void Heat_and_low_power_mode_are_tracked_and_idle_time_languages_and_folders_read_through()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"cis-app-{Guid.NewGuid():N}");
+        var (app, platform) = Launch(new HeadlessOptions { FoldersRoot = root, PreferredLanguages = ["de-AT", "en"] });
+        var heat = ThermalState.Unknown;
+        var saves = false;
+        using var watch = new Reactive.Effect(() => (heat, saves) = (app.ThermalState, app.IsLowPowerMode));
+        Assert.Equal(ThermalState.Nominal, heat);
+        platform.SetThermalState(ThermalState.Critical);
+        platform.SetLowPowerMode(true);
+        Assert.Equal((ThermalState.Critical, true), (heat, saves));
+        platform.SetIdleTime(TimeSpan.FromMinutes(3));
+        Assert.Equal(TimeSpan.FromMinutes(3), app.IdleTime);
+        Assert.Equal(["de-AT", "en"], app.PreferredLanguages);
+        Assert.Equal(platform.Folders, app.Folders);
+
+        var fresh = new Application();
+        Assert.Null(fresh.IdleTime);
+        Assert.Empty(fresh.PreferredLanguages);
+        Assert.Throws<InvalidOperationException>(() => fresh.Folders);
+        Assert.Throws<InvalidOperationException>(() => fresh.Settings);
+        Assert.Throws<InvalidOperationException>(() => fresh.Restart());
+    }
+
+    [Fact]
+    public void Restarting_quits_and_has_the_app_opened_again_unless_a_window_stays()
+    {
+        var (app, platform) = Launch();
+        var stays = true;
+        app.Windows[0].Closing += request => request.Cancel = stays;
+        Assert.False(app.Restart("--again"));
+        Assert.Null(platform.RelaunchArguments);
+        Assert.False(platform.HasExited);
+        stays = false;
+        Assert.True(app.Restart("--again"));
+        Assert.Equal(["--again"], platform.RelaunchArguments);
+        Assert.True(platform.HasExited);
+
+        var (phone, single) = Launch(new HeadlessOptions { CanRelaunch = false });
+        Assert.False(phone.Restart());
+        Assert.False(single.HasExited);
+    }
+
+    [Fact]
+    public void The_apps_settings_are_kept_in_its_data_folder_and_written_as_it_ends()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"cis-app-{Guid.NewGuid():N}");
+        try
+        {
+            var (app, platform) = Launch(new HeadlessOptions { FoldersRoot = root });
+            var size = app.Settings.Get("fontSize", 13.0);
+            Assert.Same(app.Settings, app.Settings);
+            size.Value = 15;
+            Assert.True(app.Quit());
+            Assert.True(platform.HasExited);
+
+            var (next, _) = Launch(new HeadlessOptions { FoldersRoot = root });
+            Assert.Equal(15, next.Settings.Get("fontSize", 13.0).Value);
+            Assert.Equal(Path.Combine(root, "Data", "settings.json"), next.Settings.Path);
+            next.Quit();
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void The_tracked_state_follows_what_the_system_tells_and_the_event_comes_after_it()
     {
         var (app, platform) = Launch();
