@@ -253,6 +253,10 @@ internal static unsafe partial class Taskbar
     [LibraryImport("user32.dll")]
     public static partial int DestroyIcon(nint icon);
 
+    /// <summary>What an icon or cursor is made of: copies of its bitmaps, the caller's to delete.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial int GetIconInfo(nint icon, ICONINFO* info);
+
     /// <summary>A process, opened to ask for what it is (<c>PROCESS_QUERY_LIMITED_INFORMATION</c>).</summary>
     public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 

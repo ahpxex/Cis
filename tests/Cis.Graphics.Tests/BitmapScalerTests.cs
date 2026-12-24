@@ -24,6 +24,17 @@ public sealed class BitmapScalerTests
     }
 
     [Fact]
+    public void Resizing_shrinks_as_downscaling_does_and_grows_bilinearly_with_the_edges_held()
+    {
+        var source = new Bitmap(2, 1, [0, 0, 0, 0, 200, 100, 40, 200]);
+        Assert.Equal(BitmapScaler.Downscale(source, 1, 1).Pixels.ToArray(), BitmapScaler.Resize(source, 1, 1).Pixels.ToArray());
+        // Pixel centers at -0.25, 0.25, 0.75 and 1.25 of the source's.
+        var grown = BitmapScaler.Resize(source, 4, 2);
+        byte[] row = [0, 0, 0, 0, 50, 25, 10, 50, 150, 75, 30, 150, 200, 100, 40, 200];
+        Assert.Equal([.. row, .. row], grown.Pixels.ToArray());
+    }
+
+    [Fact]
     public void Any_shrink_gives_the_mean_of_the_area_each_pixel_covers()
     {
         var random = new Random(7);

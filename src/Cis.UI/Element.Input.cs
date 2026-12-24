@@ -134,7 +134,7 @@ public abstract partial class Element
     }
 
     /// <summary>
-    /// The shape of the mouse pointer over the element and what is in it that has no shape of its own; null (the
+    /// How the mouse pointer looks over the element and what is in it that has no cursor of its own; null (the
     /// default) for its parent's. While an element holds the pointer's capture (a drag), its shape stays wherever the
     /// pointer goes. A disabled element's shape doesn't count. A text box's is <see cref="PointerCursor.Text"/>.
     /// </summary>

@@ -1,4 +1,5 @@
 using Cis.Interop.Windows;
+using static Cis.Interop.Windows.Taskbar;
 using static Cis.Interop.Windows.User32;
 
 namespace Cis.Platform.Windows;
@@ -62,7 +63,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     // The timer of the frame asked for at a time, and that time.
     private bool _frameTimer;
     private TimeSpan _frameDueAt;
-    private PointerCursor _cursor;
+    private PointerCursor _cursor = PointerCursor.Arrow;
 
     private const nuint FrameTimerId = 1;
 
@@ -473,22 +474,43 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         }
     }
 
+    // The cursor made of the image the view's shows, and the scale it was made at; 0 while it shows none.
+    private nint _imageCursor;
+    private float _imageCursorScale;
+
     public void SetCursor(PointerCursor cursor)
     {
+        ArgumentNullException.ThrowIfNull(cursor);
         if (_cursor == cursor) return;
+        var old = _imageCursor;
+        _imageCursor = 0;
         _cursor = cursor;
         // Shown now if the pointer is over the content; WM_SETCURSOR keeps it as it moves.
-        if (_pointer.IsHovering) ShowCursor();
+        if (_pointer.IsHovering && !_closed) ShowCursor();
+        // Only once another shows: the system mustn't lose one it is showing.
+        if (old != 0) _ = DestroyIcon(old);
     }
 
-    private void ShowCursor() => User32.SetCursor(LoadCursorW(0, _cursor switch
+    private void ShowCursor()
     {
-        PointerCursor.Text => IDC_IBEAM,
-        PointerCursor.PointingHand => IDC_HAND,
-        PointerCursor.ResizeLeftRight => IDC_SIZEWE,
-        PointerCursor.ResizeUpDown => IDC_SIZENS,
-        _ => IDC_ARROW,
-    }));
+        if (_cursor.Shape != CursorShape.Image)
+        {
+            User32.SetCursor(WinCursors.OfShape(_cursor.Shape));
+            return;
+        }
+        var old = _imageCursor;
+        if (old == 0 || _imageCursorScale != _metrics.Scale)
+        {
+            _imageCursor = WinCursors.CreateFromImage(_cursor, _metrics.Scale);
+            _imageCursorScale = _metrics.Scale;
+        }
+        else
+        {
+            old = 0;
+        }
+        User32.SetCursor(_imageCursor != 0 ? _imageCursor : WinCursors.OfShape(CursorShape.Arrow));
+        if (old != 0) _ = DestroyIcon(old);
+    }
 
     /// <inheritdoc/>
     /// <remarks>Windows' share sheet for the window (<see cref="WinShareSheet"/>), which Windows places itself: the anchor isn't used.</remarks>
@@ -930,6 +952,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         LeaveOwner();
         if (_frameTimer) _ = KillTimer(Handle, FrameTimerId);
         _frameTimer = false;
+        if (_imageCursor != 0) _ = DestroyIcon(_imageCursor);
+        _imageCursor = 0;
         _loop.Dispose();
         RevokeDropTarget();
         _textStore?.Close();

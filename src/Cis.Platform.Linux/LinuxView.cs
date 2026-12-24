@@ -89,7 +89,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     private bool _focused;
     // Whether the compositor's keyboard is on the window.
     private bool _keyboard;
-    private PointerCursor _cursor;
+    private PointerCursor _cursor = PointerCursor.Arrow;
 
     public LinuxView(LinuxPlatform platform, ViewOptions options, IViewHandler handler)
     {
@@ -789,11 +789,13 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
 
     public void SetCursor(PointerCursor cursor)
     {
+        ArgumentNullException.ThrowIfNull(cursor);
+        if (_cursor == cursor) return;
         _cursor = cursor;
         _wayland.OnCursorChanged(this);
     }
 
-    /// <summary>The pointer shape the window shows.</summary>
+    /// <summary>How the pointer looks over the window.</summary>
     internal PointerCursor Cursor => _cursor;
 
     public bool SupportsSharing => false;

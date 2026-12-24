@@ -146,13 +146,13 @@ public class SplitViewTests
 
         // Taken 3 units right of its line, it stays 3 units left of the pointer.
         ui.Move(Line(view) + 3, Y);
-        Assert.Equal(PointerCursor.ResizeLeftRight, ui.View.Cursor);
+        Assert.Equal(PointerCursor.ResizeColumn, ui.View.Cursor);
         ui.Down(Line(view) + 3, Y);
         Assert.True(view.IsDragging);
         ui.Move(253.5f, Y + 50, buttons: PointerButtons.Primary);
         Assert.Equal(250, view.Position);
         // The pointer keeps its shape through the drag, off the divider.
-        Assert.Equal(PointerCursor.ResizeLeftRight, ui.View.Cursor);
+        Assert.Equal(PointerCursor.ResizeColumn, ui.View.Cursor);
         // Past the ends, it stops at the least lengths.
         ui.Move(10, Y, buttons: PointerButtons.Primary);
         Assert.Equal(60, view.Position);
@@ -174,7 +174,7 @@ public class SplitViewTests
         view.Orientation = Orientation.Vertical;
         ui.Frames();
         ui.Move(200, Line(view));
-        Assert.Equal(PointerCursor.ResizeUpDown, ui.View.Cursor);
+        Assert.Equal(PointerCursor.ResizeRow, ui.View.Cursor);
         ui.Frames();
     }
 

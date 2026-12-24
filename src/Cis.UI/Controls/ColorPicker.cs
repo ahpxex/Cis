@@ -426,7 +426,7 @@ public class ColorPicker : Element
         /// <summary>A finger drags the point any way, rather than scrolling what the picker is in.</summary>
         private protected override TouchDrags DefaultTouchDrags => TouchDrags.Any;
 
-        protected internal override PointerCursor? CursorAt(Point point) => base.CursorAt(point) ?? PointerCursor.Arrow;
+        protected internal override PointerCursor? CursorAt(Point point) => base.CursorAt(point) ?? PointerCursor.Crosshair;
 
         protected internal override void OnPointerDown(PointerEventArgs e)
         {

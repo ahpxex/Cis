@@ -21,7 +21,7 @@ public partial class Window
     // The mouse or pen whose position shapes the pointer (the last that moved over the view; touch has no pointer to
     // shape), and the shape last given to the view.
     private long? _cursorPointer;
-    private PointerCursor _cursor;
+    private PointerCursor _cursor = PointerCursor.Arrow;
     private readonly PointerEventArgs _pointerArgs = new();
     private readonly KeyEventArgs _keyArgs = new();
     private readonly EditCommandEventArgs _editArgs = new();

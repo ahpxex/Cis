@@ -807,7 +807,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     }
 
     /// <summary>The shape the mouse pointer was last given over the view (<see cref="SetCursor"/>).</summary>
-    public PointerCursor Cursor { get; private set; }
+    public PointerCursor Cursor { get; private set; } = PointerCursor.Arrow;
 
     public void SetCursor(PointerCursor cursor)
     {

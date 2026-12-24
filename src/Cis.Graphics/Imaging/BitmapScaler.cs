@@ -76,6 +76,33 @@ public static class BitmapScaler
     }
 
     /// <summary>
+    /// <paramref name="source"/> at <paramref name="width"/> × <paramref name="height"/>, whichever way that is: shrunk
+    /// by area averaging (<see cref="Downscale(Bitmap, int, int)"/>) where neither side grows, else sampled bilinearly
+    /// (edges clamped). For a small image the system draws pixel for pixel (a pointer's cursor on a denser display).
+    /// </summary>
+    public static Bitmap Resize(Bitmap source, int width, int height)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        if (width <= source.Width && height <= source.Height) return Downscale(source, width, height);
+        return Bitmap.Create(width, height, (source, width, height), static (pixels, state) =>
+        {
+            var (from, width, height) = state;
+            for (var y = 0; y < height; y++)
+            {
+                var sourceY = ((y + 0.5) * from.Height / height) - 0.5;
+                for (var x = 0; x < width; x++)
+                {
+                    var sourceX = ((x + 0.5) * from.Width / width) - 0.5;
+                    var at = ((y * width) + x) * 4;
+                    for (var channel = 0; channel < 4; channel++) pixels[at + channel] = Sample(from, sourceX, sourceY, channel);
+                }
+            }
+        });
+    }
+
+    /// <summary>
     /// <paramref name="template"/>'s coverage (its alpha) fitted into a square of <paramref name="size"/> pixels and
     /// centered in it, one byte a pixel, rows <paramref name="size"/> bytes apart: shrunk by area averaging, or grown
     /// bilinearly (edges clamped). For a template icon (a status item's) a system bar draws in its own color.
@@ -97,14 +124,14 @@ public static class BitmapScaler
         {
             for (var x = 0; x < width; x++)
             {
-                result[((top + y) * size) + left + x] = shrinks ? pixels[(((y * width) + x) * 4) + 3] : SampleAlpha(template, ((x + 0.5) / fit) - 0.5, ((y + 0.5) / fit) - 0.5);
+                result[((top + y) * size) + left + x] = shrinks ? pixels[(((y * width) + x) * 4) + 3] : Sample(template, ((x + 0.5) / fit) - 0.5, ((y + 0.5) / fit) - 0.5, 3);
             }
         }
         return result;
     }
 
-    /// <summary><paramref name="bitmap"/>'s alpha at (<paramref name="x"/>, <paramref name="y"/>) in its pixels, bilinearly, edges clamped.</summary>
-    private static byte SampleAlpha(Bitmap bitmap, double x, double y)
+    /// <summary><paramref name="bitmap"/>'s <paramref name="channel"/> at (<paramref name="x"/>, <paramref name="y"/>) in its pixels, bilinearly, edges clamped.</summary>
+    private static byte Sample(Bitmap bitmap, double x, double y, int channel)
     {
         var pixels = bitmap.Pixels;
         x = Math.Clamp(x, 0, bitmap.Width - 1);
@@ -116,8 +143,8 @@ public static class BitmapScaler
         var width = bitmap.Width;
         var fx = x - x0;
         var fy = y - y0;
-        var top = (pixels[(((y0 * width) + x0) * 4) + 3] * (1 - fx)) + (pixels[(((y0 * width) + x1) * 4) + 3] * fx);
-        var bottom = (pixels[(((y1 * width) + x0) * 4) + 3] * (1 - fx)) + (pixels[(((y1 * width) + x1) * 4) + 3] * fx);
+        var top = (pixels[(((y0 * width) + x0) * 4) + channel] * (1 - fx)) + (pixels[(((y0 * width) + x1) * 4) + channel] * fx);
+        var bottom = (pixels[(((y1 * width) + x0) * 4) + channel] * (1 - fx)) + (pixels[(((y1 * width) + x1) * 4) + channel] * fx);
         return (byte)Math.Round((top * (1 - fy)) + (bottom * fy));
     }
 

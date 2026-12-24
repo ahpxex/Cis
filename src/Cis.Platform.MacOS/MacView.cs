@@ -942,14 +942,17 @@ internal sealed partial class MacView : IPlatformView
         return true;
     }
 
-    // The pointer's shape over the view, as the handler last set it.
-    private PointerCursor _cursor;
+    // The pointer's look over the view, as the handler last set it, and the NSCursor of its image while it has one.
+    private PointerCursor _cursor = PointerCursor.Arrow;
+    private nint _imageCursor;
 
     public void SetCursor(PointerCursor cursor)
     {
+        ArgumentNullException.ThrowIfNull(cursor);
         ObjectDisposedException.ThrowIf(_closed, this);
         if (_cursor == cursor) return;
         _cursor = cursor;
+        ReleaseImageCursor();
         // Shown at once only while the pointer is over the view; it is shown when the pointer comes in (cursorUpdate:).
         if (_pointer.IsHovering) ShowCursor();
     }
@@ -961,15 +964,23 @@ internal sealed partial class MacView : IPlatformView
     internal void ShowCursor()
     {
         if (_closed) return;
-        var name = _cursor switch
-        {
-            PointerCursor.Text => "IBeamCursor",
-            PointerCursor.PointingHand => "pointingHandCursor",
-            PointerCursor.ResizeLeftRight => "resizeLeftRightCursor",
-            PointerCursor.ResizeUpDown => "resizeUpDownCursor",
-            _ => "arrowCursor",
-        };
-        Msg.SendVoid(Msg.Send(ObjCRuntime.GetClass("NSCursor"), Sel.Get(name)), Sel.Get("set"));
+        Msg.SendVoid(NativeCursor(), Sel.Get("set"));
+    }
+
+    private nint NativeCursor()
+    {
+        if (_cursor.Shape == CursorShape.Hidden) return MacCursors.Hidden;
+        if (_cursor.Shape != CursorShape.Image) return MacCursors.OfShape(_cursor.Shape);
+        if (_imageCursor == 0) _imageCursor = MacCursors.CreateFromImage(_cursor);
+        return _imageCursor;
+    }
+
+    /// <summary>Lets the image's cursor go; AppKit keeps the one it shows.</summary>
+    private void ReleaseImageCursor()
+    {
+        if (_imageCursor == 0) return;
+        ObjCRuntime.objc_release(_imageCursor);
+        _imageCursor = 0;
     }
 
     // The file dialog attached to the window, while it is up.
@@ -1750,6 +1761,7 @@ internal sealed partial class MacView : IPlatformView
         _ready = false;
         _heldFocus = false;
         _sentButtons = PointerButtons.None;
+        ReleaseImageCursor();
         // The timer retains the view too.
         CancelFrameTimer();
         // A sheet still up ends with the window; its task completes with nothing.

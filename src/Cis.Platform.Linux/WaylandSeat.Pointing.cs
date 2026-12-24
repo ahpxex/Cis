@@ -56,8 +56,30 @@ internal sealed partial class WaylandSeat
 
         public int ShownScale;
 
-        /// <summary>The surface the theme's images show on, where the compositor has no cursor-shape-v1.</summary>
+        /// <summary>The cursor without a shape last shown since then, an app's image or none at all; null while a shape shows.</summary>
+        public PointerCursor? ShownCursor;
+
+        /// <summary>The surface images show on: an app's, and the theme's where the compositor has no cursor-shape-v1.</summary>
         public nint CursorSurface;
+
+        /// <summary>The buffer of the app's image last put on <see cref="CursorSurface"/>, the device's to destroy; 0 for none.</summary>
+        public nint ImageBuffer;
+
+        /// <summary>Shows the pointer again when next asked, whatever shows now: it came onto a window, or the theme changed.</summary>
+        public void ForgetShown()
+        {
+            ShownShape = null;
+            ShownCursor = null;
+        }
+
+        /// <summary>Destroys what images showed on, as the device goes.</summary>
+        public void ReleaseImages()
+        {
+            if (CursorSurface != 0) WlSurface.Destroy(CursorSurface);
+            CursorSurface = 0;
+            if (ImageBuffer != 0) WlBuffer.Destroy(ImageBuffer);
+            ImageBuffer = 0;
+        }
     }
 
     /// <summary>Whether <paramref name="view"/>'s tracker follows <paramref name="device"/>: a tool always, the seat's pointer while no tool is over the window.</summary>
@@ -77,7 +99,7 @@ internal sealed partial class WaylandSeat
         device.View = view;
         device.Position = position;
         device.FramePresses = PointerButtons.None;
-        device.ShownShape = null;
+        device.ForgetShown();
         if (view is null) return;
         // Each device shows its own shape, whichever the window follows.
         ApplyCursor(device, view);
@@ -167,42 +189,125 @@ internal sealed partial class WaylandSeat
     }
 
     /// <summary>
-    /// Shows the shape of where <paramref name="device"/> is on <paramref name="view"/>: a resize shape over the edges
-    /// of a window that draws its own frame, else the shape the window asked for. Sent only when it changes.
+    /// Shows the pointer of where <paramref name="device"/> is on <paramref name="view"/>: a resize shape over the edges
+    /// of a window that draws its own frame, else what the window asked for. Sent only when it changes.
     /// </summary>
     private void ApplyCursor(Pointing device, LinuxView view)
     {
         if (device.Proxy == 0) return;
-        var shape = LinuxView.ResizeShape(view.ResizeEdgeAt(device.Position)) ?? view.Cursor switch
+        var frame = LinuxView.ResizeShape(view.ResizeEdgeAt(device.Position));
+        var cursor = frame is null ? view.Cursor : null;
+        if (cursor is { Shape: CursorShape.Hidden })
         {
-            PointerCursor.Text => WpCursorShapeDeviceV1.Shape.Text,
-            PointerCursor.PointingHand => WpCursorShapeDeviceV1.Shape.Pointer,
-            PointerCursor.ResizeLeftRight => WpCursorShapeDeviceV1.Shape.EwResize,
-            PointerCursor.ResizeUpDown => WpCursorShapeDeviceV1.Shape.NsResize,
-            _ => WpCursorShapeDeviceV1.Shape.Default,
-        };
+            if (device.ShownCursor == cursor) return;
+            device.ShownShape = null;
+            device.ShownCursor = cursor;
+            ShowSurface(device, 0, 0, 0);
+            return;
+        }
+        var scale = Math.Max(1, (int)MathF.Ceiling(view.Metrics.Scale));
+        if (cursor is { Shape: CursorShape.Image })
+        {
+            if (device.ShownCursor == cursor && device.ShownScale == scale) return;
+            ShowImage(device, cursor, scale);
+            return;
+        }
+        var shape = frame ?? ShapeOf(cursor!.Shape);
         if (device.ShapeDevice != 0)
         {
             if (shape == device.ShownShape) return;
             device.ShownShape = shape;
+            device.ShownCursor = null;
             WpCursorShapeDeviceV1.SetShape(device.ShapeDevice, device.EnterSerial, shape);
             return;
         }
-        var scale = Math.Max(1, (int)MathF.Ceiling(view.Metrics.Scale));
         if (shape == device.ShownShape && scale == device.ShownScale) return;
         // Without an image of the theme's, the compositor keeps the pointer it showed (its default, on entering).
         if (!_wayland.CursorTheme.TryGet(shape, scale, out var image)) return;
         device.ShownShape = shape;
+        device.ShownCursor = null;
         device.ShownScale = scale;
-        if (device.CursorSurface == 0) device.CursorSurface = WlCompositor.CreateSurface(_wayland.Compositor);
         // A buffer scale must divide the buffer's size: an image the theme has no size of the scale's for shows unscaled.
         var bufferScale = image.Width % scale == 0 && image.Height % scale == 0 ? scale : 1;
-        WlSurface.SetBufferScale(device.CursorSurface, bufferScale);
-        WlSurface.Attach(device.CursorSurface, image.Buffer, 0, 0);
-        WlSurface.DamageBuffer(device.CursorSurface, 0, 0, image.Width, image.Height);
-        WlSurface.Commit(device.CursorSurface);
-        var (hotspotX, hotspotY) = (image.HotspotX / bufferScale, image.HotspotY / bufferScale);
-        if (device.IsTool) ZwpTabletToolV2.SetCursor(device.Proxy, device.EnterSerial, device.CursorSurface, hotspotX, hotspotY);
-        else WlPointer.SetCursor(device.Proxy, device.EnterSerial, device.CursorSurface, hotspotX, hotspotY);
+        AttachCursor(device, image.Buffer, image.Width, image.Height, bufferScale);
+        ShowSurface(device, device.CursorSurface, image.HotspotX / bufferScale, image.HotspotY / bufferScale);
     }
+
+    /// <summary>
+    /// Shows <paramref name="cursor"/>'s image at <paramref name="scale"/> pixels to a unit (whole: the compositor fits
+    /// it to a fractional display), on the device's cursor surface.
+    /// </summary>
+    private void ShowImage(Pointing device, PointerCursor cursor, int scale)
+    {
+        var (pixels, hotX, hotY) = cursor.ForScale(scale);
+        // A buffer's size is a whole number of its scale's pixels: the rest of the last unit stays clear.
+        var width = (pixels.Width + scale - 1) / scale * scale;
+        var height = (pixels.Height + scale - 1) / scale * scale;
+        var buffer = WaylandImages.CreateBuffer(_wayland.Shm, pixels, width, height);
+        if (buffer == 0) return;
+        device.ShownShape = null;
+        device.ShownCursor = cursor;
+        device.ShownScale = scale;
+        var old = device.ImageBuffer;
+        AttachCursor(device, buffer, width, height, scale);
+        device.ImageBuffer = buffer;
+        ShowSurface(device, device.CursorSurface, hotX / scale, hotY / scale);
+        // Replaced on the surface before it goes, so the compositor never shows a buffer that is gone.
+        if (old != 0) WlBuffer.Destroy(old);
+    }
+
+    private void AttachCursor(Pointing device, nint buffer, int width, int height, int bufferScale)
+    {
+        if (device.CursorSurface == 0) device.CursorSurface = WlCompositor.CreateSurface(_wayland.Compositor);
+        WlSurface.SetBufferScale(device.CursorSurface, bufferScale);
+        WlSurface.Attach(device.CursorSurface, buffer, 0, 0);
+        WlSurface.DamageBuffer(device.CursorSurface, 0, 0, width, height);
+        WlSurface.Commit(device.CursorSurface);
+    }
+
+    /// <summary>Has the device's pointer be <paramref name="surface"/>, its hotspot in the surface's units; no pointer at all for 0.</summary>
+    private static void ShowSurface(Pointing device, nint surface, int hotspotX, int hotspotY)
+    {
+        if (device.IsTool) ZwpTabletToolV2.SetCursor(device.Proxy, device.EnterSerial, surface, hotspotX, hotspotY);
+        else WlPointer.SetCursor(device.Proxy, device.EnterSerial, surface, hotspotX, hotspotY);
+    }
+
+    /// <summary>The compositor's shape for one of the framework's: they have the same set, CSS's.</summary>
+    internal static WpCursorShapeDeviceV1.Shape ShapeOf(CursorShape shape) => shape switch
+    {
+        CursorShape.Text => WpCursorShapeDeviceV1.Shape.Text,
+        CursorShape.VerticalText => WpCursorShapeDeviceV1.Shape.VerticalText,
+        CursorShape.PointingHand => WpCursorShapeDeviceV1.Shape.Pointer,
+        CursorShape.Help => WpCursorShapeDeviceV1.Shape.Help,
+        CursorShape.ContextMenu => WpCursorShapeDeviceV1.Shape.ContextMenu,
+        CursorShape.Progress => WpCursorShapeDeviceV1.Shape.Progress,
+        CursorShape.Wait => WpCursorShapeDeviceV1.Shape.Wait,
+        CursorShape.Crosshair => WpCursorShapeDeviceV1.Shape.Crosshair,
+        CursorShape.Cell => WpCursorShapeDeviceV1.Shape.Cell,
+        CursorShape.Alias => WpCursorShapeDeviceV1.Shape.Alias,
+        CursorShape.Copy => WpCursorShapeDeviceV1.Shape.Copy,
+        CursorShape.Move => WpCursorShapeDeviceV1.Shape.Move,
+        CursorShape.NoDrop => WpCursorShapeDeviceV1.Shape.NoDrop,
+        CursorShape.NotAllowed => WpCursorShapeDeviceV1.Shape.NotAllowed,
+        CursorShape.Grab => WpCursorShapeDeviceV1.Shape.Grab,
+        CursorShape.Grabbing => WpCursorShapeDeviceV1.Shape.Grabbing,
+        CursorShape.AllScroll => WpCursorShapeDeviceV1.Shape.AllScroll,
+        CursorShape.ZoomIn => WpCursorShapeDeviceV1.Shape.ZoomIn,
+        CursorShape.ZoomOut => WpCursorShapeDeviceV1.Shape.ZoomOut,
+        CursorShape.ResizeColumn => WpCursorShapeDeviceV1.Shape.ColResize,
+        CursorShape.ResizeRow => WpCursorShapeDeviceV1.Shape.RowResize,
+        CursorShape.ResizeLeftRight => WpCursorShapeDeviceV1.Shape.EwResize,
+        CursorShape.ResizeUpDown => WpCursorShapeDeviceV1.Shape.NsResize,
+        CursorShape.ResizeTopLeftBottomRight => WpCursorShapeDeviceV1.Shape.NwseResize,
+        CursorShape.ResizeTopRightBottomLeft => WpCursorShapeDeviceV1.Shape.NeswResize,
+        CursorShape.ResizeLeft => WpCursorShapeDeviceV1.Shape.WResize,
+        CursorShape.ResizeRight => WpCursorShapeDeviceV1.Shape.EResize,
+        CursorShape.ResizeTop => WpCursorShapeDeviceV1.Shape.NResize,
+        CursorShape.ResizeBottom => WpCursorShapeDeviceV1.Shape.SResize,
+        CursorShape.ResizeTopLeft => WpCursorShapeDeviceV1.Shape.NwResize,
+        CursorShape.ResizeTopRight => WpCursorShapeDeviceV1.Shape.NeResize,
+        CursorShape.ResizeBottomLeft => WpCursorShapeDeviceV1.Shape.SwResize,
+        CursorShape.ResizeBottomRight => WpCursorShapeDeviceV1.Shape.SeResize,
+        _ => WpCursorShapeDeviceV1.Shape.Default,
+    };
 }

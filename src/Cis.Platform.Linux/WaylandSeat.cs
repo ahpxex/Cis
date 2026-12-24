@@ -298,11 +298,11 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
     /// <summary>The user's pointer theme changed: a pointer shown from it shows again.</summary>
     public void OnCursorThemeChanged()
     {
-        _mouse.ShownShape = null;
+        _mouse.ForgetShown();
         if (_mouse.View is { } view && Usable(view)) ApplyCursor(_mouse, view);
         foreach (var tool in _tools)
         {
-            tool.Pointing.ShownShape = null;
+            tool.Pointing.ForgetShown();
             if (tool.Pointing.View is { } toolView && Usable(toolView)) ApplyCursor(tool.Pointing, toolView);
         }
     }
@@ -542,8 +542,7 @@ internal sealed unsafe partial class WaylandSeat : IDisposable, WlSeat.IEvents, 
         _repeatTimer?.Dispose();
         _repeatTimer = null;
         if (_pointer != 0) ReleasePointer();
-        if (_mouse.CursorSurface != 0) WlSurface.Destroy(_mouse.CursorSurface);
-        _mouse.CursorSurface = 0;
+        _mouse.ReleaseImages();
         if (_touch != 0) ReleaseTouch();
         ReleaseTablets();
         if (_keyboard != 0) ReleaseKeyboard();

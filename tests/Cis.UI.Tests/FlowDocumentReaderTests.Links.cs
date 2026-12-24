@@ -73,10 +73,12 @@ public sealed partial class FlowDocumentReaderTests
         var plain = area.Text.GetBounds(new TextRange(start + 26, start + 28));
         Assert.Same(area, ui.View.Accessibility.NodeAt(plain.Center));
 
-        // The pointer over a link is the pointing hand; over the rest of the text, the reader's own (the arrow).
+        // The pointer over a link is the pointing hand; over the rest of the text the I-beam; in the margin the arrow.
         ui.Move(bounds.Center.X, bounds.Center.Y);
         Assert.Equal(PointerCursor.PointingHand, ui.View.Cursor);
         ui.Move(plain.Center.X, plain.Center.Y);
+        Assert.Equal(PointerCursor.Text, ui.View.Cursor);
+        ui.Move(399, 299);
         Assert.Equal(PointerCursor.Arrow, ui.View.Cursor);
 
         // Pressed, and clicked: the link is followed, and the click isn't the text's.
