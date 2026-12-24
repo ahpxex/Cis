@@ -457,9 +457,11 @@ public sealed partial class WinPlatform : IPlatform
     /// should the process live on. What the app throws there is its failure, which <see cref="Run"/> rethrows if the
     /// process lives that long: the session can no longer be kept from ending by then.
     /// </summary>
-    private void OnSessionEnding()
+    /// <param name="sessionEnds">Whether the user's session ends, rather than an installer closing the app: told first (<see cref="SystemEvent.SessionEnding"/>).</param>
+    private void OnSessionEnding(bool sessionEnds)
     {
         if (_stopping) return;
+        if (sessionEnds) Tell(SystemEvent.SessionEnding);
         foreach (var view in _views.ToArray()) view.Dispose();
         TellExiting();
         Stop();
@@ -983,7 +985,7 @@ public sealed partial class WinPlatform : IPlatform
                 case WM_QUERYENDSESSION:
                     return platform.OnSessionEndQueried(lParam) ? 1 : 0;
                 case WM_ENDSESSION:
-                    if (wParam != 0) platform.OnSessionEnding();
+                    if (wParam != 0) platform.OnSessionEnding(sessionEnds: (lParam & ENDSESSION_CLOSEAPP) == 0);
                     return 0;
                 case WM_HOTKEY:
                     platform._globalShortcuts?.Pressed((int)wParam);

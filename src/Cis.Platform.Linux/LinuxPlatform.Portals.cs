@@ -60,7 +60,12 @@ public sealed partial class LinuxPlatform
         {
             try
             {
-                _services.TrySetResult(await DesktopServices.ProbeAsync(bus, Log, LinuxSandbox.AppId).ConfigureAwait(true));
+                var services = await DesktopServices.ProbeAsync(bus, Log, LinuxSandbox.AppId).ConfigureAwait(true);
+                _services.TrySetResult(services);
+                if (_stopping) return;
+                var session = services.Inhibit >= 3 ? WatchPortalSessionAsync(bus) : Task.CompletedTask;
+                if (LinuxSandbox.IsSandboxed) await WatchPortalPowerProfileAsync(bus).ConfigureAwait(true);
+                await session.ConfigureAwait(true);
             }
             catch (Exception)
             {

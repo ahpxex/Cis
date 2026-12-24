@@ -335,6 +335,48 @@ public interface IPlatform
     PowerState Power { get; }
 
     /// <summary>
+    /// How long ago the user last used the keyboard, the mouse or another input device, in any app: what a chat app
+    /// shows them as away by, or a time tracker stops by. Read when needed (from a timer); null where the platform
+    /// doesn't say. Linux's desktops only tell when the user stops and starts, so the first reading there starts the
+    /// watching and may be null, and later ones are up to a second short.
+    /// </summary>
+    TimeSpan? IdleTime { get; }
+
+    /// <summary>How hot the computer is; <see cref="ThermalState.Unknown"/> where the platform doesn't say. Told as it changes (<see cref="SystemEvent.ThermalStateChanged"/>).</summary>
+    ThermalState ThermalState { get; }
+
+    /// <summary>
+    /// Whether the system saves power now, at the price of speed (Low Power Mode on macOS, the energy saver on Windows,
+    /// the power saver profile on Linux's desktops): the app does without what isn't needed too. False where the platform
+    /// doesn't say. Told as it changes (<see cref="SystemEvent.LowPowerModeChanged"/>).
+    /// </summary>
+    bool IsLowPowerMode { get; }
+
+    /// <summary>
+    /// The languages the user reads, the one they like best first, as language tags (<c>zh-Hans-CN</c>, <c>en-GB</c>):
+    /// for choosing which of the app's languages to show, or which of a document's. Read from the system each time;
+    /// empty where it doesn't say. The languages of the app's own menus are the system's to choose.
+    /// </summary>
+    IReadOnlyList<string> PreferredLanguages { get; }
+
+    /// <summary>
+    /// Where this app keeps its files for this user, by the platform's conventions (inside its own container when it is
+    /// sandboxed). The folders are the app's to make.
+    /// </summary>
+    AppFolders Folders { get; }
+
+    /// <summary>
+    /// Has the app opened again once this process ended, with <paramref name="arguments"/>: a helper outside the app waits
+    /// for that, so the new process never meets the old one (its files, its single instance). Nothing ends here:
+    /// <see cref="Quit"/> does, and if the app stays after all, the result's <see cref="IRelaunch.Cancel"/> takes it back.
+    /// </summary>
+    /// <param name="arguments">What the new process is given as its arguments.</param>
+    /// <returns>What takes it back; null where an app can't be opened again (a phone, a sandbox without a helper).</returns>
+    /// <exception cref="ArgumentException">An argument can't be passed on: it holds a null character (or on Windows, a line break).</exception>
+    /// <exception cref="InvalidOperationException">The helper can't be started.</exception>
+    IRelaunch? RelaunchAfterExit(IReadOnlyList<string> arguments);
+
+    /// <summary>
     /// Keeps the computer, or its screens too, from going to sleep for want of the user while the app works on, until
     /// the result is disposed (or the app ends). The user can still put it to sleep, closing the lid or with the menu.
     /// </summary>

@@ -80,6 +80,41 @@ public enum SystemEvent : byte
     /// hadn't by the launch).
     /// </summary>
     UserAuthenticationChanged,
+
+    /// <summary>The computer grew hotter or cooled down: <see cref="IPlatform.ThermalState"/> changed.</summary>
+    ThermalStateChanged,
+
+    /// <summary>The user, or a low battery, turned the system's saving of power on or off: <see cref="IPlatform.IsLowPowerMode"/> changed.</summary>
+    LowPowerModeChanged,
+
+    /// <summary>
+    /// The user's session is about to end: they log out, restart or shut the computer down. Save what can't wait, quickly.
+    /// The app is still asked to quit as the user's Quit does, and another app may refuse, so the session may go on after
+    /// all; the app isn't told so.
+    /// </summary>
+    SessionEnding,
+}
+
+/// <summary>
+/// How hot the computer is, as the system judges it (<see cref="IPlatform.ThermalState"/>): what an app with heavy work
+/// slows down by, before the system slows it.
+/// </summary>
+public enum ThermalState : byte
+{
+    /// <summary>The system doesn't say.</summary>
+    Unknown,
+
+    /// <summary>Nothing need be done.</summary>
+    Nominal,
+
+    /// <summary>Warm; fans may be heard. Work the user doesn't wait for can wait.</summary>
+    Fair,
+
+    /// <summary>Hot; the system may be slowing down. Use less of the processor, the GPU and the disk where possible.</summary>
+    Serious,
+
+    /// <summary>Very hot; the system has slowed down to cool. Do only what the user asks for.</summary>
+    Critical,
 }
 
 /// <summary>What powers the computer (<see cref="PowerState.Source"/>).</summary>

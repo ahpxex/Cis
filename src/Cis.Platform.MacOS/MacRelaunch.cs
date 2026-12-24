@@ -26,7 +26,7 @@ namespace Cis.Platform.MacOS;
 /// <c>DYLD_*</c> variable, say) reaches it.
 /// </para>
 /// </remarks>
-internal sealed unsafe class MacRelaunch : IUpdateRelaunch
+internal sealed unsafe class MacRelaunch : IRelaunch
 {
     /// <summary>
     /// What the helper runs: reads a line; at the end of the input with none (the app ended), runs the program; given a

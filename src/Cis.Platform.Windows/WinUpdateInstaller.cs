@@ -46,12 +46,12 @@ internal sealed class WinUpdateInstaller : IUpdateInstaller
 
     private readonly WinAppFolder _app;
     private readonly Lazy<CodeSignature> _signature;
-    private readonly Func<string, string, IUpdateRelaunch> _relaunch;
+    private readonly Func<string, string, IRelaunch> _relaunch;
 
     /// <param name="app">The app's folder, which updates replace.</param>
     /// <param name="signature">The running app's signature, read when first needed (off the UI thread).</param>
     /// <param name="relaunch">What opens a program in a folder after the process ends.</param>
-    internal WinUpdateInstaller(WinAppFolder app, Func<CodeSignature> signature, Func<string, string, IUpdateRelaunch>? relaunch = null)
+    internal WinUpdateInstaller(WinAppFolder app, Func<CodeSignature> signature, Func<string, string, IRelaunch>? relaunch = null)
     {
         _app = app;
         _signature = new Lazy<CodeSignature>(signature, LazyThreadSafetyMode.ExecutionAndPublication);
@@ -407,7 +407,7 @@ internal sealed class WinUpdateInstaller : IUpdateInstaller
         fixed (char* item = path) Shell32.SHChangeNotify(change, Shell32.SHCNF_PATHW, (nint)item, 0);
     }
 
-    public IUpdateRelaunch RelaunchAfterExit()
+    public IRelaunch RelaunchAfterExit()
     {
         try
         {
