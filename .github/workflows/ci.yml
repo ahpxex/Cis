@@ -353,6 +353,14 @@ jobs:
       - name: Install Enchant
         run: sudo apt-get install -y -q --no-install-recommends libenchant-2-2 hunspell-en-us
 
+      # The printing scheduler for the printers' tests (CIS_REQUIRE_CUPS), which start one of their own in a temporary
+      # folder: Ubuntu's rules let it read only the computer's, so they go, on this machine that ends with the run.
+      - name: Install the printing scheduler
+        run: |
+          sudo apt-get install -y -q --no-install-recommends cups-daemon
+          sudo systemctl disable --now cups.service cups.socket cups.path || true
+          sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.cupsd
+
       # A device of the HID tests' own is made in the kernel (CIS_REQUIRE_UHID): its module, which the runner's kernel
       # keeps with its extra ones, and the udev rules that let the tests make it and open it, as an app's package would.
       - name: Allow devices made in the kernel
@@ -376,6 +384,7 @@ jobs:
           CIS_REQUIRE_OPENGL: "1"
           CIS_REQUIRE_GSTREAMER: "1"
           CIS_REQUIRE_ENCHANT: "1"
+          CIS_REQUIRE_CUPS: "1"
         run: dotnet test Cis.slnx -c Release --no-build -- --filter-not-trait "Category=Timed"
 
       - name: Keep the test results
