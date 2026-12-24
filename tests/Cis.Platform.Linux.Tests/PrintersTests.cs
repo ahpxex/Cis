@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using Cis.Interop.Linux.Tests;
 using Cis.Platform.Printing;
 using Path = System.IO.Path;
 
