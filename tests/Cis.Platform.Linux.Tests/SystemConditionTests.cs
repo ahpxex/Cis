@@ -96,9 +96,11 @@ public sealed class SystemConditionTests : IDisposable
         portal.AutoRespond = static _ => (0, []);
         await using var session = await ShellSession.StartAsync(_sessionBus);
         await session.LaunchAsync();
+        var watching = session.Ui.Run(session.Platform.WatchSessionShellOnlyAsync);
         var create = await portal.NextCallAsync();
         Assert.Equal("CreateMonitor", create.Method);
         Assert.NotEmpty(create.Options["session_handle_token"].AsString());
+        await watching.Within();
 
         // Running; asked; called off; asked again; ending: told once each time it is asked.
         Change(1);
