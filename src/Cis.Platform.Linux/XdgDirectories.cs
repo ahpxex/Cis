@@ -1,15 +1,15 @@
 namespace Cis.Platform.Linux;
 
 /// <summary>
-/// Where the XDG Base Directory Specification puts the user's and the system's data, configuration and state: the
+/// Where the XDG Base Directory Specification puts the user's and the system's data, configuration, state and cache: the
 /// folders the desktop's files (desktop entries, the MIME database, <c>mimeapps.list</c>, the recently used files, the
 /// trash, autostart entries) and the app's logs are found in; and the desktops the session runs
 /// (<c>XDG_CURRENT_DESKTOP</c>), which choose among desktop-specific files.
 /// </summary>
 /// <remarks>
 /// A variable that is unset, empty or not an absolute path is taken as unset, as the specification asks, and its
-/// default stands: <c>~/.local/share</c>, <c>/usr/local/share:/usr/share</c>, <c>~/.config</c>, <c>/etc/xdg</c> and
-/// <c>~/.local/state</c>. Relative entries of the lists are dropped the same way. The backend reads the folders from
+/// default stands: <c>~/.local/share</c>, <c>/usr/local/share:/usr/share</c>, <c>~/.config</c>, <c>/etc/xdg</c>,
+/// <c>~/.local/state</c> and <c>~/.cache</c>. Relative entries of the lists are dropped the same way. The backend reads the folders from
 /// here only (<see cref="Current"/>), and tests give their own.
 /// </remarks>
 internal sealed class XdgDirectories
@@ -24,6 +24,7 @@ internal sealed class XdgDirectories
         ConfigHome = Single(variable("XDG_CONFIG_HOME")) ?? Path.Combine(home, ".config");
         ConfigDirs = List(variable("XDG_CONFIG_DIRS")) ?? ["/etc/xdg"];
         StateHome = Single(variable("XDG_STATE_HOME")) ?? Path.Combine(home, ".local", "state");
+        CacheHome = Single(variable("XDG_CACHE_HOME")) ?? Path.Combine(home, ".cache");
         CurrentDesktops = (variable("XDG_CURRENT_DESKTOP") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
@@ -45,6 +46,9 @@ internal sealed class XdgDirectories
 
     /// <summary>The user's state folder (<c>$XDG_STATE_HOME</c>): what an app keeps between runs that isn't worth backing up, such as logs.</summary>
     public string StateHome { get; }
+
+    /// <summary>The user's cache folder (<c>$XDG_CACHE_HOME</c>): what can be made again, and other programs of the user's may read.</summary>
+    public string CacheHome { get; }
 
     /// <summary>The desktops <c>XDG_CURRENT_DESKTOP</c> names, the most specific first.</summary>
     public IReadOnlyList<string> CurrentDesktops { get; }

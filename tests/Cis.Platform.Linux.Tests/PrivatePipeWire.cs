@@ -54,6 +54,12 @@ internal sealed class PrivatePipeWire(string directory, PrivateBus bus) : IDispo
         "pipewiresink", "mode=provide", $"stream-properties=p,media.class=Video/Source,node.name={name}{(isCamera ? ",media.role=Camera" : "")}",
     ], Variables()));
 
+    /// <summary>Has a device to play on, which plays nothing: a sink named <paramref name="name"/>, there while its program runs (<see cref="StopSource"/>).</summary>
+    public void StartSink(string name) => _sources.Add(name, KeptProcess.Start("pw-cli",
+        // It keeps what it made while it monitors.
+        ["-m", "create-node", "adapter", $"{{ factory.name=support.null-audio-sink node.name={name} node.description=\"Cis Null\" media.class=Audio/Sink audio.position=[ FL FR ] }}"],
+        Variables()));
+
     /// <summary>Stops a source: its node goes away.</summary>
     public void StopSource(string name)
     {

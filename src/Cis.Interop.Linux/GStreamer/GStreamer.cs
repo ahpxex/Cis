@@ -70,6 +70,12 @@ internal static unsafe partial class GStreamer
     public const uint MessageDurationChanged = 1u << 18;
     public const uint MessageAsyncDone = 1u << 21;
 
+    /// <summary>The types above the bits, each a number of its own with this one's bit: a device came, or went.</summary>
+    public const uint MessageExtended = 1u << 31;
+    public const uint MessageDeviceAdded = MessageExtended + 1;
+    public const uint MessageDeviceRemoved = MessageExtended + 2;
+    public const uint MessageDeviceChanged = MessageExtended + 7;
+
     // ---- GstMapFlags, GstFlowReturn, GstPadProbeType and GstPadProbeReturn ----
     public const int MapRead = 1 << 0;
     public const int FlowOk = 0;
@@ -128,6 +134,10 @@ internal static unsafe partial class GStreamer
 
     [LibraryImport(Library)]
     public static partial void gst_object_unref(nint instance);
+
+    /// <summary>The object's name, the caller's (<see cref="GLib.g_free"/>).</summary>
+    [LibraryImport(Library)]
+    public static partial byte* gst_object_get_name(nint instance);
 
     /// <summary>Lets go of a message, event, sample, buffer, caps or query.</summary>
     [LibraryImport(Library)]
@@ -271,6 +281,10 @@ internal static unsafe partial class GStreamer
     [LibraryImport(Library)]
     public static partial int gst_structure_get_int(nint structure, byte* field, int* value);
 
+    /// <summary>A <c>gboolean</c> field; false when there is none.</summary>
+    [LibraryImport(Library)]
+    public static partial int gst_structure_get_boolean(nint structure, byte* field, int* value);
+
     [LibraryImport(Library)]
     public static partial int gst_structure_get_clock_time(nint structure, byte* field, ulong* value);
 
@@ -315,6 +329,14 @@ internal static unsafe partial class GStreamer
     [LibraryImport(Library)]
     public static partial nuint gst_buffer_get_size(nint buffer);
 
+    /// <summary>A buffer of <paramref name="size"/> bytes, allocated by <paramref name="allocator"/> (null: the default) as its parameters say.</summary>
+    [LibraryImport(Library)]
+    public static partial nint gst_buffer_new_allocate(nint allocator, nuint size, nint parameters);
+
+    /// <summary>Copies <paramref name="size"/> bytes into the buffer at <paramref name="offset"/>; how many went in.</summary>
+    [LibraryImport(Library)]
+    public static partial nuint gst_buffer_fill(nint buffer, nuint offset, void* source, nuint size);
+
     /// <summary>A position in a segment as its stream's time, <see cref="ClockTimeNone"/> outside it.</summary>
     [LibraryImport(Library)]
     public static partial ulong gst_segment_to_stream_time(nint segment, int format, ulong position);
@@ -343,6 +365,17 @@ internal static unsafe partial class GStreamer
     /// <summary>The devices the providers have now (probing them if the monitor isn't started): a <c>GList</c> of references, the caller's.</summary>
     [LibraryImport(Library)]
     public static partial GLib.List* gst_device_monitor_get_devices(nint monitor);
+
+    /// <summary>Starts telling on the monitor's bus of devices that come and go; false when no provider can.</summary>
+    [LibraryImport(Library)]
+    public static partial int gst_device_monitor_start(nint monitor);
+
+    [LibraryImport(Library)]
+    public static partial void gst_device_monitor_stop(nint monitor);
+
+    /// <summary>The bus the monitor tells on, a reference.</summary>
+    [LibraryImport(Library)]
+    public static partial nint gst_device_monitor_get_bus(nint monitor);
 
     /// <summary>Whether the device is of every class named (<c>Video/Source</c>).</summary>
     [LibraryImport(Library)]

@@ -8,7 +8,8 @@ namespace Cis.Platform.Linux;
 /// The media (<see cref="IMedia"/>) through GStreamer 1.x, loaded as the platform first offers them: <c>playbin</c>
 /// plays (<see cref="LinuxMediaPlayer"/>), a camera's source into an <c>appsink</c> shows a camera
 /// (<see cref="LinuxCameraSession"/>), the system's audio source through an AAC encoder into <c>mp4mux</c> records the
-/// microphone (<see cref="LinuxAudioRecorder"/>). Where GStreamer isn't installed there are none
+/// microphone (<see cref="LinuxAudioRecorder"/>), and pipelines the app feeds or reads carry its own sound
+/// (<see cref="LinuxAudioOutput"/>, <see cref="LinuxAudioInput"/>) and videos (<see cref="LinuxVideoWriter"/>). Where GStreamer isn't installed there are none
 /// (<see cref="LinuxPlatform.Media"/> is null).
 /// </summary>
 /// <remarks>
@@ -26,6 +27,7 @@ internal sealed class LinuxMedia : IMedia, IDisposable
     private readonly Func<Dispatcher> _dispatcher;
     private readonly Func<bool> _hasPortalCameras;
     private readonly PortalCameras _portalCameras;
+    private readonly LinuxAudioDevices _outputs;
 
     /// <param name="dispatcher">The UI thread's dispatcher, the platform's run's.</param>
     /// <param name="readPermission">Reads whether the user allowed the app a device (<see cref="LinuxPermissions.Read"/>).</param>
@@ -36,6 +38,7 @@ internal sealed class LinuxMedia : IMedia, IDisposable
         _dispatcher = dispatcher;
         _hasPortalCameras = hasPortalCameras;
         _portalCameras = portalCameras;
+        _outputs = new LinuxAudioDevices(dispatcher);
         ReadPermission = readPermission;
     }
 
@@ -43,8 +46,12 @@ internal sealed class LinuxMedia : IMedia, IDisposable
     public static LinuxMedia? TryCreate(Func<Dispatcher> dispatcher, Func<PermissionKind, PermissionStatus> readPermission, Func<bool> hasPortalCameras, PortalCameras portalCameras, out string? why) =>
         GStreamer.TryInitialize(out why) ? new LinuxMedia(dispatcher, readPermission, hasPortalCameras, portalCameras) : null;
 
-    /// <summary>Lets go of the portal's connection, as the platform's run ends.</summary>
-    public void Dispose() => _portalCameras.Dispose();
+    /// <summary>Lets go of the portal's connection and the watching of outputs, as the platform's run ends.</summary>
+    public void Dispose()
+    {
+        _portalCameras.Dispose();
+        _outputs.Dispose();
+    }
 
     /// <summary>
     /// Reads whether the user allowed the app a device, on the UI thread: the platform's permissions, unless a test sets
@@ -102,6 +109,53 @@ internal sealed class LinuxMedia : IMedia, IDisposable
         var dispatcher = _dispatcher();
         dispatcher.VerifyAccess();
         return new LinuxAudioRecorder(dispatcher, permission => ReadPermission(permission), () => MicrophoneSource);
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<AudioOutputDevice> AudioOutputs => LinuxAudioDevices.Outputs;
+
+    /// <inheritdoc/>
+    public event Action? AudioOutputsChanged
+    {
+        add => _outputs.Changed += value;
+        remove => _outputs.Changed -= value;
+    }
+
+    /// <inheritdoc/>
+    public IAudioOutput OpenAudioOutput(AudioFormat format, AudioFill fill, AudioOutputDevice? device = null)
+    {
+        ArgumentNullException.ThrowIfNull(fill);
+        CheckFormat(format);
+        var dispatcher = _dispatcher();
+        dispatcher.VerifyAccess();
+        return new LinuxAudioOutput(dispatcher, format, fill, device);
+    }
+
+    /// <inheritdoc/>
+    public IAudioInput OpenMicrophone(AudioFormat format, AudioHeard heard)
+    {
+        ArgumentNullException.ThrowIfNull(heard);
+        CheckFormat(format);
+        var dispatcher = _dispatcher();
+        dispatcher.VerifyAccess();
+        // Before the microphone is touched.
+        Authorize(ReadPermission(PermissionKind.Microphone), PermissionKind.Microphone);
+        if (MicrophoneSource is null && !LinuxMicrophones.Any()) throw new InvalidOperationException("There is no microphone.");
+        return new LinuxAudioInput(dispatcher, format, heard, MicrophoneSource ?? "autoaudiosrc");
+    }
+
+    /// <inheritdoc/>
+    public IVideoWriter CreateVideoWriter(string path, VideoWriterOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (!System.IO.Path.IsPathFullyQualified(path)) throw new ArgumentException("A video goes to a full path.", nameof(path));
+        options.Validate();
+        return new LinuxVideoWriter(path, options);
+    }
+
+    private static void CheckFormat(AudioFormat format)
+    {
+        if (format.Channels == 0) throw new ArgumentException("The format is empty: use AudioFormat.Default, or a rate and channels.", nameof(format));
     }
 
     /// <summary>Throws unless <paramref name="status"/> is granted: the camera or microphone may be used only then.</summary>
