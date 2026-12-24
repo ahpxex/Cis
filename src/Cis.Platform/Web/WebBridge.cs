@@ -150,7 +150,7 @@ internal static class WebBridge
         {
             if (test.Length > 0) test.Append(" || ");
             // A page given as HTML is at about:blank, whatever the engine says of its origin.
-            test.Append(origin == WebOrigins.Html ? "location.href === \"about:blank\"" : $"location.origin === {Quote(origin)}");
+            test.Append(origin == WebOrigins.Html ? "location.protocol === \"about:\" && location.pathname === \"blank\"" : $"location.origin === {Quote(origin)}");
         }
         return $"if (window !== window.top || !({(test.Length > 0 ? test : "false")})) return;";
     }
@@ -166,7 +166,7 @@ internal static class WebBridge
     public static string? AllowedSender(IReadOnlyList<string> origins, string? documentUrl, string? engineOrigin, bool showsHtml)
     {
         string? origin;
-        if (documentUrl is null or "" or "about:blank")
+        if (IsHtmlUrl(documentUrl))
         {
             // Only the app's own page is there; a page elsewhere that emptied itself keeps its origin, which the engine tells.
             origin = showsHtml && string.IsNullOrEmpty(engineOrigin) ? WebOrigins.Html : null;
@@ -184,6 +184,10 @@ internal static class WebBridge
         }
         return null;
     }
+
+    /// <summary>Whether <paramref name="url"/> is where the engines show a page given as HTML: <c>about:blank</c>, at any of its anchors, or none.</summary>
+    public static bool IsHtmlUrl(string? url) =>
+        string.IsNullOrEmpty(url) || url == "about:blank" || url.StartsWith("about:blank#", StringComparison.Ordinal);
 
     /// <summary>
     /// A name for a file from what a server called it: no folder, nothing the system minds, never empty; a page can't

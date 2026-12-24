@@ -38,6 +38,8 @@ public class WebBridgeTests
     [InlineData("https://example.com/page", "null", false, null)]
     [InlineData("about:blank", null, true, "html")]
     [InlineData("", "", true, "html")]
+    [InlineData("about:blank#part-2", "", true, "html")]
+    [InlineData("about:blank?x", "", true, null)]
     [InlineData("about:blank", null, false, null)]
     [InlineData("about:blank", "https://example.com", true, null)]
     [InlineData("data:text/html,hi", null, true, null)]
@@ -65,8 +67,8 @@ public class WebBridgeTests
         var script = WebBridge.MessageScript(origins, "{\"secret\":1}", "https://example.com/page", null, false)!;
         Assert.Contains("location.origin === \"https://example.com\"", script, StringComparison.Ordinal);
         Assert.DoesNotContain("other.example", script, StringComparison.Ordinal);
-        Assert.DoesNotContain("about:blank", script, StringComparison.Ordinal);
-        Assert.Contains("location.href === \"about:blank\"", WebBridge.MessageScript(origins, "1", null, null, true)!, StringComparison.Ordinal);
+        Assert.DoesNotContain("about:", script, StringComparison.Ordinal);
+        Assert.Contains("location.protocol === \"about:\" && location.pathname === \"blank\"", WebBridge.MessageScript(origins, "1", null, null, true)!, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -81,7 +83,7 @@ public class WebBridgeTests
         Assert.StartsWith("(() => { " + Test, WebBridge.MessageScript(origins, "1", "https://example.com/", null, false), StringComparison.Ordinal);
         var start = WebBridge.StartScript(origins, "post(s)");
         var asked = start[..start.IndexOf("return;", StringComparison.Ordinal)];
-        Assert.Contains("location.origin === \"https://example.com\" || location.origin === \"http://127.0.0.1:8080\" || location.href === \"about:blank\"", asked, StringComparison.Ordinal);
+        Assert.Contains("location.origin === \"https://example.com\" || location.origin === \"http://127.0.0.1:8080\" || location.protocol === \"about:\"", asked, StringComparison.Ordinal);
         Assert.DoesNotContain("includes", start, StringComparison.Ordinal);
         Assert.Contains("!(false)", WebBridge.StartScript([], "post(s)"), StringComparison.Ordinal);
     }

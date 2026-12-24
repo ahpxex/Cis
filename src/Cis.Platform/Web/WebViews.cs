@@ -236,7 +236,7 @@ public interface IWebViewHandler
     /// <summary>A download <see cref="OnDownload"/> gave a path ended: saved, or, with the reason, not.</summary>
     void OnDownloadEnded(WebDownload download, string? error);
 
-    /// <summary>The page got the keyboard (the user pressed in it).</summary>
+    /// <summary>The user pressed in the page: it has the keyboard, which it may have had before.</summary>
     void OnFocused();
 
     /// <summary>Tab left the page after its last stop (<paramref name="forward"/>), or Shift+Tab before its first: focus goes on in the window.</summary>
