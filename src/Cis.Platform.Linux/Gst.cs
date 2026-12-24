@@ -94,8 +94,11 @@ internal static unsafe class Gst
     /// </summary>
     public static void CopyWhatItGives(nint source)
     {
-        if (GLib.HasProperty(source, "always-copy"u8)) GLib.SetBoolean(source, "always-copy"u8, true);
+        if (IsPipeWireSource(source)) GLib.SetBoolean(source, "always-copy"u8, true);
     }
+
+    /// <summary>Whether an element is PipeWire's source, which alone has this property.</summary>
+    public static bool IsPipeWireSource(nint element) => GLib.HasProperty(element, "always-copy"u8);
 
     [UnmanagedCallersOnly]
     private static void ElementAdded(nint pipeline, nint bin, nint element, nint data)

@@ -22,9 +22,8 @@ namespace Cis.Platform.Linux;
 /// <para>
 /// So a session runs from the moment it is started, and its pictures come once the camera gives them. A camera that
 /// can't be opened (another app holds it, it isn't connected), an error, or the stream's end (the camera unplugged)
-/// stops the session: the app is told, with GStreamer's reason, in posted work. PipeWire itself ending (restarted while
-/// the camera shows) is the exception: <c>pipewiresrc</c> says nothing of it, so the last picture stays until the app
-/// starts the camera again.
+/// stops the session: the app is told, with GStreamer's reason, in posted work. That a camera of PipeWire's went, or
+/// PipeWire itself, its nodes tell (<see cref="LinuxCameras.CreateSource"/>), as <c>pipewiresrc</c> may say nothing of it.
 /// </para>
 /// <para>
 /// Disposing it stops the writes at once: each picture is written under a lock, checking first whether the session
@@ -48,6 +47,8 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
         "decodebin ! videoconvert ! videoscale ! " +
         "appsink name=sink caps=\"video/x-raw,format=BGRA,pixel-aspect-ratio=1/1\" sync=false max-buffers=1 drop=true enable-last-sample=false";
 
+    private const string WentAway = "The camera stopped: it was unplugged, or another app took it.";
+
     // Where pipelines are opened and closed, for as long as the app runs: made with the first camera.
     private static readonly Lazy<ExclusiveWorker<CameraPipelines>> s_pipelines = new(() => new ExclusiveWorker<CameraPipelines>(new CameraPipelines()));
 
@@ -55,11 +56,14 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
     private readonly Lock _gate = new();
     // The pipeline's, used only on the pipelines' thread.
     private nint _pipeline;
+    private nint _source;
     private nint _sink;
     private GstBusWatch? _watch;
     // Where a sandboxed app's camera is read (null for one the device monitor lists). Open for as long as the pipeline
     // is: GStreamer's PipeWire plugin knows its connection by the descriptor's number, which another would be given.
     private SafeFileHandle? _connection;
+    // What tells that the camera went.
+    private IDisposable? _following;
     // Under the gate.
     private bool _stopped;
     private bool _disposed;
@@ -129,31 +133,25 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
         }
         else
         {
-            var source = LinuxCameras.CreateSource(Camera, portal, out _connection, out var why);
-            if (source == 0) throw new InvalidOperationException($"The camera \"{Camera.Name}\" isn't connected{(why is null ? "" : $" ({why})")}.");
+            _source = LinuxCameras.CreateSource(Camera, portal, Gone, out _connection, out _following, out var why);
+            if (_source == 0) throw new InvalidOperationException($"The camera \"{Camera.Name}\" isn't connected{(why is null ? "" : $" ({why})")}.");
+            _pipeline = Gst.ParsePipeline($"capsfilter name=pictures caps=\"{PictureCaps}\" ! {ConvertDescription}");
+            _ = GStreamer.gst_bin_add(_pipeline, _source);
+            var pictures = Gst.ByName(_pipeline, "pictures"u8);
             try
             {
-                _pipeline = Gst.ParsePipeline($"capsfilter name=pictures caps=\"{PictureCaps}\" ! {ConvertDescription}");
-                _ = GStreamer.gst_bin_add(_pipeline, source);
-                var pictures = Gst.ByName(_pipeline, "pictures"u8);
-                try
-                {
-                    if (GStreamer.gst_element_link(source, pictures) == 0) throw new InvalidOperationException($"The camera \"{Camera.Name}\" gives nothing that can be shown.");
-                }
-                finally
-                {
-                    GStreamer.gst_object_unref(pictures);
-                }
+                if (GStreamer.gst_element_link(_source, pictures) == 0) throw new InvalidOperationException($"The camera \"{Camera.Name}\" gives nothing that can be shown.");
             }
             finally
             {
-                GStreamer.gst_object_unref(source);
+                GStreamer.gst_object_unref(pictures);
             }
         }
         _sink = Gst.ByName(_pipeline, "sink"u8);
         var callbacks = new GStreamerApp.AppSinkCallbacks { NewSample = &NewSample };
         GStreamerApp.gst_app_sink_set_callbacks(_sink, &callbacks, GCHandle.ToIntPtr(GCHandle.Alloc(this)), &FreeHandle);
-        if (GStreamer.gst_element_set_state(_pipeline, GStreamer.StatePlaying) == GStreamer.StateChangeFailure)
+        var started = _source == 0 ? GStreamer.gst_element_set_state(_pipeline, GStreamer.StatePlaying) : PipeWireStart.Play(_pipeline, _source);
+        if (started == GStreamer.StateChangeFailure)
         {
             var why = Gst.TakeError(_pipeline) ?? "GStreamer said nothing more";
             throw new InvalidOperationException($"The camera \"{Camera.Name}\" can't be opened: it isn't connected, or another app holds it ({why}).");
@@ -183,9 +181,12 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
         _watch = null;
         watch?.Stop();
         if (_pipeline != 0) _ = GStreamer.gst_element_set_state(_pipeline, GStreamer.StateNull);
+        if (_source != 0) GStreamer.gst_object_unref(_source);
         if (_sink != 0) GStreamer.gst_object_unref(_sink);
         if (_pipeline != 0) GStreamer.gst_object_unref(_pipeline);
-        _sink = _pipeline = 0;
+        _source = _sink = _pipeline = 0;
+        _following?.Dispose();
+        _following = null;
         _connection?.Dispose();
         _connection = null;
     }
@@ -204,9 +205,12 @@ internal sealed unsafe class LinuxCameraSession : ICameraSession
     {
         var failure = GStreamer.MessageType(message) == GStreamer.MessageError
             ? $"The camera stopped: {Gst.ErrorText(message)}"
-            : "The camera stopped: it was unplugged, or another app took it.";
+            : WentAway;
         _dispatcher.Post(() => StoppedOnItsOwn(failure));
     }
+
+    // On any thread.
+    private void Gone() => _dispatcher.Post(() => StoppedOnItsOwn(WentAway));
 
     private void StoppedOnItsOwn(string failure)
     {

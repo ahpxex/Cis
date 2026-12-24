@@ -98,7 +98,7 @@ public sealed class PortalCameraTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_restarted_pipewire_is_connected_to_again_while_a_session_holds_the_old_connection()
+    public async Task A_session_stops_with_pipewire_and_a_restarted_one_is_connected_to_again()
     {
         await StartCameraAsync("cis-test-camera", 0xFF3366CC);
         using var portal = await StartPortalAsync(call => Connect(call));
@@ -109,10 +109,12 @@ public sealed class PortalCameraTests : IAsyncLifetime
         await BusChecks.Until(() => surface.HasFrame, "the camera's pictures");
 
         _pipeWire.Stop();
+        await BusChecks.Until(() => ui.Run(() => !session.IsRunning), "the session to stop with PipeWire");
+        Assert.False(string.IsNullOrEmpty(session.Error));
         await _pipeWire.StartAsync();
         await StartCameraAsync("cis-test-camera", 0xFFCC6633);
         var again = new VideoSurface();
-        // The old session still holds its connection, which isn't mistaken for the new one.
+        // The old session isn't disposed of yet, and its connection isn't mistaken for the new one.
         var second = await ui.Run(() => media.StartCamera(again));
         await BusChecks.Until(() => Shows(again, 0xCC, 0x66, 0x33), "the camera's pictures on the new connection");
         await ui.Run(() =>

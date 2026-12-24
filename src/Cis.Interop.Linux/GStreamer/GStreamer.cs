@@ -84,8 +84,10 @@ internal static unsafe partial class GStreamer
     public const int FlowEos = -3;
     public const int FlowError = -5;
     public const int PadProbeTypeBuffer = 1 << 4;
+    public const int PadProbeTypeEventDownstream = 1 << 6;
     public const int PadProbeDrop = 0;
     public const int PadProbeOk = 1;
+    public const int PadProbeRemove = 2;
 
     private static readonly Lock s_lock = new();
     private static bool? s_available;
@@ -394,8 +396,6 @@ internal static unsafe partial class GStreamer
     [LibraryImport(Library)]
     public static partial nint gst_device_provider_factory_find(byte* name);
 
-    /// <summary>The factory's provider, one for the process (a reference); null where it can't be made.</summary>
-    [LibraryImport(Library)]
     /// <summary>The version of the library that runs.</summary>
     [LibraryImport(Library)]
     public static partial void gst_version(uint* major, uint* minor, uint* micro, uint* nano);
@@ -408,6 +408,8 @@ internal static unsafe partial class GStreamer
     [LibraryImport(Library)]
     public static partial void gst_plugin_feature_set_rank(nint feature, uint rank);
 
+    /// <summary>The factory's provider, one for the process (a reference); null where it can't be made.</summary>
+    [LibraryImport(Library)]
     public static partial nint gst_device_provider_factory_get(nint factory);
 
     /// <summary>An element (floating) that reads the device, or null when it can't be made.</summary>

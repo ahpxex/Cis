@@ -2,6 +2,7 @@ using System.Globalization;
 using Cis.Graphics;
 using Cis.Interop.Linux;
 using Cis.Threading;
+using Microsoft.Win32.SafeHandles;
 
 namespace Cis.Platform.Linux;
 
@@ -333,8 +334,11 @@ internal sealed class LinuxScreenCapture(LinuxPlatform platform) : IScreenCaptur
     private abstract class CastUse(CastSession session, CaptureSource source) : IScreenCastConsumer, IDisposable
     {
         private ScreenCastStreamCapture? _stream;
+        private PipeWireNodes? _node;
         private Timer? _firstFrame;
         private bool _closed;
+        // Done as it is closed.
+        private readonly TaskCompletionSource _closing = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         protected LinuxScreenCapture Owner => Session.Owner;
 
@@ -345,8 +349,9 @@ internal sealed class LinuxScreenCapture(LinuxPlatform platform) : IScreenCaptur
         protected bool IsClosed => _closed;
 
         /// <summary>
-        /// Opens the session's PipeWire connection and starts the stream's pictures coming, on the UI thread; it then
-        /// waits <see cref="s_firstFrame"/> for the first (<see cref="NoFirstFrame"/>).
+        /// Opens the session's PipeWire connection and has the stream's pictures come, called on the UI thread; from when
+        /// it starts them it waits <see cref="s_firstFrame"/> for the first (<see cref="NoFirstFrame"/>). Done, too, once
+        /// it is closed meanwhile, though the stream may still be starting: it is let go of as it has.
         /// </summary>
         protected async Task OpenAsync(ScreenCastStream stream)
         {
@@ -355,41 +360,46 @@ internal sealed class LinuxScreenCapture(LinuxPlatform platform) : IScreenCaptur
             Session.Users.Add(this);
             try
             {
-                Microsoft.Win32.SafeHandles.SafeFileHandle remote;
-                try
+                // Followed on a connection of its own, first, so that it can't go in between: from 1.2 with
+                // WirePlumber 0.5, pipewiresrc says nothing as its node goes.
+                if (Owner.StreamSource is null)
                 {
-                    remote = await Session.Portal.OpenPipeWireRemoteAsync().ConfigureAwait(true);
+                    _node = PipeWireNodes.Open(await OpenRemoteAsync(run).ConfigureAwait(true), node => node.Id == stream.NodeId,
+                        LinuxPlatform.ReportFailure, _ => OnEnded(null));
                 }
-                catch (Exception e) when (e is DBusException or ObjectDisposedException)
-                {
-                    throw Session.HasEnded ? new CaptureSourceGoneException(Source)
-                        : new InvalidOperationException($"The desktop portal couldn't open the screen cast's PipeWire connection: {e.Message}", e);
-                }
-                if (_closed || run != Owner._run || Session.HasEnded)
-                {
-                    remote.Dispose();
-                    throw Session.HasEnded ? new CaptureSourceGoneException(Source) : new InvalidOperationException("The app's run ended before the capture started.");
-                }
-                try
-                {
-                    var description = Owner.StreamSource?.Invoke(stream) ?? ScreenCastStreamCapture.PipeWireSource(remote, stream.NodeId);
-                    _stream = ScreenCastStreamCapture.Start(description, remote, this);
-                }
-                catch
-                {
-                    remote.Dispose();
-                    throw;
-                }
+                var remote = await OpenRemoteAsync(run).ConfigureAwait(true);
+                var description = Owner.StreamSource?.Invoke(stream) ?? ScreenCastStreamCapture.PipeWireSource(remote, stream.NodeId);
+                var starting = Task.Run(() => ScreenCastStreamCapture.Start(description, remote, this));
                 _firstFrame = new Timer(_ => Owner.Dispatcher.Post(() =>
                 {
                     if (!_closed) NoFirstFrame();
                 }), null, s_firstFrame, Timeout.InfiniteTimeSpan);
+                await Task.WhenAny(starting, _closing.Task).ConfigureAwait(true);
+                if (_closed) _ = starting.ContinueWith(static started => started.Result.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+                else _stream = await starting.ConfigureAwait(true);
             }
             catch
             {
                 Dispose();
                 throw;
             }
+        }
+
+        private async Task<SafeFileHandle> OpenRemoteAsync(int run)
+        {
+            SafeFileHandle remote;
+            try
+            {
+                remote = await Session.Portal.OpenPipeWireRemoteAsync().ConfigureAwait(true);
+            }
+            catch (Exception e) when (e is DBusException or ObjectDisposedException)
+            {
+                throw Session.HasEnded ? new CaptureSourceGoneException(Source)
+                    : new InvalidOperationException($"The desktop portal couldn't open the screen cast's PipeWire connection: {e.Message}", e);
+            }
+            if (!_closed && run == Owner._run && !Session.HasEnded) return remote;
+            remote.Dispose();
+            throw Session.HasEnded ? new CaptureSourceGoneException(Source) : new InvalidOperationException("The app's run ended before the capture started.");
         }
 
         /// <summary>No picture came in <see cref="s_firstFrame"/>: the capture fails; on the UI thread.</summary>
@@ -416,11 +426,14 @@ internal sealed class LinuxScreenCapture(LinuxPlatform platform) : IScreenCaptur
         {
             if (_closed) return;
             _closed = true;
+            _closing.SetResult();
             Closing();
             _firstFrame?.Dispose();
             _firstFrame = null;
             _stream?.Dispose();
             _stream = null;
+            _node?.Dispose();
+            _node = null;
             Owner._uses.Remove(this);
             Session.Release(this);
         }
@@ -548,8 +561,9 @@ internal sealed class LinuxScreenCapture(LinuxPlatform platform) : IScreenCaptur
                 recording.EndWith(RecordingEndReason.StoppedByUser);
                 return;
             }
-            // The portal may yet say it closed the session (see the remarks): the source's end only if it doesn't.
-            _grace = new Timer(_ => recording.EndWith(RecordingEndReason.SourceClosed), null, s_sessionGrace, Timeout.InfiniteTimeSpan);
+            // The portal may yet say it closed the session (see the remarks): the source's end only if it doesn't. Its
+            // node and its stream may both tell.
+            _grace ??= new Timer(_ => recording.EndWith(RecordingEndReason.SourceClosed), null, s_sessionGrace, Timeout.InfiniteTimeSpan);
         }
 
         public override void SessionClosed()

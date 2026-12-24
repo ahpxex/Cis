@@ -38,6 +38,7 @@ internal sealed unsafe class PipeWireNodes : IDisposable
 
     private readonly Predicate<PipeWireNode> _wanted;
     private readonly Action<Exception> _failed;
+    private readonly Action<PipeWireNode?>? _gone;
     private readonly Lock _gate = new();
     // Under the gate, changed only on PipeWire's thread: in the order they came.
     private readonly List<Bound> _nodes = [];
@@ -55,10 +56,11 @@ internal sealed unsafe class PipeWireNodes : IDisposable
     private int _synced;
     private volatile bool _closed;
 
-    private PipeWireNodes(Predicate<PipeWireNode> wanted, Action<Exception> failed)
+    private PipeWireNodes(Predicate<PipeWireNode> wanted, Action<Exception> failed, Action<PipeWireNode?>? gone)
     {
         _wanted = wanted;
         _failed = failed;
+        _gone = gone;
     }
 
     /// <summary>Whether the connection ended (PipeWire stopped, or was restarted): its nodes are gone, whatever comes after it.</summary>
@@ -80,10 +82,14 @@ internal sealed unsafe class PipeWireNodes : IDisposable
     /// <param name="socket">The connection; closed when this fails.</param>
     /// <param name="wanted">Which nodes; called on PipeWire's thread.</param>
     /// <param name="failed">Told of an exception in an event, which can't cross into PipeWire, on its thread; must not throw.</param>
+    /// <param name="gone">
+    /// Told of a wanted node that went, and with null of the connection's end, on PipeWire's thread, which
+    /// <see cref="Dispose"/> waits for: it must not wait for what may be disposing of this.
+    /// </param>
     /// <exception cref="InvalidOperationException">PipeWire's library isn't installed, or can't use the connection.</exception>
-    public static PipeWireNodes Open(SafeFileHandle socket, Predicate<PipeWireNode> wanted, Action<Exception> failed)
+    public static PipeWireNodes Open(SafeFileHandle socket, Predicate<PipeWireNode> wanted, Action<Exception> failed, Action<PipeWireNode?>? gone = null)
     {
-        var nodes = new PipeWireNodes(wanted, failed);
+        var nodes = new PipeWireNodes(wanted, failed, gone);
         try
         {
             if (!PipeWire.IsAvailable) throw new InvalidOperationException($"PipeWire isn't installed: {PipeWire.Library} can't be loaded.");
@@ -182,6 +188,7 @@ internal sealed unsafe class PipeWireNodes : IDisposable
         var bound = _nodes[index];
         lock (_gate) _nodes.RemoveAt(index);
         bound.Release();
+        _gone?.Invoke(bound.Node);
     }
 
     private void Synced(uint id, int sequence)
@@ -201,9 +208,11 @@ internal sealed unsafe class PipeWireNodes : IDisposable
     // The connection is of no use any more: whoever waits for it needn't.
     private void Close()
     {
+        if (_closed) return;
         _closed = true;
         _listed.Set();
         _any.Set();
+        _gone?.Invoke(null);
     }
 
     private static Dictionary<string, string> Read(PipeWire.Dictionary* properties, IReadOnlyDictionary<string, string>? into)
@@ -308,7 +317,18 @@ internal sealed unsafe class PipeWireNodes : IDisposable
     }
 
     [UnmanagedCallersOnly]
-    private static void OnError(void* self, uint id, int sequence, int result, byte* message) => From(self).Failed(id, result);
+    private static void OnError(void* self, uint id, int sequence, int result, byte* message)
+    {
+        var nodes = From(self);
+        try
+        {
+            nodes.Failed(id, result);
+        }
+        catch (Exception e)
+        {
+            nodes.Fail(e);
+        }
+    }
 
     [UnmanagedCallersOnly]
     private static void OnGlobal(void* self, uint id, uint permissions, byte* type, uint version, PipeWire.Dictionary* properties)

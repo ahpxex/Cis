@@ -14,16 +14,17 @@ namespace Cis.Platform.Linux;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The pipeline is started on the UI thread, where one that can't be (GStreamer's PipeWire plugin missing, the node
-/// refused) throws with GStreamer's reason. The stream's end is told once, on a thread of the bus watch's: the source
+/// Starting waits (from 1.4, the plugin's source for the node to agree on a format and stream, up to 30 seconds), so
+/// never on the UI thread; a pipeline that can't be started (GStreamer's PipeWire plugin missing, the node refused)
+/// throws with GStreamer's reason. The stream's end is told once, on a thread of the bus watch's: the source
 /// ending it (its end of stream, or an error of the source's: the node went away) as the stream's end, any other error
 /// as a failure, with GStreamer's message.
 /// </para>
 /// <para>
 /// Disposing of it stops the pictures at once (each is handed over under a lock, checking first whether the capture
 /// still hands them) and stops the pipeline, which joins its streaming threads and closes the PipeWire connection
-/// (<c>pipewiresrc</c> connects with a copy of the descriptor, which is let go of after). Disposed of on the UI thread,
-/// never on the streaming thread.
+/// (<c>pipewiresrc</c> connects with a copy of the descriptor, which is let go of after). Disposed of on any thread
+/// but the streaming thread.
 /// </para>
 /// </remarks>
 internal sealed unsafe class ScreenCastStreamCapture : IDisposable
@@ -63,6 +64,7 @@ internal sealed unsafe class ScreenCastStreamCapture : IDisposable
     /// element is named <c>source</c>: <see cref="PipeWireSource"/>, or a test's) going to <paramref name="consumer"/>;
     /// <paramref name="remote"/>, the PipeWire connection it reads, is the capture's from now, let go of with it.
     /// </summary>
+    /// <remarks>Not on the UI thread; pictures, and the end, may be told before it returns.</remarks>
     /// <exception cref="InvalidOperationException">GStreamer can't start it, saying why.</exception>
     public static ScreenCastStreamCapture Start(string sourceDescription, SafeFileHandle? remote, IScreenCastConsumer consumer)
     {
@@ -86,7 +88,7 @@ internal sealed unsafe class ScreenCastStreamCapture : IDisposable
         _source = Gst.ByName(_pipeline, "source"u8);
         var callbacks = new GStreamerApp.AppSinkCallbacks { NewSample = &NewSample };
         GStreamerApp.gst_app_sink_set_callbacks(_sink, &callbacks, GCHandle.ToIntPtr(GCHandle.Alloc(this)), &FreeHandle);
-        if (GStreamer.gst_element_set_state(_pipeline, GStreamer.StatePlaying) == GStreamer.StateChangeFailure)
+        if (PipeWireStart.Play(_pipeline, _source) == GStreamer.StateChangeFailure)
         {
             var why = Gst.TakeError(_pipeline) ?? "GStreamer said nothing more";
             throw new InvalidOperationException($"The screen cast's stream can't be read: {why}");
@@ -94,7 +96,7 @@ internal sealed unsafe class ScreenCastStreamCapture : IDisposable
         _watch = GstBusWatch.Start(_pipeline, GStreamer.MessageError | GStreamer.MessageEos, Told, "Cis screen cast");
     }
 
-    /// <summary>Stops the pictures and the pipeline (see the remarks); on the UI thread. Again does nothing.</summary>
+    /// <summary>Stops the pictures and the pipeline (see the remarks). Again does nothing.</summary>
     public void Dispose()
     {
         lock (_gate)

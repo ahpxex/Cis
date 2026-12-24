@@ -118,6 +118,10 @@ internal static unsafe partial class Libc
     [LibraryImport(Library, SetLastError = true)]
     public static partial int shutdown(int fd, int how);
 
+    /// <summary>The calling thread's ID, as <c>/proc/self/task</c> lists it; never fails.</summary>
+    [LibraryImport(Library)]
+    public static partial int gettid();
+
     /// <summary>The real user ID of the process; never fails.</summary>
     [LibraryImport(Library)]
     public static partial uint getuid();

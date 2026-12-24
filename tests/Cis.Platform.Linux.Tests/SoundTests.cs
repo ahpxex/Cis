@@ -1,15 +1,17 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Cis.Graphics;
 using Cis.Interop.Linux;
 using Cis.Interop.Linux.Tests;
 using Cis.Platform.WindowTests;
+using Path = System.IO.Path;
 
 namespace Cis.Platform.Linux.Tests;
 
 /// <summary>
 /// Sound the app makes and hears and videos it writes, through GStreamer (<see cref="LinuxAudioOutput"/>,
 /// <see cref="LinuxAudioInput"/>, <see cref="LinuxVideoWriter"/>): all that is played is silence, and what is heard is a
-/// test tone, never the microphone. Devices are those of a PipeWire of the test's own.
+/// test tone, never the microphone. Devices, the cameras GStreamer lists among them, are those of a PipeWire of the test's own.
 /// </summary>
 public sealed partial class SoundTests
 {
@@ -235,6 +237,31 @@ public sealed partial class SoundTests
             });
             return count;
         }
+    });
+
+    /// <summary>A camera that GStreamer lists, as an app outside the sandbox has it: PipeWire's source may say nothing as its node goes, nor as PipeWire does.</summary>
+    [Fact]
+    public Task A_cameras_session_stops_as_the_camera_goes_and_as_pipewire_does() => WithPipeWireAsync(static async pipeWire =>
+    {
+        using var ui = new UiThread();
+        var media = await ui.Run(() => CreateMedia(ui));
+        foreach (var (name, goes) in ((string, Action)[])[("cis-camera-1", () => pipeWire.StopSource("cis-camera-1")), ("cis-camera-2", pipeWire.Stop)])
+        {
+            pipeWire.StartSource(name, 0xFF3366CC, isCamera: true);
+            await pipeWire.FindNodeAsync(name);
+            CameraDevice? camera = null;
+            await BusChecks.Until(() => ui.Run(() => (camera = media.Cameras.FirstOrDefault(found => found.Id == name)) is not null), "the camera to be listed");
+            var surface = new VideoSurface();
+            var session = await ui.Run(() => media.StartCamera(surface, camera));
+            await BusChecks.Until(() => surface.HasFrame, "the camera's pictures");
+            Assert.True(session.IsRunning, session.Error);
+            goes();
+            await BusChecks.Until(() => ui.Run(() => !session.IsRunning), "the session to stop with its camera");
+            Assert.False(string.IsNullOrEmpty(session.Error));
+            await ui.Run(session.Dispose);
+        }
+        await ui.Run(media.Dispose);
+        ui.ThrowIfFailed();
     });
 
     /// <summary>A connection is made to be handed over at once: PipeWire's own thread for it, just started, must end all the same.</summary>
