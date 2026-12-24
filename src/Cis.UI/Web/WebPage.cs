@@ -24,6 +24,11 @@ namespace Cis.UI;
 /// <see cref="Download"/> decide otherwise.
 /// </para>
 /// <para>
+/// Whatever they decide, a URL of a page's leaves the app only when it is a web page's, or one of mail or a phone number
+/// the user pressed: another scheme would hand a page's words to whichever program registered it, so the app names those
+/// it wants (<see cref="WebPageOptions.OutsideSchemes"/>). A file never does, here or on another computer.
+/// </para>
+/// <para>
 /// Where the system can show none (Linux, or Windows without the WebView2 runtime), <see cref="Problem"/> says why,
 /// nothing loads, and the view offers to open the page in the user's browser.
 /// </para>
@@ -68,6 +73,11 @@ public sealed class WebPage : IDisposable
         {
             if (!WebOrigins.IsValid(origin))
                 throw new ArgumentException($"'{origin}' isn't an origin: write https://host, with the port where it isn't the scheme's own, and no path.", nameof(options));
+        }
+        foreach (var scheme in _options.OutsideSchemes)
+        {
+            if (!Uri.CheckSchemeName(scheme) || IsNeverOutside(scheme))
+                throw new ArgumentException($"'{scheme}' isn't a scheme pages may open other apps with: name an app's own, such as 'zoommtg'.", nameof(options));
         }
         _handler = new Handler(this);
     }
@@ -201,7 +211,7 @@ public sealed class WebPage : IDisposable
     public Task ClearDataAsync() => Alive?.ClearDataAsync() ?? Task.CompletedTask;
 
     /// <summary>Opens the page in the user's browser; whether there was one to open.</summary>
-    public bool OpenOutside() => _url.Peek() is { } url && _platform?.OpenUrl(url) == true;
+    public bool OpenOutside() => _url.Peek() is { } url && OpenInSystem(url, isUserInitiated: false);
 
     public void Dispose()
     {
@@ -275,7 +285,28 @@ public sealed class WebPage : IDisposable
 
     private static bool IsWeb(Uri url) => url.IsAbsoluteUri && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp);
 
-    private void OpenInSystem(Uri url) => _platform?.OpenUrl(url);
+    /// <summary>
+    /// Opens a URL a page chose in the app the system has for it, if a page may (see the remarks of the class); whether
+    /// it did.
+    /// </summary>
+    private bool OpenInSystem(Uri url, bool isUserInitiated) => MayOpenOutside(url, isUserInitiated) && _platform?.OpenUrl(url) == true;
+
+    private bool MayOpenOutside(Uri url, bool isUserInitiated)
+    {
+        if (!url.IsAbsoluteUri || url.IsFile || url.IsUnc) return false;
+        if (IsWeb(url)) return true;
+        if (!isUserInitiated) return false;
+        if (url.Scheme is "mailto" or "tel") return true;
+        foreach (var scheme in _options.OutsideSchemes)
+        {
+            if (string.Equals(scheme, url.Scheme, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    // Files, and what is a page's own or runs script: no app is behind these, or none should be reached from a page.
+    private static bool IsNeverOutside(string scheme) =>
+        scheme.ToLowerInvariant() is "file" or "javascript" or "vbscript" or "data" or "blob" or "about";
 
     /// <summary>What the platform's view tells and asks, apart from the page's own members.</summary>
     private sealed class Handler(WebPage page) : IWebViewHandler
@@ -298,11 +329,9 @@ public sealed class WebPage : IDisposable
         {
             var url = navigation.Url;
             var web = IsWeb(url);
-            var decision = page.Navigating?.Invoke(navigation) ??
-                (web ? WebNavigationDecision.Allow
-                : navigation.IsUserInitiated && (url.Scheme == Uri.UriSchemeMailto || url.Scheme == "tel") ? WebNavigationDecision.OpenOutside
-                : WebNavigationDecision.Cancel);
-            if (decision == WebNavigationDecision.OpenOutside && !page._disposed) page.OpenInSystem(url);
+            // What isn't a web page is offered to the system, which gets it only if a page may open it (OpenInSystem).
+            var decision = page.Navigating?.Invoke(navigation) ?? (web ? WebNavigationDecision.Allow : WebNavigationDecision.OpenOutside);
+            if (decision == WebNavigationDecision.OpenOutside && !page._disposed) _ = page.OpenInSystem(url, navigation.IsUserInitiated);
             // Whatever the app says, a page goes only to web pages: not to files.
             return web ? decision : WebNavigationDecision.Cancel;
         }
@@ -310,7 +339,7 @@ public sealed class WebPage : IDisposable
         public void OnNewWindow(in WebNavigation navigation)
         {
             if (page.NewWindow is { } handler) handler(navigation);
-            else if (navigation.IsUserInitiated && IsWeb(navigation.Url)) page.OpenInSystem(navigation.Url);
+            else if (navigation.IsUserInitiated) _ = page.OpenInSystem(navigation.Url, isUserInitiated: true);
         }
 
         public void OnLoaded() => page.Loaded?.Invoke();
@@ -346,6 +375,14 @@ public sealed record WebPageOptions
 
     /// <inheritdoc cref="WebViewOptions.MessageOrigins"/>
     public IReadOnlyList<string> MessageOrigins { get; init; } = [];
+
+    /// <summary>
+    /// The schemes of other apps' URLs a page may open them with, when the user pressed a link to one: <c>zoommtg</c>, the
+    /// app's own. None at first, as the program behind a scheme gets whatever the page wrote in the URL; name only those
+    /// the app's pages need. Web pages, mail and phone links need no naming; files, <c>javascript</c>, <c>data</c> and
+    /// the like can't be named.
+    /// </summary>
+    public IReadOnlyList<string> OutsideSchemes { get; init; } = [];
 
     /// <summary>
     /// Whether the engine's own developer tools open on the page; null (the default) where the app's do

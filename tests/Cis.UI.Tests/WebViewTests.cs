@@ -119,6 +119,38 @@ public class WebViewTests
         Assert.Equal([null], ended);
     }
 
+    /// <summary>A page chose the URL: whatever the app's handlers say, no file, no other computer's folder and no program the app didn't name opens for it.</summary>
+    [Fact]
+    public void A_page_reaches_no_other_app_the_app_didnt_name()
+    {
+        var (ui, app, native) = Make(new WebPageOptions { OutsideSchemes = ["zoommtg"] });
+        using var _ = ui;
+        app.Page.Navigating = static _ => WebNavigationDecision.OpenOutside;
+        foreach (var refused in (string[])["file:///etc/passwd", "file://server/share/evil.exe", @"\\server\share\evil.exe", "search-ms:query=x",
+            "ms-msdt:/id", "ssh://host", "javascript:alert(1)", "data:text/html,hi", "about:blank"])
+        {
+            Assert.Equal(WebNavigationDecision.Cancel, native.Navigate(new Uri(refused)));
+            native.OpenWindow(new Uri(refused));
+        }
+        // By itself, a page opens neither mail, nor a call, nor an app the app named.
+        foreach (var pressed in (string[])["mailto:a@example.com", "tel:+15550100", "ZoomMtg://join?id=1"])
+        {
+            Assert.Equal(WebNavigationDecision.Cancel, native.Navigate(new Uri(pressed), isUserInitiated: false));
+            native.OpenWindow(new Uri(pressed), isUserInitiated: false);
+        }
+        Assert.Empty(ui.Platform.OpenedUrls);
+
+        native.Navigate(new Uri("mailto:a@example.com"));
+        native.Navigate(new Uri("tel:+15550100"));
+        native.Navigate(new Uri("ZoomMtg://join?id=1"));
+        // A web page, sent out by the app's own decision, needs no press.
+        native.Navigate(s_next, isUserInitiated: false);
+        Assert.Equal(["mailto", "tel", "zoommtg", "https"], ui.Platform.OpenedUrls.Select(url => url.Scheme));
+
+        foreach (var scheme in (string[])["file", "FILE", "javascript", "data", "zoommtg:", "", "*"])
+            Assert.Throws<ArgumentException>(() => new WebPage(new WebPageOptions { OutsideSchemes = [scheme] }));
+    }
+
     [Fact]
     public void Messages_go_only_between_the_app_and_the_origins_it_names()
     {

@@ -108,7 +108,8 @@ public interface IWebView : IDisposable
 
     /// <summary>
     /// Sends the page a message, which its <c>cis.onmessage</c> gets: <paramref name="json"/>, parsed. Dropped where the
-    /// page shown isn't of an origin that may talk with the app (<see cref="WebViewOptions.MessageOrigins"/>).
+    /// page shown isn't of an origin that may talk with the app (<see cref="WebViewOptions.MessageOrigins"/>), as the
+    /// engine tells it, not the page.
     /// </summary>
     void PostMessage(string json);
 
@@ -179,7 +180,11 @@ public enum WebNavigationDecision : byte
     /// <summary>The page stays.</summary>
     Cancel,
 
-    /// <summary>The page stays, and the URL opens in the app the system has for it: the user's browser, the mail app.</summary>
+    /// <summary>
+    /// The page stays, as for <see cref="Cancel"/>, and the handler opens the URL in the app the system has for it: the
+    /// user's browser, the mail app. The web view opens nothing itself: which URLs may leave the app is the handler's
+    /// to judge, as a page chose this one.
+    /// </summary>
     OpenOutside,
 }
 
