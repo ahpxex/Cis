@@ -130,6 +130,9 @@ public sealed record HeadlessOptions
     /// <summary>Whether the platform plays media and has cameras and a microphone (<see cref="IPlatform.Media"/>).</summary>
     public bool HasMedia { get; init; } = true;
 
+    /// <summary>Whether the platform lets apps speak to human interface devices (<see cref="IPlatform.Hid"/>).</summary>
+    public bool HasHid { get; init; } = true;
+
     /// <summary>
     /// What media players play, by source (<see cref="IMediaPlayer.Open"/>): a file not listed plays as
     /// <see cref="DefaultMediaSource"/> if it exists and fails if it doesn't; an HTTPS URL not listed fails, as offline.
@@ -1095,6 +1098,7 @@ public sealed partial class HeadlessPlatform : IPlatform
         {
             // What the app still records (or starts to) stops with the run, as on a desktop backend.
             EndScreenRecordings();
+            _hid?.EndWithRun();
         }
         return true;
     }

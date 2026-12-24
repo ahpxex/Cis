@@ -8,8 +8,6 @@ namespace Cis.Interop.Linux;
 /// </summary>
 internal static unsafe partial class Libc
 {
-    public const int O_RDWR = 2;
-
     /// <summary><c>ENODEV</c>: the device was unplugged.</summary>
     public const int ENODEV = 19;
 

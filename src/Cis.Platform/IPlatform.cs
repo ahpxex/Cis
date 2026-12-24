@@ -478,6 +478,9 @@ public interface IPlatform
     /// <summary>The gamepads connected; null where the platform reads none.</summary>
     IGamepads? Gamepads { get; }
 
+    /// <summary>The human interface devices connected to the computer that the app speaks to itself; null where the platform gives apps none.</summary>
+    IHidDevices? Hid { get; }
+
     /// <summary>
     /// What puts a newer version of the running app in its place and opens it again (automatic updates); null where the
     /// app can't update itself: on macOS, outside an app bundle (<c>dotnet run</c>, a bare executable), whose code is

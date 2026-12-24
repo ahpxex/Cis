@@ -217,6 +217,8 @@ public sealed partial class WinPlatform : IPlatform
                 _nowPlaying = null;
                 _gamepads?.Dispose();
                 _gamepads = null;
+                _hid?.Dispose();
+                _hid = null;
                 foreach (var view in _views.ToArray()) view.Dispose();
                 _appIcon.Reset();
                 // A drag automation's mouse had is given up with the app.
@@ -836,6 +838,10 @@ public sealed partial class WinPlatform : IPlatform
 
     // Whether a gamepad is the app's to read: it is active, or has no window.
     private bool IsInFront => _active || _views.Count == 0;
+
+    /// <inheritdoc/>
+    public IHidDevices? Hid => _hid ??= new WinHid(Dispatcher);
+    private WinHid? _hid;
 
     /// <inheritdoc/>
     /// <remarks>

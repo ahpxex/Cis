@@ -18,6 +18,7 @@ public sealed unsafe partial class MacPlatform
     private MacNowPlaying? _nowPlaying;
     private MacSpeech? _speech;
     private MacGamepads? _gamepads;
+    private MacHid? _hid;
     private MacRecentDocuments? _recentDocuments;
     private string[]? _urlSchemes;
     private MacGlobalShortcuts? _globalShortcuts;
@@ -214,6 +215,12 @@ public sealed unsafe partial class MacPlatform
         _gamepads?.TakeDown();
         _gamepads = null;
     }
+
+    /// <inheritdoc cref="IPlatform.Hid"/>
+    /// <remarks>IOKit (<see cref="MacHid"/>).</remarks>
+    public IHidDevices Hid => _hid ??= new MacHid(Dispatcher);
+
+    IHidDevices? IPlatform.Hid => Hid;
 
     private static string[] ReadUrlSchemes()
     {

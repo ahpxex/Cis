@@ -57,6 +57,7 @@ public sealed partial class LinuxPlatform : IPlatform
     private bool _speechLooked;
     private LinuxGamepads? _gamepads;
     private bool _mediaLoaded;
+    private LinuxHid? _hid;
     private LinuxSpellChecker? _spellChecker;
     private bool _spellCheckerLoaded;
     private LinuxUserAuthentication? _userAuthentication;
@@ -575,6 +576,9 @@ public sealed partial class LinuxPlatform : IPlatform
 
     /// <summary>Whether a gamepad is the app's to read: one of its windows is active, or it has none (a game run full screen without a desktop, a tool).</summary>
     internal bool IsInFront => _views.Count == 0 || IsActive;
+
+    /// <inheritdoc/>
+    public IHidDevices? Hid => _hid ??= new LinuxHid(Dispatcher);
 
     /// <summary>
     /// Opens the portal's PipeWire connection for the cameras, on a bus connection of its own that delivers on its own
