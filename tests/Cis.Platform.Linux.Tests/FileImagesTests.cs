@@ -115,6 +115,24 @@ public sealed class FileImagesTests : IDisposable
     }
 
     [Fact]
+    public async Task An_icon_made_of_shapes_is_drawn_at_the_size_asked_for()
+    {
+        Theme("Day", "", ("scalable/places", "Size=16\nMinSize=8\nMaxSize=512\nType=Scalable"));
+        TempXdg.Write(Path.Combine(_xdg.Dirs.DataDirs[0], "icons", "Day", "scalable/places", "folder.svg"),
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"8\"><rect width=\"16\" height=\"8\" fill=\"#4d4d4d\"/></svg>");
+        _theme = "Day";
+
+        var icon = await IconOf(Images(), _xdg.Root, 64);
+
+        Assert.Equal((64, 32), (icon!.Width, icon.Height));
+        Assert.Equal(77, Shade(icon));
+
+        // One that isn't well formed is no icon.
+        TempXdg.Write(Path.Combine(_xdg.Dirs.DataDirs[0], "icons", "Day", "scalable/places", "folder.svg"), "<svg><rect");
+        Assert.Null(await IconOf(Images(), _xdg.Root, 64));
+    }
+
+    [Fact]
     public async Task A_thumbnail_is_the_file_managers_while_the_file_is_as_it_was_else_the_picture_itself()
     {
         var document = NewFile("report März.pdf");

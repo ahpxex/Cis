@@ -208,11 +208,23 @@ internal sealed class LinuxFileImages(Dispatcher dispatcher, XdgDirectories dirs
         }
     }
 
-    /// <summary>The picture in <paramref name="data"/>, scaled down to fit a square of <paramref name="pixels"/>; null for none Cis reads.</summary>
+    /// <summary>
+    /// The picture in <paramref name="data"/>, scaled down to fit a square of <paramref name="pixels"/>, or drawn to fit
+    /// it, one made of shapes; null for none Cis reads.
+    /// </summary>
     private static Bitmap? Decode(ReadOnlySpan<byte> data, int pixels)
     {
+        if (ImageDecoder.Detect(data) == ImageFormat.Svg) return SvgImage.TryDecode(data, out var shapes) ? Drawn(shapes, pixels) : null;
         if (!ImageDecoder.TryDecode(data, out var bitmap, LargestPicture)) return null;
         var (width, height) = BitmapScaler.Fit(bitmap.Width, bitmap.Height, pixels, pixels);
         return width == bitmap.Width && height == bitmap.Height ? bitmap : BitmapScaler.Downscale(bitmap, width, height);
+    }
+
+    private static Bitmap? Drawn(SvgImage shapes, int pixels)
+    {
+        var (width, height) = (shapes.NaturalSize.Width, shapes.NaturalSize.Height);
+        if (!(width > 0 && height > 0)) return null;
+        var scale = pixels / Math.Max(width, height);
+        return shapes.Rasterize(Math.Clamp((int)MathF.Round(width * scale), 1, pixels), Math.Clamp((int)MathF.Round(height * scale), 1, pixels));
     }
 }
