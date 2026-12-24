@@ -8,7 +8,17 @@ namespace Cis.Platform.Windows;
 /// The pictures Explorer shows files by (<see cref="IFileImages"/>), from the shell's image factory
 /// (<c>IShellItemImageFactory</c>): an item's icon, and the thumbnail its type's handler makes, kept in Explorer's cache.
 /// </summary>
-/// <remarks>Windows has no preview panel an app can show files in: Explorer's preview pane is Explorer's.</remarks>
+/// <remarks>
+/// <para>Windows has no preview panel an app can show files in: Explorer's preview pane is Explorer's.</para>
+/// <para>
+/// The shell takes the picture of some files from where the file says: a shortcut's icon, a folder's from its
+/// <c>desktop.ini</c>. It looks there whatever the place is, and nothing it can be asked keeps it from another computer's
+/// share, to which it signs in as the user. So those are read first (<see cref="WinNamedPlaces.StaysLocal"/>): one that
+/// names such a place is shown by the icon of its type, a folder by the plain one, and has no thumbnail. What the shell
+/// does beyond that is the same as in Explorer: the icon and thumbnail handlers other apps install for their types run on
+/// a file's content, and follow what their format may name.
+/// </para>
+/// </remarks>
 internal sealed unsafe class WinFileImages(Dispatcher dispatcher, Func<WinShellWorker> shell) : IFileImages
 {
     public bool CanShowPreview => false;
@@ -25,14 +35,45 @@ internal sealed unsafe class WinFileImages(Dispatcher dispatcher, Func<WinShellW
     public Task<Bitmap?> GetIconAsync(string path, int pixels)
     {
         IFileImages.Check(path, pixels);
-        return GetItemIconAsync(path, pixels);
+        dispatcher.VerifyAccess();
+        return dispatcher.Complete(shell().Run(() => IconOf(path, pixels)));
     }
 
     public Task<Bitmap?> GetThumbnailAsync(string path, int pixels)
     {
         IFileImages.Check(path, pixels);
         dispatcher.VerifyAccess();
-        return dispatcher.Complete(shell().Run(() => File.Exists(path) ? ImageOf(path, pixels, Shell32.SIIGBF_THUMBNAILONLY) : null));
+        return dispatcher.Complete(shell().Run(() => File.Exists(path) && WinNamedPlaces.StaysLocal(path) ? ImageOf(path, pixels, Shell32.SIIGBF_THUMBNAILONLY) : null));
+    }
+
+    /// <summary>The icon of the file or folder at <paramref name="path"/>: its type's where its own may be on another computer.</summary>
+    private static Bitmap? IconOf(string path, int pixels)
+    {
+        if (!System.IO.Path.Exists(path)) return null;
+        if (WinNamedPlaces.StaysLocal(path)) return ImageOf(path, pixels, Shell32.SIIGBF_ICONONLY);
+        // The system's folder has the plain icon; a type's is that of a file of it that isn't there.
+        return Directory.Exists(path) ? ImageOf(Environment.SystemDirectory, pixels, Shell32.SIIGBF_ICONONLY) : TypeIcon(System.IO.Path.GetExtension(path), pixels);
+    }
+
+    /// <summary>
+    /// The icon of files of <paramref name="extension"/>, from an item made of a name alone (<c>SHSimpleIDListFromPath</c>,
+    /// which looks at no disk) for a file that isn't there, so there is nothing in it for the shell to follow.
+    /// </summary>
+    private static Bitmap? TypeIcon(string extension, int pixels)
+    {
+        var name = System.IO.Path.Combine(Environment.SystemDirectory, "cis-no-such-file" + extension);
+        var idList = Shell32.SHSimpleIDListFromPath(name);
+        if (idList is null) return null;
+        var iid = IShellItemImageFactory.IID;
+        IShellItemImageFactory* factory = null;
+        try
+        {
+            return Shell32.SHCreateItemFromIDList(idList, &iid, (void**)&factory) < 0 || factory is null ? null : ImageOf(ref factory, pixels, Shell32.SIIGBF_ICONONLY);
+        }
+        finally
+        {
+            Ole32.CoTaskMemFree(idList);
+        }
     }
 
     /// <summary>The icon of the shell's item named <paramref name="name"/>: a full path, or a place of the shell (<c>shell:AppsFolder\…</c>).</summary>
@@ -48,6 +89,12 @@ internal sealed unsafe class WinFileImages(Dispatcher dispatcher, Func<WinShellW
         var iid = IShellItemImageFactory.IID;
         IShellItemImageFactory* factory = null;
         if (FileDialogs.SHCreateItemFromParsingName(name, 0, &iid, (void**)&factory) < 0 || factory is null) return null;
+        return ImageOf(ref factory, pixels, flags);
+    }
+
+    /// <summary>What <paramref name="factory"/> draws, which is released.</summary>
+    private static Bitmap? ImageOf(ref IShellItemImageFactory* factory, int pixels, uint flags)
+    {
         nint bitmap = 0;
         try
         {

@@ -44,6 +44,17 @@ internal static unsafe partial class Shell32
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
     public static partial int SHParseDisplayName(string name, nint bindContext, void** idList, uint attributesAsked, uint* attributes);
 
+    /// <summary>
+    /// An ID list for a file of the full path <paramref name="path"/>, there or not, made without looking at the disk; the
+    /// caller frees it with <see cref="Ole32.CoTaskMemFree"/>. Null where it can't be made.
+    /// </summary>
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial void* SHSimpleIDListFromPath(string path);
+
+    /// <summary>The shell item of the full ID list <paramref name="idList"/>, as <paramref name="iid"/>.</summary>
+    [LibraryImport("shell32.dll")]
+    public static partial int SHCreateItemFromIDList(void* idList, Guid* iid, void** item);
+
     /// <summary>Tells the shell something changed that it shows: here, that file types' and schemes' associations did (<see cref="SHCNE_ASSOCCHANGED"/>).</summary>
     [LibraryImport("shell32.dll")]
     public static partial void SHChangeNotify(int eventId, uint flags, nint item1, nint item2);

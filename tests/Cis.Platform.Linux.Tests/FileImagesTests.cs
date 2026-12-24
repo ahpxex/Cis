@@ -106,6 +106,12 @@ public sealed class FileImagesTests : IDisposable
         // A name isn't a way out of the theme's folders.
         TempXdg.Write(entry, "[Desktop Entry]\nName=Notes\nIcon=../../../../../secret\n");
         Assert.Null(await IconOf(images, entry, 48));
+
+        // An installed app's icon may be a file by its full path; what a downloaded entry names isn't read.
+        var named = $"[Desktop Entry]\nName=Notes\nIcon={Path.Combine(_xdg.Root, "secret.png")}\n";
+        TempXdg.Write(entry, named);
+        Assert.Equal(30, Shade(await IconOf(images, entry, 48)));
+        Assert.Null(await IconOf(images, TempXdg.Write(Path.Combine(_xdg.Root, "Downloads", "notes.desktop"), named), 48));
     }
 
     [Fact]

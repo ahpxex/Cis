@@ -32,8 +32,15 @@ internal sealed class WinDefaultApps(Dispatcher dispatcher, Func<WinShellWorker>
         return dispatcher.Complete(shell().Run(() => FindForFile(path, 0)));
     }
 
+    /// <summary>
+    /// The app of the file or folder at <paramref name="path"/>, or of what it points at if it is a shortcut. The path the
+    /// app gave is looked at wherever it is; one a shortcut names (<paramref name="depth"/> above 0) only on this
+    /// computer's own drives (<see cref="WinNamedPlaces.IsLocal"/>), as the shortcut may be anyone's: elsewhere its name
+    /// alone tells the app, by its extension, and none where it has none (a folder, or a file no app opens).
+    /// </summary>
     private InstalledApp? FindForFile(string path, int depth)
     {
+        if (depth > 0 && !WinNamedPlaces.IsLocal(path)) return Path.GetExtension(path) is { Length: > 1 } named ? Find(named, 0) : null;
         if (Directory.Exists(path)) return Find("Folder", 0);
         if (!File.Exists(path)) return null;
         var extension = Path.GetExtension(path);

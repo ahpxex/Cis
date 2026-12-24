@@ -62,14 +62,14 @@ internal sealed class LinuxFileImages(Dispatcher dispatcher, XdgDirectories dirs
     internal Task<Bitmap?> GetEntryIconAsync(string entryPath, int pixels)
     {
         var name = theme();
-        return dispatcher.Complete(Task.Run(() => IconOfEntry(entryPath, pixels, name)));
+        return dispatcher.Complete(Task.Run(() => IconOfEntry(entryPath, pixels, name, installed: true)));
     }
 
     private Bitmap? IconOf(string path, int pixels, string? themeName)
     {
         if (Directory.Exists(path)) return Read(icons.Find(["folder", "inode-directory"], pixels, themeName), pixels);
         if (!File.Exists(path)) return null;
-        if (path.EndsWith(".desktop", StringComparison.Ordinal) && IconOfEntry(path, pixels, themeName) is { } own) return own;
+        if (path.EndsWith(".desktop", StringComparison.Ordinal) && IconOfEntry(path, pixels, themeName, IsInstalled(path)) is { } own) return own;
         return Read(icons.Find(IconNames(TypeOf(path)), pixels, themeName), pixels);
     }
 
@@ -116,11 +116,22 @@ internal sealed class LinuxFileImages(Dispatcher dispatcher, XdgDirectories dirs
         return null;
     }
 
-    private Bitmap? IconOfEntry(string entryPath, int pixels, string? themeName)
+    /// <summary>Whether the desktop entry at <paramref name="path"/> is in a folder apps are installed in.</summary>
+    private bool IsInstalled(string path)
+    {
+        var full = Path.GetFullPath(path);
+        return dirs.DataDirs.Prepend(dirs.DataHome).Any(dir => full.StartsWith(Path.Combine(dir, "applications") + "/", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The icon the entry at <paramref name="entryPath"/> gives: a theme's name, or a full path, which is read only for an
+    /// app that is <paramref name="installed"/>. A downloaded entry may be anyone's, and name a file on a network mount.
+    /// </summary>
+    private Bitmap? IconOfEntry(string entryPath, int pixels, string? themeName, bool installed)
     {
         if (LinuxDesktopEntry.ReadFile(entryPath).GetValueOrDefault("Icon") is not { Length: > 0 } icon) return null;
         // A full path, or a theme's name; entries that give the file's extension with the name are common.
-        if (Path.IsPathFullyQualified(icon)) return Read(icon, pixels);
+        if (icon.Contains('/', StringComparison.Ordinal)) return installed && Path.IsPathFullyQualified(icon) ? Read(icon, pixels) : null;
         return Read(icons.Find([icon, Path.GetFileNameWithoutExtension(icon)], pixels, themeName), pixels);
     }
 

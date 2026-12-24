@@ -9,8 +9,12 @@ namespace Cis.Platform;
 /// </summary>
 /// <remarks>
 /// Every picture fits in a square of the side asked for, in pixels (a size in points times the window's scale): an icon
-/// fills it (or is as large as the system has one), a thumbnail keeps the proportions of what it shows. Nothing is kept: an app showing a list keeps those it
-/// shows.
+/// fills it (or is as large as the system has one), a thumbnail keeps the proportions of what it shows. Nothing is kept:
+/// an app showing a list keeps those it shows.
+/// <para>
+/// Files may be anyone's, and showing one asks nothing of another computer that the file names (a shortcut whose icon is
+/// on a share): it is shown by its type's icon then. A path the app gives is looked at wherever it is.
+/// </para>
 /// </remarks>
 public interface IFileImages
 {
