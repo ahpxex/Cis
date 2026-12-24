@@ -57,6 +57,7 @@ public sealed partial class WinPlatform : IPlatform
     private bool _launchAtLoginChecked;
     private WinSpellChecker? _spellChecker;
     private WinPermissions? _permissions;
+    private WinLocation? _location;
     private WinUserAuthentication? _userAuthentication;
     private bool _spellCheckerChecked;
     private Dispatcher? _dispatcher;
@@ -760,7 +761,10 @@ public sealed partial class WinPlatform : IPlatform
         }
     }
 
-    /// <summary>The camera and microphone switches of Settings' Privacy &amp; security (<see cref="WinPermissions"/>).</summary>
+    /// <summary>The Windows Runtime's geolocator (<see cref="WinLocation"/>).</summary>
+    public ILocationService? Location => _location ??= new WinLocation(Dispatcher);
+
+    /// <summary>The camera, microphone and location switches of Settings' Privacy &amp; security (<see cref="WinPermissions"/>).</summary>
     public IPermissions? Permissions => _permissions ??= new WinPermissions(this);
 
     /// <summary>
