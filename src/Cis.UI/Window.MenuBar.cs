@@ -248,6 +248,6 @@ public partial class Window
         // The largest first, so the least is never above it.
         _ = _view!.TrySetMaxSize(WithChrome(_maxSize));
         _ = _view.TrySetMinSize(WithChrome(_minSize));
-        if (InitialPlacement is null) _ = _view.TryResize(WithChrome(InitialSize));
+        if (!_opensAtKeptSize) _ = _view.TryResize(WithChrome(InitialSize));
     }
 }

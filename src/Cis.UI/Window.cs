@@ -675,6 +675,7 @@ public partial class Window : IViewHandler
     void IViewHandler.OnPlacementChanged(in WindowPlacement placement)
     {
         _placement.Value = placement;
+        RememberPlacement(placement);
         // Maximize turns to restore, and back.
         _chrome?.Buttons?.Update();
     }
@@ -798,12 +799,13 @@ public partial class Window : IViewHandler
         _frameRequested = true;
         // The sizes asked are the content's: the menu bar's row, where the window has one, is added.
         _menuBarBand = CurrentMenuBarBand();
+        FindOpeningPlacement(application);
         _view = platform.CreateView(new ViewOptions
         {
             Title = Title,
             Size = WithChrome(InitialSize),
             MinSize = WithChrome(_minSize),
-            Placement = _opensFullScreen && InitialPlacement is { } kept ? kept with { IsFullScreen = true } : InitialPlacement,
+            Placement = _opening,
             TitleBar = TitleBar,
             Appearance = SystemPartsAppearance,
             MaxSize = WithChrome(_maxSize),
@@ -831,7 +833,7 @@ public partial class Window : IViewHandler
         }
         // Before full screen, which has no title bar to make room for, but keeps the size to come back to.
         MakeRoomForTitleBar();
-        if (_opensFullScreen && InitialPlacement is null) _ = _view.TrySetFullScreen(true);
+        if (_opensFullScreen && _opening is null) _ = _view.TrySetFullScreen(true);
         _safeArea.Value = _metrics.SafeArea;
         _scale.Value = LayoutScale;
         // The contrast first, so the theme the appearance picks is made for it.
@@ -848,7 +850,7 @@ public partial class Window : IViewHandler
             foreach (var start in waiting) start(_dispatcher);
         }
         // A placement kept is the user's size, not to be fitted again.
-        if (SizeToContent != SizeToContent.None && InitialPlacement is null && _content is { } content) FitToContent(content);
+        if (SizeToContent != SizeToContent.None && !_opensAtKeptSize && _content is { } content) FitToContent(content);
         _content?.InvalidateMeasure();
     }
 
@@ -1294,6 +1296,7 @@ public partial class Window : IViewHandler
             var layoutStart = 0L;
             if ((!HasSurfaces || ShouldPrepare(null, timing)) && !Prepare(timing, null, watcher is not null, out layoutStart)) return null;
             _phase = FramePhase.Composition;
+            _hasDrawn = true;
             if (watcher is null) return Compose(target);
             var composeStart = System.Diagnostics.Stopwatch.GetTimestamp();
             if (layoutStart == 0) layoutStart = composeStart;

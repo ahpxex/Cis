@@ -30,6 +30,7 @@ public static class DesktopApp
         var app = application;
         var development = DevelopmentApplication.For(application, options, Environment.GetEnvironmentVariable, AppContext.GetData, backend.ActivateProcess);
         if (development is not null) application = development;
+        (app as Application)?.WindowPlacements.KeepIn(Path.Combine(backend.StateFolder(backend.Identity.Name), "window-placements.json"));
         SingleInstanceApplication? single = null;
         CrashReportingApplication? crashes = null;
         try

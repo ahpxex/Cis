@@ -56,6 +56,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     private ViewMetrics _metrics;
     // The size the window keeps when the compositor leaves it to the window (a configure of 0), in logical units.
     private Size _size;
+    // The size it has, or last had, floating: neither maximized nor in full screen.
+    private Size _floatingSize;
     private readonly List<Size> _ownSizes = [];
     private int _scale120;
     private int _bufferScale = 1;
@@ -114,6 +116,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _hasEdge = _clientSide && Kind != WindowKind.Popup && !options.Borderless && !_transparent && WindowShadow.IsAvailable(_wayland);
         _movesFromAnywhere = (options.TitleBar == TitleBarStyle.None || options.Borderless) && options.Kind != WindowKind.Popup;
         _size = KeepToLimits(options.Placement?.Bounds.Size ?? options.Size);
+        _floatingSize = _size;
         _metrics = new ViewMetrics(_size, 1, SafeArea, default);
 
         _surface = WlCompositor.CreateSurface(_wayland.Compositor);
@@ -272,6 +275,12 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
             var offered = new Size(_pendingWidth, _pendingHeight);
             if (!AnswersOwnSize(offered)) _size = Offered(offered);
         }
+        else if (!_maximized && !_fullScreen)
+        {
+            // Left to the window: what it had before it was maximized or in full screen.
+            _size = _floatingSize;
+        }
+        if (!_maximized && !_fullScreen) _floatingSize = _size;
         var changed = UpdateMetrics() || EdgeChanges(activated);
         if (activated != _activated)
         {
@@ -616,7 +625,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     }
 
     public WindowPlacement? Placement =>
-        _mapped && _configured ? new WindowPlacement(new Rect(Point.Zero, _size), _fullScreen, _maximized) : null;
+        _mapped && _configured ? new WindowPlacement(new Rect(Point.Zero, _floatingSize), _fullScreen, _maximized) : null;
 
     private WindowPlacement? _toldPlacement;
 
@@ -639,7 +648,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         // A popup window takes the size the compositor places it at.
         if (_fullScreen || _maximized || Kind == WindowKind.Popup) return false;
         var kept = KeepToLimits(size);
-        _size = new Size(MathF.Round(kept.Width), MathF.Round(kept.Height));
+        _size = _floatingSize = new Size(MathF.Round(kept.Width), MathF.Round(kept.Height));
         // Remembered while answers may come (a few: a compositor that doesn't answer leaves only the latest ones).
         _ownSizes.Add(_size);
         if (_ownSizes.Count > 4) _ownSizes.RemoveAt(0);

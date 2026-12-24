@@ -38,6 +38,7 @@ public partial class Application : IApplication
         Notifications = new NotificationCenter(this);
         Permissions = new PermissionCenter(this);
         ScreenCapture = new ScreenCaptureCenter(this);
+        WindowPlacements = new WindowPlacements(this);
     }
 
     /// <param name="createMainWindow">
@@ -52,6 +53,7 @@ public partial class Application : IApplication
         Notifications = new NotificationCenter(this);
         Permissions = new PermissionCenter(this);
         ScreenCapture = new ScreenCaptureCenter(this);
+        WindowPlacements = new WindowPlacements(this);
     }
 
     /// <summary>The running platform.</summary>
@@ -302,6 +304,9 @@ public partial class Application : IApplication
     /// <summary>What a development tool listening to the app is told (see <see cref="IAppWatcher"/>); null while none listens.</summary>
     internal IAppWatcher? Watcher { get; set; }
 
+    /// <summary>Where the app's named windows were last (<see cref="Window.PlacementName"/>), and the file that is kept in.</summary>
+    public WindowPlacements WindowPlacements { get; }
+
     internal void OnWindowOpened(Window window)
     {
         _windows.Add(window);
@@ -311,6 +316,7 @@ public partial class Application : IApplication
     internal void OnWindowClosed(Window window)
     {
         _windows.Remove(window);
+        if (window.PlacementName is not null) WindowPlacements.Flush();
         Watcher?.OnWindowsChanged();
     }
 
@@ -419,6 +425,7 @@ public partial class Application : IApplication
         {
             // After the app's own: what it saved as it ended goes with the version it saved it with.
             _updates?.OnExiting();
+            WindowPlacements.Close();
             DetachShell();
             ReleaseSleepPreventions();
             ReleaseGlobalShortcuts();

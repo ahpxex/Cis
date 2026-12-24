@@ -32,7 +32,20 @@ public sealed partial class LinuxPlatform
     }
 
     /// <summary>As the other overload, in <paramref name="dirs"/>' state folder.</summary>
-    internal static string LogsFolder(string appName, XdgDirectories dirs) => Path.Combine(dirs.StateHome, FolderName(appName), "logs");
+    internal static string LogsFolder(string appName, XdgDirectories dirs) => Path.Combine(StateFolder(appName, dirs), "logs");
+
+    /// <summary>
+    /// Where the app named <paramref name="appName"/> keeps what it remembers between runs that isn't the user's data (where
+    /// its windows were): <c>$XDG_STATE_HOME/&lt;name&gt;</c>.
+    /// </summary>
+    public static string StateFolder(string appName)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(appName);
+        return StateFolder(appName, XdgDirectories.Current);
+    }
+
+    /// <summary>As the other overload, in <paramref name="dirs"/>' state folder.</summary>
+    internal static string StateFolder(string appName, XdgDirectories dirs) => Path.Combine(dirs.StateHome, FolderName(appName));
 
     /// <summary><paramref name="appName"/> as one folder's name: '/' (which would make it a path) and the NUL byte are '-'.</summary>
     internal static string FolderName(string appName)
