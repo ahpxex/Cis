@@ -6,7 +6,8 @@ namespace Cis.Platform.MacOS;
 /// <summary>
 /// The media (<see cref="IMedia"/>) through AVFoundation: <c>AVPlayer</c> plays (<see cref="MacMediaPlayer"/>), an
 /// <c>AVCaptureSession</c> shows a camera (<see cref="MacCameraSession"/>), <c>AVAudioRecorder</c> records the
-/// microphone (<see cref="MacAudioRecorder"/>).
+/// microphone (<see cref="MacAudioRecorder"/>), <c>AVAssetWriter</c> writes videos (<see cref="MacVideoWriter"/>); streams
+/// of samples are CoreAudio's (<see cref="MacAudioOutput"/>, <see cref="MacAudioInput"/>).
 /// </summary>
 /// <remarks>
 /// The camera's and microphone's permissions are read from the system (<see cref="MacPermissions.Read"/>) before
@@ -71,6 +72,57 @@ internal sealed class MacMedia(MacPlatform platform) : IMedia
         platform.Dispatcher.VerifyAccess();
         return new MacAudioRecorder(platform, permission => ReadPermission(permission));
     }
+
+    private readonly MacAudioDevices _devices = new(platform);
+
+    /// <inheritdoc/>
+    public IReadOnlyList<AudioOutputDevice> AudioOutputs => MacAudioDevices.Outputs;
+
+    /// <inheritdoc/>
+    public event Action? AudioOutputsChanged
+    {
+        add
+        {
+            _devices.Watch();
+            _devices.Changed += value;
+        }
+        remove => _devices.Changed -= value;
+    }
+
+    /// <inheritdoc/>
+    public IAudioOutput OpenAudioOutput(AudioFormat format, AudioFill fill, AudioOutputDevice? device = null)
+    {
+        ArgumentNullException.ThrowIfNull(fill);
+        platform.Dispatcher.VerifyAccess();
+        var outputs = AudioOutputs;
+        if (outputs.Count == 0) throw new InvalidOperationException("There is nothing to play sound on.");
+        if (device is not null && outputs.All(output => output.Id != device.Id)) throw new InvalidOperationException($"“{device.Name}” isn't connected.");
+        return new MacAudioOutput(platform, _devices, format, fill, device);
+    }
+
+    /// <inheritdoc/>
+    public IAudioInput OpenMicrophone(AudioFormat format, AudioHeard heard)
+    {
+        ArgumentNullException.ThrowIfNull(heard);
+        platform.Dispatcher.VerifyAccess();
+        // Before the microphone is touched: opening it is what makes the system ask.
+        Authorize(ReadPermission(PermissionKind.Microphone), PermissionKind.Microphone);
+        if (!MacAudioDevices.HasMicrophone) throw new InvalidOperationException("There is no microphone.");
+        return new MacAudioInput(platform, _devices, format, heard);
+    }
+
+    /// <inheritdoc/>
+    public IVideoWriter CreateVideoWriter(string path, VideoWriterOptions options)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        ArgumentNullException.ThrowIfNull(options);
+        if (!System.IO.Path.IsPathFullyQualified(path)) throw new ArgumentException("A video goes to a full path.", nameof(path));
+        options.Validate();
+        return new MacVideoWriter(path, options);
+    }
+
+    /// <summary>The run ends: the system tells of no more devices.</summary>
+    internal void TakeDown() => _devices.Stop();
 
     /// <summary>
     /// What an <c>NSError</c> says went wrong, for the app to show: its description and, when it has one that adds to it,

@@ -144,6 +144,19 @@ internal sealed unsafe class MacMediaPlayer : IMediaPlayer
     }
 
     /// <inheritdoc/>
+    public AudioOutputDevice? AudioOutput
+    {
+        get;
+        set
+        {
+            CheckUsable();
+            field = value;
+            using var pool = AutoreleasePool.Push();
+            Msg.SendVoid(_player, Sel.Get("setAudioOutputDeviceUniqueID:"), value is null ? 0 : NSString.Create(value.Id));
+        }
+    }
+
+    /// <inheritdoc/>
     /// <remarks>The player takes no action at the item's end then (<c>AVPlayerActionAtItemEndNone</c>) and seeks back to its start.</remarks>
     public bool IsLooping
     {
