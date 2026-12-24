@@ -11,7 +11,7 @@ namespace Cis.Graphics;
 /// copies by <see cref="TextureKey"/>, made for its <see cref="Id"/>. A frame of a stream rented from a
 /// <see cref="BitmapPool"/> is immutable for as long as it is valid: see there.
 /// </remarks>
-public sealed class Bitmap
+public sealed class Bitmap : DrawableImage
 {
     private static int s_nextId;
     private readonly byte[] _pixels;
@@ -60,6 +60,8 @@ public sealed class Bitmap
     public int Width { get; }
     public int Height { get; }
     public int Stride => Width * 4;
+
+    public override Size NaturalSize => new(Width, Height);
 
     /// <summary>Premultiplied RGBA8 pixels, row-major with <see cref="Stride"/> bytes per row.</summary>
     /// <exception cref="InvalidOperationException">A frame of a <see cref="BitmapPool"/> whose pixels are another frame's now.</exception>
