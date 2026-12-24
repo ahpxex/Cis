@@ -37,6 +37,11 @@ public enum ImageFormat
 /// moves, an <see cref="SvgImage"/> for one made of shapes.
 /// </para>
 /// <para>
+/// A photo that says how it was held (the Exif orientation of a JPEG or a PNG) is turned upright, as browsers do it, and
+/// its size is that of the turned picture, from every method here. <c>applyOrientation: false</c> gives the picture as it
+/// is stored. No other format's is read: Chromium turns no WebP.
+/// </para>
+/// <para>
 /// Data is untrusted, as each decoder takes it (<see cref="PngDecoder"/>, <see cref="JpegDecoder"/>,
 /// <see cref="GifDecoder"/>, <see cref="WebPDecoder"/>, <see cref="BmpDecoder"/>, <see cref="IcoDecoder"/>,
 /// <see cref="SvgImage"/>): anything that can't be decoded, including a format not read here, fails with
@@ -66,10 +71,11 @@ public static class ImageDecoder
     /// Decodes an image to pixels, the first frame of an animated one, throwing <see cref="InvalidDataException"/> if it
     /// is in no format read here, malformed, unsupported or larger than <paramref name="maxPixels"/>.
     /// </summary>
-    public static Bitmap Decode(ReadOnlySpan<byte> data, int maxPixels = DefaultMaxPixels) => Detect(data) switch
+    /// <param name="applyOrientation">Whether to turn a picture as its Exif orientation says; false for the pixels as they are stored.</param>
+    public static Bitmap Decode(ReadOnlySpan<byte> data, int maxPixels = DefaultMaxPixels, bool applyOrientation = true) => Detect(data) switch
     {
-        ImageFormat.Png => PngDecoder.Decode(data, maxPixels),
-        ImageFormat.Jpeg => JpegDecoder.Decode(data, maxPixels),
+        ImageFormat.Png => PngDecoder.Decode(data, maxPixels, applyOrientation),
+        ImageFormat.Jpeg => JpegDecoder.Decode(data, maxPixels, applyOrientation),
         ImageFormat.Gif => GifDecoder.Decode(data, maxPixels),
         ImageFormat.WebP => WebPDecoder.Decode(data, maxPixels),
         ImageFormat.Bmp => BmpDecoder.Decode(data, maxPixels),
@@ -94,15 +100,17 @@ public static class ImageDecoder
     /// <see cref="SvgImage"/> if it is made of shapes, else a <see cref="Bitmap"/>. Throws as <see cref="Decode"/> does;
     /// <paramref name="maxPixels"/> is the limit on one frame, and an SVG has none, as it has no pixels.
     /// </summary>
-    public static DrawableImage DecodeImage(ReadOnlySpan<byte> data, int maxPixels = DefaultMaxPixels) =>
-        Detect(data) == ImageFormat.Svg ? SvgImage.Decode(data) : AnimatedBitmap.Open(data, maxPixels) ?? (DrawableImage)Decode(data, maxPixels);
+    /// <param name="applyOrientation">Whether to turn a picture as its Exif orientation says; false for the pixels as they are stored.</param>
+    public static DrawableImage DecodeImage(ReadOnlySpan<byte> data, int maxPixels = DefaultMaxPixels, bool applyOrientation = true) =>
+        Detect(data) == ImageFormat.Svg ? SvgImage.Decode(data) : AnimatedBitmap.Open(data, maxPixels, applyOrientation) ?? (DrawableImage)Decode(data, maxPixels, applyOrientation);
 
     /// <summary>Decodes an image to pixels; false if it is in no format read here, malformed, unsupported or larger than <paramref name="maxPixels"/>.</summary>
-    public static bool TryDecode(ReadOnlySpan<byte> data, [NotNullWhen(true)] out Bitmap? bitmap, int maxPixels = DefaultMaxPixels)
+    /// <param name="applyOrientation">Whether to turn a picture as its Exif orientation says; false for the pixels as they are stored.</param>
+    public static bool TryDecode(ReadOnlySpan<byte> data, [NotNullWhen(true)] out Bitmap? bitmap, int maxPixels = DefaultMaxPixels, bool applyOrientation = true)
     {
         try
         {
-            bitmap = Decode(data, maxPixels);
+            bitmap = Decode(data, maxPixels, applyOrientation);
             return true;
         }
         catch (InvalidDataException)
@@ -113,11 +121,12 @@ public static class ImageDecoder
     }
 
     /// <summary>Decodes an image as <see cref="DecodeImage"/> does; false where that throws.</summary>
-    public static bool TryDecodeImage(ReadOnlySpan<byte> data, [NotNullWhen(true)] out DrawableImage? image, int maxPixels = DefaultMaxPixels)
+    /// <param name="applyOrientation">Whether to turn a picture as its Exif orientation says; false for the pixels as they are stored.</param>
+    public static bool TryDecodeImage(ReadOnlySpan<byte> data, [NotNullWhen(true)] out DrawableImage? image, int maxPixels = DefaultMaxPixels, bool applyOrientation = true)
     {
         try
         {
-            image = DecodeImage(data, maxPixels);
+            image = DecodeImage(data, maxPixels, applyOrientation);
             return true;
         }
         catch (InvalidDataException)
@@ -132,14 +141,15 @@ public static class ImageDecoder
     /// from <paramref name="data"/> (for a JPEG the header may come after other segments, so give more than the start;
     /// an icon's largest picture may be anywhere in it).
     /// </summary>
-    public static bool TryReadSize(ReadOnlySpan<byte> data, out int width, out int height)
+    /// <param name="applyOrientation">Whether to turn a picture as its Exif orientation says; false for the pixels as they are stored.</param>
+    public static bool TryReadSize(ReadOnlySpan<byte> data, out int width, out int height, bool applyOrientation = true)
     {
         switch (Detect(data))
         {
             case ImageFormat.Png:
-                return PngDecoder.TryReadSize(data, out width, out height);
+                return PngDecoder.TryReadSize(data, out width, out height, applyOrientation);
             case ImageFormat.Jpeg:
-                return JpegDecoder.TryReadSize(data, out width, out height);
+                return JpegDecoder.TryReadSize(data, out width, out height, applyOrientation);
             case ImageFormat.Gif:
                 return GifDecoder.TryReadSize(data, out width, out height);
             case ImageFormat.WebP:

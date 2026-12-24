@@ -50,6 +50,9 @@ internal sealed unsafe class WindowShadow : IDisposable
     private readonly List<ShmBuffer> _retired = [];
     private Key? _shown;
     private (int Width, int Height) _around;
+    // How opaque it is shown, and the objects that tell the compositor, one a piece, made when it first isn't opaque.
+    private float _opacity = 1;
+    private nint[]? _alphas;
 
     /// <summary>Makes the shadow of the window of <paramref name="surface"/>, not shown yet.</summary>
     public WindowShadow(WaylandConnection wayland, nint surface)
@@ -70,9 +73,10 @@ internal sealed unsafe class WindowShadow : IDisposable
     /// <summary>Whether the compositor has what a shadow is made of.</summary>
     public static bool IsAvailable(WaylandConnection wayland) => wayland.Subcompositor != 0 && wayland.Viewporter != 0;
 
-    /// <summary>Shows it around a window of <paramref name="width"/> by <paramref name="height"/> logical units with the window's next commit.</summary>
-    public void Show(int width, int height, float scale, Style style)
+    /// <summary>Shows it around a window of <paramref name="width"/> by <paramref name="height"/> logical units, as opaque as the window, with the window's next commit.</summary>
+    public void Show(int width, int height, float scale, Style style, float opacity)
     {
+        SetOpacity(opacity);
         var key = new Key(PictureSide(width), PictureSide(height), scale, style);
         if (_shown == key && _around == (width, height)) return;
         var picture = PictureOf(key);
@@ -98,6 +102,18 @@ internal sealed unsafe class WindowShadow : IDisposable
         }
         _shown = key;
         _around = (width, height);
+    }
+
+    private void SetOpacity(float opacity)
+    {
+        if (opacity == _opacity) return;
+        _opacity = opacity;
+        _alphas ??= Array.ConvertAll(_pieces, piece => WpAlphaModifierV1.GetSurface(_wayland.AlphaModifier, piece.Surface));
+        for (var i = 0; i < _pieces.Length; i++)
+        {
+            WpAlphaModifierSurfaceV1.SetMultiplier(_alphas[i], LinuxView.AlphaFactor(opacity));
+            WlSurface.Commit(_pieces[i].Surface);
+        }
     }
 
     /// <summary>Takes it away with the window's next commit.</summary>
@@ -185,6 +201,7 @@ internal sealed unsafe class WindowShadow : IDisposable
 
     public void Dispose()
     {
+        foreach (var alpha in _alphas ?? []) WpAlphaModifierSurfaceV1.Destroy(alpha);
         foreach (var piece in _pieces)
         {
             WpViewport.Destroy(piece.Viewport);

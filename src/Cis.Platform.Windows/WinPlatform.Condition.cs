@@ -72,7 +72,7 @@ public sealed partial class WinPlatform
         ArgumentException.ThrowIfNullOrEmpty(appName);
         var name = FolderName(appName);
         var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), name);
-        return new AppFolders(data, Path.Combine(data, "Cache"), LogsFolder(appName), Path.Combine(Path.GetTempPath(), name));
+        return new AppFolders(data, Path.Combine(data, "Cache"), data, LogsFolder(appName), Path.Combine(Path.GetTempPath(), name));
     }
 
     /// <inheritdoc/>

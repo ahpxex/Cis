@@ -479,7 +479,12 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     public bool TrySetFullScreen(bool fullScreen)
     {
         ThrowIfClosed();
-        if (_bounds is null || !HasStandardFrame) return false;
+        if (_bounds is null || !HasStandardFrame || IsKiosk) return false;
+        return ChangeFullScreen(fullScreen);
+    }
+
+    private bool ChangeFullScreen(bool fullScreen)
+    {
         _wantsFullScreen = fullScreen;
         if (!_transitionPosted && fullScreen != _fullScreen)
         {
@@ -499,14 +504,26 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         ApplyMetrics(_metrics with { Size = size, SafeArea = _platform.SafeAreaOf(TitleBar, _fullScreen) });
         if (!IsClosed) _handler.OnPlacementChanged(Placement!.Value);
         // Asked to go back meanwhile, as AppKit does after its transition.
-        if (!IsClosed && _wantsFullScreen != _fullScreen) TrySetFullScreen(_wantsFullScreen);
+        if (!IsClosed && _wantsFullScreen != _fullScreen) ChangeFullScreen(_wantsFullScreen);
     }
 
     /// <summary>
-    /// Resizes the view as the user does, by dragging a window's edge: to no less than <see cref="MinSize"/>. The
-    /// handler is told and a frame requested.
+    /// Resizes the view as the user does, by dragging a window's edge or corner: to no less than <see cref="MinSize"/>,
+    /// and at its ratio, if it keeps one (<see cref="TrySetAspectRatio"/>), the other side following the one that changed.
+    /// The handler is told and a frame requested.
     /// </summary>
-    public void Resize(Size size) => SetMetrics(_metrics with { Size = Size.Min(Size.Max(size, MinSize), Size.Max(MaxSize, MinSize)) });
+    public void Resize(Size size)
+    {
+        var now = _metrics.Size;
+        if (_aspectRatio is { } ratio && size != now)
+        {
+            size = ratio.Follow(size, dragsWidth: size.Width != now.Width, dragsHeight: size.Height != now.Height, MinSize, Size.Max(MaxSize, MinSize));
+        }
+        ResizeTo(size);
+    }
+
+    /// <summary>Resizes the view to <paramref name="size"/>, kept to its limits.</summary>
+    private void ResizeTo(Size size) => SetMetrics(_metrics with { Size = Size.Min(Size.Max(size, MinSize), Size.Max(MaxSize, MinSize)) });
 
     public ColorScheme ColorScheme { get; private set; }
 
@@ -604,7 +621,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     {
         ThrowIfClosed();
         if (!_platform.SupportsMultipleViews || _fullScreen || _transitionPosted || _minimized || IsPlacedBySystem) return false;
-        Resize(size);
+        ResizeTo(size);
         return true;
     }
 
@@ -619,7 +636,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         CheckMinSize(size, nameof(size));
         if (!_platform.SupportsMultipleViews) return false;
         MinSize = size;
-        Resize(_metrics.Size);
+        ResizeTo(_metrics.Size);
         return true;
     }
 
@@ -640,7 +657,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         if (!(size.Width >= 0 && size.Height >= 0)) throw new ArgumentOutOfRangeException(nameof(size), size, "A maximum size has sides that are numbers, none negative.");
         if (!_platform.SupportsMultipleViews) return false;
         MaxSize = size;
-        if (!_fullScreen && !_transitionPosted) Resize(_metrics.Size);
+        if (!_fullScreen && !_transitionPosted) ResizeTo(_metrics.Size);
         return true;
     }
 
@@ -807,12 +824,55 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     }
 
     /// <summary>The shape the mouse pointer was last given over the view (<see cref="SetCursor"/>).</summary>
-    public PointerCursor Cursor { get; private set; }
+    public PointerCursor Cursor { get; private set; } = PointerCursor.Arrow;
 
     public void SetCursor(PointerCursor cursor)
     {
         ThrowIfClosed();
         Cursor = cursor;
+    }
+
+    // The mouse's buttons as the last event sent left them, which a locked pointer's motion reports.
+    private PointerButtons _heldButtons;
+
+    /// <summary>How the view holds the pointer now (<see cref="TrySetPointerLock"/>).</summary>
+    public PointerLock PointerLock { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// In the ways the platform has (<see cref="HeadlessOptions.PointerLocks"/>). While it is locked, the test moves the mouse
+    /// with <see cref="SendPointerMotion"/>; a move sent as a pointer event throws, as no platform sends one.
+    /// </remarks>
+    public bool TrySetPointerLock(PointerLock mode)
+    {
+        ThrowIfClosed();
+        if (mode == PointerLock.None)
+        {
+            PointerLock = mode;
+            return true;
+        }
+        if (!IsFocused || IgnoresPointer || !_platform.Options.PointerLocks.Contains(mode)) return false;
+        PointerLock = mode;
+        return true;
+    }
+
+    /// <summary>Moves the mouse by <paramref name="delta"/> while the view has the pointer locked (<see cref="PointerLock.Locked"/>).</summary>
+    /// <exception cref="InvalidOperationException">The pointer isn't locked: send it moves (<see cref="SendPointer"/>).</exception>
+    public void SendPointerMotion(System.Numerics.Vector2 delta, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        if (PointerLock != PointerLock.Locked) throw new InvalidOperationException("The pointer isn't locked, so its moves are to places: send them with SendPointer.");
+        _handler.OnPointerMotion(new PointerMotion(delta, _heldButtons, modifiers, _platform.Time));
+    }
+
+    /// <summary>The system lets go of the pointer the view holds, as it does when the view loses the keyboard; nothing while it holds none.</summary>
+    public void EndPointerLock()
+    {
+        using var app = _platform.EnterAppCode();
+        if (IsClosed || PointerLock == PointerLock.None) return;
+        PointerLock = PointerLock.None;
+        _handler.OnPointerLockEnded();
     }
 
     /// <summary>
@@ -826,6 +886,11 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         ThrowIfClosed();
         ThrowIfDialogUp();
         ThrowIfPointerPasses();
+        if (PointerLock == PointerLock.Locked && e.Kind == PointerEventKind.Move && e.Type == PointerType.Mouse)
+        {
+            throw new InvalidOperationException("The view has the pointer locked, so it moves nowhere: send how far the mouse moved with SendPointerMotion.");
+        }
+        if (e.Type == PointerType.Mouse) _heldButtons = e.Kind == PointerEventKind.Cancel ? PointerButtons.None : e.Buttons;
         var press = e.Kind is PointerEventKind.Down or PointerEventKind.Up;
         if (press ? e.ClickCount < 1 : e.ClickCount != 0)
         {
@@ -1313,6 +1378,8 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         var focused = _windowFocused && !IsDialogUp && _platform.AlertRequest is null;
         if (focused == IsFocused) return;
         IsFocused = focused;
+        if (!focused) EndPointerLock();
+        if (IsClosed) return;
         _handler.OnFocusChanged(focused);
     }
 
@@ -1774,6 +1841,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         if (IsClosed) return;
         while (_owned.Count > 0) _owned[^1].Close();
         IsClosed = true;
+        PointerLock = PointerLock.None;
         Owner?._owned.Remove(this);
         // A dialog still up closes with the view, choosing nothing.
         _cancelDialog?.Invoke();

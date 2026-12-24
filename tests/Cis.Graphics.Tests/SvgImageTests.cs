@@ -281,13 +281,19 @@ public sealed class SvgImageTests
         svg.Draw(new DrawingContext(), new Rect(0, 0, 1e5f, 1e5f), 1);
     }
 
+    /// <summary>
+    /// What ends, however busy the machine: the limits stop these after five seconds each unoptimized, alone, and
+    /// without them they go on for hours.
+    /// </summary>
+    private static readonly TimeSpan s_end = TimeSpan.FromMinutes(2);
+
     [Fact]
     public void Pictures_that_paint_over_themselves_without_end_stop()
     {
         var clock = Stopwatch.StartNew();
         var svg = SvgImage.Parse(Svg("<g id='a'><g opacity='.99'><rect width='20' height='10' fill='red'/></g></g>" + string.Concat(Enumerable.Repeat("<use href='#a'/>", 40_000))));
         svg.Rasterize(1000, 1000);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"{clock.Elapsed}");
+        Assert.True(clock.Elapsed < s_end, $"{clock.Elapsed}");
     }
 
     [Fact]
@@ -296,7 +302,7 @@ public sealed class SvgImageTests
         var clock = Stopwatch.StartNew();
         var svg = SvgImage.Parse(Svg("<filter id='a'>" + string.Concat(Enumerable.Range(0, 5000).Select(i => $"<feGaussianBlur stdDeviation='{i % 90}' in='SourceGraphic' result='r{i}'/>")) + $"<feMerge>{string.Concat(Enumerable.Range(0, 5000).Select(i => $"<feMergeNode in='r{i}'/>"))}</feMerge></filter><g id='b'><rect width='20' height='10' fill='red' filter='url(#a)'/></g>" + string.Concat(Enumerable.Repeat("<use href='#b'/>", 10))));
         svg.Rasterize(1000, 1000);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"{clock.Elapsed}");
+        Assert.True(clock.Elapsed < s_end, $"{clock.Elapsed}");
     }
 
     /// <summary>What a pixel shows may come from where nothing is shown: outside the picture, or outside the part that is drawn.</summary>

@@ -14,6 +14,8 @@ public sealed class ImageHeadersTests
         // Metadata segments before the frame, and fill bytes before a marker.
         { "JPEG baseline", Jpeg(0xC0, 1024, 768, segments: [Segment(0xE0, 14), Segment(0xE1, 3000), [0xFF, 0xFF], Segment(0xDB, 65)]), 1024, 768 },
         { "JPEG progressive", Jpeg(0xC2, 33, 44, segments: [Segment(0xC4, 20)]), 33, 44 },
+        // A photo held on its side: the size is that of the picture upright.
+        { "JPEG with an orientation", Jpeg(0xC0, 1024, 768, segments: [[0xFF, 0xE1, 0, 34, .. "Exif\0\0MM\0*\0\0\0\u0008\0\u0001\u0001\u0012\0\u0003\0\0\0\u0001\0\u0006\0\0\0\0\0\0"u8]]), 768, 1024 },
         { "WebP extended", WebP("VP8X", [0x10, 0, 0, 0, .. U24(1999), .. U24(2999)]), 2000, 3000 },
         { "WebP lossy", WebP("VP8 ", [0x10, 0x02, 0x00, 0x9D, 0x01, 0x2A, .. U16(400 | (1 << 14)), .. U16(250)]), 400, 250 },
         { "WebP lossless", WebP("VP8L", [0x2F, .. U32(511 | (99 << 14))]), 512, 100 },

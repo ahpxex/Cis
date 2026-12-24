@@ -21,6 +21,7 @@ public sealed class SystemConditionTests
         var folders = MacPlatform.FoldersOf("Notes");
         Assert.Equal($"{home}/Library/Application Support/Notes", folders.Data);
         Assert.Equal($"{home}/Library/Caches/Notes", folders.Cache);
+        Assert.Equal(folders.Data, folders.State);
         Assert.Equal($"{home}/Library/Logs/Notes", folders.Logs);
         // The user's own temporary folder, which nobody else reads or writes, not /tmp.
         var temporary = System.IO.Path.GetDirectoryName(folders.Temporary)!;

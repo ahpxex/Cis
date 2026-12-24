@@ -202,7 +202,7 @@ public class SplitView : Element
     private void NotifyDividerChanged() => _divider.OnValueChanged();
 
     private void UpdateDividerCursor() =>
-        _divider.Cursor = _orientation == Orientation.Horizontal ? PointerCursor.ResizeLeftRight : PointerCursor.ResizeUpDown;
+        _divider.Cursor = _orientation == Orientation.Horizontal ? PointerCursor.ResizeColumn : PointerCursor.ResizeRow;
 
     /// <summary>
     /// The greatest the first pane's length can be in <paramref name="length"/>: room left for the second, but never

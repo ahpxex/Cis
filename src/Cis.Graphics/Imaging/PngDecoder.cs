@@ -16,6 +16,11 @@ namespace Cis.Graphics;
 /// ancillary chunks are skipped. Sixteen-bit samples are rounded to eight bits.
 /// </para>
 /// <para>
+/// A picture whose Exif data (<c>eXIf</c>) gives an orientation is turned as it says, like a JPEG's
+/// (<see cref="JpegDecoder"/>), if the chunk comes before the image data and passes its CRC check: what Chromium does.
+/// Malformed Exif data never fails the picture. Pass <c>applyOrientation: false</c> for the picture as stored.
+/// </para>
+/// <para>
 /// Data is untrusted. The image's size is checked against a limit before anything is allocated, image data is
 /// inflated one row at a time into buffers sized from the header (a small file cannot inflate past them), critical
 /// chunks are checked against their CRCs, and anything the specification calls an error fails the whole image
@@ -30,18 +35,19 @@ public static partial class PngDecoder
 
     private static ReadOnlySpan<byte> Signature => [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
-    private const uint Ihdr = 0x49484452, Plte = 0x504C5445, Idat = 0x49444154, Iend = 0x49454E44, Trns = 0x74524E53;
+    private const uint Ihdr = 0x49484452, Plte = 0x504C5445, Idat = 0x49444154, Iend = 0x49454E44, Trns = 0x74524E53, Exif = 0x65584966;
 
     /// <summary>The seven Adam7 passes: first column, first row, column step, row step.</summary>
     private static ReadOnlySpan<byte> Adam7 => [0, 0, 8, 8, 4, 0, 8, 8, 0, 4, 4, 8, 2, 0, 4, 4, 0, 2, 2, 4, 1, 0, 2, 2, 0, 1, 1, 2];
 
     /// <summary>Decodes a PNG image, throwing <see cref="InvalidDataException"/> if it is malformed or larger than <paramref name="maxPixels"/>.</summary>
-    public static Bitmap Decode(ReadOnlySpan<byte> png, int maxPixels = DefaultMaxPixels)
+    /// <param name="applyOrientation">Whether to turn the picture as its Exif orientation says; false for the pixels as they are stored.</param>
+    public static Bitmap Decode(ReadOnlySpan<byte> png, int maxPixels = DefaultMaxPixels, bool applyOrientation = true)
     {
         var header = ReadChunks(png, maxPixels, out var compressed, out var compressedLength);
         try
         {
-            return Inflate(header, compressed, compressedLength);
+            return Inflate(header, compressed, compressedLength, applyOrientation);
         }
         finally
         {
@@ -50,11 +56,12 @@ public static partial class PngDecoder
     }
 
     /// <summary>Decodes a PNG image; false if it is malformed or larger than <paramref name="maxPixels"/>.</summary>
-    public static bool TryDecode(ReadOnlySpan<byte> png, [NotNullWhen(true)] out Bitmap? bitmap, int maxPixels = DefaultMaxPixels)
+    /// <param name="applyOrientation">Whether to turn the picture as its Exif orientation says; false for the pixels as they are stored.</param>
+    public static bool TryDecode(ReadOnlySpan<byte> png, [NotNullWhen(true)] out Bitmap? bitmap, int maxPixels = DefaultMaxPixels, bool applyOrientation = true)
     {
         try
         {
-            bitmap = Decode(png, maxPixels);
+            bitmap = Decode(png, maxPixels, applyOrientation);
             return true;
         }
         catch (InvalidDataException)
@@ -65,7 +72,12 @@ public static partial class PngDecoder
     }
 
     /// <summary>Reads the size from a PNG's header without decoding it; false if the data does not start like a PNG.</summary>
-    public static bool TryReadSize(ReadOnlySpan<byte> png, out int width, out int height)
+    /// <param name="applyOrientation">
+    /// Whether the size is the turned picture's, as <see cref="Decode"/> gives it by default. The size itself is in the
+    /// first 24 bytes; the orientation, if there is one, in a chunk before the image data, and counts if that is in the
+    /// data given.
+    /// </param>
+    public static bool TryReadSize(ReadOnlySpan<byte> png, out int width, out int height, bool applyOrientation = true)
     {
         width = height = 0;
         if (png.Length < 24 || !png[..8].SequenceEqual(Signature)) return false;
@@ -74,8 +86,27 @@ public static partial class PngDecoder
         var h = BinaryPrimitives.ReadUInt32BigEndian(png[20..]);
         if (w is 0 or > int.MaxValue || h is 0 or > int.MaxValue) return false;
         (width, height) = ((int)w, (int)h);
+        if (applyOrientation) (width, height) = ExifOrientation.Turn(width, height, FindOrientation(png));
         return true;
     }
+
+    /// <summary>The orientation of the first good <c>eXIf</c> before the image data, walking the chunks as far as the data has them whole.</summary>
+    private static int FindOrientation(ReadOnlySpan<byte> png)
+    {
+        for (var position = 8; png.Length - position >= 12;)
+        {
+            var length = BinaryPrimitives.ReadUInt32BigEndian(png[position..]);
+            var type = BinaryPrimitives.ReadUInt32BigEndian(png[(position + 4)..]);
+            if (type is Idat or Iend || length > (uint)(png.Length - position - 12)) break;
+            if (type == Exif && HasCrc(png, position, (int)length)) return ExifOrientation.Read(png.Slice(position + 8, (int)length));
+            position += 12 + (int)length;
+        }
+        return ExifOrientation.Stored;
+    }
+
+    /// <summary>Whether the chunk at <paramref name="position"/>, whose data is <paramref name="length"/> bytes and all there, passes its CRC check.</summary>
+    private static bool HasCrc(ReadOnlySpan<byte> png, int position, int length) =>
+        Crc(png.Slice(position + 4, length + 4)) == BinaryPrimitives.ReadUInt32BigEndian(png[(position + 8 + length)..]);
 
     /// <summary>What the chunks before the image data say about decoding it.</summary>
     private sealed class Header
@@ -85,6 +116,9 @@ public static partial class PngDecoder
         public int BitDepth;
         public int ColorType;
         public bool Interlaced;
+
+        /// <summary>What the first <c>eXIf</c> before the image data says (<see cref="ExifOrientation"/>).</summary>
+        public int Orientation = ExifOrientation.Stored;
 
         /// <summary>The header of a frame of this image: the same but for the size.</summary>
         public Header ForFrames() => (Header)MemberwiseClone();
@@ -113,6 +147,7 @@ public static partial class PngDecoder
         var position = 8;
         var sawPalette = false;
         var sawTransparency = false;
+        var sawExif = false;
         var idatStart = -1;
         var idatEnded = false;
         var idatTotal = 0L;
@@ -125,10 +160,8 @@ public static partial class PngDecoder
             if (length > (uint)(png.Length - position - 12)) Fail("A PNG chunk runs past the end of the data.");
             var data = png.Slice(position + 8, (int)length);
             var critical = (type & 0x20000000) == 0;
-            if (critical && Crc(png.Slice(position + 4, (int)length + 4)) != BinaryPrimitives.ReadUInt32BigEndian(png[(position + 8 + (int)length)..]))
-            {
-                Fail("A critical PNG chunk fails its CRC check.");
-            }
+            if (critical && !HasCrc(png, position, (int)length)) Fail("A critical PNG chunk fails its CRC check.");
+            var chunk = position;
             var dataOffset = position + 8;
             position += 12 + (int)length;
 
@@ -158,6 +191,10 @@ public static partial class PngDecoder
                     if (idatStart < 0) idatStart = dataOffset;
                     idatRanges.Add((dataOffset, (int)length));
                     idatTotal += length;
+                    break;
+                case Exif when !sawExif && idatStart < 0 && HasCrc(png, chunk, (int)length):
+                    sawExif = true;
+                    header!.Orientation = ExifOrientation.Read(data);
                     break;
                 case Iend:
                     if (idatStart < 0) Fail("The PNG has no image data.");
@@ -245,7 +282,7 @@ public static partial class PngDecoder
         }
     }
 
-    private static Bitmap Inflate(Header header, byte[] compressed, int compressedLength)
+    private static Bitmap Inflate(Header header, byte[] compressed, int compressedLength, bool applyOrientation)
     {
         var pixels = new byte[(long)header.Width * header.Height * 4];
         var rowLength = RowLength(header);
@@ -262,7 +299,7 @@ public static partial class PngDecoder
             ArrayPool<byte>.Shared.Return(current);
             ArrayPool<byte>.Shared.Return(previous);
         }
-        return Bitmap.Adopt(header.Width, header.Height, pixels);
+        return ExifOrientation.Turn(pixels, header.Width, header.Height, applyOrientation ? header.Orientation : ExifOrientation.Stored);
     }
 
     /// <summary>The runtime's inflater, for a still image.</summary>

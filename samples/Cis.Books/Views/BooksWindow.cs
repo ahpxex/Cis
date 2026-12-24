@@ -18,7 +18,8 @@ public static class BooksWindow
 
     public static Window Create(AppState state, Size? size = null) =>
         // The app's own theme, following the system's appearance and contrast as the window's default would.
-        Window("Books", theme: (scheme, contrast) => Palette.App(scheme, contrast), size: size ?? DefaultSize, minSize: MinSize, titleBar: TitleBarStyle.Overlay, extendsIntoSafeArea: true,
+        Window("Books", theme: (scheme, contrast) => Palette.App(scheme, contrast), size: size ?? DefaultSize, minSize: MinSize,
+            titleBar: TitleBarStyle.Overlay, extendsIntoSafeArea: true, placementName: "books",
             onClosed: state.Close, content: () => Content(state));
 
     private static void Content(AppState state)

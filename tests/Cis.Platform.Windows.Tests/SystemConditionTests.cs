@@ -10,6 +10,7 @@ public sealed class SystemConditionTests
         var folders = WinPlatform.FoldersOf("Notes");
         Assert.Equal(System.IO.Path.Combine(local, "Notes"), folders.Data);
         Assert.Equal(System.IO.Path.Combine(local, "Notes", "Cache"), folders.Cache);
+        Assert.Equal(folders.Data, folders.State);
         Assert.StartsWith(folders.Data, folders.Logs, StringComparison.Ordinal);
         Assert.Equal(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Notes"), folders.Temporary);
         // A name is one folder, never a way out of it.

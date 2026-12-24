@@ -99,8 +99,10 @@ public static class Catalog
         new(GalleryPage.AskFirst, "Overlays", "Ask first", "A question in place of the button that asked it, for a step that needs a second thought.",
             ["AskFirst", "Confirm"]),
         new(GalleryPage.Windows, "Overlays", "Windows", "This window as a document's, windows of other shapes (panels, borderless, see-through, tabs), a file as the system shows it, the app as a whole, and the computer.",
-            ["Window", "Panel", "Utility", "Borderless", "Transparent", "Backdrop", "Tabs", "Beep", "File icon", "Thumbnail", "Quick Look", "Default app", "Idle time", "Printers", "Location", "UseLocation", "Restart"]),
+            ["Window", "Panel", "Utility", "Borderless", "Transparent", "Backdrop", "Tabs", "Beep", "Opacity", "Kiosk", "File icon", "Thumbnail", "Quick Look", "Default app", "Idle time", "Printers", "Location", "UseLocation", "Restart"]),
         new(GalleryPage.Drawing, "Drawing", "Drawing", "What the app draws itself, with the same drawing the controls use.", ["Paint", "Clock"]),
+        new(GalleryPage.Cursor, "Drawing", "Pointer", "What the mouse pointer looks like over an element, and the pointer held while a drag goes on.",
+            ["PointerCursor", "Cursor", "LockPointer", "ConfinePointer", "Mouse"]),
         new(GalleryPage.Animation, "Drawing", "Animation", "Values that move to where their target goes, eased or on a spring, and views that fade into each other.",
             ["Animate", "Easing", "Spring", "Transition"]),
         new(GalleryPage.DocumentReader, "Drawing", "Document reader", "A document laid out by Cis, read a page at a time or as one scrolling column.",
@@ -293,6 +295,9 @@ public static class Catalog
                 break;
             case GalleryPage.Windows:
                 WindowsPage.Build();
+                break;
+            case GalleryPage.Cursor:
+                PointerPage.Build();
                 break;
             case GalleryPage.Drawing:
                 DrawingPage.Build(state.Animating);

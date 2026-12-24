@@ -21,6 +21,10 @@ namespace Cis.Graphics;
 /// A frame said to last 10 ms or less lasts 100 ms, as in every browser: old files say zero and count on it. What
 /// surrounds the first frame is transparent, whatever background color the file names (browsers do that too).
 /// </para>
+/// <para>
+/// An APNG with an Exif orientation has all its frames turned as it says, like a still one (<see cref="PngDecoder"/>); an
+/// animated WebP isn't, like a still one (<see cref="WebPDecoder"/>).
+/// </para>
 /// </remarks>
 public sealed class AnimatedBitmap : DrawableImage
 {
@@ -39,14 +43,15 @@ public sealed class AnimatedBitmap : DrawableImage
         Duration = TimeSpan.FromMilliseconds(total);
         var reader = new AnimatedBitmapReader(this, data);
         reader.MoveNext();
-        FirstFrame = new Bitmap(data.Width, data.Height, reader.Pixels);
+        (Width, Height) = ExifOrientation.Turn(data.Width, data.Height, data.Orientation);
+        FirstFrame = new Bitmap(Width, Height, reader.Pixels);
     }
 
     /// <summary>The canvas's width in pixels; every frame's, once drawn onto it.</summary>
-    public int Width => _data.Width;
+    public int Width { get; }
 
     /// <summary>The canvas's height in pixels.</summary>
-    public int Height => _data.Height;
+    public int Height { get; }
 
     public override Size NaturalSize => new(Width, Height);
 
@@ -88,11 +93,12 @@ public sealed class AnimatedBitmap : DrawableImage
     /// malformed, larger than <paramref name="maxPixels"/>, or a picture that doesn't move (see
     /// <see cref="ImageDecoder.DecodeImage"/> for data that may be either).
     /// </summary>
-    public static AnimatedBitmap Decode(ReadOnlySpan<byte> data, int maxPixels = ImageDecoder.DefaultMaxPixels) =>
-        Open(data, maxPixels) ?? throw new InvalidDataException("The image has a single frame: it is not an animation.");
+    /// <param name="applyOrientation">Whether to turn the picture as its Exif orientation says; false for the pixels as they are stored.</param>
+    public static AnimatedBitmap Decode(ReadOnlySpan<byte> data, int maxPixels = ImageDecoder.DefaultMaxPixels, bool applyOrientation = true) =>
+        Open(data, maxPixels, applyOrientation) ?? throw new InvalidDataException("The image has a single frame: it is not an animation.");
 
     /// <summary>The animation in <paramref name="data"/>; null if its format has none or it has one frame.</summary>
-    internal static AnimatedBitmap? Open(ReadOnlySpan<byte> data, int maxPixels)
+    internal static AnimatedBitmap? Open(ReadOnlySpan<byte> data, int maxPixels, bool applyOrientation)
     {
         var animation = ImageDecoder.Detect(data) switch
         {
@@ -101,7 +107,9 @@ public sealed class AnimatedBitmap : DrawableImage
             ImageFormat.WebP => WebPDecoder.ReadAnimation(data, maxPixels),
             _ => null,
         };
-        return animation is { Frames.Length: > 1 } ? new AnimatedBitmap(animation) : null;
+        if (animation is not { Frames.Length: > 1 }) return null;
+        if (!applyOrientation) animation.Orientation = ExifOrientation.Stored;
+        return new AnimatedBitmap(animation);
     }
 }
 
@@ -118,6 +126,9 @@ public sealed class AnimatedBitmapReader
     private readonly AnimationData _data;
     private readonly byte[] _canvas;
     private readonly byte[]? _saved;
+
+    /// <summary>The canvas turned as the file says to; null when it says nothing. Frames are drawn on the canvas as stored.</summary>
+    private readonly byte[]? _turned;
     private readonly AnimationFrameDecoder _decoder;
     private byte[] _frame = [];
 
@@ -132,6 +143,7 @@ public sealed class AnimatedBitmapReader
             _saved = new byte[_canvas.Length];
             break;
         }
+        if (data.Orientation != ExifOrientation.Stored) _turned = new byte[_canvas.Length];
         _decoder = data.CreateDecoder();
     }
 
@@ -142,7 +154,7 @@ public sealed class AnimatedBitmapReader
     public int Index { get; private set; } = -1;
 
     /// <summary>The frame's premultiplied RGBA8 pixels, rows of <c>Width * 4</c> bytes; overwritten by <see cref="MoveNext"/>.</summary>
-    public ReadOnlySpan<byte> Pixels => _canvas;
+    public ReadOnlySpan<byte> Pixels => _turned ?? _canvas;
 
     /// <summary>
     /// Writes the frame on the canvas into <paramref name="surface"/> as its newest picture, for
@@ -154,7 +166,7 @@ public sealed class AnimatedBitmapReader
     {
         ArgumentNullException.ThrowIfNull(surface);
         if (Index < 0) throw new InvalidOperationException("The reader is before the first frame.");
-        surface.Write(_data.Width, _data.Height, _canvas, static (pixels, canvas) => BgraPixels.SwapRedBlue(canvas, pixels));
+        surface.Write(Bitmap.Width, Bitmap.Height, _turned ?? _canvas, static (pixels, canvas) => BgraPixels.SwapRedBlue(canvas, pixels));
     }
 
     /// <summary>Goes back to before the first frame.</summary>
@@ -179,6 +191,7 @@ public sealed class AnimatedBitmapReader
         var pixels = _frame.AsSpan(0, length);
         _decoder.Decode(frame, pixels);
         Draw(frame, pixels);
+        if (_turned is not null) ExifOrientation.Turn(_canvas, _turned, _data.Width, _data.Height, _data.Orientation);
         Index = next;
     }
 
@@ -289,6 +302,9 @@ internal sealed class AnimationData(byte[] file, int width, int height, int play
     public int PlayCount { get; } = playCount;
 
     public AnimationFrame[] Frames { get; } = frames;
+
+    /// <summary>How its frames are to be turned to show them (<see cref="ExifOrientation"/>); the sizes and places here are as stored.</summary>
+    public int Orientation { get; set; } = ExifOrientation.Stored;
 
     public AnimationFrameDecoder CreateDecoder() => createDecoder(this);
 

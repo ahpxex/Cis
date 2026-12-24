@@ -62,25 +62,50 @@ internal sealed unsafe class WaylandCursorTheme(WaylandConnection wayland) : IDi
         return false;
     }
 
-    /// <summary>The names an XCursor theme may give <paramref name="shape"/>, the CSS name first and the library's built-in last.</summary>
-    internal static string[] NamesOf(WpCursorShapeDeviceV1.Shape shape) => shape switch
-    {
-        WpCursorShapeDeviceV1.Shape.Text => s_text,
-        WpCursorShapeDeviceV1.Shape.Pointer => s_pointer,
-        WpCursorShapeDeviceV1.Shape.EwResize => s_ewResize,
-        WpCursorShapeDeviceV1.Shape.NsResize => s_nsResize,
-        WpCursorShapeDeviceV1.Shape.NwseResize => s_nwseResize,
-        WpCursorShapeDeviceV1.Shape.NeswResize => s_neswResize,
-        _ => s_default,
-    };
+    /// <summary>
+    /// The names an XCursor theme may give <paramref name="shape"/>: the CSS name first, then the ones older themes know
+    /// it by, then the nearest shape's, ending with one of the library's built-in cursors.
+    /// </summary>
+    internal static string[] NamesOf(WpCursorShapeDeviceV1.Shape shape) => s_names.TryGetValue(shape, out var names) ? names : s_default;
 
     private static readonly string[] s_default = ["default", "left_ptr"];
-    private static readonly string[] s_text = ["text", "xterm"];
-    private static readonly string[] s_pointer = ["pointer", "hand2", "hand1"];
-    private static readonly string[] s_ewResize = ["ew-resize", "sb_h_double_arrow", "col-resize", "left_side"];
-    private static readonly string[] s_nsResize = ["ns-resize", "sb_v_double_arrow", "row-resize", "top_side"];
-    private static readonly string[] s_nwseResize = ["nwse-resize", "bd_double_arrow", "size_fdiag", "top_left_corner"];
-    private static readonly string[] s_neswResize = ["nesw-resize", "fd_double_arrow", "size_bdiag", "top_right_corner"];
+
+    private static readonly Dictionary<WpCursorShapeDeviceV1.Shape, string[]> s_names = new()
+    {
+        [WpCursorShapeDeviceV1.Shape.ContextMenu] = ["context-menu", "default", "left_ptr"],
+        [WpCursorShapeDeviceV1.Shape.Help] = ["help", "question_arrow", "whats_this", "left_ptr"],
+        [WpCursorShapeDeviceV1.Shape.Pointer] = ["pointer", "hand2", "hand1"],
+        [WpCursorShapeDeviceV1.Shape.Progress] = ["progress", "left_ptr_watch", "half-busy", "watch", "left_ptr"],
+        [WpCursorShapeDeviceV1.Shape.Wait] = ["wait", "watch"],
+        [WpCursorShapeDeviceV1.Shape.Cell] = ["cell", "plus", "crosshair", "cross", "left_ptr"],
+        [WpCursorShapeDeviceV1.Shape.Crosshair] = ["crosshair", "cross", "tcross", "left_ptr"],
+        [WpCursorShapeDeviceV1.Shape.Text] = ["text", "xterm"],
+        [WpCursorShapeDeviceV1.Shape.VerticalText] = ["vertical-text", "text", "xterm"],
+        [WpCursorShapeDeviceV1.Shape.Alias] = ["alias", "link", "dnd-link", "left_ptr"],
+        [WpCursorShapeDeviceV1.Shape.Copy] = ["copy", "dnd-copy", "left_ptr"],
+        [WpCursorShapeDeviceV1.Shape.Move] = ["move", "fleur", "size_all", "dnd-move", "left_ptr"],
+        [WpCursorShapeDeviceV1.Shape.NoDrop] = ["no-drop", "dnd-none", "not-allowed", "crossed_circle", "left_ptr"],
+        [WpCursorShapeDeviceV1.Shape.NotAllowed] = ["not-allowed", "crossed_circle", "forbidden", "left_ptr"],
+        [WpCursorShapeDeviceV1.Shape.Grab] = ["grab", "openhand", "hand1", "left_ptr"],
+        [WpCursorShapeDeviceV1.Shape.Grabbing] = ["grabbing", "closedhand", "fleur", "hand1", "left_ptr"],
+        [WpCursorShapeDeviceV1.Shape.EResize] = ["e-resize", "right_side", "ew-resize", "sb_h_double_arrow"],
+        [WpCursorShapeDeviceV1.Shape.WResize] = ["w-resize", "left_side", "ew-resize", "sb_h_double_arrow"],
+        [WpCursorShapeDeviceV1.Shape.NResize] = ["n-resize", "top_side", "ns-resize", "sb_v_double_arrow"],
+        [WpCursorShapeDeviceV1.Shape.SResize] = ["s-resize", "bottom_side", "ns-resize", "sb_v_double_arrow"],
+        [WpCursorShapeDeviceV1.Shape.NwResize] = ["nw-resize", "top_left_corner", "nwse-resize"],
+        [WpCursorShapeDeviceV1.Shape.NeResize] = ["ne-resize", "top_right_corner", "nesw-resize"],
+        [WpCursorShapeDeviceV1.Shape.SwResize] = ["sw-resize", "bottom_left_corner", "nesw-resize"],
+        [WpCursorShapeDeviceV1.Shape.SeResize] = ["se-resize", "bottom_right_corner", "nwse-resize"],
+        [WpCursorShapeDeviceV1.Shape.EwResize] = ["ew-resize", "sb_h_double_arrow", "col-resize", "left_side"],
+        [WpCursorShapeDeviceV1.Shape.NsResize] = ["ns-resize", "sb_v_double_arrow", "row-resize", "top_side"],
+        [WpCursorShapeDeviceV1.Shape.NwseResize] = ["nwse-resize", "bd_double_arrow", "size_fdiag", "top_left_corner"],
+        [WpCursorShapeDeviceV1.Shape.NeswResize] = ["nesw-resize", "fd_double_arrow", "size_bdiag", "top_right_corner"],
+        [WpCursorShapeDeviceV1.Shape.ColResize] = ["col-resize", "split_h", "ew-resize", "sb_h_double_arrow", "left_side"],
+        [WpCursorShapeDeviceV1.Shape.RowResize] = ["row-resize", "split_v", "ns-resize", "sb_v_double_arrow", "top_side"],
+        [WpCursorShapeDeviceV1.Shape.AllScroll] = ["all-scroll", "size_all", "fleur", "left_ptr"],
+        [WpCursorShapeDeviceV1.Shape.ZoomIn] = ["zoom-in", "crosshair", "cross", "left_ptr"],
+        [WpCursorShapeDeviceV1.Shape.ZoomOut] = ["zoom-out", "crosshair", "cross", "left_ptr"],
+    };
 
     private nint Theme(int pixels)
     {

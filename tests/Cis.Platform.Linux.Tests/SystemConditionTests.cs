@@ -164,7 +164,8 @@ public sealed class SystemConditionTests : IDisposable
         var folders = LinuxPlatform.FoldersOf("Notes", new XdgDirectories(name => name == "XDG_CACHE_HOME" ? "/var/tmp/cache" : null, "/home/ada"));
         Assert.Equal("/home/ada/.local/share/Notes", folders.Data);
         Assert.Equal("/var/tmp/cache/Notes", folders.Cache);
-        Assert.StartsWith("/home/ada/.local/state/Notes", folders.Logs, StringComparison.Ordinal);
+        Assert.Equal("/home/ada/.local/state/Notes", folders.State);
+        Assert.Equal("/home/ada/.local/state/Notes/logs", folders.Logs);
         Assert.Equal("/var/tmp/cache/Notes/Temporary", folders.Temporary);
         // A name is one folder, never a way out of it.
         Assert.Equal("/home/ada/.local/share", System.IO.Path.GetDirectoryName(LinuxPlatform.FoldersOf("../a/b", new XdgDirectories(_ => null, "/home/ada")).Data));

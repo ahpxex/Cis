@@ -300,9 +300,9 @@ public sealed partial class HeadlessPlatform
     public IReadOnlyList<string> PreferredLanguages => Options.PreferredLanguages;
 
     /// <inheritdoc/>
-    /// <remarks>Data, Cache, Logs and Temporary in <see cref="HeadlessOptions.FoldersRoot"/>.</remarks>
+    /// <remarks>Data, Cache, State, Logs and Temporary in <see cref="HeadlessOptions.FoldersRoot"/>.</remarks>
     public AppFolders Folders => _folders ??= new AppFolders(Path.Combine(Options.FoldersRoot, "Data"), Path.Combine(Options.FoldersRoot, "Cache"),
-        Path.Combine(Options.FoldersRoot, "Logs"), Path.Combine(Options.FoldersRoot, "Temporary"));
+        Path.Combine(Options.FoldersRoot, "State"), Path.Combine(Options.FoldersRoot, "Logs"), Path.Combine(Options.FoldersRoot, "Temporary"));
 
     /// <summary>
     /// The arguments the app has itself opened again with once it exits (<see cref="RelaunchAfterExit"/>); null while it

@@ -35,16 +35,20 @@ internal sealed unsafe partial class WinView
     public bool TrySetFullScreen(bool fullScreen)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
-        // A window without a frame has no full screen of its own.
         // A panel or a window without a frame has no full screen of its own.
-        if (!HasStandardFrame) return false;
+        if (!HasStandardFrame || _kiosk) return false;
+        GoFullScreen(fullScreen);
+        return true;
+    }
+
+    private void GoFullScreen(bool fullScreen)
+    {
         _wantsFullScreen = fullScreen;
         if (!_fullScreenPosted && fullScreen != _fullScreen)
         {
             _fullScreenPosted = true;
             _platform.Dispatcher.Post(ChangeFullScreen);
         }
-        return true;
     }
 
     private void ChangeFullScreen()

@@ -20,8 +20,8 @@ internal sealed class LinuxIconTheme(XdgDirectories dirs, string home)
 
     private readonly ConcurrentDictionary<string, Theme?> _themes = new(StringComparer.Ordinal);
 
-    /// <summary>The kinds of files read, in the order the specification prefers them.</summary>
-    internal static IReadOnlyList<string> Extensions { get; } = [".png"];
+    /// <summary>The kinds of files read, in the order the specification prefers them: many themes have only SVGs.</summary>
+    internal static IReadOnlyList<string> Extensions { get; } = [".png", ".svg"];
 
     private IEnumerable<string> BaseFolders => dirs.DataSearchPath.Select(dir => Path.Combine(dir, "icons")).Prepend(Path.Combine(home, ".icons"));
 

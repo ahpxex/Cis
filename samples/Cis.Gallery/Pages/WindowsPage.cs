@@ -11,8 +11,9 @@ namespace Cis.Gallery;
 
 /// <summary>
 /// Windows: what the gallery's own window shows of a document (its file and unsaved changes) and lets the user do with
-/// it; windows of other shapes (a utility panel, a panel over other apps on the system's material, a borderless window
-/// drawn in any shape, documents as tabs); a file as the system shows it; the app as a whole: the alert sound, whether it
+/// it; how it shows (its opacity, its ratio, captures, desktops, the system's lists, kiosk mode); windows of other shapes
+/// (a utility panel, a panel over other apps on the system's material, a borderless window drawn in any shape, documents
+/// as tabs); a file as the system shows it; the app as a whole: the alert sound, whether it
 /// is in the Dock (the taskbar, as the platform calls it), and what the system tells it; and the computer: its
 /// condition, its printers, and where it is, once the user asks and allows it.
 /// </summary>
@@ -38,11 +39,16 @@ public static class WindowsPage
             var platform = window.Application?.Platform;
             var names = platform?.SystemNames ?? SystemNames.MacOS;
             ThisWindow(window, names, platform?.ShowsWindowDocuments ?? true);
+            HowItShows(window, names);
             OtherShapes(window, names, platform?.SupportsWindowTabs ?? true);
             AFile(window, names);
             TheApp(window, names);
-            TheComputer(window, names);
-            WhereItIs(window, names);
+            // What the system says of itself, once the window is open in the app that asks.
+            Show(() => window.Application is not null, () =>
+            {
+                TheComputer(window, window.Application!, names);
+                WhereItIs(window, window.Application!, names);
+            });
             if (platform?.KeyBindings == KeyBindingStyle.Pc)
             {
                 Keyboard(
@@ -123,6 +129,78 @@ public static class WindowsPage
                     CheckBox(maximize, text: "Zoom and full screen");
                     CheckBox(close, text: "Close");
                 });
+            });
+        });
+    }
+
+    /// <summary>
+    /// What the window asks of the system beyond its size and place. What the system doesn't give an app stays as it was,
+    /// and the page says so. Put back as the page goes.
+    /// </summary>
+    private static void HowItShows(Window window, SystemNames names)
+    {
+        Example("How it shows", () =>
+        {
+            var opacity = new Signal<double>(window.Opacity * 100);
+            var kiosk = new Signal<bool>(window.IsKiosk);
+            var refused = new Signal<string?>(null);
+            OnCleanup(() =>
+            {
+                if (!window.IsOpen) return;
+                window.Opacity = 1;
+                window.IsContentProtected = false;
+                window.AspectRatio = null;
+                window.ShowsOnAllDesktops = false;
+                window.IsListed = true;
+                window.ShowsWindowButtons = true;
+                window.IsKiosk = false;
+            });
+
+            // Asks for it and reads back what the window has: a system without it leaves the window as it was.
+            void Asked(string what, bool given) => refused.Value = given ? null : $"{names.System} doesn't give an app that here: {what}.";
+            void Option(string text, bool initial, Action<bool> set, Func<bool> get)
+            {
+                var on = new Signal<bool>(initial);
+                CheckBox(on, text: text, style: CheckBoxStyle.Switch, onCheckedChanged: value =>
+                {
+                    // Put back below, not asked for.
+                    if (get() == value) return;
+                    set(value);
+                    Asked(text, get() == value);
+                    if (get() != value) window.Dispatcher.Post(() => on.Value = get());
+                });
+            }
+
+            StackPanel(spacing: 12, content: () =>
+            {
+                Flex(spacing: 12, alignItems: Alignment.Center, content: () =>
+                {
+                    Label("Opacity");
+                    Slider(opacity, minimum: 30, maximum: 100, step: 5, width: 180, accessibilityLabel: "Window opacity", onValueChanged: value =>
+                    {
+                        var asked = (float)(value / 100);
+                        if (window.Opacity == asked) return;
+                        window.Opacity = asked;
+                        var given = window.Opacity == asked;
+                        Asked("Opacity", given);
+                        if (!given) window.Dispatcher.Post(() => opacity.Value = window.Opacity * 100);
+                    });
+                    Label(() => $"{opacity.Value:F0} %", style: LabelStyle.Secondary);
+                });
+                Option("Keep its proportions", false, on => window.AspectRatio = on ? window.Metrics.Size.Width / window.Metrics.Size.Height : null, () => window.AspectRatio is not null);
+                Option("Keep it out of captures", false, on => window.IsContentProtected = on, () => window.IsContentProtected);
+                Option("On every desktop", false, on => window.ShowsOnAllDesktops = on, () => window.ShowsOnAllDesktops);
+                Option(Described() == DescribedSystem.Windows ? "In the taskbar and Alt+Tab" : "In the lists of windows", true, on => window.IsListed = on, () => window.IsListed);
+                Option("Its title bar buttons", true, on => window.ShowsWindowButtons = on, () => window.ShowsWindowButtons);
+                Button(() => kiosk.Value ? "Leave Kiosk Mode" : "Kiosk Mode", horizontalAlignment: Alignment.Start, onClick: () =>
+                {
+                    var wanted = !window.IsKiosk;
+                    window.IsKiosk = wanted;
+                    kiosk.Value = window.IsKiosk;
+                    Asked("Kiosk mode", kiosk.Value == wanted);
+                });
+                Note("Kiosk mode covers the screen until the app ends it: this button does, and so does another page.");
+                Show(() => refused.Value is not null, () => Note(() => refused.Value ?? ""));
             });
         });
     }
@@ -375,13 +453,12 @@ public static class WindowsPage
     }
 
     /// <summary>The computer's condition, which an app does less by, and what the system knows of its user.</summary>
-    private static void TheComputer(Window window, SystemNames names)
+    private static void TheComputer(Window window, Application app, SystemNames names)
     {
         Example($"This {names.Device}", () =>
         {
-            var app = window.Application;
             var idle = new Signal<string>("");
-            void Read() => idle.Value = app?.IdleTime is { } time ? $"{(int)time.TotalSeconds} s ago" : "Not told";
+            void Read() => idle.Value = app.IdleTime is { } time ? $"{(int)time.TotalSeconds} s ago" : "Not told";
             Read();
             OnCleanup(window.Dispatcher.StartTimer(TimeSpan.FromSeconds(1), Read).Dispose);
 
@@ -390,7 +467,7 @@ public static class WindowsPage
                 KeyValueList(content: () =>
                 {
                     KeyValue("Last key or pointer", idle);
-                    KeyValue("Heat", Bind(() => app?.ThermalState switch
+                    KeyValue("Heat", Bind(() => app.ThermalState switch
                     {
                         ThermalState.Nominal => "Cool",
                         ThermalState.Fair => "Warm",
@@ -398,12 +475,12 @@ public static class WindowsPage
                         ThermalState.Critical => "Very hot",
                         _ => "Not told",
                     }));
-                    KeyValue("Saving power", Bind(() => app?.IsLowPowerMode == true ? "Yes" : "No"));
-                    KeyValue("Languages", string.Join(", ", app?.PreferredLanguages ?? []));
-                    if (app is not null) KeyValue("Printers", Bind(Printers(app)));
+                    KeyValue("Saving power", Bind(() => app.IsLowPowerMode ? "Yes" : "No"));
+                    KeyValue("Languages", string.Join(", ", app.PreferredLanguages));
+                    KeyValue("Printers", Bind(Printers(app)));
                 });
                 Note("An app that does less while the user is away, the computer is hot or its power is low reads these, and is told as they change.");
-                Button("Open the Gallery Again", horizontalAlignment: Alignment.Start, onClick: () => _ = app?.Restart());
+                Button("Open the Gallery Again", horizontalAlignment: Alignment.Start, onClick: () => _ = app.Restart());
                 Note("Closes the gallery as Quit does, then opens it anew, as an app does for a setting that needs it.");
             });
         });
@@ -417,9 +494,9 @@ public static class WindowsPage
     }
 
     /// <summary>Where the computer is, found only while the user asks (the scripted runs never do), and once they allow it.</summary>
-    private static void WhereItIs(Window window, SystemNames names)
+    private static void WhereItIs(Window window, Application app, SystemNames names)
     {
-        if (window.Application is not { SupportsLocation: true } app) return;
+        if (!app.SupportsLocation) return;
         Example($"Where this {names.Device} is", () =>
         {
             var here = UseLocation();

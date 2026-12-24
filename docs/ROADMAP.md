@@ -1502,10 +1502,29 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 2026-12-25 拿 Electron 主进程的 API（`docs/api`，2026-12-21 的 main）、Tauri 2 的 `@tauri-apps/api`、官方插件和打包器逐项对照现在的代码（用户提出）。1.17 对照过第一轮，这里是那之后还缺的。照 1.17 的做法：契约写在 `Cis.Platform`，平台没有时是 null 或 false；Headless 扮演和测试；三个后端各自实现；`Cis.UI` 的写法；Gallery 里看得到。文件、网络、WebSocket、子进程、SQLite、日志、命令行参数由 .NET 的库给出，不算缺口。
 
 1. **窗口与指针**：指针形状只有 5 种（CSS 和 Tauri 有三十多种），没有自定义的和隐藏的；指针锁定（相对移动，游戏和三维视图用）；窗口的不透明度、不许被截屏、固定宽高比、出现在所有桌面、kiosk、不在任务栏显示、系统窗口按钮的显示和位置；窗口自己记住位置（Electron 的 persisted state、Tauri 的 window-state）。
+   已做，三个平台和 Headless：
+   - 指针：CSS 的全套形状、用图片做的、隐藏（`PointerCursor`）；锁定和限制在窗口内（`Window.LockPointer`、`ConfinePointer`，移动经 `onPointerMotion:`）。窗口失去键盘、目标元素离开或隐藏时锁定一定结束。
+   - 窗口：`Opacity`、`IsContentProtected`、`AspectRatio`、`ShowsOnAllDesktops`、`IsKiosk`、`IsListed`、`ShowsWindowButtons`、`WindowButtonsPosition`；平台做不到时 `TrySet…` 返回 false。
+   - 记住位置：给窗口一个 `placementName:`，应用替它记着（`Application.WindowPlacements`），下次在原处打开；屏幕已经拔掉、最大化、全屏都照顾到。Todo 和 Books 用它。
+   - 做不到的：macOS 只能锁定、不能限制在窗口内；Windows 没有“所有桌面都显示”，窗口按钮不能移动；Wayland 不让应用防截屏、显示在所有桌面、从窗口列表隐藏、动窗口按钮，透明度要合成器支持。
+   - 顺带修了 Linux 的一个错误：窗口自己改大小和合成器改大小撞上时，两个大小会一直来回换，每次都出一帧。
+   - 还要手动查：macOS 的 kiosk、指针锁定和所有桌面；防截屏是否真的挡住截屏（macOS 15 起 ScreenCaptureKit 可能照样截得到）；Windows 上不列出的窗口在任务栏和 Alt+Tab 里；GNOME 和 KDE 上的透明度。
 2. **外壳**：状态项的位置、右键、双击、中键、拖上去的文件，面板贴着它打开（Tauri 的 positioner）；菜单项的图标和说明；通知的回复框、图片、急迫程度、被关掉时告知；任务栏进度的出错和暂停状态、缩略图上的按钮（Windows）；文件对话框的提示语、按钮文字、显示隐藏文件、一次选几个文件夹；关于窗口；表情符号面板。
 3. **系统**：用户多久没有输入、发热状态、低电量模式、系统要关机；文件的图标和缩略图、Quick Look；某个 scheme 或文件由哪个应用打开、把自己设成默认；重启应用；用户的语言顺序；应用该放数据、缓存、日志的文件夹；键值存储；打印机列表和不经对话框打印；地理位置。
+   已做，三个平台和 Headless：
+   - 状态：`Application` 的空闲时间、发热、低电量模式，系统要结束会话时告知（`SystemEvent.SessionEnding`）；用户的语言顺序；应用的数据、缓存、日志、临时文件夹（都只有本用户能进）；`Application.Restart`。
+   - 文件：图标和缩略图（Linux 照图标主题，主题里的 SVG 也画），预览只有 macOS 有（Quick Look）。指向别的电脑的快捷方式、链接和 `desktop.ini` 绝不去碰那台电脑：Windows 会自动把用户的凭据交给它。
+   - 默认应用：某个 scheme 或扩展名由谁打开，把自己设成默认。macOS 上系统会问用户，Windows 上只能打开系统设置让用户改，所以结果分“改了”“没让改”“交给用户”。
+   - `KeyValueStore` 和 `Application.Settings`：按名字存的设置，每个值是一个 signal，不用反射。
+   - 打印机列表和直接打印（份数、单双面）：macOS 和 Linux 共用 CUPS 的代码（`src/Shared`），Windows 用打印后台程序；Linux 沙盒里没有。
+   - 定位（`UseLocation`、`LocationFeed`）：Core Location、`Windows.Devices.Geolocation`、GeoClue 或门户；没允许时说明原因。
+   - 还要手动查：三个系统的定位提示和真的位置，改默认应用时系统的确认，真的打印机，发布的应用重启自己，注销和关机，真的发热和低电量模式。
 4. **媒体与输入设备**：正在播放（控制中心、媒体键、锁屏）；朗读文字；手柄；音频输出设备的列表和选择、直接输出 PCM；摄像头和屏幕录成文件。
 5. **图片格式**：GIF、APNG、WebP（含动图）、BMP、ICO、SVG；编码 JPEG；裁剪和放大。照旧自己用 C# 写，不依赖第三方库。
+   已做：`ImageDecoder` 按开头的字节认 PNG、APNG、JPEG、GIF、WebP（有损、无损、动图）、BMP、ICO 和 SVG，都有尺寸、内存和工作量的上限；动图是 `AnimatedBitmap`（后台先解出下一帧，看不见或用户要减少动态效果时停着），`Image` 直接放。`JpegEncoder` 的输出与 cjpeg 逐字节相同，`BitmapScaler.Resize`、`Bitmap.Crop`、`Path.Dash`。Books 的封面和插图、三个平台的剪贴板都用上了。
+   - JPEG 和 PNG（含 APNG）按 EXIF 方向转正，尺寸也是转正后的，`applyOrientation: false` 取存储的原样；哪些 EXIF 算数、WebP 不转，都照 Chromium 实测的做法。
+   - SVG（`SvgImage`）有形状、渐变、图案、虚线、裁剪、遮罩、`use`、样式表、滤镜和混合模式，能画成形状的就画成形状，放多大都清楚。与 Chromium 画的比对；本机一万多个真实的 SVG 没有一个让它崩溃，只有两个本身写坏的被拒绝。
+   - SVG 没做的：文字（多数作图软件导出时可以转成轮廓）、标记、内嵌 HTML、动画，滤镜里的湍流、光照、位移、卷积。Books 正文里直接写的 `<svg>` 还不画。
 6. **WebView**：在窗口里显示网页（登录、支付、帮助、HTML 邮件），能和页面互相发消息。用系统自带的：WKWebView、WebView2。
    已做：`IPlatform.WebViews`，`Cis.UI` 的 `WebPage`、`WebView(...)`、`UseWebPage`；经浏览器登录的 `Application.SignInAsync`、`AuthorizeAsync`、`RefreshSignInAsync`（OAuth 加 PKCE；macOS 用 `ASWebAuthenticationSession`，别处用系统浏览器加本机回环地址或应用的 URL scheme）。
    - 默认不信任页面：应用列出 `MessageOrigins` 之前页面发不了消息，页面要开别的应用的链接先由应用在 `OutsideSchemes` 里允许。

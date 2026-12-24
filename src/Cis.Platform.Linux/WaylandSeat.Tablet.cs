@@ -143,8 +143,8 @@ internal sealed partial class WaylandSeat : ZwpTabletSeatV2.IEvents, ZwpTabletV2
             if (Pointing.ShapeDevice != 0) WpCursorShapeDeviceV1.Destroy(Pointing.ShapeDevice);
             ZwpTabletToolV2.Destroy(Pointing.Proxy);
             // After the tool, whose cursor it was.
-            if (Pointing.CursorSurface != 0) WlSurface.Destroy(Pointing.CursorSurface);
-            Pointing.ShapeDevice = Pointing.Proxy = Pointing.CursorSurface = 0;
+            Pointing.ReleaseImages();
+            Pointing.ShapeDevice = Pointing.Proxy = 0;
             Pointing.View = null;
         }
 

@@ -237,7 +237,7 @@ public sealed partial class LinuxPlatform
 
     /// <summary>
     /// The folders of the app named <paramref name="appName"/>, by the XDG Base Directory Specification: in the user's data
-    /// and cache folders, its logs in the state folder (<see cref="LogsFolder(string)"/>), and what is temporary in its
+    /// and cache folders, what it remembers in the state folder, its logs in there (<see cref="LogsFolder(string)"/>), and what is temporary in its
     /// cache folder. A Flatpak gives its app those variables, pointing into its own folder. Callable before a run, on any thread.
     /// </summary>
     /// <remarks>
@@ -257,7 +257,7 @@ public sealed partial class LinuxPlatform
     {
         var name = FolderName(appName);
         var cache = Path.Combine(dirs.CacheHome, name);
-        return new AppFolders(Path.Combine(dirs.DataHome, name), cache, LogsFolder(appName, dirs), Path.Combine(cache, "Temporary"));
+        return new AppFolders(Path.Combine(dirs.DataHome, name), cache, Path.Combine(dirs.StateHome, name), LogsFolder(appName, dirs), Path.Combine(cache, "Temporary"));
     }
 
     /// <inheritdoc/>
