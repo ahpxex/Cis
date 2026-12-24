@@ -309,22 +309,7 @@ internal sealed partial class WindowScript
     /// </summary>
     private static async Task<Dictionary<string, string>> FromAnotherProcess(WinView view, ScriptTree tree)
     {
-        var self = Environment.ProcessPath!;
-        var start = new System.Diagnostics.ProcessStartInfo(self)
-        {
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-        };
-        // Run by the dotnet host, as the tests are, or as its own executable.
-        if (string.Equals(System.IO.Path.GetFileNameWithoutExtension(self), "dotnet", StringComparison.OrdinalIgnoreCase))
-        {
-            start.ArgumentList.Add(System.IO.Path.Combine(AppContext.BaseDirectory, "Cis.Platform.Windows.WindowTests.dll"));
-        }
-        start.ArgumentList.Add("--uia-client");
-        start.ArgumentList.Add(view.Handle.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var start = UiaChild.StartInfo("--uia-client", view.Handle);
         var said = new Dictionary<string, string>();
         using var process = System.Diagnostics.Process.Start(start)!;
         var errors = process.StandardError.ReadToEndAsync();

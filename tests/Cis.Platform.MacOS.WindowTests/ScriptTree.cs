@@ -29,6 +29,7 @@ internal sealed class ScriptTree : IAccessibilityTree
         public AccessibilitySortDirection SortDirection { get; init; }
         public AccessibilityRange? Range => null;
         public IAccessibilityText? Text => null;
+        public IWebView? WebView { get; init; }
         public int Presses { get; private set; }
 
         public int MenusShown { get; private set; }
@@ -164,8 +165,19 @@ internal sealed class ScriptTree : IAccessibilityTree
         SizeCell.Add(new Node(AccessibilityRole.Text, "4 KB", new Rect(228, 208, 40, 16)));
     }
 
+    private readonly Node? _only;
+
+    /// <summary>A tree of <paramref name="only"/> alone.</summary>
+    public ScriptTree(Node only)
+        : this() => _only = only;
+
     public void GetChildren(List<IAccessibilityNode> children)
     {
+        if (_only is not null)
+        {
+            children.Add(_only);
+            return;
+        }
         children.Add(Button);
         if (Field.IsAlive) children.Add(Field);
         children.Add(Area);

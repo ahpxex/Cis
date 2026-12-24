@@ -23,6 +23,13 @@ if (!Native.IsWindowStationVisible())
     Console.Error.WriteLine($"window tests: no one sees this process's windows: it has {Native.DescribeProcess()} (a service's, as over SSH); run it in a desktop session");
     return 4;
 }
+// The web pages' run is one of its own: the engine's processes would be in the way of the script's timing.
+if (args is ["--web"])
+{
+    var web = new WebPages();
+    web.Run();
+    return web.Report();
+}
 // The script runs once with each renderer a window has: Direct3D 11 (the swap chain; WARP where there is no GPU, as on
 // CI), then the CPU renderer's GDI copies, which CIS_RENDERER=software asks for.
 var result = 0;

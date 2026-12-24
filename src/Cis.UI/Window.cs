@@ -1514,6 +1514,7 @@ public partial class Window : IViewHandler
         // What the window draws of itself over everything, as the system's buttons are.
         if (_chrome is { } chrome) _ = _main.Compose(chrome, 0, 0, view, 1);
         _main.LeaveUndrawn();
+        _main.SettleWebViews(_view);
         if (_overlay is { } overlay) ComposeOverlay(overlay, view);
         return _main.Finish(target, background);
     }

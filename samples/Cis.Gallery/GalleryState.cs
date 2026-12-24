@@ -46,6 +46,7 @@ public enum GalleryPage
     EmptyState,
     Media,
     Sound,
+    WebView,
     Devices,
     ProgressBar,
     ProgressRing,

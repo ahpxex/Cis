@@ -80,6 +80,8 @@ public static class Catalog
                 "Now playing"]),
         new(GalleryPage.Sound, "Content", "Sound", "A text read aloud, word by word, and sound the app makes itself, on the device the user chooses.",
             ["UseSpeaker", "Speaker", "Speech", "Voice", "Audio", "Tone", "Sound"]),
+        new(GalleryPage.WebView, "Content", "Web page", "A web page in the window, by the system's browser engine: what it and the app say to each other.",
+            ["WebView", "UseWebPage", "WebPage", "Browser", "HTML", "JavaScript"]),
         new(GalleryPage.Devices, "Content", "Devices", "Gamepads, and devices the app speaks to itself: listed as they are connected, opened, their reports read.",
             ["Devices", "Hid", "OpenAsync", "USB", "Gamepad", "Gamepads", "Rumble"]),
         new(GalleryPage.ProgressBar, "Feedback", "Progress bar", "How far work has gone, or that it goes on.", ["ProgressBar"]),
@@ -255,6 +257,9 @@ public static class Catalog
                 break;
             case GalleryPage.Sound:
                 SoundPage.Build();
+                break;
+            case GalleryPage.WebView:
+                WebViewPage.Build();
                 break;
             case GalleryPage.Devices:
                 DevicesPage.Build();

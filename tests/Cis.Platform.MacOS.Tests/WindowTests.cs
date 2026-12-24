@@ -28,6 +28,10 @@ public class WindowTests
     [Fact]
     public Task Sound_speech_and_videos_go_through_the_systems_services_unheard() => Run("--sound");
 
+    /// <summary>WebKit's pages in a real window, which it does whether or not anything is seen of it: covered, or the screen locked.</summary>
+    [Fact]
+    public Task Web_pages_load_talk_with_the_app_and_give_the_keyboard_back() => Run("--web");
+
     private static async Task Run(params string[] arguments)
     {
         // The host is built next to this assembly: artifacts/bin/<project>/<configuration>/.

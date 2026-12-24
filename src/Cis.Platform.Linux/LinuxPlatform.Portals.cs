@@ -255,6 +255,17 @@ public sealed partial class LinuxPlatform
 
     /// <inheritdoc/>
     /// <remarks>
+    /// None: WebKitGTK is a GTK widget, drawn inside a GTK window, and on Wayland no client's surface goes inside another
+    /// client's window; WPE WebKit draws into an app's buffers, but no desktop has it installed.
+    /// </remarks>
+    public IWebViews? WebViews => null;
+
+    /// <inheritdoc/>
+    /// <remarks>None: the app opens the browser itself.</remarks>
+    public IBrowserSignIn? BrowserSignIn => null;
+
+    /// <inheritdoc/>
+    /// <remarks>
     /// The desktop portal's ScreenCast, its PipeWire streams read with GStreamer (<see cref="LinuxScreenCapture"/>);
     /// null where the portal has no ScreenCast (once the desktop's services are read), or where GStreamer, PipeWire's
     /// GStreamer source (<c>pipewiresrc</c>), <c>videoconvert</c> or <c>appsink</c> isn't installed; and before the run.

@@ -497,6 +497,15 @@ public interface IPlatform
     IScreenCapture? ScreenCapture { get; }
 
     /// <summary>
+    /// Web pages inside the app's windows, by the system's browser engine; null where the system has none that shows in
+    /// an app's window (Linux: see <see cref="IWebViews"/>).
+    /// </summary>
+    IWebViews? WebViews { get; }
+
+    /// <summary>The system's sign-in with a web service in the user's browser; null where the app does it itself (Windows, Linux).</summary>
+    IBrowserSignIn? BrowserSignIn { get; }
+
+    /// <summary>
     /// Whether the system has a message box for apps (<see cref="ShowAlertAsync"/> and
     /// <see cref="IPlatformView.ShowAlertAsync"/>). Where it hasn't, the UI draws its alert itself, in the window: Linux's
     /// desktops offer an app none (no portal and no D-Bus service shows one, and GTK's and Qt's are drawn by each app

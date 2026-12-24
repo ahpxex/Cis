@@ -350,6 +350,8 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
 {
     public List<string> Calls { get; } = [];
 
+    public List<bool> FocusChanges { get; } = [];
+
     public IPlatformView? View { get; private set; }
 
     public IPlatform? Platform { get; private set; }
@@ -499,9 +501,7 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
         return true;
     }
 
-    public void OnFocusChanged(bool focused)
-    {
-    }
+    public void OnFocusChanged(bool focused) => FocusChanges.Add(focused);
 
     public void OnVisibilityChanged(bool visible)
     {
