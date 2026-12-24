@@ -1,16 +1,21 @@
+using System.Globalization;
+using Cis.Graphics;
 using Cis.Platform;
 using Cis.Reactive;
 using Cis.UI;
 using static Cis.Gallery.Components;
 using static Cis.UI.Markup;
+using Path = System.IO.Path;
 
 namespace Cis.Gallery;
 
 /// <summary>
 /// Windows: what the gallery's own window shows of a document (its file and unsaved changes) and lets the user do with
-/// it; how it shows (its opacity, its ratio, captures, desktops, the system's lists, kiosk mode); windows of other shapes (a utility panel, a panel over other apps on the system's material, a borderless window
-/// drawn in any shape, documents as tabs); and the app as a whole: the alert sound, whether it is in the Dock (the
-/// taskbar, as the platform calls it), and what the system tells it.
+/// it; how it shows (its opacity, its ratio, captures, desktops, the system's lists, kiosk mode); windows of other shapes
+/// (a utility panel, a panel over other apps on the system's material, a borderless window drawn in any shape, documents
+/// as tabs); a file as the system shows it; the app as a whole: the alert sound, whether it
+/// is in the Dock (the taskbar, as the platform calls it), and what the system tells it; and the computer: its
+/// condition, its printers, and where it is, once the user asks and allows it.
 /// </summary>
 public static class WindowsPage
 {
@@ -36,7 +41,10 @@ public static class WindowsPage
             ThisWindow(window, names, platform?.ShowsWindowDocuments ?? true);
             HowItShows(window, names);
             OtherShapes(window, names, platform?.SupportsWindowTabs ?? true);
+            AFile(window, names);
             TheApp(window, names);
+            TheComputer(window, names);
+            WhereItIs(window, names);
             if (platform?.KeyBindings == KeyBindingStyle.Pc)
             {
                 Keyboard(
@@ -392,6 +400,118 @@ public static class WindowsPage
                 Show(() => kept.Value, () => Note($"{names.System} keeps every app with windows in the {names.AppTile}."));
                 Label("What the system told the app", fontWeight: 600);
                 Label(told, style: LabelStyle.Secondary, wrapping: TextWrapping.Wrap, minLines: 2);
+            });
+        });
+    }
+
+    /// <summary>A file the user chooses as the system shows it: its icon, a picture of what is in it, the app that opens it, and the system's preview.</summary>
+    private static void AFile(Window window, SystemNames names)
+    {
+        Example("A file, as the system shows it", () =>
+        {
+            const float Side = 64;
+            var app = window.Application;
+            var file = new Signal<string?>(null);
+            var shown = Load(() => file.Value, (path, _) => path is null || app is null
+                ? Task.FromResult(ShownFile.None)
+                : ShownFile.Of(app, path, (int)MathF.Ceiling(Side * window.Scale)), ShownFile.None);
+
+            StackPanel(spacing: 12, content: () =>
+            {
+                StackPanel(orientation: Orientation.Horizontal, spacing: 8, content: () =>
+                {
+                    Button("Choose a File…", onClick: () => _ = window.Dispatcher.Observe(ChooseFile(window, file)));
+                    Button("Preview", visible: app?.CanPreviewFiles ?? false, enabled: Bind(() => file.Value is not null),
+                        onClick: () => _ = file.Peek() is { } path && app!.PreviewFiles(path));
+                });
+                Show(() => file.Value is not null, () => StackPanel(orientation: Orientation.Horizontal, spacing: 16, content: () =>
+                {
+                    Image(Bind(() => shown.Current.Value.Icon), width: Side, height: Side, accessibilityLabel: "Icon");
+                    Image(Bind(() => shown.Current.Value.Thumbnail), width: Side, height: Side, visible: Bind(() => shown.Current.Value.Thumbnail is not null),
+                        accessibilityLabel: "Thumbnail");
+                    Label(() => file.Value is not { } path ? "" : shown.Current.Value.App is { } opener
+                        ? $"{Path.GetFileName(path)} opens with {opener}."
+                        : $"Nothing the system tells of opens {Path.GetFileName(path)}.",
+                        wrapping: TextWrapping.Wrap, verticalAlignment: Alignment.Center);
+                }));
+                Note($"The icon and the picture {names.System} itself shows the file by, and the app a double-click on it opens.");
+            });
+        });
+    }
+
+    /// <summary>What the system says of a file: its icon, its thumbnail and the name of its app, each null for none.</summary>
+    private sealed record ShownFile(Bitmap? Icon, Bitmap? Thumbnail, string? App)
+    {
+        public static ShownFile None { get; } = new(null, null, null);
+
+        public static async Task<ShownFile> Of(Application app, string path, int pixels) =>
+            new(await app.GetFileIconAsync(path, pixels), await app.GetFileThumbnailAsync(path, pixels), (await app.FindDefaultAppAsync(path))?.Name);
+    }
+
+    /// <summary>The computer's condition, which an app does less by, and what the system knows of its user.</summary>
+    private static void TheComputer(Window window, SystemNames names)
+    {
+        Example($"This {names.Device}", () =>
+        {
+            var app = window.Application;
+            var idle = new Signal<string>("");
+            void Read() => idle.Value = app?.IdleTime is { } time ? $"{(int)time.TotalSeconds} s ago" : "Not told";
+            Read();
+            OnCleanup(window.Dispatcher.StartTimer(TimeSpan.FromSeconds(1), Read).Dispose);
+
+            StackPanel(spacing: 12, content: () =>
+            {
+                KeyValueList(content: () =>
+                {
+                    KeyValue("Last key or pointer", idle);
+                    KeyValue("Heat", Bind(() => app?.ThermalState switch
+                    {
+                        ThermalState.Nominal => "Cool",
+                        ThermalState.Fair => "Warm",
+                        ThermalState.Serious => "Hot",
+                        ThermalState.Critical => "Very hot",
+                        _ => "Not told",
+                    }));
+                    KeyValue("Saving power", Bind(() => app?.IsLowPowerMode == true ? "Yes" : "No"));
+                    KeyValue("Languages", string.Join(", ", app?.PreferredLanguages ?? []));
+                    if (app is not null) KeyValue("Printers", Bind(Printers(app)));
+                });
+                Note("An app that does less while the user is away, the computer is hot or its power is low reads these, and is told as they change.");
+                Button("Open the Gallery Again", horizontalAlignment: Alignment.Start, onClick: () => _ = app?.Restart());
+                Note("Closes the gallery as Quit does, then opens it anew, as an app does for a setting that needs it.");
+            });
+        });
+    }
+
+    /// <summary>The names of the printers, for the user to choose the one an app prints on without the dialog.</summary>
+    private static Func<string> Printers(Application app)
+    {
+        var printers = Load(static () => 0, async (_, _) => await app.GetPrintersAsync(), []);
+        return () => printers.Current.Value is { Count: > 0 } list ? string.Join(", ", list.Select(printer => printer.IsDefault ? $"{printer.Name} (the default)" : printer.Name)) : "None";
+    }
+
+    /// <summary>Where the computer is, found only while the user asks (the scripted runs never do), and once they allow it.</summary>
+    private static void WhereItIs(Window window, SystemNames names)
+    {
+        if (window.Application is not { SupportsLocation: true } app) return;
+        Example($"Where this {names.Device} is", () =>
+        {
+            var here = UseLocation();
+            var problem = new Signal<string?>(null);
+            bool IsDenied() => app.Permissions.Status(PermissionKind.Location) == PermissionStatus.Denied;
+            StackPanel(spacing: 12, content: () =>
+            {
+                Button(Bind(() => here.IsRunning.Value ? "Stop Following" : IsDenied() ? $"Open {names.Settings}…" : $"Find This {names.Device}"),
+                    horizontalAlignment: Alignment.Start, onClick: () =>
+                    {
+                        problem.Value = null;
+                        if (here.IsRunning.Peek()) here.Stop();
+                        else window.Dispatcher.Observe(AllowAsync(app.Permissions, PermissionKind.Location, "the location", () => here.Start(), problem));
+                    });
+                Note(() => problem.Value ?? here.Error.Value ?? (here.Current.Value is { } place
+                    ? string.Create(CultureInfo.CurrentCulture, $"{place.Latitude:0.0000}, {place.Longitude:0.0000}, to {place.Accuracy:N0} meters")
+                    : here.IsRunning.Value ? "Looking…" : "Not looked for."));
+                Note("The system asks you the first time. The location is followed while you ask, told every fifty meters, and stops as you leave the page.");
             });
         });
     }

@@ -286,6 +286,12 @@ internal static unsafe class CocoaClasses
             .AddMethod("cisColorChanged:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ColorChanged, VoidObject)
             .AddMethod("changeFont:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&FontChanged, VoidObject)
             .AddMethod("cisPanelWillClose:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&PanelWillClose, VoidObject)
+            // Quick Look's panel, which asks the responder chain who controls it: its last link is the delegate.
+            .AddMethod("acceptsPreviewPanelControl:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&AcceptsPreviewPanel, BoolObject)
+            .AddMethod("beginPreviewPanelControl:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&BeginPreviewPanel, VoidObject)
+            .AddMethod("endPreviewPanelControl:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&EndPreviewPanel, VoidObject)
+            .AddMethod("numberOfPreviewItemsInPreviewPanel:", (nint)(delegate* unmanaged<nint, nint, nint, nint>)&PreviewItemCount, "q@:@")
+            .AddMethod("previewPanel:previewItemAtIndex:", (nint)(delegate* unmanaged<nint, nint, nint, nint, nint>)&PreviewItem, "@@:@q")
             // Key-value observing of NSApp's effectiveAppearance, the only key path the delegate observes.
             .AddMethod("observeValueForKeyPath:ofObject:change:context:",
                 (nint)(delegate* unmanaged<nint, nint, nint, nint, nint, nint, void>)&ObservedValueChanged, "v@:@@@^v")
@@ -1328,6 +1334,74 @@ internal static unsafe class CocoaClasses
         catch (Exception ex)
         {
             MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte AcceptsPreviewPanel(nint self, nint cmd, nint panel)
+    {
+        try
+        {
+            return PlatformPeer(self)?.PreviewsInUse is not null ? (byte)1 : (byte)0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void BeginPreviewPanel(nint self, nint cmd, nint panel)
+    {
+        try
+        {
+            if (PlatformPeer(self)?.PreviewsInUse is not null) Msg.SendVoid(panel, Sel.Get("setDataSource:"), self);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void EndPreviewPanel(nint self, nint cmd, nint panel)
+    {
+        try
+        {
+            Msg.SendVoid(panel, Sel.Get("setDataSource:"), 0);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint PreviewItemCount(nint self, nint cmd, nint panel)
+    {
+        try
+        {
+            return PlatformPeer(self)?.PreviewsInUse?.PreviewCount ?? 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint PreviewItem(nint self, nint cmd, nint panel, nint index)
+    {
+        try
+        {
+            return PlatformPeer(self)?.PreviewsInUse?.PreviewAt(index) ?? 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
         }
     }
 

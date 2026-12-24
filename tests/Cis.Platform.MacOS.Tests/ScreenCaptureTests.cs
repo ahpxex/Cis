@@ -19,7 +19,7 @@ public sealed class ScreenCaptureTests
         var image = Images.CreateCGImage(original);
         try
         {
-            var back = MacScreenCapture.BitmapOf(image);
+            var back = Images.BitmapOf(image);
             Assert.Equal((3, 2), (back.Width, back.Height));
             Assert.Equal(rgba, back.Pixels.ToArray());
         }

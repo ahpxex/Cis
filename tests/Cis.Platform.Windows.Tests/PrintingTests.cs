@@ -52,6 +52,30 @@ public sealed class PrintingTests
     }
 
     [Fact]
+    public void Printers_are_listed_and_settings_ask_for_copies_and_sides_as_the_driver_takes_them()
+    {
+        PdfPrinterPaper();
+        var printer = Assert.Single(WinPrinters.List(), printer => printer.Id == WinPrint.PdfPrinter);
+        Assert.Equal((WinPrint.PdfPrinter, false), (printer.Name, printer.CanPrintBothSides));
+
+        var request = new PrintRequest { Document = CisDocument(), Orientation = PrintOrientation.Landscape };
+        var (choice, failure) = WinPrinters.ChoiceOf(request, new PrintJobOptions { PrinterId = WinPrint.PdfPrinter, Copies = 1, Sides = PrintSides.LongEdge });
+        Assert.Null(failure);
+        Assert.Equal(WinPrint.PdfPrinter, choice!.Printer);
+        Assert.Equal(Printing.DMORIENT_LANDSCAPE, BitConverter.ToInt16(choice.DevMode!, Printing.DevModeOrientationOffset));
+        Assert.Equal(1, BitConverter.ToInt16(choice.DevMode!, Printing.DevModeCopiesOffset));
+
+        // The job on the paper turned, where automatic turns the pages.
+        var (result, output, _) = WinPrint.PrintToMemory(request, "Cis printing test", choice.DevMode);
+        Assert.Equal(PrintResult.Printed, result);
+        Assert.All(WinPrint.PageSizesOf(output)!, page => Assert.True(page.Width > page.Height));
+
+        (choice, failure) = WinPrinters.ChoiceOf(request, new PrintJobOptions { PrinterId = "No such printer" });
+        Assert.Null(choice);
+        Assert.Equal("There is no printer No such printer.", failure);
+    }
+
+    [Fact]
     public void A_page_is_as_large_as_the_area_holds_and_centered()
     {
         var area = new D2D1RectF { Left = 10, Top = 20, Right = 210, Bottom = 420 };

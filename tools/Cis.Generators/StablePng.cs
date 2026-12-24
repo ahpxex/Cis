@@ -111,7 +111,7 @@ internal static class StablePng
         bits.Write(distance - s_distanceBases[code], s_distanceExtra[code]);
     }
 
-    private static void Chunk(List<byte> png, string type, byte[] data)
+    internal static void Chunk(List<byte> png, string type, byte[] data)
     {
         var typed = Encoding.ASCII.GetBytes(type).Concat(data).ToArray();
         var length = new byte[4];

@@ -42,16 +42,10 @@ public sealed partial class WinPlatform
     /// Where the app named <paramref name="appName"/> keeps its logs: <c>%LOCALAPPDATA%\&lt;name&gt;\Logs</c>, beside
     /// what else it keeps for this user on this machine (local, not roaming: logs are of this machine).
     /// </summary>
-    public static string LogsFolder(string appName) => Path.Combine(StateFolder(appName), "Logs");
-
-    /// <summary>
-    /// Where the app named <paramref name="appName"/> keeps what it remembers between runs on this machine (where its
-    /// windows were): <c>%LOCALAPPDATA%\&lt;name&gt;</c>.
-    /// </summary>
-    public static string StateFolder(string appName)
+    public static string LogsFolder(string appName)
     {
         ArgumentException.ThrowIfNullOrEmpty(appName);
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), FolderName(appName));
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), FolderName(appName), "Logs");
     }
 
     /// <summary><paramref name="appName"/> as one folder's name: what a file name can't hold is a '-'.</summary>

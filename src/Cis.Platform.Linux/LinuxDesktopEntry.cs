@@ -149,6 +149,31 @@ internal static class LinuxDesktopEntry
     }
 
     /// <summary>
+    /// The name of an entry (its keys and values, <see cref="Read"/>) in the language of messages <paramref name="variable"/>'s
+    /// environment sets (<c>LC_ALL</c>, <c>LC_MESSAGES</c>, <c>LANG</c>), matched as the specification has it: by language,
+    /// country and modifier, then without the modifier, then without the country, then the language alone, then the name
+    /// for all; null for an entry without one.
+    /// </summary>
+    public static string? NameOf(IReadOnlyDictionary<string, string> entry, Func<string, string?> variable)
+    {
+        var locale = "";
+        foreach (var name in (ReadOnlySpan<string>)["LC_ALL", "LC_MESSAGES", "LANG"])
+        {
+            locale = variable(name) ?? "";
+            if (locale.Length > 0) break;
+        }
+        var at = locale.IndexOf('@');
+        var modifier = at < 0 ? "" : locale[at..];
+        var country = (at < 0 ? locale : locale[..at]).Split('.')[0];
+        var language = country.Split('_')[0];
+        foreach (var key in (ReadOnlySpan<string>)[country + modifier, country, language + modifier, language])
+        {
+            if (key.Length > 0 && entry.TryGetValue($"Name[{key}]", out var localized)) return localized;
+        }
+        return entry.GetValueOrDefault("Name");
+    }
+
+    /// <summary>
     /// The program an <c>Exec</c> value (unescaped as a string, see <see cref="Read"/>) runs: its first argument, its
     /// quotes undone; null for an empty one.
     /// </summary>

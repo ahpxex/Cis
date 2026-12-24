@@ -47,6 +47,18 @@ public sealed record HeadlessOptions
     /// <summary>Whether the platform keeps bookmarks of files (<see cref="IPlatform.FileBookmarks"/>).</summary>
     public bool HasFileBookmarks { get; init; } = true;
 
+    /// <summary>Whether the system shows previews of files (<see cref="IFileImages.CanShowPreview"/>).</summary>
+    public bool HasFilePreview { get; init; } = true;
+
+    /// <summary>Whether the app can print without the system's dialog (<see cref="IPlatform.Printers"/>).</summary>
+    public bool HasPrinters { get; init; } = true;
+
+    /// <summary>Whether the system says which app opens what (<see cref="IDefaultApps.CanFind"/>).</summary>
+    public bool FindsDefaultApps { get; init; } = true;
+
+    /// <summary>The schemes and extensions the app declares, which it can make itself the default for (<see cref="IDefaultApps.MakeDefaultAsync"/>).</summary>
+    public IReadOnlyList<DefaultAppTarget> DeclaredTargets { get; init; } = [];
+
     /// <summary>
     /// The words the spell checker knows (<see cref="IPlatform.SpellChecker"/>), whatever their case; null (unless set)
     /// for no spell checker, so that text boxes mark nothing.
@@ -95,8 +107,8 @@ public sealed record HeadlessOptions
     public IReadOnlyDictionary<PermissionKind, PermissionStatus> PermissionStatuses { get; init; } = new Dictionary<PermissionKind, PermissionStatus>();
 
     /// <summary>
-    /// The permissions the app declares why it uses, as its bundle would (<c>CisUsageDescription</c>): the camera and
-    /// microphone can be asked for only then. None unless set.
+    /// The permissions the app declares why it uses, as its bundle would (<c>CisUsageDescription</c>): the camera, the
+    /// microphone and the location can be asked for only then. None unless set.
     /// </summary>
     public IReadOnlyList<PermissionKind> UsageDescriptions { get; init; } = [];
 
@@ -123,6 +135,12 @@ public sealed record HeadlessOptions
     /// <see cref="PermissionKind.ScreenRecording"/> granted (<see cref="PermissionStatuses"/>).
     /// </summary>
     public bool HasScreenCapture { get; init; } = true;
+
+    /// <summary>
+    /// Whether the platform can say where the device is (<see cref="IPlatform.Location"/>, a <see cref="HeadlessLocation"/>),
+    /// which needs <see cref="PermissionKind.Location"/> granted (<see cref="PermissionStatuses"/>).
+    /// </summary>
+    public bool HasLocation { get; init; } = true;
 
     /// <summary>Whether the platform can ask the user to authenticate (<see cref="IPlatform.UserAuthentication"/>).</summary>
     public bool HasUserAuthentication { get; init; } = true;
@@ -236,6 +254,25 @@ public sealed record HeadlessOptions
 
     /// <summary>What powers the computer at first (<see cref="IPlatform.Power"/>): the mains, without a battery, unless set.</summary>
     public PowerState Power { get; init; } = new(PowerSource.External, null, false);
+
+    /// <summary>How hot the computer is at first (<see cref="IPlatform.ThermalState"/>): nothing to do unless set.</summary>
+    public ThermalState ThermalState { get; init; } = ThermalState.Nominal;
+
+    /// <summary>Whether the system saves power at first (<see cref="IPlatform.IsLowPowerMode"/>).</summary>
+    public bool IsLowPowerMode { get; init; }
+
+    /// <summary>The languages the user reads, the best first (<see cref="IPlatform.PreferredLanguages"/>): English unless set.</summary>
+    public IReadOnlyList<string> PreferredLanguages { get; init; } = ["en-US"];
+
+    /// <summary>
+    /// The folder the app's own folders are in (<see cref="IPlatform.Folders"/>): a new name in the system's temporary
+    /// folder for each platform unless set, so one test never finds what another wrote; nothing is made there until the app
+    /// writes. A test of what an app writes gives a folder of its own, and removes it.
+    /// </summary>
+    public string FoldersRoot { get; init; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"cis-headless-{Guid.NewGuid():N}");
+
+    /// <summary>Whether the app can be opened again after it ended (<see cref="IPlatform.RelaunchAfterExit"/>).</summary>
+    public bool CanRelaunch { get; init; } = true;
 
     /// <summary>
     /// The user's settings of how input behaves at first (<see cref="IPlatform.InputSettings"/>):
@@ -445,6 +482,7 @@ public sealed partial class HeadlessPlatform : IPlatform
         // only a test waiting for work from other threads (RunUntil).
         Dispatcher = new Dispatcher(WakeUp, _clock);
         _context = new DispatcherSynchronizationContext(Dispatcher);
+        NoteInput();
         _runPending = () => Dispatcher.RunPending();
         if (Options.MenusInWindows != WindowMenuStyle.None && Options.HasMenuBar)
             throw new ArgumentException("The app's menu bar shows in its windows or along the top of the screen, not both: give HasMenuBar = false with MenusInWindows.", nameof(options));

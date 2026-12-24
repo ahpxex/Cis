@@ -426,6 +426,7 @@ public partial class Application : IApplication
         }
         finally
         {
+            CloseSettings();
             // After the app's own: what it saved as it ended goes with the version it saved it with.
             _updates?.OnExiting();
             WindowPlacements.Close();

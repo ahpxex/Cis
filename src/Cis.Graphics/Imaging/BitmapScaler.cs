@@ -3,8 +3,8 @@ using System.Buffers;
 namespace Cis.Graphics;
 
 /// <summary>
-/// Shrinks bitmaps by area averaging: each pixel of the result is the mean of the source area it covers, partly covered
-/// source pixels weighted by how much of them it covers.
+/// Shrinks bitmaps by area averaging (each pixel of the result is the mean of the source area it covers, partly covered
+/// source pixels weighted by how much of them it covers) and grows them with a smooth cubic (<see cref="Resize"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -35,6 +35,24 @@ public static class BitmapScaler
         }
         return Bitmap.Create(width, height, (source, width, height), static (pixels, state) =>
             Shrink(state.source.Pixels, state.source.Width, state.source.Height, state.source.Stride, pixels, state.width, state.height, state.width * 4));
+    }
+
+    /// <summary>
+    /// <paramref name="source"/> at <paramref name="width"/> × <paramref name="height"/>, whichever way each side
+    /// changes: a side that gets shorter is averaged as <see cref="Downscale(Bitmap, int, int)"/> does it, one that gets
+    /// longer interpolated through the pixels with Catmull and Rom's cubic, which keeps edges sharper than the bilinear
+    /// sampling renderers grow a bitmap with. The same size gives the source itself.
+    /// </summary>
+    public static Bitmap Resize(Bitmap source, int width, int height)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        if (width == source.Width && height == source.Height) return source;
+        int shrunkWidth = Math.Min(width, source.Width), shrunkHeight = Math.Min(height, source.Height);
+        if (shrunkWidth != source.Width || shrunkHeight != source.Height) source = Downscale(source, shrunkWidth, shrunkHeight);
+        if (width == source.Width && height == source.Height) return source;
+        return Bitmap.Create(width, height, (source, width, height), static (pixels, state) => Grow(state.source, pixels, state.width, state.height));
     }
 
     /// <summary>
@@ -76,33 +94,6 @@ public static class BitmapScaler
     }
 
     /// <summary>
-    /// <paramref name="source"/> at <paramref name="width"/> × <paramref name="height"/>, whichever way that is: shrunk
-    /// by area averaging (<see cref="Downscale(Bitmap, int, int)"/>) where neither side grows, else sampled bilinearly
-    /// (edges clamped). For a small image the system draws pixel for pixel (a pointer's cursor on a denser display).
-    /// </summary>
-    public static Bitmap Resize(Bitmap source, int width, int height)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
-        if (width <= source.Width && height <= source.Height) return Downscale(source, width, height);
-        return Bitmap.Create(width, height, (source, width, height), static (pixels, state) =>
-        {
-            var (from, width, height) = state;
-            for (var y = 0; y < height; y++)
-            {
-                var sourceY = ((y + 0.5) * from.Height / height) - 0.5;
-                for (var x = 0; x < width; x++)
-                {
-                    var sourceX = ((x + 0.5) * from.Width / width) - 0.5;
-                    var at = ((y * width) + x) * 4;
-                    for (var channel = 0; channel < 4; channel++) pixels[at + channel] = Sample(from, sourceX, sourceY, channel);
-                }
-            }
-        });
-    }
-
-    /// <summary>
     /// <paramref name="template"/>'s coverage (its alpha) fitted into a square of <paramref name="size"/> pixels and
     /// centered in it, one byte a pixel, rows <paramref name="size"/> bytes apart: shrunk by area averaging, or grown
     /// bilinearly (edges clamped). For a template icon (a status item's) a system bar draws in its own color.
@@ -124,14 +115,14 @@ public static class BitmapScaler
         {
             for (var x = 0; x < width; x++)
             {
-                result[((top + y) * size) + left + x] = shrinks ? pixels[(((y * width) + x) * 4) + 3] : Sample(template, ((x + 0.5) / fit) - 0.5, ((y + 0.5) / fit) - 0.5, 3);
+                result[((top + y) * size) + left + x] = shrinks ? pixels[(((y * width) + x) * 4) + 3] : SampleAlpha(template, ((x + 0.5) / fit) - 0.5, ((y + 0.5) / fit) - 0.5);
             }
         }
         return result;
     }
 
-    /// <summary><paramref name="bitmap"/>'s <paramref name="channel"/> at (<paramref name="x"/>, <paramref name="y"/>) in its pixels, bilinearly, edges clamped.</summary>
-    private static byte Sample(Bitmap bitmap, double x, double y, int channel)
+    /// <summary><paramref name="bitmap"/>'s alpha at (<paramref name="x"/>, <paramref name="y"/>) in its pixels, bilinearly, edges clamped.</summary>
+    private static byte SampleAlpha(Bitmap bitmap, double x, double y)
     {
         var pixels = bitmap.Pixels;
         x = Math.Clamp(x, 0, bitmap.Width - 1);
@@ -143,8 +134,8 @@ public static class BitmapScaler
         var width = bitmap.Width;
         var fx = x - x0;
         var fy = y - y0;
-        var top = (pixels[(((y0 * width) + x0) * 4) + channel] * (1 - fx)) + (pixels[(((y0 * width) + x1) * 4) + channel] * fx);
-        var bottom = (pixels[(((y1 * width) + x0) * 4) + channel] * (1 - fx)) + (pixels[(((y1 * width) + x1) * 4) + channel] * fx);
+        var top = (pixels[(((y0 * width) + x0) * 4) + 3] * (1 - fx)) + (pixels[(((y0 * width) + x1) * 4) + 3] * fx);
+        var bottom = (pixels[(((y1 * width) + x0) * 4) + 3] * (1 - fx)) + (pixels[(((y1 * width) + x1) * 4) + 3] * fx);
         return (byte)Math.Round((top * (1 - fy)) + (bottom * fy));
     }
 
@@ -268,5 +259,90 @@ public static class BitmapScaler
     private static void Add(Span<long> sums, ReadOnlySpan<long> across, int weight)
     {
         for (var i = 0; i < sums.Length; i++) sums[i] += across[i] * weight;
+    }
+
+    /// <summary>
+    /// Interpolates across, then down: a result pixel's center falls between four source pixels a side, of which those
+    /// past an edge are left out and the others' weights scaled to add up to one.
+    /// </summary>
+    private static void Grow(Bitmap source, Span<byte> output, int width, int height)
+    {
+        var (columns, columnWeights) = Taps(source.Width, width);
+        var (rows, rowWeights) = Taps(source.Height, height);
+        var length = width * 4;
+        // The source rows a result row is made from, grown across: any four in a row have places of their own here, and
+        // as result rows go down, each is grown once.
+        var grown = new float[4][];
+        for (var i = 0; i < 4; i++) grown[i] = new float[length];
+        Span<int> held = [-1, -1, -1, -1];
+        for (var y = 0; y < height; y++)
+        {
+            for (var i = y * 4; i < (y * 4) + 4; i++)
+            {
+                var row = rows[i];
+                if (rowWeights[i] == 0 || held[row & 3] == row) continue;
+                held[row & 3] = row;
+                GrowAcross(source.Pixels.Slice(row * source.Stride, source.Stride), columns, columnWeights, grown[row & 3]);
+            }
+            float[] a = grown[rows[y * 4] & 3], b = grown[rows[(y * 4) + 1] & 3], c = grown[rows[(y * 4) + 2] & 3], d = grown[rows[(y * 4) + 3] & 3];
+            float wa = rowWeights[y * 4], wb = rowWeights[(y * 4) + 1], wc = rowWeights[(y * 4) + 2], wd = rowWeights[(y * 4) + 3];
+            var target = output.Slice(y * length, length);
+            for (var x = 0; x < target.Length; x += 4)
+            {
+                // The cubic overshoots beside edges: alpha is kept within a byte, and colors within alpha, as premultiplied ones are.
+                var alpha = Round((a[x + 3] * wa) + (b[x + 3] * wb) + (c[x + 3] * wc) + (d[x + 3] * wd), 255);
+                for (var i = x; i < x + 3; i++) target[i] = Round((a[i] * wa) + (b[i] * wb) + (c[i] * wc) + (d[i] * wd), alpha);
+                target[x + 3] = alpha;
+            }
+        }
+    }
+
+    private static byte Round(float value, byte most) => (byte)Math.Clamp((int)MathF.Floor(value + 0.5f), 0, most);
+
+    private static void GrowAcross(ReadOnlySpan<byte> row, int[] columns, float[] weights, float[] grown)
+    {
+        for (var i = 0; i < columns.Length; i += 4)
+        {
+            int a = columns[i] * 4, b = columns[i + 1] * 4, c = columns[i + 2] * 4, d = columns[i + 3] * 4;
+            float wa = weights[i], wb = weights[i + 1], wc = weights[i + 2], wd = weights[i + 3];
+            for (var channel = 0; channel < 4; channel++)
+            {
+                grown[i + channel] = (row[a + channel] * wa) + (row[b + channel] * wb) + (row[c + channel] * wc) + (row[d + channel] * wd);
+            }
+        }
+    }
+
+    /// <summary>For each of <paramref name="result"/> pixels, the four source pixels it is made from and their weights; one past an edge has none.</summary>
+    private static (int[] Pixels, float[] Weights) Taps(int source, int result)
+    {
+        var pixels = new int[checked(result * 4)];
+        var weights = new float[pixels.Length];
+        for (var i = 0; i < result; i++)
+        {
+            var center = ((i + 0.5) * source / result) - 0.5;
+            var first = (int)Math.Floor(center) - 1;
+            double sum = 0;
+            for (var tap = 0; tap < 4; tap++)
+            {
+                if (first + tap >= 0 && first + tap < source) sum += Cubic(center - (first + tap));
+            }
+            for (var tap = 0; tap < 4; tap++)
+            {
+                var inside = first + tap >= 0 && first + tap < source;
+                pixels[(i * 4) + tap] = Math.Clamp(first + tap, 0, source - 1);
+                weights[(i * 4) + tap] = inside ? (float)(Cubic(center - (first + tap)) / sum) : 0;
+            }
+        }
+        return (pixels, weights);
+    }
+
+    /// <summary>Catmull and Rom's cubic: the weight of a pixel <paramref name="distance"/> pixels away.</summary>
+    private static double Cubic(double distance)
+    {
+        distance = Math.Abs(distance);
+        if (distance >= 2) return 0;
+        return distance < 1
+            ? (((1.5 * distance) - 2.5) * distance * distance) + 1
+            : ((((-0.5 * distance) + 2.5) * distance) - 4) * distance + 2;
     }
 }

@@ -77,13 +77,14 @@ public sealed class CoversTests : IDisposable
         var library = OpenLibrary();
         var none = Add(library, "Bare", null);
         var broken = Add(library, "Broken", ([0x89, (byte)'P', (byte)'N', (byte)'G', 13, 10, 26, 10, 1, 2, 3], "image/png"));
-        var svg = Add(library, "Drawn", ("<svg xmlns=\"http://www.w3.org/2000/svg\"/>"u8.ToArray(), "image/svg+xml"));
+        var svg = Add(library, "Drawn", ("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 3\"/>"u8.ToArray(), "image/svg+xml"));
         var covers = new Covers(library, _platform.Dispatcher);
 
         Assert.Equal(Picture.Missing, covers.Get(none, 100, 100));
         Assert.Equal(0, covers.Running);
         Assert.Equal(Picture.Missing, Loaded(covers, broken, 100, 100));
-        Assert.Equal(Picture.Missing, Loaded(covers, svg, 100, 100));
+        // One that is drawn has a size of its own to fit.
+        Assert.Equal((67, 100), Loaded(covers, svg, 100, 100).Bitmap is { } drawn ? (drawn.Width, drawn.Height) : default);
         // Asked again, it is known.
         Assert.Equal(Picture.Missing, covers.Get(broken, 100, 100));
         _platform.RunPending();

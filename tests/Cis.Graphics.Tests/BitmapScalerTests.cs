@@ -1,9 +1,63 @@
+using System.IO.Compression;
+using System.Runtime.CompilerServices;
 using Cis.Testing;
 
 namespace Cis.Graphics.Tests;
 
 public sealed class BitmapScalerTests
 {
+    [Fact]
+    public void Growing_interpolates_with_the_cubic_Pillow_has()
+    {
+        using var file = new GZipStream(File.OpenRead(System.IO.Path.Combine(SourceDirectory(), "ImageSuite", "resized", "23x17-to-61x58.gz")), CompressionMode.Decompress);
+        var source = new byte[23 * 17 * 4];
+        var expected = new byte[61 * 58 * 4];
+        file.ReadExactly(source);
+        file.ReadExactly(expected);
+        var actual = BitmapScaler.Resize(new Bitmap(23, 17, source), 61, 58).Pixels;
+        for (var i = 0; i < expected.Length; i++)
+        {
+            // Pillow rounds after each direction, and doesn't keep colors within alpha.
+            var most = i % 4 == 3 ? 255 : actual[i | 3];
+            Assert.True(Math.Abs(actual[i] - Math.Min(expected[i], most)) <= 1, $"Channel {i % 4} of pixel {i / 4 % 61}, {i / 4 / 61} is {actual[i]}, expected {expected[i]}.");
+        }
+    }
+
+    [Fact]
+    public void Resizing_grows_one_side_while_it_shrinks_the_other_and_keeps_flat_colors()
+    {
+        var random = new Random(11);
+        for (var trial = 0; trial < 60; trial++)
+        {
+            int w = 1 + random.Next(20), h = 1 + random.Next(20), width = 1 + random.Next(50), height = 1 + random.Next(50);
+            var flat = new byte[w * h * 4];
+            for (var i = 0; i < flat.Length; i += 4) (flat[i], flat[i + 1], flat[i + 2], flat[i + 3]) = (40, 90, 160, 200);
+            var resized = BitmapScaler.Resize(new Bitmap(w, h, flat), width, height);
+            Assert.Equal((width, height), (resized.Width, resized.Height));
+            for (var i = 0; i < resized.Pixels.Length; i += 4) Assert.Equal([40, 90, 160, 200], resized.Pixels.Slice(i, 4).ToArray());
+        }
+        var source = RandomPremultiplied(random, 9, 12);
+        Assert.True(BitmapScaler.Resize(source, 5, 12).Pixels.SequenceEqual(BitmapScaler.Downscale(source, 5, 12).Pixels));
+        Assert.Same(source, BitmapScaler.Resize(source, 9, 12));
+        Assert.Throws<ArgumentOutOfRangeException>(() => BitmapScaler.Resize(source, 0, 12));
+    }
+
+    [Fact]
+    public void A_crop_is_the_pixels_of_its_part()
+    {
+        var source = RandomPremultiplied(new Random(5), 9, 7);
+        var part = source.Crop(2, 3, 5, 4);
+        Assert.Equal((5, 4), (part.Width, part.Height));
+        for (var y = 0; y < 4; y++)
+        {
+            for (var x = 0; x < 5; x++) Assert.Equal(source.GetPixel(2 + x, 3 + y), part.GetPixel(x, y));
+        }
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.Crop(5, 0, 5, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.Crop(-1, 0, 5, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.Crop(0, 6, 1, 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.Crop(0, 0, 0, 1));
+    }
+
     [Fact]
     public void Halving_takes_the_mean_of_each_two_by_two_square_rounded_to_the_nearest_byte()
     {
@@ -21,17 +75,6 @@ public sealed class BitmapScalerTests
         // A mean ending in a half rounds up.
         var two = BitmapScaler.Downscale(new Bitmap(2, 1, [1, 2, 3, 4, 2, 3, 4, 5]), 1, 1);
         Assert.Equal([2, 3, 4, 5], two.Pixels.ToArray());
-    }
-
-    [Fact]
-    public void Resizing_shrinks_as_downscaling_does_and_grows_bilinearly_with_the_edges_held()
-    {
-        var source = new Bitmap(2, 1, [0, 0, 0, 0, 200, 100, 40, 200]);
-        Assert.Equal(BitmapScaler.Downscale(source, 1, 1).Pixels.ToArray(), BitmapScaler.Resize(source, 1, 1).Pixels.ToArray());
-        // Pixel centers at -0.25, 0.25, 0.75 and 1.25 of the source's.
-        var grown = BitmapScaler.Resize(source, 4, 2);
-        byte[] row = [0, 0, 0, 0, 50, 25, 10, 50, 150, 75, 30, 150, 200, 100, 40, 200];
-        Assert.Equal([.. row, .. row], grown.Pixels.ToArray());
     }
 
     [Fact]
@@ -207,4 +250,6 @@ public sealed class BitmapScalerTests
         }
         return result;
     }
+
+    private static string SourceDirectory([CallerFilePath] string path = "") => System.IO.Path.GetDirectoryName(path)!;
 }

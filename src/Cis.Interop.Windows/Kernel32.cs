@@ -140,6 +140,16 @@ internal static unsafe partial class Kernel32
     [LibraryImport("kernel32.dll", SetLastError = true)]
     public static partial int GetSystemPowerStatus(SYSTEM_POWER_STATUS* status);
 
+    /// <summary>Languages by their names (<c>zh-Hans-CN</c>) rather than numbers.</summary>
+    public const uint MUI_LANGUAGE_NAME = 0x8;
+
+    /// <summary>
+    /// The user's display languages in order, null-terminated one after another; with a null buffer, only
+    /// <paramref name="length"/> (in characters).
+    /// </summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial int GetUserPreferredUILanguages(uint flags, uint* count, char* buffer, uint* length);
+
     /// <summary>Why a power request is made, in words the system shows (<c>powercfg /requests</c>): <c>REASON_CONTEXT</c> with a simple string.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct REASON_CONTEXT

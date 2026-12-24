@@ -63,7 +63,7 @@ public interface IUpdateInstaller
     /// download or the staging folder.
     /// </summary>
     /// <returns>The arrangement, to cancel if the app doesn't exit after all (the user cancelled quitting).</returns>
-    IUpdateRelaunch RelaunchAfterExit();
+    IRelaunch RelaunchAfterExit();
 
     /// <summary>
     /// Removes what earlier updates left beside the app: the old bundle of an update installed, and the staging folder
@@ -92,13 +92,6 @@ public interface IStagedUpdate : IDisposable
     /// </summary>
     /// <exception cref="UpdateInstallException">The app can't be replaced; it is as it was.</exception>
     void Install();
-}
-
-/// <summary>That the app opens again once this process has ended (<see cref="IUpdateInstaller.RelaunchAfterExit"/>).</summary>
-public interface IUpdateRelaunch
-{
-    /// <summary>The app won't be opened when this process ends after all.</summary>
-    void Cancel();
 }
 
 /// <summary>What the app allows of an update (<see cref="IUpdateInstaller.StageAsync"/>).</summary>

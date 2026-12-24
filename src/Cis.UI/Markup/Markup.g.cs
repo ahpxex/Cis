@@ -2560,10 +2560,11 @@ public static partial class Markup
         return element;
     }
 
-    /// <summary>Shows a bitmap, sized to the space it has by <paramref name="stretch"/>; its own size is the bitmap's pixels over <paramref name="density"/>. Give a bitmap shrunk to the size it is shown at (<c>BitmapScaler</c>); give it an <c>accessibilityLabel</c>, or <c>accessibilityHidden</c> if it only decorates.</summary>
-    /// <param name="source">The bitmap, or a signal of it (null while there is none: only the background shows).</param>
-    /// <param name="stretch">How the bitmap fits the space: <c>Uniform</c> (the default) whole, <c>UniformToFill</c> covering it, <c>Fill</c> stretched, <c>None</c> at its own size.</param>
-    /// <param name="density">How many of the bitmap's pixels make a logical unit: 2 for a bitmap made for a 2× display.</param>
+    /// <summary>Shows a picture, sized to the space it has by <paramref name="stretch"/>: a <c>Bitmap</c>, an <c>AnimatedBitmap</c>, which plays while it is in view, or an <c>SvgImage</c>, sharp at any size (<c>ImageDecoder.DecodeImage</c> gives whichever a file is). A bitmap's own size is its pixels over <paramref name="density"/>; give one shrunk to the size it is shown at (<c>BitmapScaler</c>). Give it an <c>accessibilityLabel</c>, or <c>accessibilityHidden</c> if it only decorates.</summary>
+    /// <param name="source">The picture, or a signal of it (null while there is none: only the background shows).</param>
+    /// <param name="stretch">How the picture fits the space: <c>Uniform</c> (the default) whole, <c>UniformToFill</c> covering it, <c>Fill</c> stretched, <c>None</c> at its own size.</param>
+    /// <param name="density">How many of a bitmap's pixels make a logical unit: 2 for a bitmap made for a 2× display.</param>
+    /// <param name="playback">Whether an animated picture moves: <c>Automatic</c> (the default) unless the user asks for less motion, <c>Playing</c> even then, <c>Paused</c> at the frame shown.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -2624,9 +2625,10 @@ public static partial class Markup
     /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static Image Image(
-        Prop<Bitmap?> source,
+        ImageValue source,
         Prop<Stretch>? stretch = null,
         Prop<float>? density = null,
+        Prop<ImagePlayback>? playback = null,
         Prop<float>? width = null,
         Prop<float>? height = null,
         Prop<float>? minWidth = null,
@@ -2686,7 +2688,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewImage(source, stretch, density));
+        var element = Builder.Place(NewImage(source, stretch, density, playback));
         ApplyCommon(
             element,
             width,

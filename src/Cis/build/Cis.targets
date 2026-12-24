@@ -65,11 +65,14 @@
 
       <CisUsageDescription Include="Camera" Text="Shows you in the call." />
       <CisUsageDescription Include="Microphone" Text="Records your voice memos." />
+      <CisUsageDescription Include="Location" Text="Shows the weather where you are." />
 
-    Camera and Microphone stand for NSCameraUsageDescription and NSMicrophoneUsageDescription; another key the system
-    reads (NS…UsageDescription) is written as given. Each is given once, with a text, which is escaped. A sandboxed app
-    also needs the entitlement for the device (com.apple.security.device.camera, com.apple.security.device.audio-input),
-    or the system denies it without asking the user: a usage description without it is an error.
+    Camera, Microphone and Location stand for NSCameraUsageDescription, NSMicrophoneUsageDescription and
+    NSLocationWhenInUseUsageDescription; another key the system reads (NS…UsageDescription) is written as given. Each is
+    given once, with a text, which is escaped. A sandboxed app also needs the entitlement for the device
+    (com.apple.security.device.camera, com.apple.security.device.audio-input,
+    com.apple.security.personal-information.location), or the system denies it without asking the user: a usage
+    description without it is an error.
 
     Built for Windows (a win-* runtime identifier, or none on a Windows machine), the executable carries the app's
     icon and the framework's application manifest (Cis.app.manifest beside this file) as Win32 resources:
@@ -308,7 +311,8 @@
                             TextXml="$(_CisText.Trim().Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;').Replace(';', '%3B'))">
         <Key Condition="'%(CisUsageDescription.Identity)' == 'Camera'">NSCameraUsageDescription</Key>
         <Key Condition="'%(CisUsageDescription.Identity)' == 'Microphone'">NSMicrophoneUsageDescription</Key>
-        <Key Condition="'%(CisUsageDescription.Identity)' != 'Camera' and '%(CisUsageDescription.Identity)' != 'Microphone'">%(CisUsageDescription.Identity)</Key>
+        <Key Condition="'%(CisUsageDescription.Identity)' == 'Location'">NSLocationWhenInUseUsageDescription</Key>
+        <Key Condition="'%(CisUsageDescription.Identity)' != 'Camera' and '%(CisUsageDescription.Identity)' != 'Microphone' and '%(CisUsageDescription.Identity)' != 'Location'">%(CisUsageDescription.Identity)</Key>
       </_CisUsageDescription>
     </ItemGroup>
   </Target>
@@ -386,7 +390,7 @@
       <_CisUsageKeys>;@(_CisUsageDescription->'%(Key)');</_CisUsageKeys>
     </PropertyGroup>
     <Error Condition="'@(_CisUsageDescription)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(_CisUsageDescription.Key)', '^NS[A-Za-z]+UsageDescription$'))"
-           Text="CisUsageDescription '%(_CisUsageDescription.Identity)' isn't one: Camera, Microphone, or an Info.plist key NS…UsageDescription." />
+           Text="CisUsageDescription '%(_CisUsageDescription.Identity)' isn't one: Camera, Microphone, Location, or an Info.plist key NS…UsageDescription." />
     <Error Condition="'@(_CisUsageDescription)' != '' and '%(_CisUsageDescription.TextXml)' == ''"
            Text="CisUsageDescription '%(_CisUsageDescription.Identity)' has no Text: why the app uses it, shown in the system's prompt." />
     <Error Condition="'@(_CisUsageDescription->'%(Key)'->Count())' != '@(_CisUsageDescription->'%(Key)'->Distinct()->Count())'"
@@ -395,6 +399,8 @@
            Text="The app is sandboxed and says why it uses the camera, but isn't entitled to it: add CisEntitlement com.apple.security.device.camera, or the system denies the camera without asking." />
     <Error Condition="$(_CisGrantedKeys.Contains(';com.apple.security.app-sandbox;')) and $(_CisUsageKeys.Contains(';NSMicrophoneUsageDescription;')) and !$(_CisGrantedKeys.Contains(';com.apple.security.device.audio-input;'))"
            Text="The app is sandboxed and says why it uses the microphone, but isn't entitled to it: add CisEntitlement com.apple.security.device.audio-input, or the system denies the microphone without asking." />
+    <Error Condition="$(_CisGrantedKeys.Contains(';com.apple.security.app-sandbox;')) and $(_CisUsageKeys.Contains(';NSLocationWhenInUseUsageDescription;')) and !$(_CisGrantedKeys.Contains(';com.apple.security.personal-information.location;'))"
+           Text="The app is sandboxed and says why it uses the location, but isn't entitled to it: add CisEntitlement com.apple.security.personal-information.location, or the system denies the location without asking." />
 
     <ItemGroup>
       <!-- Each list as the plist's strings, the texts escaped above (metadata qualified: some items lack some). -->

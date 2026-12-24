@@ -1,10 +1,11 @@
+using System.Runtime.InteropServices;
 using Cis.Graphics;
 using Cis.Interop.ObjC;
 
 namespace Cis.Platform.MacOS;
 
-/// <summary>AppKit's pictures made from the framework's bitmaps.</summary>
-internal static unsafe class Images
+/// <summary>AppKit's pictures made from the framework's bitmaps, and bitmaps of the system's pictures.</summary>
+internal static unsafe partial class Images
 {
     /// <summary>
     /// A new <c>NSImage</c> (+1 reference) of <paramref name="bitmap"/>'s pixels in sRGB, <paramref name="scale"/>
@@ -65,4 +66,44 @@ internal static unsafe class Images
         if (image == 0) throw new InvalidOperationException($"CoreGraphics made no image of a {bitmap.Width}×{bitmap.Height} bitmap.");
         return image;
     }
+
+    /// <summary>A bitmap of <paramref name="image"/>'s pixels (a <c>CGImage</c>), drawn by CoreGraphics into premultiplied RGBA in sRGB.</summary>
+    public static Bitmap BitmapOf(nint image) => BitmapOf(image, (int)CGImageGetWidth(image), (int)CGImageGetHeight(image));
+
+    /// <summary>The same, drawn over <paramref name="width"/>×<paramref name="height"/> pixels.</summary>
+    public static Bitmap BitmapOf(nint image, int width, int height) =>
+        Bitmap.Create(width, height, (image, width, height), static (pixels, state) =>
+        {
+            var space = Native.CreateSrgbColorSpace();
+            fixed (byte* p = pixels)
+            {
+                var context = CGBitmapContextCreate(p, state.width, state.height, 8, state.width * 4, space, Native.BitmapPremultipliedRgba);
+                Native.CGColorSpaceRelease(space);
+                if (context == 0) throw new InvalidOperationException($"CoreGraphics made no {state.width}×{state.height} context to draw the picture into.");
+                CGContextSetInterpolationQuality(context, InterpolationHigh);
+                ((delegate* unmanaged<nint, CGRect, nint, void>)s_drawImage)(context, new CGRect(0, 0, state.width, state.height), state.image);
+                CGContextRelease(context);
+            }
+        });
+
+    // CGContext.h: kCGInterpolationHigh.
+    private const int InterpolationHigh = 3;
+
+    [LibraryImport(Frameworks.CoreGraphics)]
+    private static partial nint CGBitmapContextCreate(void* data, nint width, nint height, nint bitsPerComponent, nint bytesPerRow, nint space, uint bitmapInfo);
+
+    // CGContextDrawImage takes a CGRect by value, which generated marshalling doesn't pass: called by its address.
+    private static readonly nint s_drawImage = NativeLibrary.GetExport(Frameworks.CoreGraphicsHandle, "CGContextDrawImage");
+
+    [LibraryImport(Frameworks.CoreGraphics)]
+    private static partial void CGContextSetInterpolationQuality(nint context, int quality);
+
+    [LibraryImport(Frameworks.CoreGraphics)]
+    private static partial void CGContextRelease(nint context);
+
+    [LibraryImport(Frameworks.CoreGraphics)]
+    private static partial nint CGImageGetWidth(nint image);
+
+    [LibraryImport(Frameworks.CoreGraphics)]
+    private static partial nint CGImageGetHeight(nint image);
 }

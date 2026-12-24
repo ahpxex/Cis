@@ -430,12 +430,13 @@ public static partial class Markup
         return element;
     }
 
-    private static Image NewImage(Prop<Bitmap?> source, Prop<Stretch>? stretch, Prop<float>? density)
+    private static Image NewImage(ImageValue source, Prop<Stretch>? stretch, Prop<float>? density, Prop<ImagePlayback>? playback)
     {
         var image = new Image();
         source.Apply(image, static (i, v) => i.Source = v);
         stretch?.Apply(image, static (i, v) => i.Stretch = v);
         density?.Apply(image, static (i, v) => i.Density = v);
+        playback?.Apply(image, static (i, v) => i.Playback = v);
         return image;
     }
 

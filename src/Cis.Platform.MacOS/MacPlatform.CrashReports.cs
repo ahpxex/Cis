@@ -43,23 +43,13 @@ public sealed partial class MacPlatform
     /// </summary>
     public static string LogsFolder(string appName)
     {
-        ArgumentException.ThrowIfNullOrEmpty(appName);
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Logs", FolderName(appName));
     }
 
-    /// <summary>
-    /// Where the app named <paramref name="appName"/> keeps what it remembers between runs (where its windows were):
-    /// <c>~/Library/Application Support/&lt;name&gt;</c>, in a sandboxed app's container.
-    /// </summary>
-    public static string StateFolder(string appName)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(appName);
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", FolderName(appName));
-    }
-
-    /// <summary>A file name: '/' would make it a path, ':' is how the Finder shows '/'.</summary>
+    /// <summary><paramref name="appName"/> as one folder's name: '/' would make it a path, ':' is how the Finder shows '/'.</summary>
     private static string FolderName(string appName)
     {
+        ArgumentException.ThrowIfNullOrEmpty(appName);
         var name = appName.Replace('/', '-').Replace(':', '-').Trim();
         return name.Length == 0 || name is "." or ".." ? "App" : name;
     }

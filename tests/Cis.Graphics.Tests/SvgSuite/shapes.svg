@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90">
+  <rect x="5" y="5" width="30" height="20" fill="#e33"/>
+  <rect x="40.5" y="5.25" width="30" height="20" rx="6" fill="teal"/>
+  <rect x="76" y="5" width="38" height="20" rx="12" ry="4" fill="rgb(20 80 200 / 60%)"/>
+  <circle cx="20" cy="45" r="13" fill="gold" stroke="#333" stroke-width="2"/>
+  <ellipse cx="58" cy="45" rx="18" ry="9" fill="hsl(280, 60%, 60%)"/>
+  <line x1="82" y1="34" x2="114" y2="56" stroke="navy" stroke-width="3" stroke-linecap="round"/>
+  <polyline points="6,84 16,66 26,84 36,66 46,84" fill="none" stroke="green" stroke-width="2"/>
+  <polygon points="80,64 88,84 64,71 96,71 72,84" fill="crimson" fill-rule="evenodd"/>
+  <polygon points="106,64 114,84 98,71" fill="crimson" opacity=".5"/>
+</svg>

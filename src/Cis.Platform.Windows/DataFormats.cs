@@ -411,130 +411,16 @@ internal static class Dib
         return bytes;
     }
 
-    /// <summary>
-    /// The image a device-independent bitmap holds, or null where it isn't one this reads or isn't well formed: 1, 4, 8,
-    /// 16, 24 or 32 bits a pixel, uncompressed or with color masks, within the decoders' size limit. A 32-bit bitmap's
-    /// fourth byte is straight alpha where the header gives an alpha mask, or where some pixel has one that isn't zero
-    /// (apps write BGRA without saying so); a bitmap whose every fourth byte is zero is opaque (BGRX, as most write it).
-    /// </summary>
+    /// <summary>The image a device-independent bitmap holds, or null where it isn't one <see cref="BmpDecoder"/> reads or isn't well formed.</summary>
     public static Bitmap? Decode(ReadOnlySpan<byte> dib)
     {
-        if (dib.Length < 40) return null;
-        var headerSize = BinaryPrimitives.ReadInt32LittleEndian(dib);
-        if (headerSize < 40 || headerSize > dib.Length) return null;
-        var width = BinaryPrimitives.ReadInt32LittleEndian(dib[4..]);
-        var height = BinaryPrimitives.ReadInt32LittleEndian(dib[8..]);
-        var bits = BinaryPrimitives.ReadInt16LittleEndian(dib[14..]);
-        var compression = BinaryPrimitives.ReadInt32LittleEndian(dib[16..]);
-        var used = BinaryPrimitives.ReadInt32LittleEndian(dib[32..]);
-        var topDown = height < 0;
-        if (height == int.MinValue) return null;
-        height = Math.Abs(height);
-        if (width <= 0 || height <= 0 || (long)width * height > ImageDecoder.DefaultMaxPixels) return null;
-        if (bits is not (1 or 4 or 8 or 16 or 24 or 32)) return null;
-        if (compression is not (BI_RGB or BI_BITFIELDS) || (compression == BI_BITFIELDS && bits is not (16 or 32))) return null;
-
-        uint redMask, greenMask, blueMask, alphaMask = 0;
-        var at = headerSize;
-        if (compression == BI_BITFIELDS)
+        try
         {
-            if (headerSize >= 52)
-            {
-                redMask = BinaryPrimitives.ReadUInt32LittleEndian(dib[40..]);
-                greenMask = BinaryPrimitives.ReadUInt32LittleEndian(dib[44..]);
-                blueMask = BinaryPrimitives.ReadUInt32LittleEndian(dib[48..]);
-                if (headerSize >= 56) alphaMask = BinaryPrimitives.ReadUInt32LittleEndian(dib[52..]);
-            }
-            else
-            {
-                // The plain header: the three masks follow it.
-                if (dib.Length < at + 12) return null;
-                redMask = BinaryPrimitives.ReadUInt32LittleEndian(dib[at..]);
-                greenMask = BinaryPrimitives.ReadUInt32LittleEndian(dib[(at + 4)..]);
-                blueMask = BinaryPrimitives.ReadUInt32LittleEndian(dib[(at + 8)..]);
-                at += 12;
-            }
+            return BmpDecoder.DecodeHeaderless(dib);
         }
-        else if (bits == 16)
+        catch (InvalidDataException)
         {
-            (redMask, greenMask, blueMask) = (0x7C00, 0x03E0, 0x001F);
+            return null;
         }
-        else
-        {
-            (redMask, greenMask, blueMask) = (0x00FF0000, 0x0000FF00, 0x000000FF);
-            if (headerSize >= 56 && bits == 32) alphaMask = BinaryPrimitives.ReadUInt32LittleEndian(dib[52..]);
-        }
-
-        ReadOnlySpan<byte> palette = default;
-        if (bits <= 8)
-        {
-            var colors = used is > 0 and <= 256 ? used : 1 << bits;
-            if (dib.Length < at + colors * 4) return null;
-            palette = dib.Slice(at, colors * 4);
-            at += colors * 4;
-        }
-        var stride = (int)(((long)width * bits + 31) / 32 * 4);
-        if ((long)stride * height > dib.Length - at) return null;
-        var rows = dib.Slice(at, stride * height);
-
-        var rgba = new byte[width * height * 4];
-        var anyAlpha = false;
-        for (var y = 0; y < height; y++)
-        {
-            var row = rows.Slice((topDown ? y : height - 1 - y) * stride, stride);
-            var output = rgba.AsSpan(y * width * 4, width * 4);
-            for (var x = 0; x < width; x++)
-            {
-                byte r, g, b, a = 255;
-                switch (bits)
-                {
-                    case <= 8:
-                        {
-                            var perByte = 8 / bits;
-                            var index = (row[x / perByte] >> ((perByte - 1 - x % perByte) * bits)) & ((1 << bits) - 1);
-                            if (index * 4 + 3 >= palette.Length) return null;
-                            (b, g, r) = (palette[index * 4], palette[index * 4 + 1], palette[index * 4 + 2]);
-                            break;
-                        }
-                    case 24:
-                        (b, g, r) = (row[x * 3], row[x * 3 + 1], row[x * 3 + 2]);
-                        break;
-                    default:
-                        {
-                            var value = bits == 16 ? BinaryPrimitives.ReadUInt16LittleEndian(row[(x * 2)..]) : BinaryPrimitives.ReadUInt32LittleEndian(row[(x * 4)..]);
-                            r = Channel(value, redMask);
-                            g = Channel(value, greenMask);
-                            b = Channel(value, blueMask);
-                            if (bits == 32)
-                            {
-                                a = alphaMask != 0 ? Channel(value, alphaMask) : (byte)(value >> 24);
-                                anyAlpha |= a != 0;
-                            }
-                            break;
-                        }
-                }
-                output[x * 4] = r;
-                output[x * 4 + 1] = g;
-                output[x * 4 + 2] = b;
-                output[x * 4 + 3] = a;
-            }
-        }
-        // 32 bits with no alpha mask and no alpha in any pixel: the fourth byte is unused, and the image opaque.
-        if (bits == 32 && alphaMask == 0 && !anyAlpha)
-        {
-            for (var i = 3; i < rgba.Length; i += 4) rgba[i] = 255;
-        }
-        return Bitmap.FromStraightRgba(width, height, rgba);
-    }
-
-    /// <summary>The 8-bit value of the channel <paramref name="mask"/> picks out of <paramref name="value"/>, scaled from however many bits it has.</summary>
-    private static byte Channel(uint value, uint mask)
-    {
-        if (mask == 0) return 0;
-        var shift = System.Numerics.BitOperations.TrailingZeroCount(mask);
-        var width = System.Numerics.BitOperations.PopCount(mask);
-        var raw = (value & mask) >> shift;
-        var max = (1u << width) - 1;
-        return width >= 8 ? (byte)(raw >> (width - 8)) : (byte)((raw * 255 + max / 2) / max);
     }
 }

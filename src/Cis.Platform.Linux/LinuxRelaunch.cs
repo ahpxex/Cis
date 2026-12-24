@@ -38,7 +38,7 @@ namespace Cis.Platform.Linux;
 /// most, without taking the keyboard from the app in front, which is what the user left when quitting.
 /// </para>
 /// </remarks>
-internal sealed unsafe class LinuxRelaunch : IUpdateRelaunch
+internal sealed unsafe class LinuxRelaunch : IRelaunch
 {
     /// <summary>
     /// What the helper runs: reads a line; at the end of the input with none (the app ended), goes to the home folder

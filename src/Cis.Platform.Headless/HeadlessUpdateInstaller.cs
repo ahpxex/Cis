@@ -204,7 +204,7 @@ public sealed class HeadlessUpdateInstaller : IUpdateInstaller
     }
 
     /// <inheritdoc/>
-    public IUpdateRelaunch RelaunchAfterExit()
+    public IRelaunch RelaunchAfterExit()
     {
         var relaunch = new HeadlessRelaunch(AppPath);
         lock (_lock) _relaunches.Add(relaunch);
@@ -284,7 +284,7 @@ public sealed class HeadlessStagedUpdate : IStagedUpdate
 }
 
 /// <summary>A relaunch arranged by <see cref="HeadlessUpdateInstaller.RelaunchAfterExit"/>: recorded, never started.</summary>
-public sealed class HeadlessRelaunch : IUpdateRelaunch
+public sealed class HeadlessRelaunch : IRelaunch
 {
     private volatile bool _cancelled;
 
