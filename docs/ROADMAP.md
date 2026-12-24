@@ -1468,7 +1468,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
   - Flatpak 里摄像头授权后没有画面：门户只在自己的 PipeWire 连接（`Camera.OpenPipeWireRemote`）上给出摄像头。现在由 `PortalCameras` 在那里列出，每个会话另开一条连接读它。不用 GStreamer 的 `pipewiredeviceprovider`：会话管理器在门户交出连接之后才设权限，PipeWire 于是把每个对象再报一遍，它把同一个监听器挂进两个链表，应用以 SIGBUS 崩溃（1.4 和 1.6 都这样）；`PipeWireNodes` 直接用 libpipewire 读节点。只列 `media.role` 是 `Camera` 的，别的应用共享的屏幕也是视频源。
 - Flatpak（运行时 25.08）里查过：Todo 的启动、导出、打印、全局快捷键、角标、托盘、单实例、`cis-todo://` 链接；Gallery 的视频播放，摄像头（虚拟的）的授权框、画面、反复开关、拔掉和插回。NativeAOT 发布的可执行文件要求 glibc 不低于构建它的系统，给 Flatpak 要在运行时对应的 SDK 里构建。
 - 还缺的：
-  - 摄像头显示时 PipeWire 自己重启，`pipewiresrc` 什么都不说，画面停在最后一帧，要应用再启动一次（沙盒里外都一样）。
+  - 摄像头显示时 PipeWire 自己重启，`pipewiresrc` 什么都不说，画面停在最后一帧，要应用再启动一次（沙盒里外都一样）。2.5 里已修：自己跟着 PipeWire 的节点表，摄像头没了或 PipeWire 停了，会话就停下并说明。
 - 没查的：
   - KDE（KWin、Fcitx5、Dolphin、托盘）。
   - 锁屏和解锁、真的睡眠、真的摄像头、触摸屏、触控板、数位笔、指纹、两个缩放不同的显示器、有 GPU 的机器。
@@ -1535,7 +1535,8 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 声音（`Application.Audio`）：输出设备的列表和变化、播放器选设备（`MediaPlayer.AudioOutput`）、直接输出 PCM、读麦克风的样本。
    - 录像（`VideoRecorder`、`UseVideoRecorder`）：摄像头、屏幕或播放器的画面加麦克风，写成 `.mp4`；没有系统正在放的声音。
    - 测试：`WindowTests.dll --sound` 单独跑 macOS 和 Windows 的声音与视频检查（静音，锁屏也能跑）；Linux CI 用内核的 uinput 建一个真的手柄（`CIS_REQUIRE_UINPUT=1`）。
-   - 顺带修了 Linux 上 PipeWire 的四类错误，前三类来自 GStreamer 的 PipeWire 插件（1.0.5 上查出，较新的版本只修了一部分），以前就有：屏幕录制或摄像头的来源突然消失时，插件借出的内存被收走，还在读的转换把应用带崩（现在每一帧在插件里先复制，`Gst.CopyWhatItGives`）；播放或摄像头开着时列设备，插件的设备列表器在共用的连接上留下已释放的设备和挂了两次的监听器，之后崩溃或卡死（现在列设备用自己的连接，`GstDevices`，测试在修之前必现）；在选定的输出设备上播放时，插件的 `pipewiresink` 和 PipeWire 的线程按相反的顺序取两把锁（1.0），或拿着停止要用的锁等第一块声音（1.2 起，按源码看），UI 线程跟着永远卡住（现在一律经 PulseAudio 的接口 `pulsesink` 播放，名字相同；没有 Pulse 服务时打开就说明，测试在修之前必现）；PipeWire 1.0 及以前，刚建好就销毁的连接会永远等自己的线程（现在让库取消那个线程，`PipeWire.NewContext`）。另外，门户还没回复时取消请求，原来没人去关它，选择窗口会留在屏幕上，现在一回复就关。
+   - 顺带修了 Linux 上 PipeWire 的错误。1.0.5 上四类，前三类来自 GStreamer 的 PipeWire 插件（1.0.5 上查出，较新的版本只修了一部分），以前就有：屏幕录制或摄像头的来源突然消失时，插件借出的内存被收走，还在读的转换把应用带崩（现在每一帧在插件里先复制，`Gst.CopyWhatItGives`）；播放或摄像头开着时列设备，插件的设备列表器在共用的连接上留下已释放的设备和挂了两次的监听器，之后崩溃或卡死（现在列设备用自己的连接，`GstDevices`，测试在修之前必现）；在选定的输出设备上播放时，插件的 `pipewiresink` 和 PipeWire 的线程按相反的顺序取两把锁（1.0），或拿着停止要用的锁等第一块声音（1.2 起，按源码看），UI 线程跟着永远卡住（现在一律经 PulseAudio 的接口 `pulsesink` 播放，名字相同；没有 Pulse 服务时打开就说明，测试在修之前必现）；PipeWire 1.0 及以前，刚建好就销毁的连接会永远等自己的线程（现在让库取消那个线程，`PipeWire.NewContext`）。
+   - CI 的 Ubuntu 26.04（PipeWire 1.6.2、WirePlumber 0.5、GStreamer 1.28）和同版本的容器里又查出四个，都已修：没有 PipeWire 时给插件一个坏描述符让它列不出设备，1.6 会因此终止进程（现在把那个设备列表器的 rank 设为 0，监视器不用它）；GStreamer 1.28 的设备监视器改成在自己的线程上启动，没启动完就停会用到已释放的链表（现在等它启动完，`GstDevices.WaitUntilStarted`）；来源没了，`pipewiresrc` 不再报错，录制和摄像头停在最后一帧（现在 `PipeWireNodes` 告知节点没了；插件的 `on-disconnect` 不能用，窗口改大小重新协商时它也触发）；1.4 起插件启动时有一个竞态，偶尔白等 30 秒后失败（上游还没修，`PipeWireStart` 让取流的线程等另一个先进入等待；修之前同一组测试 100 遍里有 4 遍这样，之后 180 遍一次没有）。同时录屏的管线改在 UI 线程外打开：1.4 起它要等到协商完，来源不给画面时原来会冻住窗口。另外，门户还没回复时取消请求，原来没人去关它，选择窗口会留在屏幕上，现在一回复就关。
    - 还要手动查：媒体键和系统的播放控件，听到朗读，真的手柄和震动，选择、切换、拔掉耳机（Windows 上播放中途切换从没查过），授权后的摄像头加麦克风录像和录屏。
 5. **图片格式**：GIF、APNG、WebP（含动图）、BMP、ICO、SVG；编码 JPEG；裁剪和放大。照旧自己用 C# 写，不依赖第三方库。
    已做：`ImageDecoder` 按开头的字节认 PNG、APNG、JPEG、GIF、WebP（有损、无损、动图）、BMP、ICO 和 SVG，都有尺寸、内存和工作量的上限；动图是 `AnimatedBitmap`（后台先解出下一帧，看不见或用户要减少动态效果时停着），`Image` 直接放。`JpegEncoder` 的输出与 cjpeg 逐字节相同，`BitmapScaler.Resize`、`Bitmap.Crop`、`Path.Dash`。Books 的封面和插图、三个平台的剪贴板都用上了。
