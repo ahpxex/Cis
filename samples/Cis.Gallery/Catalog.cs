@@ -75,10 +75,13 @@ public static class Catalog
         new(GalleryPage.KeyValueList, "Content", "Key-value list", "Facts in two columns, the values lined up.", ["KeyValueList", "KeyValue"]),
         new(GalleryPage.PageHeader, "Content", "Page header", "A page's title, what it is for, and its actions.", ["PageHeader"]),
         new(GalleryPage.EmptyState, "Content", "Empty state", "What a page shows with nothing to show.", ["EmptyState"]),
-        new(GalleryPage.Media, "Content", "Video", "Video played in the window, the camera's preview, and the microphone recorded and played back.",
-            ["VideoView", "UseMediaPlayer", "MediaPlayer", "UseCamera", "CameraFeed", "UseAudioRecorder", "AudioRecorder", "Video", "Media", "Camera", "Microphone", "Audio"]),
-        new(GalleryPage.Devices, "Content", "Devices", "Devices the app speaks to itself: listed as they are connected, opened, their reports read.",
-            ["Devices", "Hid", "OpenAsync", "USB"]),
+        new(GalleryPage.Media, "Content", "Video", "Video played in the window and shown by the system's media controls, recorded into a file, the camera's preview, and the microphone recorded and played back.",
+            ["VideoView", "UseMediaPlayer", "MediaPlayer", "UseCamera", "CameraFeed", "UseAudioRecorder", "AudioRecorder", "UseVideoRecorder", "VideoRecorder", "Video", "Media", "Camera", "Microphone", "Audio",
+                "Now playing"]),
+        new(GalleryPage.Sound, "Content", "Sound", "A text read aloud, word by word, and sound the app makes itself, on the device the user chooses.",
+            ["UseSpeaker", "Speaker", "Speech", "Voice", "Audio", "Tone", "Sound"]),
+        new(GalleryPage.Devices, "Content", "Devices", "Gamepads, and devices the app speaks to itself: listed as they are connected, opened, their reports read.",
+            ["Devices", "Hid", "OpenAsync", "USB", "Gamepad", "Gamepads", "Rumble"]),
         new(GalleryPage.ProgressBar, "Feedback", "Progress bar", "How far work has gone, or that it goes on.", ["ProgressBar"]),
         new(GalleryPage.ProgressRing, "Feedback", "Progress ring", "How far work has gone around a circle, or a ring turning while it goes on.",
             ["ProgressRing", "Spinner"]),
@@ -249,6 +252,9 @@ public static class Catalog
                 break;
             case GalleryPage.Media:
                 MediaPage.Build();
+                break;
+            case GalleryPage.Sound:
+                SoundPage.Build();
                 break;
             case GalleryPage.Devices:
                 DevicesPage.Build();
