@@ -18,7 +18,9 @@ namespace Cis.Platform;
 /// <c>%LOCALAPPDATA%\Name\Logs</c>, <c>$XDG_STATE_HOME/Name</c>.
 /// </param>
 /// <param name="Temporary">
-/// What is needed only while the app runs; the system empties it in time. Made with the folder's own permissions, which on
-/// Linux let other users of the computer read it: what is secret goes elsewhere.
+/// What is needed only while the app runs, in a folder of the user's own, which no other user of the computer can write in
+/// or make first: the user's temporary folder on macOS and Windows, which the system empties in time;
+/// <c>$XDG_CACHE_HOME/Name/Temporary</c> on Linux, whose <c>/tmp</c> is everyone's, and which only the app empties. An app
+/// removes its temporary files once it is done with them.
 /// </param>
 public sealed record AppFolders(string Data, string Cache, string Logs, string Temporary);

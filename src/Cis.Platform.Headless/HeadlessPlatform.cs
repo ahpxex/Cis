@@ -226,10 +226,11 @@ public sealed record HeadlessOptions
     public IReadOnlyList<string> PreferredLanguages { get; init; } = ["en-US"];
 
     /// <summary>
-    /// The folder the app's own folders are in (<see cref="IPlatform.Folders"/>): one that doesn't exist, in the system's
-    /// temporary folder, unless set. A test of what an app writes there gives a folder of its own.
+    /// The folder the app's own folders are in (<see cref="IPlatform.Folders"/>): a new name in the system's temporary
+    /// folder for each platform unless set, so one test never finds what another wrote; nothing is made there until the app
+    /// writes. A test of what an app writes gives a folder of its own, and removes it.
     /// </summary>
-    public string FoldersRoot { get; init; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cis-headless");
+    public string FoldersRoot { get; init; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"cis-headless-{Guid.NewGuid():N}");
 
     /// <summary>Whether the app can be opened again after it ended (<see cref="IPlatform.RelaunchAfterExit"/>).</summary>
     public bool CanRelaunch { get; init; } = true;

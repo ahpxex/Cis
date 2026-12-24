@@ -108,7 +108,8 @@ public sealed partial class MacPlatform
 
     /// <summary>
     /// The folders of the app named <paramref name="appName"/> in the user's Library: Application Support, Caches and Logs
-    /// (<see cref="LogsFolder"/>), and the user's own temporary folder (<c>$TMPDIR</c>). A sandboxed app's are in its
+    /// (<see cref="LogsFolder"/>), and the user's own temporary folder (<c>NSTemporaryDirectory</c>, which is theirs alone
+    /// also where <c>TMPDIR</c> isn't set and .NET's is <c>/tmp</c>). A sandboxed app's are in its
     /// container, which the system gives as its home. Callable before a run, on any thread.
     /// </summary>
     public static AppFolders FoldersOf(string appName)
@@ -116,8 +117,17 @@ public sealed partial class MacPlatform
         var name = FolderName(appName);
         var library = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library");
         return new AppFolders(Path.Combine(library, "Application Support", name), Path.Combine(library, "Caches", name), LogsFolder(appName),
-            Path.Combine(Path.GetTempPath(), name));
+            Path.Combine(TemporaryFolder(), name));
     }
+
+    private static string TemporaryFolder()
+    {
+        using var pool = AutoreleasePool.Push();
+        return NSString.ToManaged(NSTemporaryDirectory());
+    }
+
+    [LibraryImport(Frameworks.Foundation)]
+    private static partial nint NSTemporaryDirectory();
 
     /// <inheritdoc/>
     /// <remarks>

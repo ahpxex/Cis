@@ -237,9 +237,15 @@ public sealed partial class LinuxPlatform
 
     /// <summary>
     /// The folders of the app named <paramref name="appName"/>, by the XDG Base Directory Specification: in the user's data
-    /// and cache folders, its logs in the state folder (<see cref="LogsFolder(string)"/>), and what is temporary in the
-    /// system's. A Flatpak gives its app those variables, pointing into its own folder. Callable before a run, on any thread.
+    /// and cache folders, its logs in the state folder (<see cref="LogsFolder(string)"/>), and what is temporary in its
+    /// cache folder. A Flatpak gives its app those variables, pointing into its own folder. Callable before a run, on any thread.
     /// </summary>
+    /// <remarks>
+    /// Temporary files aren't in <c>/tmp</c>: every user of the computer writes there, so another could make the app's
+    /// folder first, or a link in its place, and read or swap what the app puts in it. Nor in <c>$XDG_RUNTIME_DIR</c>,
+    /// which is the user's alone but kept in memory and small, no place for a download or a video being written. The user's
+    /// cache folder is both theirs alone and on the disk; what is left in it stays until the app or the user removes it.
+    /// </remarks>
     public static AppFolders FoldersOf(string appName)
     {
         ArgumentException.ThrowIfNullOrEmpty(appName);
@@ -250,7 +256,8 @@ public sealed partial class LinuxPlatform
     internal static AppFolders FoldersOf(string appName, XdgDirectories dirs)
     {
         var name = FolderName(appName);
-        return new AppFolders(Path.Combine(dirs.DataHome, name), Path.Combine(dirs.CacheHome, name), LogsFolder(appName, dirs), Path.Combine(Path.GetTempPath(), name));
+        var cache = Path.Combine(dirs.CacheHome, name);
+        return new AppFolders(Path.Combine(dirs.DataHome, name), cache, LogsFolder(appName, dirs), Path.Combine(cache, "Temporary"));
     }
 
     /// <inheritdoc/>
