@@ -102,7 +102,7 @@ internal static class ElementInspector
         if (element.ActsModal) yield return "modal";
         if (element is Label { IsTruncated: true }) yield return "truncated";
         if (element.MayOverflow) yield return "may-overflow";
-        if (element.IsAnimating) yield return "animating";
+        if (element.IsAnimating || element.MovesAtTimes) yield return "animating";
     }
 
     /// <summary>
@@ -181,7 +181,7 @@ internal static class ElementInspector
         details.Add("Cursor", element.Cursor?.ToString() ?? "its parent's");
         details.Add("Modal", ElementDetails.Bool(element.ActsModal));
         details.Add("MayOverflow", ElementDetails.Bool(element.MayOverflow));
-        details.Add("Animating", ElementDetails.Bool(element.IsAnimating));
+        details.Add("Animating", ElementDetails.Bool(element.IsAnimating || element.MovesAtTimes));
 
         details.Group("Accessibility");
         details.Add("Role", element.AccessibilityRole?.ToString() ?? "from its kind");

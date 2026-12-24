@@ -176,7 +176,7 @@ internal sealed class FrameComposer
         };
         if (_drawnCount == _drawn.Length) Array.Resize(ref _drawn, _drawn.Length * 2);
         _drawn[_drawnCount++] = element;
-        if (element.IsAnimating && area.Intersects(clip)) _window.OnAnimatedDrawn(element);
+        if ((element.IsAnimating || element.MovesAtTimes) && area.Intersects(clip)) _window.OnAnimatedDrawn(element);
 
         var group = composed < 1;
         if (group) Context.PushOpacity(composed);

@@ -144,6 +144,19 @@ public sealed class AnimatedBitmapReader
     /// <summary>The frame's premultiplied RGBA8 pixels, rows of <c>Width * 4</c> bytes; overwritten by <see cref="MoveNext"/>.</summary>
     public ReadOnlySpan<byte> Pixels => _canvas;
 
+    /// <summary>
+    /// Writes the frame on the canvas into <paramref name="surface"/> as its newest picture, for
+    /// <see cref="DrawingContext.DrawVideoFrame"/>: how something that plays the animation draws it, its frames in a few
+    /// buffers used over and over.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">There is no frame yet (<see cref="Index"/> is -1).</exception>
+    public void WriteTo(VideoSurface surface)
+    {
+        ArgumentNullException.ThrowIfNull(surface);
+        if (Index < 0) throw new InvalidOperationException("The reader is before the first frame.");
+        surface.Write(_data.Width, _data.Height, _canvas, static (pixels, canvas) => BgraPixels.SwapRedBlue(canvas, pixels));
+    }
+
     /// <summary>Goes back to before the first frame.</summary>
     public void Reset() => Index = -1;
 
