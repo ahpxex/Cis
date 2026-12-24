@@ -1540,6 +1540,8 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 还要手动查：macOS 和 Windows 上真的设备读写和插拔（这两台机器上只有受保护的设备）。
    - 串口不做：.NET 有 `System.IO.Ports`，三个系统都能用。
 
+没查清的偶发：`Cis.Rendering.OpenGL.Tests` 的 `A_window_opened_after_another_closed_takes_its_context_on_a_thread_of_its_own` 在 Linux CI 上有一次读回窗口的一帧是黑的（运行 51662829232）。虚拟机里单独跑 160 次、整个程序集在满载下跑 30 遍都没再出现。测试失败时改为说出是第几个窗口、第几帧、多少字节不同，下次出现时据此查。
+
 不做的，和原因：
 - 只对网页有意义的（session、cookies、扩展、preload、webRequest、net-log）、Touch Bar（新机器上已经没有）、Chrome 的端上模型。
 - 应用内购买、APNs 推送、Handoff、passkey：都要在 Apple 或微软登记过的应用身份才能运行，这里没法验证，不写没跑过的代码。
