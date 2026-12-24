@@ -122,8 +122,8 @@ internal sealed record SetupApp(string Owner, string AppId, IReadOnlyList<string
 /// An installer runs from the folder it was downloaded to, where a web page may have dropped a file with a system
 /// library's name, so nothing is loaded from there: the executable's own imports come from the system's folder
 /// (<c>Cis.targets</c> links it so, and <c>cis-package</c> makes no installer of one that isn't), Cis's native calls too
-/// (<c>Cis.Interop.Windows</c>), and what Windows' libraries load after them from the moment the run is known for an
-/// installer's (<see cref="Kernel32.UseSystemLibrariesOnly"/>). Not in other runs: an app may ship libraries of its own.
+/// (<c>Cis.Interop.Windows</c>), and .NET's and what Windows' libraries load after them from the moment the run is known
+/// for an installer's (<see cref="LoadFromSystemOnly"/>). Not in other runs: an app may ship libraries of its own.
 /// </para>
 /// </remarks>
 internal sealed class WinSetup
@@ -369,7 +369,7 @@ internal sealed class WinSetup
             using var program = File.OpenRead(executable);
             if (SetupPayload.Find(program) is not { } payload) return null;
             // First thing, whoever asks first: the installer runs from where it was downloaded to, beside whatever else was.
-            if (!Kernel32.UseSystemLibrariesOnly()) Console.Error.WriteLine("cis: the installer's libraries couldn't be kept to the system's folder.");
+            LoadFromSystemOnly();
             return payload;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -378,6 +378,19 @@ internal sealed class WinSetup
             return null;
         }
     });
+
+    /// <summary>
+    /// Has whatever this process loads from now on come from the system's folder. What is loaded by name does by
+    /// <see cref="Kernel32.UseSystemLibrariesOnly"/>; but the native calls of .NET's own libraries that aren't linked into
+    /// the executable (FileVersionInfo's, some of ntdll's and advapi32's) are looked for by their path in the app's
+    /// folder first, which is <see cref="AppContext.BaseDirectory"/>. The installer has no files there, so that is the
+    /// system's folder too.
+    /// </summary>
+    private static void LoadFromSystemOnly()
+    {
+        if (!Kernel32.UseSystemLibrariesOnly()) Console.Error.WriteLine("cis: the installer's libraries couldn't be kept to the system's folder.");
+        AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", Environment.SystemDirectory + Path.DirectorySeparatorChar);
+    }
 
     /// <summary>Whether this process runs the app's installer, not the app: its executable has the app's folder behind it.</summary>
     internal static bool IsThisRun => s_payload.Value is not null;
