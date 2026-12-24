@@ -411,6 +411,7 @@ public partial class Window
             _ = composer.Compose(popup.Content, -area.X, -area.Y, new Rect(0, 0, area.Width, area.Height), 1);
         }
         composer.LeaveUndrawn();
+        composer.SettleWebViews(surface.View);
         return composer.Finish(target, background);
     }
 
@@ -510,6 +511,9 @@ public partial class Window
     internal async Task<(CapturedFrame Frame, Point Origin)> CaptureShownAsync()
     {
         if (View is not IViewCapture view) throw new InvalidOperationException("The window isn't open, or its platform draws no frames to capture.");
+        // The pages of web views are the system's, drawn over the window's own frames: pictures of them are drawn in those.
+        await HoldWebStillsAsync().ConfigureAwait(true);
+        if (View != view) throw new InvalidOperationException("The window closed before its capture.");
         var shown = ShownArea;
         var main = view.CaptureAsync();
         var popups = new List<(Rect Area, Task<CapturedFrame> Frame)>();
@@ -522,6 +526,17 @@ public partial class Window
         var frames = new List<(Rect Area, CapturedFrame Frame)>(popups.Count);
         foreach (var (area, popup) in popups) frames.Add((area, await popup.ConfigureAwait(true)));
         return (WithPopups(frame, shown, frames), shown.TopLeft);
+    }
+
+    private async Task HoldWebStillsAsync()
+    {
+        if (!_main.DrawsWebViews && !_surfaces.Exists(static surface => surface.Composer.DrawsWebViews)) return;
+        // Up to date first: what the frame asked for changes may hide or show pages.
+        DrawAskedFrames();
+        var pages = new List<WebView>();
+        _main.CollectWebViews(pages);
+        foreach (var surface in _surfaces) surface.Composer.CollectWebViews(pages);
+        foreach (var page in pages) await page.HoldStillAsync().ConfigureAwait(true);
     }
 
     /// <summary>

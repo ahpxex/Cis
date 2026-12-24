@@ -467,7 +467,7 @@ public abstract class Scroller : Element
     /// scroll bars always show; else over the content while it scrolls, or while the pointer is on the thumb or drags
     /// it, fading out a moment after (the pointer coming over where it is shows it again).
     /// </summary>
-    private sealed class ScrollThumb : Element
+    internal sealed class ScrollThumb : Element
     {
         public const float Inset = 2;
         private const float MinLength = 24;

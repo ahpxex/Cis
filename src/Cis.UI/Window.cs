@@ -793,8 +793,19 @@ public partial class Window : IViewHandler
         application.OnWindowOpened(this);
     }
 
-    /// <summary>The app the window was opened in, while it is open; null for one opened on a platform directly.</summary>
-    public Application? Application { get; private set; }
+    // Bumped once the window opened: content built before then, which is as an app's window is made, reads the app again.
+    private readonly Signal<int> _applicationReads = new(0);
+    private Application? _application;
+
+    /// <summary>The app the window was opened in, while it is open; null for one opened on a platform directly. Tracked.</summary>
+    public Application? Application
+    {
+        get
+        {
+            _ = _applicationReads.Value;
+            return _application;
+        }
+    }
 
     /// <summary>Opens the window in a new view of <paramref name="platform"/>, setting its text in <paramref name="fonts"/>.</summary>
     /// <exception cref="InvalidOperationException">The window is already open.</exception>
@@ -809,7 +820,7 @@ public partial class Window : IViewHandler
         if (IsOffScreen) throw new InvalidOperationException("A window that lays out pages never opens.");
         _fonts = fonts;
         _platform = platform;
-        Application = application;
+        _application = application;
         Clipboard = platform.Clipboard;
         PrimarySelection = platform.PrimarySelection;
         KeyBindings = platform.KeyBindings;
@@ -849,6 +860,7 @@ public partial class Window : IViewHandler
         _metrics = _view.Metrics;
         _placement.Value = _view.Placement;
         _menuBarApplication.Value = MayShowMenuBar ? application : null;
+        _applicationReads.Value = _applicationReads.Peek() + 1;
         if (_view.HandlerDrawsWindowButtons || MayShowMenuBar)
         {
             _chrome = new WindowChrome(this, _view.HandlerDrawsWindowButtons, DrawsTitleBar, MayShowMenuBar);
@@ -1315,8 +1327,9 @@ public partial class Window : IViewHandler
         Array.Clear(_animated, 0, _animatedCount);
         _animatedCount = 0;
         _menuBarApplication.Value = null;
-        Application?.OnWindowClosed(this);
-        Application = null;
+        _application?.OnWindowClosed(this);
+        _application = null;
+        _applicationReads.Value = _applicationReads.Peek() + 1;
         Closed?.Invoke();
     }
 
@@ -1559,6 +1572,7 @@ public partial class Window : IViewHandler
         // What the window draws of itself over everything, as the system's buttons are.
         if (_chrome is { } chrome) _ = _main.Compose(chrome, 0, 0, view, 1);
         _main.LeaveUndrawn();
+        _main.SettleWebViews(_view);
         if (_overlay is { } overlay) ComposeOverlay(overlay, view);
         return _main.Finish(target, background);
     }

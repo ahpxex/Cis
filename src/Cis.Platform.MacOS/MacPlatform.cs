@@ -727,12 +727,14 @@ public sealed partial class MacPlatform : IPlatform
     /// <summary>
     /// Takes down what the app showed outside its windows, as the run ends: its status items, its global shortcuts, its
     /// menus and commands in the menu bar, the Dock's badge, progress and menu, and the notification center's delegate;
-    /// and the main menu. Its screen recordings stop too.
+    /// and the main menu. Its screen recordings stop too, and the devices it opened are let go.
     /// </summary>
     private void TakeDownShell()
     {
         // Recordings the app left going stop with the run.
         _screenCapture?.EndWithRun();
+        _hid?.Dispose();
+        _hid = null;
         foreach (var item in _statusItems.ToArray()) item.Dispose();
         TakeDownPanels();
         _globalShortcuts?.ReleaseAll();

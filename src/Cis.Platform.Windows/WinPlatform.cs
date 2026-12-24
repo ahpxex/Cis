@@ -213,7 +213,11 @@ public sealed partial class WinPlatform : IPlatform
                 // Recordings end with the run (as Ended.RunEnded), and images still being taken are given up, before the windows they may show close.
                 _screenCapture?.EndWithRun();
                 _media?.EndWithRun();
+                _hid?.Dispose();
+                _hid = null;
                 foreach (var view in _views.ToArray()) view.Dispose();
+                _webViews?.End();
+                _webViews = null;
                 _appIcon.Reset();
                 // A drag automation's mouse had is given up with the app.
                 InAppDrag?.Cancel();
@@ -796,6 +800,10 @@ public sealed partial class WinPlatform : IPlatform
     private WinMedia? _media;
 
     /// <inheritdoc/>
+    public IHidDevices? Hid => _hid ??= new WinHid(Dispatcher);
+    private WinHid? _hid;
+
+    /// <inheritdoc/>
     /// <remarks>
     /// The running app's folder's (<see cref="WinUpdateInstaller"/>), read once: null where the process isn't run from
     /// its app's folder (<see cref="WinAppFolder"/>).
@@ -817,6 +825,12 @@ public sealed partial class WinPlatform : IPlatform
     private bool _updatesRead;
 
     private WinScreenCapture? _screenCapture;
+
+    /// <inheritdoc/>
+    public IWebViews? WebViews => _webViews ??= new WinWebViews(this);
+    private WinWebViews? _webViews;
+
+    public IBrowserSignIn? BrowserSignIn => null;
 
     public IScreenCapture? ScreenCapture => WinScreenCapture.IsSupported ? _screenCapture ??= new WinScreenCapture(this) : null;
 

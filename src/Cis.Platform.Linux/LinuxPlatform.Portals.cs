@@ -82,6 +82,8 @@ public sealed partial class LinuxPlatform
         _secrets?.Dispose();
         _secrets = null;
         _media?.Dispose();
+        _hid?.Dispose();
+        _hid = null;
         _permissions?.Dispose();
         _permissions = null;
     }
@@ -249,6 +251,17 @@ public sealed partial class LinuxPlatform
             return _launchAtLogin;
         }
     }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// None: WebKitGTK is a GTK widget, drawn inside a GTK window, and on Wayland no client's surface goes inside another
+    /// client's window; WPE WebKit draws into an app's buffers, but no desktop has it installed.
+    /// </remarks>
+    public IWebViews? WebViews => null;
+
+    /// <inheritdoc/>
+    /// <remarks>None: the app opens the browser itself.</remarks>
+    public IBrowserSignIn? BrowserSignIn => null;
 
     /// <inheritdoc/>
     /// <remarks>

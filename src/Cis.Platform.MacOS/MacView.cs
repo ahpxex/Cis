@@ -302,6 +302,9 @@ internal sealed partial class MacView : IPlatformView
     /// <summary>The <c>NSWindow</c>, for the end-to-end tests that send it events.</summary>
     internal nint Window => _window;
 
+    /// <summary>Whether the view closed.</summary>
+    internal bool IsClosed => _closed;
+
     /// <summary>The view's <c>NSView</c>.</summary>
     internal nint NativeView => _view;
 
@@ -967,7 +970,8 @@ internal sealed partial class MacView : IPlatformView
     /// </summary>
     internal void ShowCursor()
     {
-        if (_closed) return;
+        // Over a page the pointer's shape is the page's.
+        if (_closed || IsPointerOverPage()) return;
         var name = _cursor switch
         {
             PointerCursor.Text => "IBeamCursor",
@@ -1432,6 +1436,12 @@ internal sealed partial class MacView : IPlatformView
         if (_closed || !TakeMove(e)) return;
         var type = EventTranslation.IsPen(e) ? PointerType.Pen : PointerType.Mouse;
         var timestamp = EventTranslation.Timestamp(e);
+        // The tracking area is the whole view's, pages in it included: over one, the pointer has left what the view draws.
+        if (_pointer.Buttons == PointerButtons.None && EventTranslation.Position(e, _view) is var over && IsOverPage(over))
+        {
+            _pointer.Exited(over, EventTranslation.Modifiers(Msg.Send(e, Sel.Get("modifierFlags"))), timestamp);
+            return;
+        }
         // A move with the primary button held may start a drag (StartDrag), from this event; from automation's, one within the app.
         if ((_pointer.Buttons & PointerButtons.Primary) != 0) BeginDragFrom(e);
         var handled = false;
@@ -1455,6 +1465,7 @@ internal sealed partial class MacView : IPlatformView
         var modifiers = EventTranslation.Modifiers(Msg.Send(e, Sel.Get("modifierFlags")));
         if (entered)
         {
+            if (IsOverPage(position)) return;
             _pointer.Entered(position, modifiers, EventTranslation.Timestamp(e));
             ShowCursor();
         }
@@ -1725,6 +1736,7 @@ internal sealed partial class MacView : IPlatformView
         _print?.Abandon(_window);
         _print = null;
         CloseShare();
+        TakeOutWebViews();
         EndTextInput();
         EndAccessibility();
         if (_displayLink != 0)

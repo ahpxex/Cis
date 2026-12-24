@@ -486,6 +486,9 @@ public interface IPlatform
     /// <summary>Playing audio and video, recording the microphone and showing the cameras; null where the platform has no media frameworks.</summary>
     IMedia? Media { get; }
 
+    /// <summary>The human interface devices connected to the computer that the app speaks to itself; null where the platform gives apps none.</summary>
+    IHidDevices? Hid { get; }
+
     /// <summary>
     /// What puts a newer version of the running app in its place and opens it again (automatic updates); null where the
     /// app can't update itself: on macOS, outside an app bundle (<c>dotnet run</c>, a bare executable), whose code is
@@ -500,6 +503,15 @@ public interface IPlatform
     /// (<see cref="PermissionKind.ScreenRecording"/>), which it never asks for itself.
     /// </summary>
     IScreenCapture? ScreenCapture { get; }
+
+    /// <summary>
+    /// Web pages inside the app's windows, by the system's browser engine; null where the system has none that shows in
+    /// an app's window (Linux: see <see cref="IWebViews"/>).
+    /// </summary>
+    IWebViews? WebViews { get; }
+
+    /// <summary>The system's sign-in with a web service in the user's browser; null where the app does it itself (Windows, Linux).</summary>
+    IBrowserSignIn? BrowserSignIn { get; }
 
     /// <summary>
     /// Whether the system has a message box for apps (<see cref="ShowAlertAsync"/> and

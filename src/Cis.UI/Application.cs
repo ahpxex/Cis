@@ -38,6 +38,7 @@ public partial class Application : IApplication
         Notifications = new NotificationCenter(this);
         Permissions = new PermissionCenter(this);
         ScreenCapture = new ScreenCaptureCenter(this);
+        Hid = new HidCenter(this);
     }
 
     /// <param name="createMainWindow">
@@ -52,6 +53,7 @@ public partial class Application : IApplication
         Notifications = new NotificationCenter(this);
         Permissions = new PermissionCenter(this);
         ScreenCapture = new ScreenCaptureCenter(this);
+        Hid = new HidCenter(this);
     }
 
     /// <summary>The running platform.</summary>
@@ -336,6 +338,7 @@ public partial class Application : IApplication
         foreach (var item in _statusItems.ToArray()) item.Attach();
         ReadSystem(platform);
         _updates?.Attach(this, platform);
+        Hid.ReadAgain();
         if (_dataTypes.Count > 0) platform.RegisterDataTypes(_dataTypes);
         OnStarted();
     }
@@ -432,6 +435,7 @@ public partial class Application : IApplication
             ReleaseSleepPreventions();
             ReleaseGlobalShortcuts();
             ScreenCapture.StopAll();
+            Hid.Stop();
         }
     }
 
@@ -480,6 +484,7 @@ public partial class Application : IApplication
     void IApplication.OnOpenUrls(IReadOnlyList<Uri> urls)
     {
         ArgumentNullException.ThrowIfNull(urls);
+        urls = TakeSignInAnswer(urls);
         if (urls.Count > 0) OnOpenUrls(urls);
     }
 

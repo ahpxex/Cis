@@ -48,7 +48,7 @@ internal static unsafe class CocoaClasses
             .AddProtocol("NSWindowDelegate")
             .AddMethod("isFlipped", (nint)(delegate* unmanaged<nint, nint, byte>)&Yes, Bool)
             .AddMethod("isOpaque", (nint)(delegate* unmanaged<nint, nint, byte>)&IsOpaque, Bool)
-            .AddMethod("acceptsFirstResponder", (nint)(delegate* unmanaged<nint, nint, byte>)&Yes, Bool)
+            .AddMethod("acceptsFirstResponder", (nint)(delegate* unmanaged<nint, nint, byte>)&AcceptsFirstResponder, Bool)
             .AddMethod("acceptsFirstMouse:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&YesForObject, BoolObject)
             .AddMethod("mouseDown:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&MouseDown, VoidObject)
             .AddMethod("rightMouseDown:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&MouseDown, VoidObject)
@@ -250,7 +250,46 @@ internal static unsafe class CocoaClasses
         return new ObjCClassBuilder(name, superclass)
             .AddMethod("canBecomeKeyWindow", (nint)(delegate* unmanaged<nint, nint, byte>)&CanBecomeKey, Bool)
             .AddMethod("canBecomeMainWindow", (nint)(delegate* unmanaged<nint, nint, byte>)&CanBecomeMain, Bool)
+            // How WebKit comes to a page's first or last stop, and goes on past them.
+            .AddMethod("keyViewSelectionDirection", (nint)(delegate* unmanaged<nint, nint, nint>)&KeyViewDirection, "Q@:")
+            .AddMethod("selectKeyViewFollowingView:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&SelectFollowing, VoidObject)
+            .AddMethod("selectKeyViewPrecedingView:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&SelectPreceding, VoidObject)
             .Register();
+    }
+
+    private static nint WindowSuperClass(nint self) => (ObjCRuntime.object_getClass(self) == Panel.Handle ? Panel : Window).SuperClass;
+
+    [UnmanagedCallersOnly]
+    private static nint KeyViewDirection(nint self, nint cmd)
+    {
+        try
+        {
+            if (WindowPeer(self)?.KeyViewDirection is { } direction) return direction;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+        return Msg.SendSuper(self, WindowSuperClass(self), cmd);
+    }
+
+    [UnmanagedCallersOnly]
+    private static void SelectFollowing(nint self, nint cmd, nint view) => LeaveKeyView(self, cmd, view, forward: true);
+
+    [UnmanagedCallersOnly]
+    private static void SelectPreceding(nint self, nint cmd, nint view) => LeaveKeyView(self, cmd, view, forward: false);
+
+    private static void LeaveKeyView(nint self, nint cmd, nint view, bool forward)
+    {
+        try
+        {
+            if (WindowPeer(self)?.OnKeyViewLeaving(view, forward) == true) return;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+        Msg.SendSuperVoid(self, WindowSuperClass(self), cmd, view);
     }
 
     /// <summary>The window's view, unless the application failed or the view closed.</summary>
@@ -258,6 +297,20 @@ internal static unsafe class CocoaClasses
     {
         var cls = ObjCRuntime.object_getClass(self) == Panel.Handle ? Panel : Window;
         return cls.GetPeer<MacView>(self) is { Platform.Failed: false } peer ? peer : null;
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte AcceptsFirstResponder(nint self, nint cmd)
+    {
+        try
+        {
+            return ViewPeer(self) is { AcceptsFirstResponder: false } ? (byte)0 : (byte)1;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 1;
+        }
     }
 
     [UnmanagedCallersOnly]

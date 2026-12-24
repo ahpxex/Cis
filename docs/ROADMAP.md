@@ -1507,8 +1507,19 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 4. **媒体与输入设备**：正在播放（控制中心、媒体键、锁屏）；朗读文字；手柄；音频输出设备的列表和选择、直接输出 PCM；摄像头和屏幕录成文件。
 5. **图片格式**：GIF、APNG、WebP（含动图）、BMP、ICO、SVG；编码 JPEG；裁剪和放大。照旧自己用 C# 写，不依赖第三方库。
 6. **WebView**：在窗口里显示网页（登录、支付、帮助、HTML 邮件），能和页面互相发消息。用系统自带的：WKWebView、WebView2。
+   已做：`IPlatform.WebViews`，`Cis.UI` 的 `WebPage`、`WebView(...)`、`UseWebPage`；经浏览器登录的 `Application.SignInAsync`、`AuthorizeAsync`、`RefreshSignInAsync`（OAuth 加 PKCE；macOS 用 `ASWebAuthenticationSession`，别处用系统浏览器加本机回环地址或应用的 URL scheme）。
+   - 默认不信任页面：应用列出 `MessageOrigins` 之前页面发不了消息，页面要开别的应用的链接先由应用在 `OutsideSchemes` 里允许。
+   - macOS 是 WKWebView，Windows 是 WebView2。Windows 上不带微软的加载器 DLL，直接调用运行时里没有写进文档的 `CreateWebViewEnvironmentWithOptionsInternal`（理由写在 `WinWebViews`）；机器上没有运行时或这个入口没了，就是没有网页视图。
+   - Linux 没有（`WebViews` 是 null）：WebKitGTK 只能放进 GTK 的窗口，能画进别人窗口的 WPE WebKit 在 Ubuntu 24.04 和 Fedora 44 都没有打包。应用在那里用浏览器打开。
+   - 已知的限制：页面不跟着圆角裁剪；Windows 上的加载进度只有 0、一半和完成；Windows 上页面的无障碍树在窗口内容的旁边，不在它的位置上。
+   - 测试：`tests/Cis.Platform.WebChecks` 是两个平台共用的检查，两个窗口测试程序用 `--web` 单独跑它。
+   - 还要手动查：系统登录窗口的提示，页面的 alert 和选文件，VoiceOver、讲述人和输入法在页面里，没激活的窗口里第一次点页面，焦点在页面里时的 Alt+F4，真的下载，没有 WebView2 的机器，在不同缩放的屏幕之间移动。
 7. **打包与上手**：`dotnet new` 的项目模板；一条命令打出安装包（dmg、Windows 安装程序、deb、rpm、AppImage），开发者 ID 签名和公证；从一张图生成各平台的图标。
 8. **硬件**：串口和 HID。
+   HID 已做：`IPlatform.Hid`、`Application.Hid`（`HidCenter`），列出设备、插拔时告知、读写输入输出和特征报告，读报告描述符。macOS 用 IOKit，Windows 用 hid.dll 和配置管理器，Linux 用 hidraw 加 sysfs（设备文件的权限要 udev 规则给，没有时说明）。键盘、鼠标和 FIDO 安全密钥列出来但从不打开，所以不问“输入监控”权限，也读不到别人按了什么。Gallery 的 Devices 页显示设备。
+   - 测试：Linux CI 上用内核的 uhid 建一个真的设备读写（`CIS_REQUIRE_UHID=1`），由它查出 sysfs 的描述符文件报的长度不对、真的设备全被漏掉，已修；Windows 上用命名管道扮演设备查读写。
+   - 还要手动查：macOS 和 Windows 上真的设备读写和插拔（这两台机器上只有受保护的设备）。
+   - 串口不做：.NET 有 `System.IO.Ports`，三个系统都能用。
 
 不做的，和原因：
 - 只对网页有意义的（session、cookies、扩展、preload、webRequest、net-log）、Touch Bar（新机器上已经没有）、Chrome 的端上模型。

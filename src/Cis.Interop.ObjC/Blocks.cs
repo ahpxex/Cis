@@ -194,7 +194,7 @@ internal static unsafe partial class EscapingBlock
 /// Calls a block the system gave the app to call (a delegate method's completion handler), by the function its
 /// literal points at: the block ABI passes the block itself first, then the block's arguments.
 /// </summary>
-internal static unsafe class BlockInvoke
+internal static unsafe partial class BlockInvoke
 {
     // Isa, then Flags and Reserved (an int each), then the invoke function.
     private static nint FunctionOf(nint block) => *(nint*)((byte*)block + sizeof(nint) + (2 * sizeof(int)));
@@ -205,6 +205,38 @@ internal static unsafe class BlockInvoke
         if (block == 0) return;
         ((delegate* unmanaged<nint, void>)FunctionOf(block))(block);
     }
+
+    /// <summary>Calls a <c>void (^)(BOOL)</c> block.</summary>
+    public static void Call(nint block, bool value)
+    {
+        if (block == 0) return;
+        ((delegate* unmanaged<nint, byte, void>)FunctionOf(block))(block, value ? (byte)1 : (byte)0);
+    }
+
+    /// <summary>Calls a <c>void (^)(id)</c> block, or one of an <c>NSInteger</c>, which is passed alike.</summary>
+    public static void Call(nint block, nint value)
+    {
+        if (block == 0) return;
+        ((delegate* unmanaged<nint, nint, void>)FunctionOf(block))(block, value);
+    }
+
+    /// <summary>
+    /// Keeps a block the system gave past the call it came in, to be answered later: +1 on the copy returned, which may
+    /// be another block than the one given (one on the caller's stack). <see cref="Release"/> it once called.
+    /// </summary>
+    public static nint Keep(nint block) => block == 0 ? 0 : _Block_copy(block);
+
+    /// <summary>Lets go of a block <see cref="Keep"/> returned.</summary>
+    public static void Release(nint block)
+    {
+        if (block != 0) _Block_release(block);
+    }
+
+    [LibraryImport("/usr/lib/libSystem.B.dylib")]
+    private static partial nint _Block_copy(nint block);
+
+    [LibraryImport("/usr/lib/libSystem.B.dylib")]
+    private static partial void _Block_release(nint block);
 
     /// <summary>Calls a <c>void (^)(NSUInteger)</c> block (an options value, a status).</summary>
     public static void Call(nint block, nuint value)

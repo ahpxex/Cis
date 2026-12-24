@@ -1005,7 +1005,9 @@ public partial class Window
             first ??= element;
             if (CanFocus(element) && element.IsTabStop)
             {
+                TabDirection = forward ? 1 : -1;
                 SetFocus(element, visible: true);
+                TabDirection = 0;
                 // Unless what focus moving away ran moved it again.
                 if (_focused != element) return _focused is not null;
                 ShowInScrollers(element);
@@ -1013,6 +1015,12 @@ public partial class Window
             }
         }
     }
+
+    /// <summary>
+    /// While Tab moves focus, which way: 1 forward, -1 back; 0 otherwise. Focus moving into an element with stops of its
+    /// own (a web page's) goes to the first or the last of them by it.
+    /// </summary>
+    internal int TabDirection { get; private set; }
 
     /// <summary>The element after <paramref name="element"/> for Tab: the next in its root, else the first of the next root; the first root's after null.</summary>
     private Element? NextTabElement(Element? element, Element? modal)
