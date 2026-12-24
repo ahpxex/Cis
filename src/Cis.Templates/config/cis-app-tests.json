@@ -1,0 +1,112 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Cis contributors",
+  "classifications": [
+    "Desktop",
+    "GUI",
+    "Cis",
+    "Test"
+  ],
+  "identity": "Cis.Templates.AppWithTests",
+  "groupIdentity": "Cis.Templates.AppWithTests",
+  "name": "Cis App with Tests",
+  "shortName": "cis-app-tests",
+  "description": "A solution of a desktop app drawn by Cis, and a project of end-to-end tests that use it as a person does.",
+  "tags": {
+    "language": "C#",
+    "type": "solution"
+  },
+  "sourceName": "CisApp.1",
+  "defaultName": "CisApp",
+  "preferNameDirectory": true,
+  "symbols": {
+    "cis-version": {
+      "type": "parameter",
+      "datatype": "string",
+      "displayName": "Cis version",
+      "description": "The version of the Cis packages the app references.",
+      "defaultValue": "PACKED_CIS_VERSION",
+      "replaces": "CIS_VERSION"
+    },
+    "identifier": {
+      "type": "parameter",
+      "datatype": "string",
+      "displayName": "Identifier",
+      "description": "The app's identifier, a reverse-DNS name of your own (org.example.notes): systems tell apps, their settings and their permissions apart by it.",
+      "defaultValue": ""
+    },
+    "nameInIdentifier": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identifierPart"
+    },
+    "defaultIdentifier": {
+      "type": "generated",
+      "generator": "join",
+      "parameters": {
+        "symbols": [
+          {
+            "type": "const",
+            "value": "org.example"
+          },
+          {
+            "type": "ref",
+            "value": "nameInIdentifier"
+          }
+        ],
+        "separator": "."
+      }
+    },
+    "appIdentifier": {
+      "type": "generated",
+      "generator": "coalesce",
+      "parameters": {
+        "sourceVariableName": "identifier",
+        "defaultValue": "",
+        "fallbackVariableName": "defaultIdentifier"
+      },
+      "replaces": "org.example.cisapp1"
+    }
+  },
+  "forms": {
+    "lower": {
+      "identifier": "lowerCaseInvariant"
+    },
+    "dashes": {
+      "identifier": "replace",
+      "pattern": "[^a-z0-9]+",
+      "replacement": "-"
+    },
+    "trimmed": {
+      "identifier": "replace",
+      "pattern": "^-+|-+$",
+      "replacement": ""
+    },
+    "identifierPart": {
+      "identifier": "chain",
+      "steps": [
+        "lower",
+        "dashes",
+        "trimmed"
+      ]
+    }
+  },
+  "primaryOutputs": [
+    {
+      "path": "CisApp.1.slnx"
+    }
+  ],
+  "postActions": [
+    {
+      "id": "restore",
+      "description": "Restore the NuGet packages the app needs.",
+      "manualInstructions": [
+        {
+          "text": "Run 'dotnet restore'"
+        }
+      ],
+      "actionId": "210D431B-A78B-4D2F-B762-4ED3E3EA9025",
+      "continueOnError": true
+    }
+  ]
+}

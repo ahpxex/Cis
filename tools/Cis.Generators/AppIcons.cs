@@ -44,6 +44,9 @@ internal static class AppIcons
         ("tools/Cis.DevTools", DevTools),
     ];
 
+    /// <summary>The app dotnet new makes (Cis.Templates), from the repository's root.</summary>
+    private const string TemplateProject = "src/Cis.Templates/app";
+
     public static string Run(string[] args)
     {
         if (args.Length != 0) throw GeneratorException.Usage();
@@ -64,6 +67,10 @@ internal static class AppIcons
             File.WriteAllBytes(System.IO.Path.Combine(folder, "AppIcon.ico"), ico);
             written.Add($"{System.IO.Path.GetFileName(project)} ({icns.Length} bytes of icns, {ico.Length} of ico)");
         }
+        // The new app's icon is the one square PNG the app makes every platform's from (CisIcon), at its largest size.
+        var template = PngEncoder.Encode((int)Canvas, (int)Canvas, Render(renderer, Record(Template, windows: false), (int)Canvas), CompressionLevel.SmallestSize);
+        File.WriteAllBytes(Sources.InRepository($"{TemplateProject}/Assets/AppIcon.png"), template);
+        written.Add($"the app templates ({template.Length} bytes of png)");
         return $"wrote the app icons of {string.Join(", ", written)}";
     }
 
@@ -101,6 +108,19 @@ internal static class AppIcons
 
     private static Brush Vertical(Color top, Color bottom) =>
         Brush.LinearGradient(new Point(0, s_tile.Y), new Point(0, s_tile.Bottom), top, bottom);
+
+    /// <summary>A new app, before it has an icon of its own: an empty window on a slate tile.</summary>
+    private static void Template(DrawingContext context)
+    {
+        context.FillRectangle(s_tile, Vertical(Color.FromRgb(0x6B, 0x7A, 0x90), Color.FromRgb(0x3C, 0x47, 0x59)), s_tileCorners);
+        var window = new Rect(262, 312, 500, 400);
+        var corners = new CornerRadius(56);
+        context.DrawBoxShadow(window, corners, new BoxShadow(Color.FromRgba(0, 0, 0, 80), 0, 16, 36));
+        context.FillRectangle(window, Vertical(Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0xEE, 0xF1, 0xF5)), corners);
+        context.FillRectangle(new Rect(322, 392, 300, 44), Brush.Solid(Color.FromRgb(0x3C, 0x47, 0x59)), new CornerRadius(22));
+        context.FillRectangle(new Rect(322, 476, 380, 36), Brush.Solid(Color.FromRgb(0xC3, 0xCB, 0xD6)), new CornerRadius(18));
+        context.FillRectangle(new Rect(322, 548, 240, 36), Brush.Solid(Color.FromRgb(0xC3, 0xCB, 0xD6)), new CornerRadius(18));
+    }
 
     /// <summary>The gallery: what the framework draws, three shapes overlapping on a dark tile.</summary>
     private static void Gallery(DrawingContext context)
