@@ -38,6 +38,7 @@
     <Project Path="tools/Cis.SnapshotReview/Cis.SnapshotReview.csproj" />
     <Project Path="tools/Cis.DevTools/Cis.DevTools.csproj" />
     <Project Path="tools/Cis.Generators/Cis.Generators.csproj" />
+    <Project Path="tools/Cis.PackageTool/Cis.PackageTool.csproj" />
     <Project Path="tools/Cis.UpdateTool/Cis.UpdateTool.csproj" />
   </Folder>
   <Folder Name="/tests/">

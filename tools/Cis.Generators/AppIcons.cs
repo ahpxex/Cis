@@ -1,7 +1,7 @@
-using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Numerics;
 using Cis.Graphics;
+using Cis.PackageTool;
 using Cis.Rendering.Software;
 
 namespace Cis.Generators;
@@ -29,24 +29,6 @@ internal static class AppIcons
     private static readonly Rect s_tile = new(100, 100, 824, 824);
     private static readonly CornerRadius s_tileCorners = new(185);
 
-    /// <summary>
-    /// The images of an <c>.icns</c>, as <c>iconutil</c> writes them: 16 and 32 points at one and two pixels to the
-    /// point, then 128, 256 and 512. macOS reads the two smallest only as uncompressed ARGB (<c>ic04</c>, <c>ic05</c>),
-    /// so they are; the rest are PNG.
-    /// </summary>
-    private static readonly (string Type, int Pixels, bool Png)[] s_icnsEntries =
-    [
-        ("ic04", 16, false), ("ic11", 32, true), ("ic05", 32, false), ("ic12", 64, true), ("ic07", 128, true),
-        ("ic13", 256, true), ("ic08", 256, true), ("ic14", 512, true), ("ic09", 512, true), ("ic10", 1024, true),
-    ];
-
-    /// <summary>
-    /// The images of an <c>.ico</c>: the sizes the Windows shell shows an executable's icon at across display scales,
-    /// small (16 to 32), large (32 to 64) and extra large (256). The 256-pixel image is PNG, the rest uncompressed
-    /// 32-bit bitmaps, as Microsoft's icon guidelines give them.
-    /// </summary>
-    private static readonly int[] s_icoSizes = [16, 20, 24, 32, 40, 48, 64, 256];
-
     /// <summary>The margin around the tile in the Windows artwork, in canvas points.</summary>
     private const float WindowsMargin = Canvas / 32;
 
@@ -72,20 +54,13 @@ internal static class AppIcons
             var folder = Sources.InRepository($"{project}/Assets");
             Directory.CreateDirectory(folder);
             var scene = Record(draw, windows: false);
-            var images = new Dictionary<int, byte[]>();
-            byte[] Image(int pixels) => images.TryGetValue(pixels, out var rgba) ? rgba : images[pixels] = Render(renderer, scene, pixels);
-            byte[] Png(int pixels) => PngEncoder.Encode(pixels, pixels, Image(pixels), CompressionLevel.SmallestSize);
-
-            File.WriteAllBytes(System.IO.Path.Combine(folder, "AppIcon.png"), Png(RuntimeSize));
-            var icns = Icns.Write(s_icnsEntries.Select(e => (e.Type, e.Png ? Png(e.Pixels) : Icns.Argb(Image(e.Pixels)))));
+            var png = PngEncoder.Encode(RuntimeSize, RuntimeSize, Render(renderer, scene, RuntimeSize), CompressionLevel.SmallestSize);
+            File.WriteAllBytes(System.IO.Path.Combine(folder, "AppIcon.png"), png);
+            var icns = IconSet.Icns(pixels => Render(renderer, scene, pixels));
             File.WriteAllBytes(System.IO.Path.Combine(folder, "AppIcon.icns"), icns);
 
             var windowsScene = Record(draw, windows: true);
-            var ico = Ico.Write(s_icoSizes.Select(pixels =>
-            {
-                var rgba = Render(renderer, windowsScene, pixels);
-                return (pixels, pixels == 256 ? PngEncoder.Encode(pixels, pixels, rgba, CompressionLevel.SmallestSize) : Ico.Bitmap(pixels, rgba));
-            }));
+            var ico = IconSet.Ico(pixels => Render(renderer, windowsScene, pixels));
             File.WriteAllBytes(System.IO.Path.Combine(folder, "AppIcon.ico"), ico);
             written.Add($"{System.IO.Path.GetFileName(project)} ({icns.Length} bytes of icns, {ico.Length} of ico)");
         }
@@ -301,152 +276,5 @@ internal static class AppIcons
             .LineTo(661, 720).LineTo(740, 720).Close().Build();
         context.StrokePath(pointer, new StrokeStyle(26, LineCap.Round, LineJoin.Round), Brush.Solid(Color.FromRgb(0x14, 0x15, 0x1A)));
         context.FillPath(pointer, Brush.Solid(Colors.White));
-    }
-
-    /// <summary>Apple's icon container: a header, then each image with its four-letter type and length, big-endian.</summary>
-    private static class Icns
-    {
-        /// <summary>
-        /// An image of the ARGB kind: "ARGB", then the alpha, red, green and blue planes one after another, straight
-        /// alpha, each run-length encoded: a byte below 128 is followed by that many plus one bytes as they are; one of
-        /// 128 or more by a single byte repeated that many less 125 times.
-        /// </summary>
-        public static byte[] Argb(ReadOnlySpan<byte> rgba)
-        {
-            var output = new List<byte>(rgba.Length) { (byte)'A', (byte)'R', (byte)'G', (byte)'B' };
-            var plane = new byte[rgba.Length / 4];
-            foreach (var channel in (ReadOnlySpan<int>)[3, 0, 1, 2])
-            {
-                for (var i = 0; i < plane.Length; i++) plane[i] = rgba[(i * 4) + channel];
-                Encode(plane, output);
-            }
-            return [.. output];
-        }
-
-        private static void Encode(ReadOnlySpan<byte> plane, List<byte> output)
-        {
-            var literalStart = 0;
-            var i = 0;
-            while (i < plane.Length)
-            {
-                var run = 1;
-                while (i + run < plane.Length && run < 130 && plane[i + run] == plane[i]) run++;
-                if (run >= 3)
-                {
-                    Literals(plane[literalStart..i], output);
-                    output.Add((byte)(0x80 + run - 3));
-                    output.Add(plane[i]);
-                    i += run;
-                    literalStart = i;
-                }
-                else
-                {
-                    i++;
-                }
-            }
-            Literals(plane[literalStart..], output);
-        }
-
-        private static void Literals(ReadOnlySpan<byte> bytes, List<byte> output)
-        {
-            for (var start = 0; start < bytes.Length; start += 128)
-            {
-                var chunk = bytes.Slice(start, Math.Min(128, bytes.Length - start));
-                output.Add((byte)(chunk.Length - 1));
-                foreach (var b in chunk) output.Add(b);
-            }
-        }
-
-        public static byte[] Write(IEnumerable<(string Type, byte[] Png)> entries)
-        {
-            var list = entries.ToList();
-            var length = 8 + list.Sum(e => 8 + e.Png.Length);
-            var bytes = new byte[length];
-            "icns"u8.CopyTo(bytes);
-            BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(4), length);
-            var at = 8;
-            foreach (var (type, png) in list)
-            {
-                if (type.Length != 4) throw new GeneratorException($"'{type}' is not an icns type");
-                for (var i = 0; i < 4; i++) bytes[at + i] = (byte)type[i];
-                BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(at + 4), 8 + png.Length);
-                png.CopyTo(bytes, at + 8);
-                at += 8 + png.Length;
-            }
-            return bytes;
-        }
-    }
-
-    /// <summary>
-    /// Windows's icon container: a directory of entries (each with its size, bits per pixel, length and offset), then
-    /// the images, little-endian. An image is a PNG file or a bitmap as a <c>BITMAPINFOHEADER</c> describes it.
-    /// </summary>
-    private static class Ico
-    {
-        private const int DirectoryLength = 6;
-        private const int EntryLength = 16;
-        private const int BitmapHeaderLength = 40;
-
-        /// <summary>
-        /// An image as a 32-bit bitmap: the header (with the height doubled, as an icon's counts its mask), the colors
-        /// as straight-alpha BGRA rows from the bottom up, then the 1-bit mask, set where the image is fully see-through,
-        /// its rows also from the bottom and each padded to four bytes. Windows draws by the alpha; the mask is for
-        /// whatever reads the image without it.
-        /// </summary>
-        public static byte[] Bitmap(int pixels, ReadOnlySpan<byte> rgba)
-        {
-            var maskStride = ((pixels + 31) / 32) * 4;
-            var colorLength = pixels * pixels * 4;
-            var bytes = new byte[BitmapHeaderLength + colorLength + (maskStride * pixels)];
-            var header = bytes.AsSpan();
-            BinaryPrimitives.WriteInt32LittleEndian(header, BitmapHeaderLength);
-            BinaryPrimitives.WriteInt32LittleEndian(header[4..], pixels);
-            BinaryPrimitives.WriteInt32LittleEndian(header[8..], pixels * 2);
-            BinaryPrimitives.WriteUInt16LittleEndian(header[12..], 1);
-            BinaryPrimitives.WriteUInt16LittleEndian(header[14..], 32);
-            // Compression BI_RGB (0), then the image's length; resolution and palette stay 0.
-            BinaryPrimitives.WriteInt32LittleEndian(header[20..], colorLength + (maskStride * pixels));
-            var colors = bytes.AsSpan(BitmapHeaderLength, colorLength);
-            var mask = bytes.AsSpan(BitmapHeaderLength + colorLength);
-            for (var y = 0; y < pixels; y++)
-            {
-                var row = pixels - 1 - y;
-                for (var x = 0; x < pixels; x++)
-                {
-                    var from = ((y * pixels) + x) * 4;
-                    var to = ((row * pixels) + x) * 4;
-                    colors[to] = rgba[from + 2];
-                    colors[to + 1] = rgba[from + 1];
-                    colors[to + 2] = rgba[from];
-                    colors[to + 3] = rgba[from + 3];
-                    if (rgba[from + 3] == 0) mask[(row * maskStride) + (x / 8)] |= (byte)(0x80 >> (x % 8));
-                }
-            }
-            return bytes;
-        }
-
-        public static byte[] Write(IEnumerable<(int Pixels, byte[] Image)> entries)
-        {
-            var list = entries.ToList();
-            var bytes = new byte[DirectoryLength + (EntryLength * list.Count) + list.Sum(e => e.Image.Length)];
-            BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(2), 1);
-            BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(4), checked((ushort)list.Count));
-            var at = DirectoryLength + (EntryLength * list.Count);
-            for (var i = 0; i < list.Count; i++)
-            {
-                var (pixels, image) = list[i];
-                if (pixels is < 1 or > 256) throw new GeneratorException($"an icon image of {pixels} pixels doesn't fit an ico entry");
-                var entry = bytes.AsSpan(DirectoryLength + (EntryLength * i), EntryLength);
-                // Width and height, where 0 stands for 256; no palette; one plane of 32 bits.
-                entry[0] = entry[1] = (byte)(pixels & 0xFF);
-                BinaryPrimitives.WriteUInt16LittleEndian(entry[4..], 1);
-                BinaryPrimitives.WriteUInt16LittleEndian(entry[6..], 32);
-                BinaryPrimitives.WriteInt32LittleEndian(entry[8..], image.Length);
-                BinaryPrimitives.WriteInt32LittleEndian(entry[12..], at);
-                image.CopyTo(bytes, at);
-                at += image.Length;
-            }
-            return bytes;
-        }
     }
 }
