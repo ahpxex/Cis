@@ -827,7 +827,7 @@ public sealed class AppState : IDisposable
             await Task.Run(async () =>
             {
                 await using var source = file.OpenRead();
-                await using var target = File.Create(copy);
+                await using var target = new FileStream(copy, FileMode.CreateNew, FileAccess.Write);
                 await source.CopyToAsync(target).ConfigureAwait(false);
             });
             await Import(copy);
