@@ -61,6 +61,8 @@ public sealed partial class WinPlatform
     {
         get
         {
+            // The installer's options are its own, not the app's to read.
+            if (WinSetup.IsThisRun) return [WinSetup.RunSwitch];
             if (WinSystemRun.Read(new string(Kernel32.GetCommandLineW())) is not var (@switch, value)) return null;
             return value is null ? [@switch] : [@switch, value];
         }
@@ -89,7 +91,9 @@ public sealed partial class WinPlatform
             return true;
         }
         // An entry of a jump list no run answered for (HandOverToRunningApp), the run COM started for a toast's response
-        // (which comes from COM), or the uninstall (which never starts the app): the system's run, opening nothing.
-        return arguments[0] is WinSystemRun.TileCommandSwitch or WinNotificationRegistration.ActivatorSwitch or WinSystemRun.UninstallSwitch;
+        // (which comes from COM), or the uninstall or the installer (which never start the app): the system's run,
+        // opening nothing.
+        return arguments[0] is WinSystemRun.TileCommandSwitch or WinNotificationRegistration.ActivatorSwitch or WinSystemRun.UninstallSwitch
+            or WinSystemRun.QuietUninstallSwitch or WinSetup.RunSwitch;
     }
 }

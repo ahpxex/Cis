@@ -149,6 +149,16 @@ public sealed partial class WinPlatform
     }
 
     /// <summary>
+    /// When this process runs the app's installer (<see cref="WinSetup"/>: the app's executable with the app's folder
+    /// behind it, which <c>dotnet publish -p:CisPackages=setup</c> makes), installs the app and ends the process with how
+    /// it went as its exit code, so the app never starts; returns for any other run.
+    /// </summary>
+    public static void InstallIfAsked()
+    {
+        if (WinSetup.RunIfAsked() is { } result) Environment.Exit((int)result);
+    }
+
+    /// <summary>
     /// When Settings started this process to uninstall the app (<see cref="WinSystemRun.UninstallSwitch"/>), uninstalls it
     /// (<see cref="WinUninstall"/>), saying in a message box what went wrong: true for that run, which has nothing more
     /// to do and doesn't start the app; false for any other. Called before <see cref="Run"/>, from <c>DesktopApp.Run</c>.

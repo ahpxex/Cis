@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>CisApp._1</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- dotnet publish compiles the app to native code: it starts in a fraction of a second and needs no .NET installed. -->
+    <PublishAot>true</PublishAot>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+  <!-- What a published app is: Name.app on macOS, a folder with its icon and entry files elsewhere. -->
+  <PropertyGroup>
+    <CisAppBundle>true</CisAppBundle>
+    <CisAppName>CisApp.1</CisAppName>
+    <CisBundleIdentifier>org.example.cisapp1</CisBundleIdentifier>
+    <!-- One square PNG, 1024 pixels across at best, becomes the icon of every platform. -->
+    <CisIcon>Assets/AppIcon.png</CisIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Cis" Version="CIS_VERSION" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets/AppIcon.png" LogicalName="AppIcon.png" />
+  </ItemGroup>
+
+</Project>

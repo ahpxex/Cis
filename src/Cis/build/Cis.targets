@@ -14,7 +14,7 @@
     dotnet publish -r osx-arm64 then writes <CisAppName>.app beside the published files: the executable and whatever
     else is published in Contents/MacOS, the icon in Contents/Resources, and an Info.plist describing it. The bundle is
     signed ad hoc (codesign -s -) so that its Info.plist and resources are sealed with the executable, as macOS expects
-    of a bundle on Apple silicon; a developer ID or notarization is for whoever distributes it. Published with NativeAOT
+    of a bundle on Apple silicon, or as the publisher's when CisCodeSignIdentity names one (see Signing below). Published with NativeAOT
     (PublishAot), Contents/MacOS holds just the executable; otherwise the assemblies are signed one by one beside it.
     The Dock and the menu bar show the bundle's name and icon when the app is opened as the bundle (Finder, or open on
     the .app); run any other way, they show the process's name and the icon the app sets (Application.Icon).
@@ -85,7 +85,96 @@
     CisAppName, when given, is the product name and the description in the executable's version resource, which name
     the app on Windows: message boxes' caption, Task Manager's list, its logs' folder, its keys in the registry
     (opened at login, its URL schemes).
+
+    The icon of every platform from one square PNG, 1024 pixels across at best (cis-package writes the .icns, the .ico
+    and Linux's PNG into the intermediate folder as the app is built); a platform's own, set as above, wins:
+
+      <CisIcon>Assets/AppIcon.png</CisIcon>
+
+    What the app is handed out as. dotnet publish makes it, for the platform it publishes for, when asked:
+
+      dotnet publish -c Release -r linux-x64 -p:CisPackages=true
+
+      <CisPackages>dmg;setup;deb;rpm;appimage;archive</CisPackages>   the kinds wanted (each publish makes its
+                                                       platform's), or true for all: a disk image for macOS; an installer
+                                                       for Windows, for the user alone, no administrator asked; .deb,
+                                                       .rpm and .AppImage for Linux; and the archive the app's updates
+                                                       download (cis-update release takes it)
+      <CisPackageDir>…</CisPackageDir>                 where: packages/ beside the published folder unless set
+
+    It needs CisAppBundle, and says of the app what the project does: Version, Description, Authors (the publisher),
+    PackageLicenseExpression, PackageProjectUrl; or, apart from those,
+
+      <CisAppDescription>…</CisAppDescription>         what the app is: its first line where there is room for one
+      <CisPublisher>Notes Inc.</CisPublisher>
+      <CisMaintainer>Ann Lee &lt;ann@example.org&gt;</CisMaintainer>   who answers for the Linux packages, by name and mail
+
+    Linux: the packages depend on the system's libraries the app is linked to and those Cis loads, and hold the app in
+    /usr/lib/<package>, its command in /usr/bin and its share folder in /usr/share (see CisLinuxAppFolder). An app
+    installed by a package is updated by its next one: Application.Updates leaves it alone.
+
+      <CisLinuxPackageName>notes</CisLinuxPackageName>   the executable's name in lower case unless set
+      <CisLinuxCategories>Office;TextEditor</CisLinuxCategories>   where menus list it (the desktop menu specification's)
+      <CisDebianDepends>libfoo1 (>= 1.2)</CisDebianDepends>        more than what is found, separated by commas
+      <CisRpmRequires>libfoo >= 1.2</CisRpmRequires>
+      <CisAppImageRuntime>…</CisAppImageRuntime>       the AppImage runtime to use; else the one cis-package pins, which
+                                                       it downloads once and checks
+
+    Windows: the installer is the app's own executable with the app's folder behind it, so it must be one that runs by
+    itself and loads nothing from the folder it was downloaded to (PublishAot). It installs into %LOCALAPPDATA%\Programs\<CisAppName>,
+    makes the shortcuts, and opens the app; run again, or a newer one, it replaces the app where it is. Its switches,
+    each with two hyphens in front: silent (asks and shows nothing, and doesn't open the app), folder PATH,
+    desktop-shortcut, launch, no-launch, and downgrade (a silent run replaces a newer version only with it). It ends
+    with 0 when the app is installed, 1 when it failed, 2 for a wrong command line, 3 when the app is running, 4 when a
+    newer version is installed and 5 when the user cancelled. The app's entry in Settings uninstalls it, with nothing
+    asked by the entry's QuietUninstallString, which software managers run.
+
+    Signing. Nothing secret goes in the project: an identity, a profile and a certificate are named, and the system's
+    tools find them in the keychain or the certificate store.
+
+      <CisCodeSignIdentity>Developer ID Application: Notes Inc. (TEAMID1234)</CisCodeSignIdentity>
+                                                       macOS: signs the bundle with it and the hardened runtime, and the
+                                                       disk image; ad hoc without it
+      <CisNotaryProfile>notes-notary</CisNotaryProfile>   has Apple notarize the app and the image, and staples its
+                                                       ticket to them; the profile is made once, with
+                                                       xcrun notarytool store-credentials notes-notary
+      <CisWindowsSignThumbprint>…</CisWindowsSignThumbprint>   Windows: signtool signs the app's programs and the
+                                                       installer with this certificate of the user's store, with a
+                                                       timestamp of CisWindowsTimestampUrl
+      <CisWindowsSignCommand>sign-tool -in "%1"</CisWindowsSignCommand>   or this command does, on any system, %1 being the file
   -->
+
+  <!-- cis-package: in the package beside this file; in the repository, built from its project when it is needed. -->
+  <PropertyGroup>
+    <CisPackageTool Condition="'$(CisPackageTool)' == ''">$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'tools', 'cis-package', 'cis-package.dll'))</CisPackageTool>
+    <CisPackageToolProject Condition="'$(CisPackageToolProject)' == '' and !Exists('$(CisPackageTool)')">$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', '..', '..', 'tools', 'Cis.PackageTool', 'Cis.PackageTool.csproj'))</CisPackageToolProject>
+    <_CisDotNet>$(DOTNET_HOST_PATH)</_CisDotNet>
+    <_CisDotNet Condition="'$(_CisDotNet)' == ''">dotnet</_CisDotNet>
+  </PropertyGroup>
+  <Target Name="_CisPackageToolPath">
+    <!-- What this build is of (a platform, a publish) isn't what the tool is built for. -->
+    <MSBuild Condition="'$(CisPackageToolProject)' != ''" Projects="$(CisPackageToolProject)" Targets="Restore" Properties="Configuration=Release;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())"
+             RemoveProperties="RuntimeIdentifier;SelfContained;PublishDir;PublishAot;PublishSingleFile;CisPackages;CisPackageDir;Version;_IsPublishing" />
+    <MSBuild Condition="'$(CisPackageToolProject)' != ''" Projects="$(CisPackageToolProject)" Targets="Build" Properties="Configuration=Release"
+             RemoveProperties="RuntimeIdentifier;SelfContained;PublishDir;PublishAot;PublishSingleFile;CisPackages;CisPackageDir;Version;_IsPublishing">
+      <Output TaskParameter="TargetOutputs" PropertyName="CisPackageTool" />
+    </MSBuild>
+    <Error Condition="!Exists('$(CisPackageTool)')" Text="cis-package isn't at $(CisPackageTool)." />
+  </Target>
+
+  <!-- One picture's icon files, in the intermediate folder (whose own path isn't known yet where a project imports this
+       file in its body), named here so that everything after sees them as the app's own. -->
+  <PropertyGroup Condition="'$(CisIcon)' != ''">
+    <_CisIconFolder>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', 'cis-icons'))</_CisIconFolder>
+    <CisAppIcon Condition="'$(CisAppIcon)' == ''">$(_CisIconFolder)AppIcon.icns</CisAppIcon>
+    <CisWindowsIcon Condition="'$(CisWindowsIcon)' == ''">$(_CisIconFolder)AppIcon.ico</CisWindowsIcon>
+    <CisLinuxIcon Condition="'$(CisLinuxIcon)' == ''">$(_CisIconFolder)AppIcon.png</CisLinuxIcon>
+  </PropertyGroup>
+  <Target Name="CisIconFiles" BeforeTargets="BeforeBuild" Condition="'$(CisIcon)' != '' and '$(DesignTimeBuild)' != 'true'"
+          DependsOnTargets="_CisPackageToolPath" Inputs="$(CisIcon)" Outputs="$(_CisIconFolder)AppIcon.icns;$(_CisIconFolder)AppIcon.ico;$(_CisIconFolder)AppIcon.png">
+    <Error Condition="!Exists('$(CisIcon)')" Text="CisIcon names '$(CisIcon)', which doesn't exist." />
+    <Exec Command="&quot;$(_CisDotNet)&quot; &quot;$(CisPackageTool)&quot; icons &quot;$(CisIcon)&quot; --out &quot;$(_CisIconFolder.TrimEnd('\').TrimEnd('/'))&quot;" StandardOutputImportance="low" />
+  </Target>
 
   <PropertyGroup>
     <_CisForWindows Condition="$(RuntimeIdentifier.StartsWith('win')) or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows')))">true</_CisForWindows>
@@ -109,6 +198,24 @@
     <OutputType>WinExe</OutputType>
     <LinkerSubsystem>WINDOWS</LinkerSubsystem>
   </PropertyGroup>
+
+  <!--
+    A NativeAOT executable's own imports come from Windows' system folder alone (LOAD_LIBRARY_SEARCH_SYSTEM32 in its load
+    configuration), as Cis's native calls do: by default Windows looks beside the executable first, where a file dropped
+    with a system library's name would run as the app (Downloads, for an installer). An app linked to a library of its
+    own that it ships beside it (not one it loads itself, which this doesn't touch) sets CisSystemImportsOnly to false;
+    it can then have no installer (CisPackages=setup).
+
+    The flag is for the libraries the executable names, not those they pass its calls on to: secur32's functions are
+    sspicli's, ncrypt's are bcrypt's and three of crypt32's are dpapi's, which Windows looks for in the usual order,
+    beside the executable first, as the process starts. So these three are loaded when first called, by when an
+    installer has every library come from the system's folder.
+  -->
+  <ItemGroup Condition="'$(_CisForWindows)' == 'true' and '$(CisSystemImportsOnly)' != 'false'">
+    <LinkerArg Include="/DEPENDENTLOADFLAG:0x800" />
+    <!-- 4199: an app that calls nothing of one of them has nothing to delay. -->
+    <LinkerArg Include="/DELAYLOAD:secur32.dll /DELAYLOAD:ncrypt.dll /DELAYLOAD:crypt32.dll delayimp.lib /IGNORE:4199" />
+  </ItemGroup>
 
   <!--
     Hot reload under dotnet watch, in a Debug build that isn't being published. PublishAot implies PublishTrimmed, and
@@ -141,7 +248,7 @@
   <Target Name="CisDevToolsOption" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" DependsOnTargets="ResolveProjectReferences"
           Condition="'$(_IsPublishing)' != 'true' and ('$(CisDevTools)' != '' or '$(CisDevToolsProject)' != '')">
     <PropertyGroup>
-      <_CisDevToolsPath Condition="'$(CisDevTools)' != ''">$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)', '$(CisDevTools)'))</_CisDevToolsPath>
+      <_CisDevToolsPath Condition="'$(CisDevTools)' != ''">$([System.IO.Path]::GetFullPath('$(CisDevTools)', '$(MSBuildProjectDirectory)'))</_CisDevToolsPath>
       <_CisDevToolsPath Condition="'$(CisDevTools)' == ''">@(CisDevToolsBuilt->'%(FullPath)')</_CisDevToolsPath>
     </PropertyGroup>
     <Error Condition="'$(_CisDevToolsPath)' == ''" Text="CisDevToolsProject '$(CisDevToolsProject)' built nothing to open as DevTools." />
@@ -252,6 +359,9 @@
     <CisAppBuild Condition="'$(CisAppBuild)' == ''">$(CisAppVersion)</CisAppBuild>
     <!-- What .NET's macOS binaries are built for (their LC_BUILD_VERSION), so the bundle asks no less than they do. -->
     <CisMinimumSystemVersion Condition="'$(CisMinimumSystemVersion)' == ''">12.0</CisMinimumSystemVersion>
+    <!-- What signs with a publisher's identity: a test puts a program of its own here, which only says what it was asked. -->
+    <_CisCodeSign Condition="'$(_CisCodeSign)' == ''">codesign</_CisCodeSign>
+    <CisAppDescription Condition="'$(CisAppDescription)' == ''">$(Description)</CisAppDescription>
     <!-- Documentation files are for building against a library, not for an app's users. -->
     <PublishDocumentationFiles>false</PublishDocumentationFiles>
     <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
@@ -469,6 +579,13 @@
 &lt;/dict&gt;
 &lt;/plist&gt;</_CisPlist>
     </PropertyGroup>
+    <ItemGroup Condition="'$(CisCodeSignIdentity)' != '' and '$(PublishAot)' != 'true'">
+      <!-- The hardened runtime, which a Developer ID's app is signed with, lets a program write code as it runs only when
+           it is entitled to: the runtime's compiler does. NativeAOT's executable has none. -->
+      <_CisEntitlement Include="com.apple.security.cs.allow-jit" Condition="!$(_CisGrantedKeys.Contains(';com.apple.security.cs.allow-jit;'))">
+        <ValueXml>&lt;true/&gt;</ValueXml>
+      </_CisEntitlement>
+    </ItemGroup>
     <PropertyGroup Condition="'@(_CisEntitlement)' != ''">
       <!-- In the intermediate folder, not the published one: what's published goes into the bundle. -->
       <_CisEntitlementsFile>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', '$(AssemblyName).entitlements'))</_CisEntitlementsFile>
@@ -509,12 +626,20 @@
          by the shell. -->
     <Exec Command="cd &quot;$CIS_BUNDLE/Contents/MacOS&quot; &amp;&amp; for f in @(_CisBundledCode->'&quot;%(RecursiveDir)%(Filename)%(Extension)&quot;', ' '); do codesign --verify &quot;$f&quot; 2&gt;/dev/null || codesign --sign - &quot;$f&quot; || exit 1; done"
           EnvironmentVariables="CIS_BUNDLE=$(_CisBundle)"
-          Condition="$([MSBuild]::IsOSPlatform('OSX')) and '@(_CisBundledCode)' != ''" />
+          Condition="$([MSBuild]::IsOSPlatform('OSX')) and '@(_CisBundledCode)' != '' and '$(CisCodeSignIdentity)' == ''" />
+    <!-- As the publisher's: every one of them again (the notary wants the hardened runtime and a timestamp on each, and
+         the system loads into it only libraries of the same publisher or Apple's). -->
+    <Exec Command="cd &quot;$CIS_BUNDLE/Contents/MacOS&quot; &amp;&amp; for f in @(_CisBundledCode->'&quot;%(RecursiveDir)%(Filename)%(Extension)&quot;', ' '); do $CIS_CODESIGN --force --options runtime --timestamp --sign &quot;$CIS_IDENTITY&quot; &quot;$f&quot; || exit 1; done"
+          EnvironmentVariables="CIS_BUNDLE=$(_CisBundle);CIS_IDENTITY=$(CisCodeSignIdentity.Replace(';', '%3B'));CIS_CODESIGN=$(_CisCodeSign)"
+          Condition="$([MSBuild]::IsOSPlatform('OSX')) and '@(_CisBundledCode)' != '' and '$(CisCodeSignIdentity)' != ''" />
     <!-- Copying kept the executable's own signature; signing the bundle seals Info.plist and the resources with it,
          and gives the executable the entitlements. -->
     <Exec Command="codesign --force --sign - ${CIS_ENTITLEMENTS:+--entitlements &quot;$CIS_ENTITLEMENTS&quot;} &quot;$CIS_BUNDLE&quot;"
           EnvironmentVariables="CIS_BUNDLE=$(_CisBundle);CIS_ENTITLEMENTS=$(_CisEntitlementsFile)"
-          Condition="$([MSBuild]::IsOSPlatform('OSX'))" />
+          Condition="$([MSBuild]::IsOSPlatform('OSX')) and '$(CisCodeSignIdentity)' == ''" />
+    <Exec Command="$CIS_CODESIGN --force --options runtime --timestamp --sign &quot;$CIS_IDENTITY&quot; ${CIS_ENTITLEMENTS:+--entitlements &quot;$CIS_ENTITLEMENTS&quot;} &quot;$CIS_BUNDLE&quot;"
+          EnvironmentVariables="CIS_BUNDLE=$(_CisBundle);CIS_ENTITLEMENTS=$(_CisEntitlementsFile);CIS_IDENTITY=$(CisCodeSignIdentity.Replace(';', '%3B'));CIS_CODESIGN=$(_CisCodeSign)"
+          Condition="$([MSBuild]::IsOSPlatform('OSX')) and '$(CisCodeSignIdentity)' != ''" />
     <Warning Condition="!$([MSBuild]::IsOSPlatform('OSX'))"
              Text="$(CisAppName).app is not signed: codesign runs on macOS only, and macOS won't open an unsigned bundle on Apple silicon until it is." />
     <Message Importance="high" Text="$(MSBuildProjectName) -&gt; $(_CisBundle)" />
@@ -615,6 +740,8 @@
            Text="The executable's name '$(AssemblyName)' needs quoting in a desktop entry's command: letters, digits and . _ + - only." />
     <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(CisAppVersion)', '^\d+(\.\d+){0,2}$'))"
            Text="CisAppVersion '$(CisAppVersion)' isn't a version's numbers: one to three numbers joined by dots." />
+    <Error Condition="'$(CisLinuxCategories)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(CisLinuxCategories)', '^\s*[A-Za-z0-9-]+\s*(;\s*[A-Za-z0-9-]+\s*)*;?\s*$'))"
+           Text="CisLinuxCategories '$(CisLinuxCategories)' isn't the desktop menu specification's categories, separated by semicolons." />
     <Error Condition="'$(CisLinuxIcon)' != '' and !Exists('$(CisLinuxIcon)')" Text="CisLinuxIcon names '$(CisLinuxIcon)', which doesn't exist." />
     <Error Condition="'$(CisLinuxIcon)' != '' and !$(CisLinuxIcon.ToLowerInvariant().EndsWith('.svg')) and !$(CisLinuxIcon.ToLowerInvariant().EndsWith('.png'))"
            Text="CisLinuxIcon names '$(CisLinuxIcon)': an icon is an SVG or a PNG file." />
@@ -681,6 +808,13 @@ StartupNotify=true
 StartupWMClass=$(CisBundleIdentifier)</_CisLinuxEntry>
       <_CisLinuxEntry Condition="'$(_CisLinuxIconPath)' != ''">$(_CisLinuxEntry)
 Icon=$(CisBundleIdentifier)</_CisLinuxEntry>
+      <!-- One line of what the app is; a '\' starts an escape in an entry. -->
+      <_CisLinuxComment>$([System.Text.RegularExpressions.Regex]::Match($(CisAppDescription), '[^\r\n]+').Value.Trim().Replace('\', '\\').Replace(';', '%3B'))</_CisLinuxComment>
+      <_CisLinuxCategories>$([System.Text.RegularExpressions.Regex]::Replace($(CisLinuxCategories), '\s*;\s*', ';').Trim().Trim(';').Replace(';', '%3B'))</_CisLinuxCategories>
+      <_CisLinuxEntry Condition="'$(_CisLinuxComment.Length)' != '0'">$(_CisLinuxEntry)
+Comment=$(_CisLinuxComment)</_CisLinuxEntry>
+      <_CisLinuxEntry Condition="'$(_CisLinuxCategories.Length)' != '0'">$(_CisLinuxEntry)
+Categories=$(_CisLinuxCategories)%3B</_CisLinuxEntry>
       <_CisLinuxEntry Condition="'$(_CisLinuxMimeTypes)' != ''">$(_CisLinuxEntry)
 MimeType=$(_CisLinuxMimeTypes)</_CisLinuxEntry>
     </PropertyGroup>
@@ -718,6 +852,56 @@ MimeType=$(_CisLinuxMimeTypes)</_CisLinuxEntry>
     <Copy Condition="'$(_CisLinuxIconPath)' != ''" SourceFiles="$(CisLinuxIcon)" DestinationFiles="$(_CisAppFolder)/$(_CisLinuxIconPath)" />
     <WriteLinesToFile Condition="'@(_CisPolkitLine)' != ''" File="$(_CisAppFolder)/share/polkit-1/actions/$(CisBundleIdentifier).policy" Lines="@(_CisPolkitLine)" Overwrite="true" WriteOnlyWhenDifferent="false" />
     <Message Importance="high" Text="$(MSBuildProjectName) -&gt; $(_CisAppFolder)" />
+  </Target>
+
+  <!--
+    The packages CisPackages asks for, made of what the targets above wrote, by cis-package. What it is told goes in a
+    file in the intermediate folder, each value in base64: a name's quotation mark, a path's blank and a description's
+    ';' mean nothing to anyone on the way.
+  -->
+  <Target Name="CisPackages" AfterTargets="Publish" DependsOnTargets="_CisPackageToolPath" Condition="'$(CisPackages)' != '' and '$(CisPackages)' != 'false'">
+    <Error Condition="'$(CisAppBundle)' != 'true'" Text="CisPackages packs the app's bundle or folder: set CisAppBundle to true, and CisBundleIdentifier." />
+    <Error Condition="'$(RuntimeIdentifier)' == ''" Text="CisPackages packs the app for a platform: publish for one (-r osx-arm64, win-x64, linux-x64)." />
+    <PropertyGroup>
+      <_CisPackageDir>$(CisPackageDir)</_CisPackageDir>
+      <_CisPackageDir Condition="'$(_CisPackageDir)' == ''">$([MSBuild]::NormalizeDirectory('$(PublishDir)', '..', 'packages'))</_CisPackageDir>
+      <_CisPackageDir>$([System.IO.Path]::GetFullPath('$(_CisPackageDir)', '$(MSBuildProjectDirectory)'))</_CisPackageDir>
+      <_CisPackagedApp Condition="$(RuntimeIdentifier.StartsWith('osx'))">$(_CisBundle)</_CisPackagedApp>
+      <_CisPackagedApp Condition="'$(_CisPackagedApp)' == ''">$(_CisAppFolder)</_CisPackagedApp>
+      <_CisPackagedExecutable Condition="$(RuntimeIdentifier.StartsWith('win'))">$(AssemblyName).exe</_CisPackagedExecutable>
+      <_CisPackagedExecutable Condition="'$(_CisPackagedExecutable)' == ''">$(AssemblyName)</_CisPackagedExecutable>
+      <!-- The SDK gives a project without Authors its assembly's name for them, which names nobody. -->
+      <_CisPublisher>$(CisPublisher)</_CisPublisher>
+      <_CisPublisher Condition="'$(_CisPublisher)' == '' and '$(Authors)' != '$(AssemblyName)'">$(Authors)</_CisPublisher>
+      <_CisPackageDescription>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'cis-package.txt'))</_CisPackageDescription>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CisPackageValue Include="formats=$([MSBuild]::ConvertToBase64($(CisPackages)))" />
+      <_CisPackageValue Include="runtime-identifier=$([MSBuild]::ConvertToBase64($(RuntimeIdentifier)))" />
+      <_CisPackageValue Include="app=$([MSBuild]::ConvertToBase64($(_CisPackagedApp)))" />
+      <_CisPackageValue Include="output=$([MSBuild]::ConvertToBase64($(_CisPackageDir)))" />
+      <_CisPackageValue Include="name=$([MSBuild]::ConvertToBase64($(CisAppName)))" />
+      <_CisPackageValue Include="identifier=$([MSBuild]::ConvertToBase64($(CisBundleIdentifier)))" />
+      <_CisPackageValue Include="version=$([MSBuild]::ConvertToBase64($(Version)))" />
+      <_CisPackageValue Include="executable=$([MSBuild]::ConvertToBase64($(_CisPackagedExecutable)))" />
+      <_CisPackageValue Include="description=$([MSBuild]::ConvertToBase64($(CisAppDescription)))" />
+      <_CisPackageValue Include="publisher=$([MSBuild]::ConvertToBase64($(_CisPublisher)))" />
+      <_CisPackageValue Include="maintainer=$([MSBuild]::ConvertToBase64($(CisMaintainer)))" />
+      <_CisPackageValue Include="homepage=$([MSBuild]::ConvertToBase64($(PackageProjectUrl)))" />
+      <_CisPackageValue Include="license=$([MSBuild]::ConvertToBase64($(PackageLicenseExpression)))" />
+      <_CisPackageValue Include="package-name=$([MSBuild]::ConvertToBase64($(CisLinuxPackageName)))" />
+      <_CisPackageValue Include="debian-depends=$([MSBuild]::ConvertToBase64($(CisDebianDepends)))" />
+      <_CisPackageValue Include="rpm-requires=$([MSBuild]::ConvertToBase64($(CisRpmRequires)))" />
+      <_CisPackageValue Include="invariant-globalization=$([MSBuild]::ConvertToBase64($(InvariantGlobalization)))" />
+      <_CisPackageValue Include="appimage-runtime=$([MSBuild]::ConvertToBase64($(CisAppImageRuntime)))" />
+      <_CisPackageValue Include="sign-identity=$([MSBuild]::ConvertToBase64($(CisCodeSignIdentity)))" />
+      <_CisPackageValue Include="notary-profile=$([MSBuild]::ConvertToBase64($(CisNotaryProfile)))" />
+      <_CisPackageValue Include="sign-thumbprint=$([MSBuild]::ConvertToBase64($(CisWindowsSignThumbprint)))" />
+      <_CisPackageValue Include="sign-timestamp-url=$([MSBuild]::ConvertToBase64($(CisWindowsTimestampUrl)))" />
+      <_CisPackageValue Include="sign-command=$([MSBuild]::ConvertToBase64($(CisWindowsSignCommand)))" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_CisPackageDescription)" Lines="@(_CisPackageValue)" Overwrite="true" />
+    <Exec Command="&quot;$(_CisDotNet)&quot; &quot;$(CisPackageTool)&quot; build &quot;$(_CisPackageDescription)&quot;" WorkingDirectory="$(MSBuildProjectDirectory)" StandardOutputImportance="high" />
   </Target>
 
 </Project>

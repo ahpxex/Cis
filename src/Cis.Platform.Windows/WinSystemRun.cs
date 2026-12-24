@@ -51,6 +51,9 @@ internal static class WinSystemRun
     /// </summary>
     public const string UninstallSwitch = "--cis-uninstall";
 
+    /// <summary>The same with nothing asked or shown (the entry's <c>QuietUninstallString</c>, which deployment tools run): an open app makes it fail.</summary>
+    public const string QuietUninstallSwitch = "--cis-uninstall-quiet";
+
     /// <summary>The value of an app's key that says which app wrote it (the app's name): one without it, or with another's, isn't the app's to change.</summary>
     internal const string OwnerValue = "CisApp";
 
@@ -138,7 +141,7 @@ internal static class WinSystemRun
     /// <summary>The switch <paramref name="arguments"/> start with, followed by a blank or nothing; null if neither.</summary>
     private static string? SwitchAtStart(ReadOnlySpan<char> arguments)
     {
-        foreach (var @switch in (ReadOnlySpan<string>)[OpenUrlSwitch, OpenFileSwitch, TileCommandSwitch, WinNotificationRegistration.ActivatorSwitch, UninstallSwitch])
+        foreach (var @switch in (ReadOnlySpan<string>)[OpenUrlSwitch, OpenFileSwitch, TileCommandSwitch, WinNotificationRegistration.ActivatorSwitch, UninstallSwitch, QuietUninstallSwitch])
         {
             if (arguments.StartsWith(@switch, StringComparison.Ordinal) && (arguments.Length == @switch.Length || arguments[@switch.Length] is ' ' or '\t'))
                 return @switch;
