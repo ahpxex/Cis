@@ -34,6 +34,9 @@ public static partial class JpegDecoder
         private int _restartInterval;
         private bool _jfif;
         private int _adobeTransform = -1;
+
+        /// <summary>What the first Exif segment says (<see cref="ExifOrientation"/>); 0 while there has been none.</summary>
+        private int _orientation;
         private long _visitsLeft;
         private int _scans;
 
@@ -49,8 +52,9 @@ public static partial class JpegDecoder
         private int _padding;
         private bool _atMarker;
 
-        public Decoder(ReadOnlySpan<byte> data, int maxPixels)
+        public Decoder(ReadOnlySpan<byte> data, int maxPixels, bool applyOrientation)
         {
+            if (!applyOrientation) _orientation = ExifOrientation.Stored;
             _data = data;
             _maxPixels = maxPixels;
         }
@@ -153,6 +157,7 @@ public static partial class JpegDecoder
         {
             if (marker == 0xE0 && data.Length >= 14 && data[..5].SequenceEqual("JFIF\0"u8)) _jfif = true;
             if (marker == 0xEE && data.Length >= 12 && data[..5].SequenceEqual("Adobe"u8)) _adobeTransform = data[11];
+            if (marker == 0xE1 && _orientation == 0 && _scans == 0 && ExifOrientation.IsExif(data)) _orientation = ExifOrientation.ReadSegment(data);
         }
 
         private readonly void ReadQuantizationTables(ReadOnlySpan<byte> data)
@@ -663,7 +668,8 @@ public static partial class JpegDecoder
                 // A component no scan had: its coefficients are all zero, which is mid-gray (as in libjpeg).
                 if (c.Quant is null) c.Plane.AsSpan().Fill(128);
             }
-            return Convert(_components, Transform(), _width, _height, _hMax, _vMax, _adobeTransform >= 0);
+            var pixels = Convert(_components, Transform(), _width, _height, _hMax, _vMax, _adobeTransform >= 0);
+            return ExifOrientation.Turn(pixels, _width, _height, Math.Max(_orientation, ExifOrientation.Stored));
         }
 
         /// <summary>How the components make color, as libjpeg decides it.</summary>

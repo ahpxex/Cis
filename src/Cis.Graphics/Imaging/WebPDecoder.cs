@@ -10,9 +10,10 @@ namespace Cis.Graphics;
 /// </summary>
 /// <remarks>
 /// Pixels are libwebp's to the bit, before they are premultiplied. Colors are taken as sRGB: a color profile, like the
-/// metadata, is skipped, and so is the background color an animation names (browsers draw none either). Data is
-/// untrusted: sizes are checked against a limit before anything is allocated, and what can't be decoded fails with
-/// <see cref="InvalidDataException"/>, a file cut short included.
+/// metadata, is skipped, an Exif orientation included (Chromium turns JPEGs and PNGs by theirs, but no WebP), and so is
+/// the background color an animation names (browsers draw none either). Data is untrusted: sizes are checked against a
+/// limit before anything is allocated, and what can't be decoded fails with <see cref="InvalidDataException"/>, a file cut
+/// short included.
 /// </remarks>
 public static class WebPDecoder
 {
