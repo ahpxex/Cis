@@ -167,7 +167,7 @@ internal sealed class SvgRecorder
                 if (!SvgGeometry.KeepsAxes(transform) || transform.M12 != 0 || transform.M11 < 0 || transform.M22 < 0) return true;
                 return picture.Destination.Width * transform.M11 * _pixelsPerUnit < picture.Source.Width / 2 || picture.Destination.Height * transform.M22 * _pixelsPerUnit < picture.Source.Height / 2;
             case SvgGroup group:
-                if (group.Mask is not null || (group.Opacity < 1 && _layers == MaxLayers)) return true;
+                if (group.HasBlends || group.Filter is not null || group.Mask is not null || (group.Opacity < 1 && _layers == MaxLayers)) return true;
                 if (group.Clip is null) return false;
                 transform = group.Transform * transform;
                 return group.Clip.Rectangle is not { } clip || !SvgGeometry.KeepsAxes(transform) || (clip.Radius > 0 && !SvgGeometry.KeepsCircles(transform, out _));

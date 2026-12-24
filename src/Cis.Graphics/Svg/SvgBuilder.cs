@@ -4,7 +4,7 @@ using System.Numerics;
 namespace Cis.Graphics.Svg;
 
 /// <summary>Makes the picture of an SVG's elements: looks up what they refer to, works out their styles, lengths and boxes.</summary>
-internal sealed class SvgBuilder
+internal sealed partial class SvgBuilder
 {
     /// <summary>How many elements may be drawn, those drawn again by <c>use</c> counted again.</summary>
     public const int MaxDrawn = 200_000;
@@ -31,8 +31,11 @@ internal sealed class SvgBuilder
     private int _depth;
     private int _pixelsLeft = ImageDecoder.DefaultMaxPixels;
 
-    private SvgBuilder(SvgElement root)
+    private readonly Color _current;
+
+    private SvgBuilder(SvgElement root, Color current)
     {
+        _current = current;
         Collect(root);
 
         void Collect(SvgElement element)
@@ -47,7 +50,7 @@ internal sealed class SvgBuilder
     public static (SvgNode Node, Size Size) Build(SvgElement root, Color current)
     {
         var size = NaturalSize(root);
-        var builder = new SvgBuilder(root);
+        var builder = new SvgBuilder(root, current);
         var node = builder.BuildElement(root, SvgStyle.Initial(current), size, new Rect(0, 0, size.Width, size.Height));
         return (node ?? new SvgGroup([], Matrix3x2.Identity), size);
     }
@@ -162,11 +165,17 @@ internal sealed class SvgBuilder
         _ => new SvgGroup(children, Matrix3x2.Identity),
     };
 
-    /// <summary>Moves, clips, masks and fades an element's content as its properties say.</summary>
+    /// <summary>Moves, filters, clips, masks and fades an element's content as its properties say.</summary>
     private SvgNode? Wrap(SvgNode content, in SvgProperties properties, Size viewport)
     {
         SvgClip? clip = null;
         SvgMask? mask = null;
+        SvgFilter? filter = null;
+        if (Find(properties.Filter, "filter") is { } filterElement)
+        {
+            filter = BuildFilter(filterElement, content.Box, viewport);
+            if (filter is null) return null;
+        }
         if (Find(properties.ClipPath, "clipPath") is { } clipPath)
         {
             clip = BuildClip(clipPath, content.Box, viewport);
@@ -178,8 +187,10 @@ internal sealed class SvgBuilder
             mask = BuildMask(maskElement, content.Box, viewport);
             if (mask is null) return null;
         }
-        if (clip is null && mask is null && properties.Opacity >= 1 && properties.Transform.IsIdentity) return content;
-        return new SvgGroup([content], properties.Transform, properties.Opacity, clip, mask);
+        // Being on its own only matters to what would mix with something else.
+        var isIsolated = properties.IsIsolated && content.Blends;
+        if (filter is null && clip is null && mask is null && properties.BlendMode is null && !isIsolated && properties.Opacity >= 1 && properties.Transform.IsIdentity) return content;
+        return new SvgGroup([content], properties.Transform, properties.Opacity, clip, mask, filter, properties.BlendMode, isIsolated);
     }
 
     private SvgGroup? BuildViewport(SvgElement element, in SvgProperties properties, Size viewport, Rect? place)

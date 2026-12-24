@@ -12,11 +12,16 @@ namespace Cis.Graphics;
 /// <remarks>
 /// <para>
 /// It has SVG's shapes and paths, groups, transforms, fills and strokes with dashes, gradients (with any number of
-/// colors, reflected and repeated, a focus), patterns, clip paths, masks, opacity, <c>use</c> and <c>symbol</c>, nested
-/// pictures, <c>viewBox</c> and <c>preserveAspectRatio</c>, <c>style</c> attributes and simple style sheets, and
-/// pictures in the file itself. It has no text (what is shown to people is better drawn by the app, in its language;
-/// drawing programs write text as outlines when asked), filters, markers, animation or scripts: what it doesn't
-/// have isn't drawn, and the rest is.
+/// colors, reflected and repeated, a focus), patterns, clip paths, masks, opacity, blend modes, filters, <c>use</c> and
+/// <c>symbol</c>, nested pictures, <c>viewBox</c> and <c>preserveAspectRatio</c>, <c>style</c> attributes and simple
+/// style sheets, and pictures in the file itself. It has no text (what is shown to people is better drawn by the app,
+/// in its language; drawing programs write text as outlines when asked), markers, HTML, animation or scripts: what it
+/// doesn't have isn't drawn, and the rest is.
+/// </para>
+/// <para>
+/// Filters have blurs, shadows, offsets, floods, color matrices and transfer functions, blending, compositing,
+/// merging, morphology and tiles. Of the steps they lack, turbulence, lighting and pictures make nothing, and
+/// displacement and convolution leave what they are given as it is; CSS's filter functions do nothing.
 /// </para>
 /// <para>
 /// Data is untrusted. Nothing outside the file is read, how deep it nests and how much it draws are limited, and a

@@ -59,6 +59,7 @@ internal struct SvgStyle
         MiterLimit = 4,
         IsVisible = true,
         FontSize = 16,
+        FiltersLight = true,
     };
 
     public Color Current;
@@ -78,6 +79,9 @@ internal struct SvgStyle
     public bool IsVisible;
     public float FontSize;
 
+    /// <summary>Whether filters work on light as it adds up (<c>linearRGB</c>), and not as it is encoded.</summary>
+    public bool FiltersLight;
+
     /// <summary>CSS's own properties, <c>--name</c>; never changed, but replaced.</summary>
     public Dictionary<string, string>? Variables;
 }
@@ -91,10 +95,15 @@ internal struct SvgProperties
     public bool IsDisplayed;
     public string? ClipPath;
     public string? Mask;
+    public string? Filter;
+    public string? BlendMode;
+    public bool IsIsolated;
     public bool IsMaskAlpha;
     public bool ShowsOverflow;
     public Color StopColor;
     public float StopOpacity;
+    public Color FloodColor;
+    public float FloodOpacity;
 
     /// <summary>The properties of an element inside <paramref name="around"/>: its attributes, then what style sheets say, then its <c>style</c>, the important last.</summary>
     public static SvgProperties Of(SvgElement element, in SvgStyle around, SvgStyleSheet sheet)
@@ -107,6 +116,8 @@ internal struct SvgProperties
             IsDisplayed = true,
             StopColor = Colors.Black,
             StopOpacity = 1,
+            FloodColor = Colors.Black,
+            FloodOpacity = 1,
         };
         string? inline = null;
         foreach (var (name, value) in element.Attributes)
@@ -210,6 +221,18 @@ internal struct SvgProperties
             case "mask":
                 Mask = SvgPaintValue.TryParseReference(value, out var mask, out _) ? mask : null;
                 break;
+            case "filter":
+                Filter = SvgPaintValue.TryParseReference(value, out var filter, out _) ? filter : null;
+                break;
+            case "mix-blend-mode":
+                BlendMode = SvgBlend.IsMode(value) ? value : null;
+                break;
+            case "isolation":
+                IsIsolated = value == "isolate";
+                break;
+            case "color-interpolation-filters":
+                Style.FiltersLight = value switch { "sRGB" => false, "linearRGB" or "auto" => true, _ => inherits ? around.FiltersLight : Style.FiltersLight };
+                break;
             case "mask-type":
                 IsMaskAlpha = value == "alpha";
                 break;
@@ -222,6 +245,13 @@ internal struct SvgProperties
                 break;
             case "stop-opacity":
                 if (SvgScanner.TryParseFraction(value, out var stopOpacity)) StopOpacity = stopOpacity;
+                break;
+            case "flood-color":
+                if (value.Equals("currentColor", StringComparison.OrdinalIgnoreCase)) FloodColor = Style.Current;
+                else if (SvgScanner.TryParseColor(value, out var flood)) FloodColor = flood;
+                break;
+            case "flood-opacity":
+                if (SvgScanner.TryParseFraction(value, out var floodOpacity)) FloodOpacity = floodOpacity;
                 break;
             default:
                 break;

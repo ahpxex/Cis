@@ -5,10 +5,10 @@ namespace Cis.Graphics.Svg;
 
 /// <summary>
 /// Draws nodes into pixels on the CPU: all that an SVG has, among it what renderers have no operation for (clips and
-/// masks of any shape, gradients of many colors, repeated, from a focus or squeezed).
+/// masks of any shape, filters, blend modes, gradients of many colors, repeated, from a focus or squeezed).
 /// </summary>
 /// <remarks>Colors are composited as they are encoded, in sRGB, and gradients interpolated before they are multiplied by alpha, as browsers do both.</remarks>
-internal sealed class SvgRasterizer
+internal sealed partial class SvgRasterizer
 {
     private const float Tolerance = 0.1f;
 
@@ -40,10 +40,15 @@ internal sealed class SvgRasterizer
     }
 
     /// <summary>Pixels of an area: colors multiplied by alpha, 0 to 1.</summary>
-    private readonly struct Layer(PixelRect area)
+    private readonly struct Layer(PixelRect area, Vector4[] pixels)
     {
         public readonly PixelRect Area = area;
-        public readonly Vector4[] Pixels = new Vector4[area.Width * area.Height];
+        public readonly Vector4[] Pixels = pixels;
+
+        public Layer(PixelRect area)
+            : this(area, new Vector4[area.Width * area.Height])
+        {
+        }
 
         public Span<Vector4> Row(int y, int left, int width) => Pixels.AsSpan(((y - Area.Y) * Area.Width) + left - Area.X, width);
     }
@@ -109,7 +114,7 @@ internal sealed class SvgRasterizer
     private void DrawGroup(SvgGroup group, Matrix3x2 around, in Layer layer)
     {
         var transform = group.Transform * around;
-        if (group.Opacity >= 1 && group.Clip is null && group.Mask is null)
+        if (!group.HasLayer)
         {
             foreach (var child in group.Children) Draw(child, transform, layer);
             return;
@@ -119,14 +124,23 @@ internal sealed class SvgRasterizer
         if (count == 0 || count > _pixelsLeft || !Spend(area)) return;
         _pixelsLeft -= count;
         var own = new Layer(area);
-        foreach (var child in group.Children) Draw(child, transform, own);
+        if (group.Filter is { } filter)
+        {
+            DrawFiltered(group, filter, transform, own);
+        }
+        else
+        {
+            foreach (var child in group.Children) Draw(child, transform, own);
+        }
         if (group.Clip is { } clip) Multiply(own, CoverClip(clip, transform, area));
         if (group.Mask is { } mask) Multiply(own, CoverMask(mask, transform, area));
         for (var y = area.Y; y < area.Bottom; y++)
         {
             var source = own.Row(y, area.X, area.Width);
             var target = layer.Row(y, area.X, area.Width);
-            for (var x = 0; x < source.Length; x++) target[x] = Over(source[x] * group.Opacity, target[x]);
+            for (var x = 0; x < source.Length; x++) source[x] *= group.Opacity;
+            SvgBlend.Mix(source, target, group.BlendMode ?? "normal");
+            source.CopyTo(target);
         }
         _pixelsLeft += count;
     }

@@ -13,6 +13,9 @@ internal abstract class SvgNode
 
     /// <summary>What drawing it takes, about, in points of paths.</summary>
     public int Weight { get; protected init; }
+
+    /// <summary>Whether it, or something in it, is mixed with what was drawn before it: that needs pixels of both.</summary>
+    public bool Blends { get; protected init; }
 }
 
 /// <summary>A shape filled, stroked or both, in that order.</summary>
@@ -68,21 +71,25 @@ internal sealed class SvgPicture : SvgNode
     public Rect Source { get; }
 }
 
-/// <summary>Nodes drawn as one: moved, clipped, masked and faded together, in that order from the outside in.</summary>
+/// <summary>Nodes drawn as one: filtered, clipped, masked, faded and moved together, in that order.</summary>
 internal sealed class SvgGroup : SvgNode
 {
-    public SvgGroup(List<SvgNode> children, Matrix3x2 transform, float opacity = 1, SvgClip? clip = null, SvgMask? mask = null)
+    public SvgGroup(List<SvgNode> children, Matrix3x2 transform, float opacity = 1, SvgClip? clip = null, SvgMask? mask = null, SvgFilter? filter = null, string? blendMode = null, bool isIsolated = false)
     {
-        (Children, Transform, Opacity, Clip, Mask) = (children, transform, opacity, clip, mask);
+        (Children, Transform, Opacity, Clip, Mask, Filter, BlendMode) = (children, transform, opacity, clip, mask, filter, blendMode);
+        HasLayer = isIsolated || blendMode is not null || opacity < 1 || clip is not null || mask is not null || filter is not null;
         Rect? bounds = null, box = null;
         foreach (var child in children)
         {
             if (!child.Bounds.IsEmpty) bounds = bounds is { } b ? b.Union(child.Bounds) : child.Bounds;
             if (child.Box is { } childBox) box = Union(box, childBox);
             Weight += child.Weight;
+            HasBlends |= child.Blends;
         }
-        Weight += (clip?.Weight ?? 0) + (mask?.Content.Weight ?? 0);
-        var inside = bounds ?? Rect.Empty;
+        Blends = blendMode is not null || (HasBlends && !HasLayer);
+        Weight += (clip?.Weight ?? 0) + (mask?.Content.Weight ?? 0) + (16 * (filter?.Steps.Count ?? 0));
+        // A filter may put something anywhere in its region.
+        var inside = filter?.Region ?? bounds ?? Rect.Empty;
         if (clip is not null) inside = inside.Intersect(clip.Bounds);
         if (mask is not null) inside = inside.Intersect(mask.Region);
         Bounds = inside.IsEmpty ? Rect.Empty : inside.TransformBounds(transform);
@@ -99,6 +106,17 @@ internal sealed class SvgGroup : SvgNode
     public SvgClip? Clip { get; }
 
     public SvgMask? Mask { get; }
+
+    public SvgFilter? Filter { get; }
+
+    /// <summary>One of CSS's blend modes, for how it goes onto what is behind it; null for over it.</summary>
+    public string? BlendMode { get; }
+
+    /// <summary>Whether what is in it is drawn on its own first, and what comes of that then.</summary>
+    public bool HasLayer { get; }
+
+    /// <summary>Whether something directly in it is mixed with what was drawn before it.</summary>
+    public bool HasBlends { get; }
 
     /// <summary>The smallest box around both; boxes with no width or no height count, as a straight line's.</summary>
     public static Rect Union(Rect? a, Rect b) => a is not { } r

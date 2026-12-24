@@ -250,6 +250,7 @@ public sealed class SvgImageTests
         { "entities of entities", "<!DOCTYPE svg [" + Doubled(40, i => $"<!ENTITY g{i} '&g{i - 1};&g{i - 1};'>", "<!ENTITY g0 'aaaaaaaa'>") + "]>" + Svg("<title>&g40;</title>") },
         { "deep groups", string.Concat(Enumerable.Repeat("<svg>", 100_000)) },
         { "a long path many times", Svg($"<path id='a' d='M0 0{string.Concat(Enumerable.Repeat("h1v1", 50_000))}'/>" + string.Concat(Enumerable.Repeat("<use href='#a'/>", 1000))) },
+        { "a filter of very many steps many times", Svg($"<filter id='a'>{string.Concat(Enumerable.Repeat("<feOffset/>", 1000))}</filter><rect id='b' width='9' height='9' filter='url(#a)'/>" + string.Concat(Enumerable.Repeat("<use href='#b'/>", 1000))) },
         { "very many dashes many times", Svg("<path id='a' d='M0 0h90000' stroke='red' stroke-dasharray='1'/>" + string.Concat(Enumerable.Repeat("<use href='#a'/>", 1000))) },
     };
 
@@ -271,6 +272,8 @@ public sealed class SvgImageTests
     [InlineData("<g transform='scale(1e-30)'><circle r='1e30' stroke='red' stroke-width='1e30'/></g>")]
     [InlineData("<path d='M0 0L20 10' stroke='red' stroke-width='5' stroke-linejoin='round' stroke-dasharray='1e-20 1e-20'/>")]
     [InlineData("<radialGradient id='a' r='1e-30' fx='1e20' spreadMethod='repeat'><stop/><stop offset='1'/></radialGradient><rect width='20' height='10' fill='url(#a)'/>")]
+    [InlineData("<filter id='a' x='-1e30' width='1e35'><feGaussianBlur stdDeviation='1e30'/><feOffset dx='1e30' dy='-1e30'/><feMorphology operator='dilate' radius='1e30'/><feColorMatrix values='1e30 1e30 1e30 1e30 1e30 1e30 1e30 1e30 1e30 1e30 1e30 1e30 1e30 1e30 1e30 1e30 1e30 1e30 1e30 -1e30'/></filter><rect width='20' height='10' filter='url(#a)' transform='rotate(1)'/>")]
+    [InlineData("<filter id='a' primitiveUnits='objectBoundingBox'><feGaussianBlur stdDeviation='1e30'/><feTile width='1e-30'/><feComponentTransfer><feFuncA type='gamma' exponent='-1e30' amplitude='0'/></feComponentTransfer><feComposite operator='arithmetic' k1='1e30' k4='-1e30'/></filter><g transform='scale(1e20)'><circle r='1' filter='url(#a)'/></g>")]
     public void Extreme_numbers_draw_something_or_nothing(string content)
     {
         var svg = SvgImage.Parse(Svg(content));
@@ -286,6 +289,43 @@ public sealed class SvgImageTests
         svg.Rasterize(1000, 1000);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"{clock.Elapsed}");
     }
+
+    [Fact]
+    public void Filters_that_take_without_end_stop()
+    {
+        var clock = Stopwatch.StartNew();
+        var svg = SvgImage.Parse(Svg("<filter id='a'>" + string.Concat(Enumerable.Range(0, 5000).Select(i => $"<feGaussianBlur stdDeviation='{i % 90}' in='SourceGraphic' result='r{i}'/>")) + $"<feMerge>{string.Concat(Enumerable.Range(0, 5000).Select(i => $"<feMergeNode in='r{i}'/>"))}</feMerge></filter><g id='b'><rect width='20' height='10' fill='red' filter='url(#a)'/></g>" + string.Concat(Enumerable.Repeat("<use href='#b'/>", 10))));
+        svg.Rasterize(1000, 1000);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"{clock.Elapsed}");
+    }
+
+    /// <summary>What a pixel shows may come from where nothing is shown: outside the picture, or outside the part that is drawn.</summary>
+    [Theory]
+    [InlineData("<filter id='a' x='-2' width='5' color-interpolation-filters='sRGB'><feOffset dx='30'/></filter><rect x='-30' width='20' height='10' fill='lime' filter='url(#a)'/>")]
+    [InlineData("<filter id='a' filterUnits='userSpaceOnUse' x='-50' y='-50' width='100' height='100'><feOffset dx='30'/></filter><rect x='-30' width='20' height='10' fill='lime' filter='url(#a)'/>")]
+    [InlineData("<filter id='a' filterUnits='userSpaceOnUse' x='-50' y='-50' width='100' height='100'><feOffset x='-40' y='-40' width='10' height='5'/><feTile/></filter><rect x='-50' y='-50' width='20' height='20' fill='lime' filter='url(#a)'/>")]
+    public void Filters_show_what_comes_from_outside(string content) => Assert.Equal((0, 255, 0, 255), Middle(Svg(content)));
+
+    /// <summary>What makes something of nothing makes nothing; what changes an element leaves it as it is.</summary>
+    [Theory]
+    [InlineData("<feTurbulence/><feComposite in='SourceGraphic' operator='over'/>")]
+    [InlineData("<feImage href='x.png'/><feMerge><feMergeNode/><feMergeNode in='SourceGraphic'/></feMerge>")]
+    [InlineData("<feConvolveMatrix kernelMatrix='1 1 1 1 1 1 1 1 1'/>")]
+    [InlineData("<feDisplacementMap in2='SourceAlpha' scale='9'/>")]
+    [InlineData("<feUnknown/>")]
+    [InlineData("<feColorMatrix values='1 2 3'/>")]
+    [InlineData("<feGaussianBlur stdDeviation='-4'/>")]
+    [InlineData("<feOffset in='nothing'/>")]
+    public void Steps_of_filters_that_arent_supported_leave_the_element(string steps) =>
+        Assert.Equal((0, 255, 0, 255), Middle(Svg($"<filter id='a'>{steps}</filter><rect width='20' height='10' fill='lime' filter='url(#a)'/>")));
+
+    [Theory]
+    [InlineData("<g color-interpolation-filters='sRGB'><filter id='a'><feFlood flood-color='#0a0'/></filter></g>", 0, 170, 0, 255)]
+    [InlineData("<filter id='a'><feFlood style='flood-color:currentColor;flood-opacity:.4'/></filter>", 0, 49, 102, 102)]
+    [InlineData("<filter id='a'><feFlood/><feOffset in='SourceGraphic' result='x'/><feMerge/></filter>", 0, 0, 0, 0)]
+    [InlineData("<filter id='a' width='0'><feOffset/></filter>", 0, 0, 0, 0)]
+    public void Filters_make_what_they_say(string filter, int r, int g, int b, int a) =>
+        Assert.Equal((r, g, b, a), Middle(Svg($"{filter}<rect width='20' height='10' fill='lime' filter='url(#a)'/>"), Colors.Blue));
 
     public static TheoryData<string> Pictures => SvgSuiteTests.Pictures;
 
