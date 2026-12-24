@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Cis.Interop.Linux;
 using Cis.Interop.Linux.Tests;
@@ -101,14 +102,20 @@ internal sealed class PrivatePipeWire(string directory, PrivateBus bus) : IDispo
         {
             var (exitCode, json) = await RunAsync("pw-dump");
             if (exitCode != 0 || json.Length == 0) return false;
-            using var objects = JsonDocument.Parse(json);
-            foreach (var item in objects.RootElement.EnumerateArray())
+            // An array of the objects, and one more of those that changed for each time some did before it was done.
+            var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json), new JsonReaderOptions { AllowMultipleValues = true });
+            while (reader.Read())
             {
-                if (item.TryGetProperty("type", out var type) && type.GetString() == objectType
-                    && item.TryGetProperty("info", out var info) && info.TryGetProperty("props", out var props) && matches(props))
+                using var objects = JsonDocument.ParseValue(ref reader);
+                foreach (var item in objects.RootElement.EnumerateArray())
                 {
-                    found = item.GetProperty("id").GetUInt32();
-                    return true;
+                    if (item.TryGetProperty("type", out var type) && type.GetString() == objectType
+                        && item.TryGetProperty("info", out var info) && info.ValueKind == JsonValueKind.Object
+                        && info.TryGetProperty("props", out var props) && matches(props))
+                    {
+                        found = item.GetProperty("id").GetUInt32();
+                        return true;
+                    }
                 }
             }
             return false;

@@ -213,8 +213,7 @@ public sealed class RealDesktopTests
         var opened = Path.Join(data, "opened.txt");
         File.Delete(opened);
         var handler = Path.Join(data, "cis-test-handler.sh");
-        File.WriteAllText(handler, $"#!/bin/sh\nprintf '%s\\n' \"$@\" > '{opened}'\n");
-        File.SetUnixFileMode(handler, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        ScriptFile.Write(handler, $"#!/bin/sh\nprintf '%s\\n' \"$@\" > '{opened}'\n");
         File.WriteAllText(Path.Join(applications, "cis-test-handler.desktop"),
             $"[Desktop Entry]\nType=Application\nName=Cis Test Handler\nExec={handler} %u\nMimeType=x-scheme-handler/cis-test;\nNoDisplay=true\n");
         Directory.CreateDirectory(config);
