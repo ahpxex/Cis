@@ -36,8 +36,9 @@ public partial class HeadlessTests
             Assert.NotEqual(icon.GetPixel(16, 16), (await Given(images.GetIconAsync(picture, 32)))!.GetPixel(16, 16));
             Assert.NotNull(await Given(images.GetIconAsync(folder.FullName, 32)));
             Assert.Null(await Given(images.GetIconAsync(System.IO.Path.Combine(folder.FullName, "gone"), 32)));
-            images.SetIcon("/Applications/Notes.app", Square(64, 200));
-            Assert.Equal(16, (await Given(images.GetIconAsync("/Applications/Notes.app", 16)))!.Width);
+            var app = TestPaths.Rooted("/Applications/Notes.app");
+            images.SetIcon(app, Square(64, 200));
+            Assert.Equal(16, (await Given(images.GetIconAsync(app, 16)))!.Width);
 
             var thumbnail = await Given(images.GetThumbnailAsync(picture, 20));
             Assert.Equal((20, 10), (thumbnail!.Width, thumbnail.Height));
