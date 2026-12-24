@@ -139,6 +139,22 @@ public sealed class Bitmap : DrawableImage
         return new Bitmap(width, height, premultipliedRgba);
     }
 
+    /// <summary>A copy of the part <paramref name="width"/> × <paramref name="height"/> pixels large whose corner is at (<paramref name="x"/>, <paramref name="y"/>); inside the bitmap.</summary>
+    public Bitmap Crop(int x, int y, int width, int height)
+    {
+        if (x < 0 || y < 0 || width < 1 || height < 1 || width > Width - x || height > Height - y)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), $"A {Width} × {Height} bitmap has no {width} × {height} part at {x}, {y}.");
+        }
+        return Create(width, height, (Bitmap: this, X: x, Y: y, Stride: width * 4), static (pixels, part) =>
+        {
+            for (var row = 0; row * part.Stride < pixels.Length; row++)
+            {
+                part.Bitmap.Pixels.Slice(((part.Y + row) * part.Bitmap.Stride) + (part.X * 4), part.Stride).CopyTo(pixels[(row * part.Stride)..]);
+            }
+        });
+    }
+
     /// <summary>Reads pixel (x, y) as a straight-alpha color.</summary>
     public Color GetPixel(int x, int y)
     {

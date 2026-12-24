@@ -10,7 +10,7 @@ repository root:
 
 expected/<name>.gz holds, gzipped, 32-bit big-endian numbers and pixels: the width, the height, how often it plays (0
 for ever, -1 for a still image) and the number of frames, then for each frame its milliseconds and its pixels as
-straight-alpha RGBA, 8 bits.
+straight-alpha RGBA, 8 bits. resized/23x17-to-61x58.gz holds a picture and it grown, as premultiplied RGBA.
 """
 
 import gzip
@@ -244,6 +244,7 @@ def main():
         encode_images()
     out = os.path.join(HERE, "expected")
     os.makedirs(out, exist_ok=True)
+    os.makedirs(os.path.join(HERE, "resized"), exist_ok=True)
     count = 0
     for name in sorted(os.listdir(HERE)):
         if os.path.splitext(name)[1] not in (".gif", ".apng", ".webp", ".bmp", ".ico"):
@@ -272,6 +273,10 @@ def main():
         with gzip.GzipFile(os.path.join(out, name + ".gz"), "wb", mtime=0) as file:
             file.write(struct.pack(">iiii", *image.size, plays, total) + data)
         count += 1
+    # A picture grown with the same cubic, of its premultiplied colors.
+    grown = photo(23, 17, alpha=True).convert("RGBa").resize((61, 58), Image.Resampling.BICUBIC)
+    with gzip.GzipFile(os.path.join(HERE, "resized", "23x17-to-61x58.gz"), "wb", mtime=0) as file:
+        file.write(photo(23, 17, alpha=True).convert("RGBa").tobytes() + grown.tobytes())
     print(f"{count} images")
     return 0
 
