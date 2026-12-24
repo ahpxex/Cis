@@ -122,7 +122,7 @@ internal sealed class LinuxHid : IHidDevices, IDisposable
                     case "HID_UNIQ": serial = value.Trim(); break;
                 }
             }
-            var descriptor = HidReportDescriptor.Parse(File.ReadAllBytes(System.IO.Path.Combine(folder, "report_descriptor")));
+            var descriptor = HidReportDescriptor.Parse(ReadDescriptor(System.IO.Path.Combine(folder, "report_descriptor")));
             var device = new HidDevice(id, vendor, product, name)
             {
                 SerialNumber = serial,
@@ -137,6 +137,18 @@ internal sealed class LinuxHid : IHidDevices, IDisposable
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Reads until the end, not as many bytes as the file says it has, as <see cref="File.ReadAllBytes(string)"/> insists
+    /// on: sysfs says 4096 of every descriptor.
+    /// </summary>
+    private static byte[] ReadDescriptor(string path)
+    {
+        using var file = File.OpenRead(path);
+        using var bytes = new MemoryStream();
+        file.CopyTo(bytes);
+        return bytes.ToArray();
     }
 
     private void OnNode(object sender, FileSystemEventArgs e)
