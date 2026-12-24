@@ -44,6 +44,8 @@ internal sealed partial class MacView : IViewInput, IViewCapture
     // Whether a mouse event automation sent is being dispatched, which a drag starts from within the app.
     private bool _sendingMouse;
 
+    internal bool IsSendingMouse => _sendingMouse;
+
     // The event automation is sending, while AppKit dispatches it, and what became of it there.
     private nint _sentEvent;
     private bool _sentReached;
@@ -259,7 +261,10 @@ internal sealed partial class MacView : IViewInput, IViewCapture
                 if (!_closed && PerformMenuKeyEquivalent(e, flags)) return true;
                 if (_closed) return false;
             }
+            // A page takes its keys in processes of its own, and answers later whether it used one.
+            var toPage = PageWithKeyboard is not null;
             Msg.SendVoid(_window, Sel.Get("sendEvent:"), e);
+            if (toPage) return true;
             // A key down is used unless it went on up the responder chain, or never reached the view.
             return type == NS.EventTypeKeyDown ? _sentReached && !_sentPassedOn : _sentUsed;
         }
