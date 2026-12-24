@@ -13,8 +13,8 @@ namespace Cis.Platform.Windows.WindowTests;
 /// </summary>
 internal sealed class WebPages
 {
-    // The engine's first start on a fresh machine takes seconds.
-    private static readonly TimeSpan s_limit = TimeSpan.FromSeconds(110);
+    // Over the engine's first start on a fresh machine, which WebViewChecks waits up to 90 seconds for on CI.
+    private static readonly TimeSpan s_limit = TimeSpan.FromSeconds(180);
 
     private readonly List<string> _failures = [];
     private readonly List<string> _notChecked = [];

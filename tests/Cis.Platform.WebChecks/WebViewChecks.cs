@@ -148,7 +148,8 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
             <a id=down href="#part">Down</a><div style="height:3000px"></div><p id=part>Part</p>
             <script>cis.onmessage = m => cis.postMessage({ got: m, at: location.href }); cis.postMessage({ hello: [1, "é", null] });</script>
             """);
-        Check(await Until(() => recorder.Loaded == 1), $"it loads: {recorder.State}");
+        // The engine's first start on a machine reads all of it from the disk: over 30 seconds seen on a fresh CI runner.
+        Check(await Until(() => recorder.Loaded == 1, seconds: 30), $"it loads: {recorder.State}{string.Concat(recorder.Failures)}");
         Check(await Until(() => recorder.State is { Url: null, Title: "Hello — 你好", IsLoading: false, CanGoBack: false }), $"its state: {recorder.State}");
         Check(recorder.States.Any(state => state.IsLoading), "it was told loading");
         Check(recorder.Navigations.Count == 0, $"what the app loads isn't asked about: {string.Join(", ", recorder.Navigations)}");

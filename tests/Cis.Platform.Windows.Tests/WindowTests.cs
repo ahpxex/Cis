@@ -22,7 +22,8 @@ public sealed class Timed;
 [Trait("Category", "Timed")]
 public class WindowTests
 {
-    private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(120);
+    // Over the host's own limits (the web pages' is 180 seconds), which say what hung.
+    private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(200);
 
     [Fact]
     public Task A_real_window_draws_takes_input_resizes_and_closes() => Run();
