@@ -75,6 +75,7 @@ internal static unsafe partial class GStreamer
     public const uint MessageDeviceAdded = MessageExtended + 1;
     public const uint MessageDeviceRemoved = MessageExtended + 2;
     public const uint MessageDeviceChanged = MessageExtended + 7;
+    public const uint MessageDeviceMonitorStarted = MessageExtended + 9;
 
     // ---- GstMapFlags, GstFlowReturn, GstPadProbeType and GstPadProbeReturn ----
     public const int MapRead = 1 << 0;
@@ -395,6 +396,18 @@ internal static unsafe partial class GStreamer
 
     /// <summary>The factory's provider, one for the process (a reference); null where it can't be made.</summary>
     [LibraryImport(Library)]
+    /// <summary>The version of the library that runs.</summary>
+    [LibraryImport(Library)]
+    public static partial void gst_version(uint* major, uint* minor, uint* micro, uint* nano);
+
+    /// <summary>How much a feature (an element's or a device provider's factory) is preferred; 0 is one never chosen on its own.</summary>
+    [LibraryImport(Library)]
+    public static partial uint gst_plugin_feature_get_rank(nint feature);
+
+    /// <summary>Sets a feature's rank, for the process.</summary>
+    [LibraryImport(Library)]
+    public static partial void gst_plugin_feature_set_rank(nint feature, uint rank);
+
     public static partial nint gst_device_provider_factory_get(nint factory);
 
     /// <summary>An element (floating) that reads the device, or null when it can't be made.</summary>

@@ -18,9 +18,6 @@ namespace Cis.Platform.Linux;
 /// </remarks>
 internal static unsafe class GstDevices
 {
-    // A number no descriptor has, on which PipeWire's provider fails to connect and lists nothing.
-    private const int NoConnection = int.MaxValue;
-
     private static readonly string[] s_classes = ["Audio/Sink", "Audio/Source", "Video/Source"];
     private static readonly Lock s_gate = new();
     private static readonly List<Watching> s_watching = [];
@@ -29,6 +26,8 @@ internal static unsafe class GstDevices
     // What PipeWire's provider is connected by while the monitor runs. Open for as long: the plugin knows its
     // connections by the descriptor's number, which another would be given.
     private static SafeFileHandle? s_connection;
+    // The rank of PipeWire's provider, once read.
+    private static uint? s_rank;
 
     /// <summary>
     /// Calls <paramref name="visit"/> with each device (a <c>GstDevice</c> that is the caller's only during the call) of
@@ -87,6 +86,7 @@ internal static unsafe class GstDevices
                     connection?.Dispose();
                     return null;
                 }
+                WaitUntilStarted(monitor);
                 s_monitor = monitor;
                 s_connection = connection;
                 s_watch = GstBusWatch.StartOn(GStreamer.gst_device_monitor_get_bus(monitor),
@@ -135,19 +135,53 @@ internal static unsafe class GstDevices
     }
 
     // Gives PipeWire's provider, where there is one, the connection it uses from now, which must stay open until it
-    // stopped or listed; null where PipeWire can't be connected to, and the provider lists nothing. Under the gate.
+    // stopped or listed; null where PipeWire can't be connected to, and the monitors made next leave the provider out:
+    // they take those of a rank. Left in, it would connect on its own, or not at all, which ends the process with 1.6
+    // where the descriptor it has is a bad one. Under the gate.
     private static SafeFileHandle? ConnectProvider()
     {
         nint factory;
         fixed (byte* name = "pipewiredeviceprovider"u8) factory = GStreamer.gst_device_provider_factory_find(name);
         if (factory == 0) return null;
-        var provider = GStreamer.gst_device_provider_factory_get(factory);
-        GStreamer.gst_object_unref(factory);
-        if (provider == 0) return null;
-        var connection = PipeWire.Connect();
-        GLib.SetInt(provider, "fd"u8, connection is null ? NoConnection : (int)connection.DangerousGetHandle());
-        GStreamer.gst_object_unref(provider);
-        return connection;
+        try
+        {
+            s_rank ??= GStreamer.gst_plugin_feature_get_rank(factory);
+            var provider = GStreamer.gst_device_provider_factory_get(factory);
+            var connection = provider == 0 ? null : PipeWire.Connect();
+            if (connection is not null) GLib.SetInt(provider, "fd"u8, (int)connection.DangerousGetHandle());
+            GStreamer.gst_plugin_feature_set_rank(factory, connection is null ? 0 : s_rank.Value);
+            if (provider != 0) GStreamer.gst_object_unref(provider);
+            return connection;
+        }
+        finally
+        {
+            GStreamer.gst_object_unref(factory);
+        }
+    }
+
+    // From 1.28 a monitor starts on a thread of its own, and one stopped before that is done ends the process where a
+    // provider didn't start (V4L2's, without a camera): the thread then frees the list that stopping it goes through
+    // (gstdevicemonitor.c, still so in 1.28.5). What it tells meanwhile is put back, to be told.
+    private static void WaitUntilStarted(nint monitor)
+    {
+        uint major, minor, micro, nano;
+        GStreamer.gst_version(&major, &minor, &micro, &nano);
+        if ((major, minor).CompareTo((1u, 28u)) < 0) return;
+        var told = new List<nint>();
+        var bus = GStreamer.gst_device_monitor_get_bus(monitor);
+        while (GStreamer.gst_bus_timed_pop_filtered(bus, GStreamer.ClockTimeNone, GStreamer.MessageDeviceMonitorStarted) is not 0 and var message)
+        {
+            // Any extended message matches.
+            if (GStreamer.MessageType(message) != GStreamer.MessageDeviceMonitorStarted)
+            {
+                told.Add(message);
+                continue;
+            }
+            GStreamer.gst_mini_object_unref(message);
+            break;
+        }
+        foreach (var message in told) _ = GStreamer.gst_bus_post(bus, message);
+        GStreamer.gst_object_unref(bus);
     }
 
     private static nint NewMonitor(params ReadOnlySpan<string> classes)
