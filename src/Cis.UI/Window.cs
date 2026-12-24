@@ -950,6 +950,20 @@ public partial class Window : IViewHandler
     /// <summary>Shows what the system knows of a word the window shows (<see cref="IPlatformView.TryLookUp"/>); false where it can't.</summary>
     internal bool LookUp(LookUpText text) => _view?.TryLookUp(text) == true;
 
+    /// <summary>
+    /// Whether the system has a panel of emoji and symbols the app can open (<see cref="ShowEmojiPanel"/>): on macOS and
+    /// Windows. False while the window isn't open.
+    /// </summary>
+    public bool HasEmojiPanel => _view?.SupportsEmojiPanel == true;
+
+    /// <summary>
+    /// Opens the system's panel of emoji and symbols for the text box with focus, which gets what the user picks as if
+    /// they typed it. Call it from a command that leaves focus in the text: a button with <c>focusOnPress: false</c>, a
+    /// menu. False, opening nothing, where there is none (<see cref="HasEmojiPanel"/>) or no text is being edited in the
+    /// window.
+    /// </summary>
+    public bool ShowEmojiPanel() => _view?.TryShowEmojiPanel() == true;
+
     /// <summary>Closes the window without asking (<see cref="Closing"/> isn't raised).</summary>
     public void Close() => _view?.Dispose();
 

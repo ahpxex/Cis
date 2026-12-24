@@ -87,6 +87,23 @@ internal sealed partial class MacView
     public bool SupportsLookUp => true;
 
     /// <inheritdoc/>
+    public bool SupportsEmojiPanel => true;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// AppKit's <c>orderFrontCharacterPalette:</c>, which the Edit menu's Emoji &amp; Symbols sends too: the panel shows
+    /// beside the caret, asks where that is as an input method does, and inserts through the view's text input.
+    /// </remarks>
+    public bool TryShowEmojiPanel()
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        _platform.Dispatcher.VerifyAccess();
+        if (!Msg.SendBool(_window, Sel.Get("isKeyWindow")) || TextInput is null || TextInputOptions.IsReadOnly) return false;
+        Msg.SendVoid(Msg.Send(ObjCRuntime.GetClass("NSApplication"), Sel.Get("sharedApplication")), Sel.Get("orderFrontCharacterPalette:"), 0);
+        return true;
+    }
+
+    /// <inheritdoc/>
     /// <remarks>
     /// <c>-[NSView showDefinitionForAttributedString:atPoint:]</c>, with the text in its font, so that the system draws
     /// the word again highlighted over where the view shows it (the view is flipped: the point is the baseline's start

@@ -807,6 +807,15 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
 
     public bool SupportsLookUp => false;
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// False: the desktops' emoji pickers are the input method's or the shell's (IBus and Fcitx open theirs with a key of
+    /// their own, Plasma with Meta and period), and neither text-input-v3 nor a portal lets an app open one.
+    /// </remarks>
+    public bool SupportsEmojiPanel => false;
+
+    public bool TryShowEmojiPanel() => false;
+
     /// <summary>
     /// Whether it was asked (<see cref="ViewOptions.Transparent"/>): its buffers have alpha either way (ARGB8888, an EGL
     /// configuration with 8 bits of it); one that isn't transparent says it is opaque all over (its opaque region).

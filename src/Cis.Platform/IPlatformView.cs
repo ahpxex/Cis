@@ -451,6 +451,20 @@ public interface IPlatformView : IDisposable
     bool SupportsLookUp { get; }
 
     /// <summary>
+    /// Whether the system has a panel of emoji and symbols for <see cref="TryShowEmojiPanel"/>: macOS and Windows have;
+    /// a Linux desktop's is its input method's, which gives apps no way to open it.
+    /// </summary>
+    bool SupportsEmojiPanel { get; }
+
+    /// <summary>
+    /// Opens the system's panel of emoji and symbols for the text being edited in the view (the Character Viewer on
+    /// macOS, what Windows and period open on Windows): what the user picks comes to the text input as text typed does.
+    /// False, opening nothing, where there is none (<see cref="SupportsEmojiPanel"/>), and while the view hasn't the
+    /// keyboard or no text that can be changed is being edited in it (<see cref="SetTextInput"/>).
+    /// </summary>
+    bool TryShowEmojiPanel();
+
+    /// <summary>
     /// Whether what is behind the window shows through the view's transparent and translucent pixels, as
     /// <see cref="ViewOptions.Transparent"/> asked: false where it wasn't asked or the platform can't. The handler then
     /// draws on nothing (<c>Color.Transparent</c>) rather than an opaque background.

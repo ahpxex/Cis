@@ -511,6 +511,24 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     /// <remarks>False: Windows has no dictionary of its own that apps show over a word (as macOS's Look Up).</remarks>
     public bool SupportsLookUp => false;
 
+    /// <inheritdoc/>
+    public bool SupportsEmojiPanel => true;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The panel has no call to open it: it opens as the user opens it, with Windows and period, sent to the system as
+    /// the keyboard sends them (as Chromium does for its apps' Emoji command). So only while the window is the one in
+    /// front, whose text the panel then types into; a modifier the user still holds from the shortcut that asked is let
+    /// go first, which would make other keys of them.
+    /// </remarks>
+    public bool TryShowEmojiPanel()
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        _platform.Dispatcher.VerifyAccess();
+        if (_textInput is null || _textInputOptions.IsReadOnly || User32.GetForegroundWindow() != Handle) return false;
+        return Keyboard.Send(User32.VK_LWIN, User32.VK_OEM_PERIOD);
+    }
+
     public bool IsTransparent => _transparent;
 
     public WindowBackdrop Backdrop => _backdrop;

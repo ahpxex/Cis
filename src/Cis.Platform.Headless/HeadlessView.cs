@@ -1726,6 +1726,31 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         return true;
     }
 
+    /// <inheritdoc/>
+    public bool SupportsEmojiPanel => _platform.Options.SupportsEmojiPanel;
+
+    /// <summary>Whether the emoji panel is up for the text being edited (<see cref="IPlatformView.TryShowEmojiPanel"/>): pick from it with <see cref="PickEmoji"/>.</summary>
+    public bool IsEmojiPanelOpen { get; private set; }
+
+    /// <inheritdoc/>
+    public bool TryShowEmojiPanel()
+    {
+        ThrowIfClosed();
+        _platform.Dispatcher.VerifyAccess();
+        if (!SupportsEmojiPanel || !IsFocused || TextInput is null || TextInputOptions.IsReadOnly) return false;
+        IsEmojiPanelOpen = true;
+        return true;
+    }
+
+    /// <summary>Picks <paramref name="emoji"/> in the emoji panel, as the user would: it is committed to the text being edited, and the panel closes.</summary>
+    /// <exception cref="InvalidOperationException">The panel isn't open.</exception>
+    public void PickEmoji(string emoji)
+    {
+        if (!IsEmojiPanelOpen) throw new InvalidOperationException("The emoji panel isn't open: nothing can be picked in it.");
+        IsEmojiPanelOpen = false;
+        SendText(emoji);
+    }
+
     /// <summary>
     /// Uses one of the system's services on the selection of the active text input, as the user would from the
     /// Services menu: <paramref name="service"/> reads the selected text and, when <paramref name="returnsText"/>, gives

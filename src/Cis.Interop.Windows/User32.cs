@@ -396,6 +396,29 @@ internal static unsafe partial class User32
     [LibraryImport("user32.dll")]
     public static partial nint GetActiveWindow();
 
+    public const uint INPUT_KEYBOARD = 1;
+    public const uint KEYEVENTF_KEYUP = 0x0002;
+
+    /// <summary>A key as <see cref="SendInput"/> takes it (<c>INPUT</c> with its <c>KEYBDINPUT</c>), as large as the union's largest member makes it.</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 40)]
+    public struct KEY_INPUT
+    {
+        [FieldOffset(0)] public uint type;
+        [FieldOffset(8)] public ushort wVk;
+        [FieldOffset(10)] public ushort wScan;
+        [FieldOffset(12)] public uint dwFlags;
+        [FieldOffset(16)] public uint time;
+        [FieldOffset(24)] public nuint dwExtraInfo;
+    }
+
+    /// <summary>Puts keys in the system's input stream, as the keyboard would; how many it took (none where another process blocks input, or has more rights).</summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial uint SendInput(uint count, KEY_INPUT* inputs, int size);
+
+    /// <summary>Whether a key is down now, whatever the messages read so far say: the high bit.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial short GetAsyncKeyState(int virtualKey);
+
     [LibraryImport("user32.dll")]
     public static partial nint SetFocus(nint hwnd);
 
@@ -685,6 +708,7 @@ internal static unsafe partial class User32
     public const int VK_PROCESSKEY = 0xE5;
     public const int VK_PACKET = 0xE7;
     public const int VK_LWIN = 0x5B;
+    public const int VK_OEM_PERIOD = 0xBE;
     public const int VK_RWIN = 0x5C;
     public const int VK_NUMPAD0 = 0x60;
     public const int VK_DECIMAL = 0x6E;
