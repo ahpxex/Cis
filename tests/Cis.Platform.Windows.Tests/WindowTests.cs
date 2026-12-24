@@ -25,7 +25,13 @@ public class WindowTests
     private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(120);
 
     [Fact]
-    public async Task A_real_window_draws_takes_input_resizes_and_closes()
+    public Task A_real_window_draws_takes_input_resizes_and_closes() => Run();
+
+    /// <summary>The WebView2 Runtime's pages in a real window; skipped where it isn't installed, or another app keeps Windows' keyboard.</summary>
+    [Fact]
+    public Task Web_pages_load_talk_with_the_app_and_give_the_keyboard_back() => Run("--web");
+
+    private static async Task Run(params string[] arguments)
     {
         // The host is built next to this assembly: artifacts/bin/<project>/<configuration>/.
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Name;
@@ -33,7 +39,7 @@ public class WindowTests
             AppContext.BaseDirectory, "..", "..", "Cis.Platform.Windows.WindowTests", configuration, "Cis.Platform.Windows.WindowTests.dll"));
         Assert.True(File.Exists(host), $"The window test host was not built: {host}");
 
-        var start = new ProcessStartInfo(DotnetHost(), [host])
+        var start = new ProcessStartInfo(DotnetHost(), [host, .. arguments])
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,

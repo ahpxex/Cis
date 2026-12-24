@@ -8,6 +8,14 @@ using Cis.Platform.MacOS.WindowTests;
 if (args is [WindowScript.HoldHotKeyArgument, var code, var modifiers])
     return WindowScript.HoldHotKey(uint.Parse(code, System.Globalization.CultureInfo.InvariantCulture), uint.Parse(modifiers, System.Globalization.CultureInfo.InvariantCulture));
 
+// The web pages' run, which needs no window on screen, is one of its own.
+if (args is ["--web"])
+{
+    var web = new WebPages();
+    web.Run();
+    return web.Report();
+}
+
 var script = new WindowScript();
 using (new Timer(_ => script.CheckProgress(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)))
 {

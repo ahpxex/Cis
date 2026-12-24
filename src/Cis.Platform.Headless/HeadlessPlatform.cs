@@ -130,6 +130,18 @@ public sealed record HeadlessOptions
     /// <summary>Whether the platform plays media and has cameras and a microphone (<see cref="IPlatform.Media"/>).</summary>
     public bool HasMedia { get; init; } = true;
 
+    /// <summary>Whether the platform shows web pages in the app's windows (<see cref="IPlatform.WebViews"/>); off, as on Linux.</summary>
+    public bool HasWebViews { get; init; } = true;
+
+    /// <summary>Why it can show none at first (<see cref="IWebViews.Problem"/>), as Windows without its engine says; null unless set.</summary>
+    public string? WebViewProblem { get; init; }
+
+    /// <summary>
+    /// Whether the system has its own sign-in through the browser (<see cref="IPlatform.BrowserSignIn"/>), as macOS has;
+    /// off unless set, as on Windows and Linux.
+    /// </summary>
+    public bool HasBrowserSignIn { get; init; }
+
     /// <summary>Whether the platform lets apps speak to human interface devices (<see cref="IPlatform.Hid"/>).</summary>
     public bool HasHid { get; init; } = true;
 
