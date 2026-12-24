@@ -80,7 +80,7 @@ public static class WebViewPage
             Keyboard(
                 ("Tab", "Goes into the page, through its fields and links, and out at its end; Shift+Tab the other way."),
                 ("The app's shortcuts", "Work in the page too, before the page sees them."));
-            ScreenReader("The page reads as a group of its name with the engine's own reading of the page inside, as in a browser.");
+            ScreenReader("The page is a group of its name, and reads as in a browser: inside the group on a Mac, after the window's own content on Windows.");
         });
 
     // A page's words are somebody else's: read as data, whatever they are.
