@@ -6,8 +6,9 @@ using Cis.Testing;
 namespace Cis.Graphics.Tests;
 
 /// <summary>
-/// The GIF, APNG, WebP, BMP and ICO decoders against the images of <c>ImageSuite</c>, whose pixels, frames and times
-/// Pillow (and so libwebp) decoded in <c>ImageSuite/make_images.py</c>, and against damaged ones.
+/// The GIF, APNG, WebP, BMP and ICO decoders, and JPEGs and PNGs with an Exif orientation, against the images of
+/// <c>ImageSuite</c>, whose pixels, frames and times Pillow (and so libwebp) decoded, and turned, in
+/// <c>ImageSuite/make_images.py</c>, and against damaged ones.
 /// </summary>
 public sealed class ImageSuiteTests
 {

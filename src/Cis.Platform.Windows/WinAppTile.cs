@@ -135,6 +135,16 @@ internal sealed unsafe class WinAppTile : IAppTile
     /// <summary>The window <paramref name="hwnd"/>'s taskbar button exists (anew): it shows the app's progress and badge.</summary>
     internal void OnButtonCreated(nint hwnd) => UpdateButton(hwnd);
 
+    /// <summary>Gives the window <paramref name="hwnd"/> its taskbar button back, or takes it away (<see cref="IPlatformView.TrySetListed"/>).</summary>
+    internal void ShowButton(nint hwnd, bool shown)
+    {
+        if (_stopped) return;
+        var taskbar = Taskbar();
+        if (taskbar is null) return;
+        if (shown) Check(taskbar->AddTab(hwnd), "ITaskbarList::AddTab");
+        else Check(taskbar->DeleteTab(hwnd), "ITaskbarList::DeleteTab");
+    }
+
     private void UpdateButtons()
     {
         foreach (var hwnd in _platform.TaskbarButtons.ToArray()) UpdateButton(hwnd);

@@ -13,9 +13,14 @@ namespace Cis.Platform;
 /// What the app can make or fetch again; the user and the system may empty it at any time.
 /// <c>~/Library/Caches/Name</c>, <c>%LOCALAPPDATA%\Name\Cache</c>, <c>$XDG_CACHE_HOME/Name</c>.
 /// </param>
+/// <param name="State">
+/// What the app remembers from one run to the next that the user wouldn't miss: where its windows were
+/// (<c>window-placements.json</c>, which Cis keeps there), what was open. The data's folder on macOS and Windows,
+/// <c>$XDG_STATE_HOME/Name</c> on Linux.
+/// </param>
 /// <param name="Logs">
 /// What the app notes of its running, crash reports among it. <c>~/Library/Logs/Name</c>,
-/// <c>%LOCALAPPDATA%\Name\Logs</c>, <c>$XDG_STATE_HOME/Name</c>.
+/// <c>%LOCALAPPDATA%\Name\Logs</c>, <c>$XDG_STATE_HOME/Name/logs</c>.
 /// </param>
 /// <param name="Temporary">
 /// What is needed only while the app runs, in a folder of the user's own, which no other user of the computer can write in
@@ -23,4 +28,4 @@ namespace Cis.Platform;
 /// <c>$XDG_CACHE_HOME/Name/Temporary</c> on Linux, whose <c>/tmp</c> is everyone's, and which only the app empties. An app
 /// removes its temporary files once it is done with them.
 /// </param>
-public sealed record AppFolders(string Data, string Cache, string Logs, string Temporary);
+public sealed record AppFolders(string Data, string Cache, string State, string Logs, string Temporary);

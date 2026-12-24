@@ -161,6 +161,7 @@ internal static unsafe partial class User32
     public const uint WS_CHILD = 0x40000000;
     public const uint WS_MINIMIZE = 0x20000000;
     public const uint WS_VISIBLE = 0x10000000;
+    public const uint WS_DISABLED = 0x08000000;
     public const uint WS_CLIPCHILDREN = 0x02000000;
     public const uint WS_MAXIMIZE = 0x01000000;
     public const uint WS_CAPTION = 0x00C00000;
@@ -693,9 +694,16 @@ internal static unsafe partial class User32
     public const int IDC_ARROW = 32512;
     public const int IDC_IBEAM = 32513;
     public const int IDC_WAIT = 32514;
+    public const int IDC_CROSS = 32515;
+    public const int IDC_SIZENWSE = 32642;
+    public const int IDC_SIZENESW = 32643;
     public const int IDC_SIZEWE = 32644;
     public const int IDC_SIZENS = 32645;
+    public const int IDC_SIZEALL = 32646;
+    public const int IDC_NO = 32648;
     public const int IDC_HAND = 32649;
+    public const int IDC_APPSTARTING = 32650;
+    public const int IDC_HELP = 32651;
 
     /// <summary>One of the system's cursors, by its <c>IDC_</c> number; shared, never destroyed.</summary>
     [LibraryImport("user32.dll", SetLastError = true)]

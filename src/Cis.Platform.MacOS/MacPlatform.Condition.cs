@@ -116,7 +116,8 @@ public sealed partial class MacPlatform
     {
         var name = FolderName(appName);
         var library = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library");
-        return new AppFolders(Path.Combine(library, "Application Support", name), Path.Combine(library, "Caches", name), LogsFolder(appName),
+        var data = Path.Combine(library, "Application Support", name);
+        return new AppFolders(data, Path.Combine(library, "Caches", name), data, LogsFolder(appName),
             Path.Combine(TemporaryFolder(), name));
     }
 

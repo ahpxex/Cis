@@ -137,6 +137,14 @@ internal sealed unsafe partial class InputDevices : IDisposable, WlRegistry.IEve
         Flush();
     }
 
+    /// <summary>Moves the pointer by <paramref name="dx"/>, <paramref name="dy"/>, as a mouse does.</summary>
+    public void MoveBy(double dx, double dy)
+    {
+        ZwlrVirtualPointerV1.Motion(_pointer, Now, dx, dy);
+        ZwlrVirtualPointerV1.Frame(_pointer);
+        Flush();
+    }
+
     /// <summary>Presses or releases the button at the Linux event code <paramref name="button"/> (<c>BTN_LEFT</c> 0x110).</summary>
     public void Button(uint button, bool down)
     {

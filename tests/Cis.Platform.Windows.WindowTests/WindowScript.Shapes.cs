@@ -628,6 +628,16 @@ internal sealed partial class WindowScript
 
         public List<PointerEvent> Pointers { get; } = [];
 
+        /// <summary>The mouse's motion it was told while it had the pointer locked.</summary>
+        public List<PointerMotion> Motions { get; } = [];
+
+        /// <summary>How many times it was told the system took the pointer back.</summary>
+        public int LocksEnded { get; private set; }
+
+        public void OnPointerMotion(in PointerMotion motion) => Motions.Add(motion);
+
+        public void OnPointerLockEnded() => LocksEnded++;
+
         public bool OnCloseRequested() => true;
 
         public void OnClosed() => OnClose?.Invoke();

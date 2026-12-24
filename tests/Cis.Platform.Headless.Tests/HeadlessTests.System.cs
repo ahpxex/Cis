@@ -241,6 +241,7 @@ public partial class HeadlessTests
         Assert.Equal(["zh-Hans-CN", "en-GB"], platform.PreferredLanguages);
         Assert.Equal(System.IO.Path.Combine(root, "Cache"), platform.Folders.Cache);
         Assert.Equal(System.IO.Path.Combine(root, "Data"), platform.Folders.Data);
+        Assert.Equal(System.IO.Path.Combine(root, "State"), platform.Folders.State);
         Assert.False(Directory.Exists(root));
     }
 

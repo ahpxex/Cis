@@ -56,7 +56,8 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     private ViewMetrics _metrics;
     // The size the window keeps when the compositor leaves it to the window (a configure of 0), in logical units.
     private Size _size;
-    private readonly List<Size> _ownSizes = [];
+    // The size it has, or last had, floating: neither maximized nor in full screen.
+    private Size _floatingSize;
     private int _scale120;
     private int _bufferScale = 1;
     // The size and corners the opaque region was last set for: the whole surface of a view that isn't transparent, less its corners.
@@ -89,7 +90,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     private bool _focused;
     // Whether the compositor's keyboard is on the window.
     private bool _keyboard;
-    private PointerCursor _cursor;
+    private PointerCursor _cursor = PointerCursor.Arrow;
 
     public LinuxView(LinuxPlatform platform, ViewOptions options, IViewHandler handler)
     {
@@ -114,6 +115,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _hasEdge = _clientSide && Kind != WindowKind.Popup && !options.Borderless && !_transparent && WindowShadow.IsAvailable(_wayland);
         _movesFromAnywhere = (options.TitleBar == TitleBarStyle.None || options.Borderless) && options.Kind != WindowKind.Popup;
         _size = KeepToLimits(options.Placement?.Bounds.Size ?? options.Size);
+        _floatingSize = _size;
         _metrics = new ViewMetrics(_size, 1, SafeArea, default);
 
         _surface = WlCompositor.CreateSurface(_wayland.Compositor);
@@ -260,16 +262,25 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         XdgSurface.AckConfigure(proxy, serial);
         var first = !_configured;
         _configured = true;
+        var wasFullScreen = _fullScreen;
+        var placeChanges = (_maximized, _fullScreen, _tiled) != (_pendingMaximized, _pendingFullScreen, _pendingTiled);
         _maximized = _pendingMaximized;
         _fullScreen = _pendingFullScreen;
         _tiled = _pendingTiled;
+        KeepKiosk(wasFullScreen);
         var activated = _pendingActivated;
         _suspended = _pendingSuspended;
         if (_pendingWidth > 0 && _pendingHeight > 0)
         {
             var offered = new Size(_pendingWidth, _pendingHeight);
-            if (!AnswersOwnSize(offered)) _size = KeepToLimits(offered);
+            if (_committedSizes.Takes(offered, placeChanges)) _size = Offered(offered);
         }
+        else if (!_maximized && !_fullScreen)
+        {
+            // Left to the window: what it had before it was maximized or in full screen.
+            _size = _floatingSize;
+        }
+        if (!_maximized && !_fullScreen) _floatingSize = _size;
         var changed = UpdateMetrics() || EdgeChanges(activated);
         if (activated != _activated)
         {
@@ -283,28 +294,13 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         _frameRequested = true;
         // The configure is answered with a frame of its size, now, so the buffer that comes with the acknowledgment
         // has it; the first one too, which maps the window.
-        if ((changed || first) && Visible) ProduceFrame(synchronous: true);
+        if ((changed || first) && Visible)
+        {
+            ProduceFrame(synchronous: true);
+            if (!_closed) WaitForAnswer(isOwn: false);
+        }
         // Popups asked for beside it before it was shown go now.
         if (first && !_closed) PlaceWaitingPopups();
-    }
-
-    /// <summary>
-    /// Whether a configure's size answers one the window gave itself (<see cref="TryResize"/>), which it keeps. A
-    /// compositor may answer each size a window commits with a configure of that size (sway does for a floating
-    /// window); when the window resizes itself twice before the first answer comes, that answer is stale, and following
-    /// it would set the window back, its commit answered in turn, the two sizes alternating for good. Any other size is
-    /// the compositor's own and ends the run of answers waited for.
-    /// </summary>
-    private bool AnswersOwnSize(Size offered)
-    {
-        var at = _maximized || _fullScreen ? -1 : _ownSizes.IndexOf(offered);
-        if (at < 0)
-        {
-            _ownSizes.Clear();
-            return false;
-        }
-        _ownSizes.RemoveRange(0, at + 1);
-        return true;
     }
 
     void XdgToplevel.IEvents.Close(nint proxy)
@@ -402,6 +398,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
             WlSurface.SetBufferScale(_surface, (int)_metrics.Scale);
         }
         ApplyEdge();
+        ApplyOpacity();
         // All of a view that isn't transparent is opaque, but for its rounded corners: the compositor draws nothing of
         // what is under it.
         if (!_transparent && _opaque != (_metrics.Size, IsRounded))
@@ -613,7 +610,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     }
 
     public WindowPlacement? Placement =>
-        _mapped && _configured ? new WindowPlacement(new Rect(Point.Zero, _size), _fullScreen, _maximized) : null;
+        _mapped && _configured ? new WindowPlacement(new Rect(Point.Zero, _floatingSize), _fullScreen, _maximized) : null;
 
     private WindowPlacement? _toldPlacement;
 
@@ -636,14 +633,13 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         // A popup window takes the size the compositor places it at.
         if (_fullScreen || _maximized || Kind == WindowKind.Popup) return false;
         var kept = KeepToLimits(size);
-        _size = new Size(MathF.Round(kept.Width), MathF.Round(kept.Height));
-        // Remembered while answers may come (a few: a compositor that doesn't answer leaves only the latest ones).
-        _ownSizes.Add(_size);
-        if (_ownSizes.Count > 4) _ownSizes.RemoveAt(0);
+        _size = _floatingSize = new Size(MathF.Round(kept.Width), MathF.Round(kept.Height));
         if (!UpdateMetrics()) return true;
         TellPlacement();
         _frameRequested = true;
-        if (Visible) ProduceFrame(synchronous: true);
+        if (!Visible) return true;
+        ProduceFrame(synchronous: true);
+        if (!_closed) WaitForAnswer(isOwn: true);
         return true;
     }
 
@@ -653,7 +649,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
     public bool TrySetFullScreen(bool fullScreen)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
-        if (_toplevel == 0) return false;
+        if (_toplevel == 0 || _kiosk) return false;
         if (fullScreen) XdgToplevel.SetFullscreen(_toplevel, 0);
         else XdgToplevel.UnsetFullscreen(_toplevel);
         return true;
@@ -796,11 +792,31 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
 
     public void SetCursor(PointerCursor cursor)
     {
+        ArgumentNullException.ThrowIfNull(cursor);
+        if (_cursor == cursor) return;
         _cursor = cursor;
         _wayland.OnCursorChanged(this);
     }
 
-    /// <summary>The pointer shape the window shows.</summary>
+    /// <inheritdoc/>
+    /// <remarks>By the seat whose keyboard the window has, where the compositor has pointer constraints (the desktops' do).</remarks>
+    public bool TrySetPointerLock(PointerLock mode)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (mode == PointerLock.None)
+        {
+            foreach (var seat in _wayland.Seats) _ = seat.LetGoOfPointer(this);
+            return true;
+        }
+        if (_ignoresPointer || !_focused) return false;
+        foreach (var seat in _wayland.Seats)
+        {
+            if (seat.TryHoldPointer(this, _surface, mode)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>How the pointer looks over the window.</summary>
     internal PointerCursor Cursor => _cursor;
 
     public bool SupportsSharing => false;
@@ -856,6 +872,11 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         var focused = !_closed && !IsDialogUp && (_keyboard || _heldFocus);
         if (focused == _focused || _platform.Failed) return;
         _focused = focused;
+        if (!focused)
+        {
+            foreach (var seat in _wayland.Seats) seat.EndHold(this);
+            if (_closed) return;
+        }
         _handler.OnFocusChanged(focused);
         _platform.Accessibility?.OnWindowChanged(this);
     }
@@ -892,6 +913,7 @@ internal sealed unsafe partial class LinuxView : IPlatformView, XdgSurface.IEven
         if (_xdgSurface != 0) XdgSurface.Destroy(_xdgSurface);
         if (_fractionalScale != 0) WpFractionalScaleV1.Destroy(_fractionalScale);
         if (_viewport != 0) WpViewport.Destroy(_viewport);
+        DropOpacity();
         CloseInputMethod();
         _platform.InAppDrag?.Closed(_handler);
         _wayland.OnViewClosing(this);

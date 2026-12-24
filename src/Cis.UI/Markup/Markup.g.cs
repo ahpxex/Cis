@@ -39,7 +39,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -48,6 +48,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -99,7 +100,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -108,6 +109,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -169,6 +171,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -225,7 +228,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -234,6 +237,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -287,7 +291,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -296,6 +300,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -357,6 +362,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -417,7 +423,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -426,6 +432,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -483,7 +490,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -492,6 +499,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -553,6 +561,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -606,7 +615,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -615,6 +624,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -665,7 +675,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -674,6 +684,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -735,6 +746,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -792,7 +804,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -801,6 +813,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -856,7 +869,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -865,6 +878,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -926,6 +940,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -984,7 +999,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -993,6 +1008,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -1048,7 +1064,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -1057,6 +1073,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -1118,6 +1135,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -1180,7 +1198,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -1189,6 +1207,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -1248,7 +1267,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -1257,6 +1276,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -1318,6 +1338,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -1379,7 +1400,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -1388,6 +1409,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -1446,7 +1468,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -1455,6 +1477,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -1516,6 +1539,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -1577,7 +1601,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -1586,6 +1610,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -1644,7 +1669,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -1653,6 +1678,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -1714,6 +1740,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -1775,7 +1802,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -1784,6 +1811,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -1842,7 +1870,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -1851,6 +1879,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -1912,6 +1941,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -1974,7 +2004,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -1983,6 +2013,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -2042,7 +2073,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -2051,6 +2082,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -2112,6 +2144,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -2173,7 +2206,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -2182,6 +2215,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -2241,7 +2275,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -2250,6 +2284,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -2311,6 +2346,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -2364,7 +2400,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -2373,6 +2409,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -2424,7 +2461,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -2433,6 +2470,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -2494,6 +2532,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -2550,7 +2589,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -2559,6 +2598,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -2613,7 +2653,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -2622,6 +2662,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -2683,6 +2724,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -2738,7 +2780,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -2747,6 +2789,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -2800,7 +2843,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -2809,6 +2852,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -2870,6 +2914,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -2923,7 +2968,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -2932,6 +2977,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -2983,7 +3029,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -2992,6 +3038,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -3053,6 +3100,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -3107,7 +3155,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -3116,6 +3164,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -3168,7 +3217,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -3177,6 +3226,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -3238,6 +3288,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -3291,7 +3342,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -3300,6 +3351,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -3351,7 +3403,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -3360,6 +3412,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -3421,6 +3474,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -3477,7 +3531,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -3486,6 +3540,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -3539,7 +3594,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -3548,6 +3603,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -3609,6 +3665,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -3665,7 +3722,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -3674,6 +3731,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -3727,7 +3785,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -3736,6 +3794,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -3797,6 +3856,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -3851,7 +3911,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -3860,6 +3920,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -3911,7 +3972,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -3920,6 +3981,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -3981,6 +4043,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -4042,7 +4105,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -4051,6 +4114,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -4108,7 +4172,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -4117,6 +4181,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -4178,6 +4243,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -4239,7 +4305,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -4248,6 +4314,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -4305,7 +4372,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -4314,6 +4381,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -4375,6 +4443,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -4429,7 +4498,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -4438,6 +4507,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -4489,7 +4559,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -4498,6 +4568,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -4559,6 +4630,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -4614,7 +4686,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -4623,6 +4695,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -4676,7 +4749,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -4685,6 +4758,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -4746,6 +4820,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -4803,7 +4878,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -4812,6 +4887,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -4866,7 +4942,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -4875,6 +4951,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -4936,6 +5013,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -4996,7 +5074,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -5005,6 +5083,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -5062,7 +5141,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -5071,6 +5150,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -5132,6 +5212,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -5188,7 +5269,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -5197,6 +5278,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -5250,7 +5332,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -5259,6 +5341,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -5320,6 +5403,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -5376,7 +5460,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -5385,6 +5469,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -5438,7 +5523,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -5447,6 +5532,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -5508,6 +5594,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -5563,7 +5650,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -5572,6 +5659,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -5624,7 +5712,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -5633,6 +5721,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -5694,6 +5783,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -5748,7 +5838,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -5757,6 +5847,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -5809,7 +5900,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -5818,6 +5909,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -5879,6 +5971,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -5935,7 +6028,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -5944,6 +6037,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -5998,7 +6092,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -6007,6 +6101,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -6068,6 +6163,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -6122,7 +6218,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -6131,6 +6227,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -6183,7 +6280,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -6192,6 +6289,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -6253,6 +6351,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -6307,7 +6406,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -6316,6 +6415,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -6368,7 +6468,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -6377,6 +6477,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -6438,6 +6539,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -6500,7 +6602,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -6509,6 +6611,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -6568,7 +6671,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -6577,6 +6680,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -6638,6 +6742,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -6699,7 +6804,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -6708,6 +6813,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -6767,7 +6873,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -6776,6 +6882,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -6837,6 +6944,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -6898,7 +7006,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -6907,6 +7015,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -6966,7 +7075,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -6975,6 +7084,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -7036,6 +7146,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -7091,7 +7202,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -7100,6 +7211,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -7153,7 +7265,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -7162,6 +7274,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -7223,6 +7336,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -7278,7 +7392,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -7287,6 +7401,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -7340,7 +7455,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -7349,6 +7464,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -7410,6 +7526,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -7465,7 +7582,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -7474,6 +7591,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -7527,7 +7645,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -7536,6 +7654,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -7597,6 +7716,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -7654,7 +7774,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -7663,6 +7783,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -7717,7 +7838,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -7726,6 +7847,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -7787,6 +7909,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -7844,7 +7967,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -7853,6 +7976,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -7907,7 +8031,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -7916,6 +8040,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -7977,6 +8102,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -8036,7 +8162,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -8045,6 +8171,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -8101,7 +8228,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -8110,6 +8237,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -8171,6 +8299,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -8230,7 +8359,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -8239,6 +8368,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -8295,7 +8425,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -8304,6 +8434,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -8365,6 +8496,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -8424,7 +8556,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -8433,6 +8565,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -8489,7 +8622,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -8498,6 +8631,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -8559,6 +8693,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -8619,7 +8754,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -8628,6 +8763,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -8685,7 +8821,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -8694,6 +8830,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -8755,6 +8892,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -8810,7 +8948,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -8819,6 +8957,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -8872,7 +9011,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -8881,6 +9020,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -8942,6 +9082,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -8997,7 +9138,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -9006,6 +9147,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -9059,7 +9201,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -9068,6 +9210,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -9129,6 +9272,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -9184,7 +9328,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -9193,6 +9337,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -9246,7 +9391,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -9255,6 +9400,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -9316,6 +9462,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -9372,7 +9519,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -9381,6 +9528,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -9435,7 +9583,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -9444,6 +9592,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -9505,6 +9654,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -9563,7 +9713,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -9572,6 +9722,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -9628,7 +9779,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -9637,6 +9788,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -9698,6 +9850,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -9765,7 +9918,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -9774,6 +9927,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -9839,7 +9993,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -9848,6 +10002,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -9909,6 +10064,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -9978,7 +10134,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -9987,6 +10143,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -10054,7 +10211,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -10063,6 +10220,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -10124,6 +10282,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -10185,7 +10344,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -10194,6 +10353,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -10253,7 +10413,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -10262,6 +10422,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -10323,6 +10484,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -10381,7 +10543,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -10390,6 +10552,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -10446,7 +10609,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -10455,6 +10618,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -10516,6 +10680,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -10575,7 +10740,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -10584,6 +10749,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -10641,7 +10807,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -10650,6 +10816,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -10711,6 +10878,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -10768,7 +10936,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -10777,6 +10945,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -10832,7 +11001,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -10841,6 +11010,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -10902,6 +11072,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -10960,7 +11131,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -10969,6 +11140,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -11025,7 +11197,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -11034,6 +11206,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -11095,6 +11268,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -11152,7 +11326,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -11161,6 +11335,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -11216,7 +11391,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -11225,6 +11400,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -11286,6 +11462,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -11345,7 +11522,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -11354,6 +11531,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -11410,7 +11588,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -11419,6 +11597,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -11480,6 +11659,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -11533,7 +11713,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -11542,6 +11722,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -11592,7 +11773,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -11601,6 +11782,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -11662,6 +11844,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -11716,7 +11899,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -11725,6 +11908,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -11777,7 +11961,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -11786,6 +11970,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -11847,6 +12032,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -11905,7 +12091,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -11914,6 +12100,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -11969,7 +12156,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -11978,6 +12165,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -12039,6 +12227,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -12105,7 +12294,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -12114,6 +12303,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -12177,7 +12367,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -12186,6 +12376,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -12247,6 +12438,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -12303,7 +12495,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -12312,6 +12504,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -12365,7 +12558,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -12374,6 +12567,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -12435,6 +12629,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -12489,7 +12684,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -12498,6 +12693,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -12549,7 +12745,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -12558,6 +12754,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -12619,6 +12816,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -12681,7 +12879,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -12690,6 +12888,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -12748,7 +12947,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -12757,6 +12956,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -12818,6 +13018,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -12880,7 +13081,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -12889,6 +13090,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -12947,7 +13149,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -12956,6 +13158,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -13017,6 +13220,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -13078,7 +13282,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -13087,6 +13291,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -13145,7 +13350,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -13154,6 +13359,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -13215,6 +13421,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -13275,7 +13482,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -13284,6 +13491,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -13341,7 +13549,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -13350,6 +13558,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -13411,6 +13620,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
@@ -13463,7 +13673,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
-    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="cursor">The mouse pointer over the element and what is in it with none of its own: <c>PointerCursor.PointingHand</c> over what a press follows, <c>Grab</c> over what a drag takes hold of, an image of the app's (<c>PointerCursor.FromImage</c>), or <c>Hidden</c>; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="scalesText">Whether text in the element and its subtree grows with the user's text size (<c>Window.TextScale</c>), as it does without one where its parent's does: false keeps the sizes given, for text that is part of a drawing (a glyph used as an icon, digits fitted to a fixed dial) rather than text to read.</param>
     /// <param name="touchDrags">Which drags of a finger on a touch screen the element (or what is in it) takes for itself rather than letting them scroll what is around it: <c>TouchDrags.Any</c> for a canvas drawn on, <c>Horizontal</c> for something dragged across in a list that scrolls down, <c>AfterHold</c> for what drags once the finger has rested on it. Without one, the element's own (a slider's across, a text box's after a hold, none for most).</param>
     /// <param name="movesWindow">Makes the element where the user moves a window without a title bar from (<c>TitleBarStyle.None</c>, <c>Window.Borderless</c>), or an overlaid one's strip: a press on it, or on what is in it that doesn't take presses itself, drags the window.</param>
@@ -13472,6 +13682,7 @@ public static partial class Markup
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerMotion">Called with how far the mouse moved while the pointer is locked for the element or a descendant (<c>e.LockPointer</c> on a press, or <c>Window.LockPointer</c>).</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
@@ -13522,7 +13733,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
-        PointerCursor? cursor = null,
+        Prop<PointerCursor>? cursor = null,
         bool? scalesText = null,
         TouchDrags? touchDrags = null,
         bool movesWindow = false,
@@ -13531,6 +13742,7 @@ public static partial class Markup
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerMotionEventArgs>? onPointerMotion = null,
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
@@ -13592,6 +13804,7 @@ public static partial class Markup
             focused,
             onPointerDown,
             onPointerMove,
+            onPointerMotion,
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
