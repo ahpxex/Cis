@@ -153,8 +153,14 @@ internal sealed class SvgClip
 /// <summary>What a mask lets through: how bright (or, for one of alpha, how solid) its content is, inside its region.</summary>
 internal sealed record SvgMask(SvgGroup Content, Rect Region, bool IsAlpha);
 
-/// <summary>What a shape is painted with: a color, or a gradient; and how solidly.</summary>
-internal sealed record SvgPaint(Color Color, SvgGradient? Gradient, float Opacity);
+/// <summary>What a shape is painted with: a color, a gradient, or a pattern; and how solidly.</summary>
+internal sealed record SvgPaint(Color Color, SvgGradient? Gradient, float Opacity, SvgPattern? Pattern = null);
+
+/// <summary>A picture repeated side by side.</summary>
+/// <param name="Content">The picture, in the pattern's space.</param>
+/// <param name="Tile">The part of that space shown, over and over in every direction.</param>
+/// <param name="Transform">From the pattern's space to the shape's.</param>
+internal sealed record SvgPattern(SvgGroup Content, Rect Tile, Matrix3x2 Transform);
 
 internal enum SvgSpread : byte
 {

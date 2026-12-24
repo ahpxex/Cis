@@ -20,7 +20,7 @@ internal sealed class SvgStyleSheet
     private sealed record Rule(List<Compound> Selector, int Specificity, List<(string Name, string Value, bool Important)> Declarations);
 
     /// <summary>What one element must be; <paramref name="IsParent"/> if it must be the parent of the one matched next.</summary>
-    private sealed record Compound(string? Name, string? Id, List<string> Classes, List<(string Name, string? Value)> Attributes, bool IsParent);
+    private sealed record Compound(string? Name, string? Id, List<string> Classes, List<(string Name, string? Value)> Attributes, bool IsRoot, bool IsParent);
 
     public bool IsEmpty => _rules.Count == 0;
 
@@ -71,7 +71,8 @@ internal sealed class SvgStyleSheet
             var value = declaration[(colon + 1)..].Trim();
             var important = value.EndsWith("!important", StringComparison.OrdinalIgnoreCase);
             if (important) value = value[..^10].TrimEnd();
-            declarations.Add((declaration[..colon].Trim().ToString().ToLowerInvariant(), value.ToString(), important));
+            var name = declaration[..colon].Trim().ToString();
+            declarations.Add((name.StartsWith("--", StringComparison.Ordinal) ? name : name.ToLowerInvariant(), value.ToString(), important));
         }
         return declarations;
     }
@@ -111,6 +112,7 @@ internal sealed class SvgStyleSheet
     private static bool Matches(Compound compound, SvgElement element)
     {
         if (compound.Name is not null && compound.Name != element.Name) return false;
+        if (compound.IsRoot && element.Parent is not null) return false;
         if (compound.Id is not null && compound.Id != element["id"]) return false;
         if (compound.Classes.Count > 0)
         {
@@ -131,7 +133,7 @@ internal sealed class SvgStyleSheet
     }
 
     private static int Specificity(List<Compound> selector) =>
-        selector.Sum(c => (c.Id is null ? 0 : 10_000) + ((c.Classes.Count + c.Attributes.Count) * 100) + (c.Name is null ? 0 : 1));
+        selector.Sum(c => (c.Id is null ? 0 : 10_000) + ((c.Classes.Count + c.Attributes.Count + (c.IsRoot ? 1 : 0)) * 100) + (c.Name is null ? 0 : 1));
 
     private static List<Compound>? ParseSelector(ReadOnlySpan<char> text)
     {
@@ -141,7 +143,7 @@ internal sealed class SvgStyleSheet
             string? name = null, id = null;
             var classes = new List<string>();
             var attributes = new List<(string Name, string? Value)>();
-            var any = false;
+            bool any = false, isRoot = false;
             while (!text.IsEmpty && !char.IsWhiteSpace(text[0]) && text[0] != '>')
             {
                 any = true;
@@ -149,6 +151,12 @@ internal sealed class SvgStyleSheet
                 if (kind == '*')
                 {
                     text = text[1..];
+                    continue;
+                }
+                if (text.StartsWith(":root", StringComparison.OrdinalIgnoreCase) && (text.Length == 5 || !IsName(text[5])))
+                {
+                    isRoot = true;
+                    text = text[5..];
                     continue;
                 }
                 if (kind == '[')
@@ -179,7 +187,7 @@ internal sealed class SvgStyleSheet
             var isParent = !text.IsEmpty && text[0] == '>';
             if (isParent) text = text[1..].TrimStart();
             if (isParent && text.IsEmpty) return null;
-            selector.Add(new Compound(name, id, classes, attributes, isParent));
+            selector.Add(new Compound(name, id, classes, attributes, isRoot, isParent));
         }
         return selector.Count == 0 ? null : selector;
 

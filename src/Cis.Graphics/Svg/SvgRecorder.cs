@@ -184,6 +184,8 @@ internal sealed class SvgRecorder
     private static bool TryBrush(SvgPaint paint, bool forStroke, out Brush brush, out Matrix3x2? space)
     {
         space = null;
+        brush = default;
+        if (paint.Pattern is not null) return false;
         brush = paint.Color.MultiplyAlpha(paint.Opacity);
         if (paint.Gradient is not { } gradient) return true;
         if (gradient.Spread != SvgSpread.Pad || gradient.Stops.Length != 2) return false;

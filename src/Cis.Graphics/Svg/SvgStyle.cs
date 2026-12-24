@@ -77,6 +77,9 @@ internal struct SvgStyle
     public bool StrokesFirst;
     public bool IsVisible;
     public float FontSize;
+
+    /// <summary>CSS's own properties, <c>--name</c>; never changed, but replaced.</summary>
+    public Dictionary<string, string>? Variables;
 }
 
 /// <summary>An element's properties: those passed on, and those that are its alone.</summary>
@@ -114,6 +117,7 @@ internal struct SvgProperties
         if (sheet.IsEmpty && inline is null) return properties;
         var declarations = sheet.Declarations(element).ToList();
         if (inline is not null) declarations.AddRange(SvgStyleSheet.ParseDeclarations(inline));
+        SvgVariables.Declare(ref properties.Style.Variables, declarations);
         foreach (var (name, value, important) in declarations)
         {
             if (!important) properties.Set(name, value, around);
@@ -127,7 +131,8 @@ internal struct SvgProperties
 
     private void Set(string name, string value, in SvgStyle around)
     {
-        value = value.Trim();
+        if (SvgVariables.Substitute(value, Style.Variables) is not { } known) return;
+        value = known.Trim();
         var inherits = value == "inherit";
         switch (name)
         {

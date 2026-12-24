@@ -21,6 +21,7 @@ internal sealed class SvgBuilder
     private readonly SvgStyleSheet _sheet = new();
     private readonly Dictionary<string, SvgElement> _ids = [];
     private readonly Dictionary<SvgElement, GradientSource?> _gradients = [];
+    private readonly Dictionary<SvgElement, List<SvgNode>?> _patterns = [];
     private readonly Dictionary<SvgElement, Bitmap?> _pictures = [];
 
     /// <summary>What is being drawn by reference: one that comes to itself again draws nothing there.</summary>
@@ -359,6 +360,10 @@ internal sealed class SvgBuilder
             var paint = source.For(box, viewport, style.FontSize);
             if (paint is not null) return paint with { Opacity = opacity };
         }
+        if (value.Reference is not null && Find(value.Reference, "pattern") is { } patternElement && Pattern(patternElement, box, viewport, style.FontSize) is { } pattern)
+        {
+            return new SvgPaint(Colors.Transparent, null, opacity, pattern);
+        }
         if (!value.IsSet) return null;
         var color = value.Color ?? style.Current;
         return color.IsTransparent ? null : new SvgPaint(color, null, opacity);
@@ -441,6 +446,48 @@ internal sealed class SvgBuilder
         var source = stops.Count == 0 ? null : new GradientSource(chain, element.Name == "radialGradient", [.. stops]);
         _gradients.Add(element, source);
         return source;
+    }
+
+    // ---- patterns ------------------------------------------------------------------------------------------
+
+    /// <summary>A pattern as it paints a shape with <paramref name="box"/>; null if it paints nothing.</summary>
+    private SvgPattern? Pattern(SvgElement element, Rect box, Size viewport, float fontSize)
+    {
+        var chain = new List<SvgElement>();
+        for (var next = element; next is { Name: "pattern" } && chain.Count < MaxGradients && !chain.Contains(next); next = Reference(next)) chain.Add(next);
+        // What is in it is the same for all shapes; where it goes may depend on their boxes.
+        var source = chain.Find(e => e.Children.Count > 0);
+        if (source is null) return null;
+        if (!_patterns.TryGetValue(source, out var children))
+        {
+            // Of itself it has nothing in it.
+            _patterns.Add(source, null);
+            children = BuildChildren(source, SvgProperties.Of(source, SvgStyle.Initial(Colors.Black), _sheet).Style, viewport);
+            _patterns[source] = children;
+        }
+        if (children is null || children.Count == 0) return null;
+        var inBox = Attribute("patternUnits") != "userSpaceOnUse";
+        var contentInBox = Attribute("patternContentUnits") == "objectBoundingBox";
+        if ((inBox || contentInBox) && box.IsEmpty) return null;
+        var whole = inBox ? new Size(1, 1) : viewport;
+        var tile = new Rect(
+            Length(Attribute("x"), whole.Width, fontSize, 0), Length(Attribute("y"), whole.Height, fontSize, 0),
+            Length(Attribute("width"), whole.Width, fontSize, 0), Length(Attribute("height"), whole.Height, fontSize, 0));
+        if (inBox) tile = new Rect(box.X + (tile.X * box.Width), box.Y + (tile.Y * box.Height), tile.Width * box.Width, tile.Height * box.Height);
+        if (tile.IsEmpty) return null;
+        // What is in it starts from its tile's corner.
+        var place = contentInBox ? Matrix3x2.CreateScale(box.Width, box.Height) : Matrix3x2.Identity;
+        if (chain.Find(e => e["viewBox"] is not null) is { } boxed && TryReadViewBox(boxed, out var view))
+        {
+            if (view.IsEmpty) return null;
+            place = Fit(Attribute("preserveAspectRatio"), view, tile.Size);
+        }
+        place *= Matrix3x2.CreateTranslation(tile.X, tile.Y);
+        if (Attribute("patternTransform") is not { } text || !SvgScanner.TryParseTransform(text, out var transform)) transform = Matrix3x2.Identity;
+        if (!SvgGeometry.IsFinite(place) || !SvgGeometry.IsFinite(transform) || transform.GetDeterminant() == 0) return null;
+        return new SvgPattern(new SvgGroup(children, place), tile, transform);
+
+        string? Attribute(string name) => chain.Find(e => e[name] is not null)?[name];
     }
 
     // ---- clips and masks -----------------------------------------------------------------------------------

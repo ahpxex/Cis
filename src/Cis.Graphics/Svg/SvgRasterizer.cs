@@ -12,6 +12,9 @@ internal sealed class SvgRasterizer
 {
     private const float Tolerance = 0.1f;
 
+    /// <summary>How many tiles of a pattern are each drawn on their own.</summary>
+    private const int MaxTiles = 100;
+
     private readonly CoverageRasterizer _coverage = new();
     private readonly RasterizerSink _sink = new();
     private readonly Flattener _flattener = new();
@@ -25,6 +28,9 @@ internal sealed class SvgRasterizer
 
     /// <summary>How many more pixels the layers of groups inside groups may hold at once; one past it isn't drawn.</summary>
     private long _pixelsLeft;
+
+    /// <summary>How many more points the paths painted may have, counted as the pixels are.</summary>
+    private long _pointsLeft = 64 << 20;
 
     /// <summary>For pictures of up to <paramref name="pixels"/>, all together: how often they may be painted over is a multiple of it that no picture has reason to go past.</summary>
     public SvgRasterizer(long pixels)
@@ -78,8 +84,16 @@ internal sealed class SvgRasterizer
         switch (node)
         {
             case SvgShape shape:
-                if (shape.Fill is { } fill) Paint(Cover(shape.Outline.Path, transform, layer.Area, shape.Outline.Path.FillRule), fill, transform, layer);
-                if (shape.Stroke is { } stroke) Paint(CoverStroke(shape, transform, layer.Area), stroke, transform, layer);
+                if (shape.Fill is { } fill)
+                {
+                    var tiles = Tiles(fill.Pattern, shape.Outline.Path.Bounds.TransformBounds(transform), transform, layer.Area);
+                    Paint(Cover(shape.Outline.Path, transform, layer.Area, shape.Outline.Path.FillRule), fill, transform, layer, tiles);
+                }
+                if (shape.Stroke is { } stroke)
+                {
+                    var tiles = Tiles(stroke.Pattern, shape.Bounds.TransformBounds(transform), transform, layer.Area);
+                    Paint(CoverStroke(shape, transform, layer.Area), stroke, transform, layer, tiles);
+                }
                 break;
             case SvgPicture picture:
                 DrawPicture(picture, transform, layer);
@@ -131,13 +145,19 @@ internal sealed class SvgRasterizer
         return _workLeft >= 0;
     }
 
+    private bool Spend(Path path)
+    {
+        _pointsLeft -= path.Points.Length;
+        return _pointsLeft >= 0;
+    }
+
     // ---- coverage ------------------------------------------------------------------------------------------
 
     /// <summary>The pixels of a shape and how much of each it covers, in <see cref="_mask"/>.</summary>
     private PixelRect Cover(Path path, Matrix3x2 transform, PixelRect limit, FillRule rule)
     {
         var area = Pixels(path.Bounds.TransformBounds(transform), limit);
-        if (area.Width == 0 || area.Height == 0 || !Spend(area)) return default;
+        if (area.Width == 0 || area.Height == 0 || !Spend(area) || !Spend(path)) return default;
         _coverage.Reset(area.Width, area.Height);
         _sink.Begin(_coverage, transform * Matrix3x2.CreateTranslation(-area.X, -area.Y), Tolerance);
         path.Replay(_sink);
@@ -150,7 +170,7 @@ internal sealed class SvgRasterizer
         var area = Pixels(shape.Bounds.TransformBounds(transform), limit);
         // The stroke is as wide as the shape's space says, whichever way that is stretched: outlined there, then moved.
         var scale = MathF.Sqrt(MathF.Max((transform.M11 * transform.M11) + (transform.M12 * transform.M12), (transform.M21 * transform.M21) + (transform.M22 * transform.M22)));
-        if (area.Width == 0 || area.Height == 0 || !(scale > 0) || !Spend(area)) return default;
+        if (area.Width == 0 || area.Height == 0 || !(scale > 0) || !Spend(area) || !Spend(shape.StrokePath)) return default;
         var tolerance = Tolerance / scale;
         _lines.Clear();
         _outline.Clear();
@@ -223,9 +243,21 @@ internal sealed class SvgRasterizer
 
     // ---- paint ---------------------------------------------------------------------------------------------
 
-    private void Paint(PixelRect area, SvgPaint paint, Matrix3x2 transform, in Layer layer)
+    private void Paint(PixelRect area, SvgPaint paint, Matrix3x2 transform, in Layer layer, Layer? tiles)
     {
         if (area.Width == 0) return;
+        if (paint.Pattern is not null)
+        {
+            if (tiles is not { } pattern) return;
+            for (var y = area.Y; y < area.Bottom; y++)
+            {
+                var coverage = _mask.AsSpan((y - area.Y) * area.Width, area.Width);
+                var source = pattern.Row(y, area.X, area.Width);
+                var target = layer.Row(y, area.X, area.Width);
+                for (var x = 0; x < target.Length; x++) target[x] = Over(source[x] * (paint.Opacity * coverage[x] / 255f), target[x]);
+            }
+            return;
+        }
         if (paint.Gradient is not { } gradient)
         {
             var color = Premultiply(paint.Color, paint.Opacity);
@@ -253,6 +285,95 @@ internal sealed class SvgRasterizer
                 if (!float.IsNaN(t)) target[x] = Over(Premultiply(ColorAt(gradient, t), paint.Opacity) * (coverage[x] / 255f), target[x]);
             }
         }
+    }
+
+    /// <summary>
+    /// The pixels of a pattern over the part of a layer a shape's <paramref name="bounds"/> are in; null without a pattern.
+    /// Few tiles are each drawn where they are, as sharp as anything else, if they meet between pixels; else one is made
+    /// of whole pixels and repeated, so nothing shows where two meet.
+    /// </summary>
+    private Layer? Tiles(SvgPattern? pattern, Rect bounds, Matrix3x2 around, PixelRect limit)
+    {
+        if (pattern is null) return null;
+        var area = Pixels(bounds, limit);
+        var count = (long)area.Width * area.Height;
+        var transform = pattern.Transform * around;
+        if (count == 0 || count > _pixelsLeft || !Spend(area) || !Matrix3x2.Invert(transform, out var inverse) || !SvgGeometry.IsFinite(inverse)) return null;
+        _pixelsLeft -= count;
+        var layer = new Layer(area);
+        var tile = pattern.Tile;
+        // A shape filled with one picture has the tile it is in, give or take what rounding does.
+        var inside = bounds.TransformBounds(inverse).Deflate(MathF.Min(tile.Width, tile.Height) * 0.001f);
+        var isOne = SvgGeometry.KeepsAxes(transform) && tile.Contains(inside);
+        var shown = isOne ? inside : new Rect(area.X, area.Y, area.Width, area.Height).TransformBounds(inverse);
+        float left = MathF.Floor((shown.Left - tile.X) / tile.Width), right = MathF.Ceiling((shown.Right - tile.X) / tile.Width);
+        float top = MathF.Floor((shown.Top - tile.Y) / tile.Height), bottom = MathF.Ceiling((shown.Bottom - tile.Y) / tile.Height);
+        if (isOne || ((right - left) * (bottom - top) <= MaxTiles && IsOnPixels(tile.TransformBounds(transform)) && SvgGeometry.KeepsAxes(transform)))
+        {
+            for (var row = top; row < bottom; row++)
+            {
+                for (var column = left; column < right; column++) DrawTile(pattern, Matrix3x2.CreateTranslation(column * tile.Width, row * tile.Height) * transform, layer);
+            }
+        }
+        else
+        {
+            RepeatTile(pattern, transform, inverse, layer);
+        }
+        _pixelsLeft += count;
+        return layer;
+    }
+
+    private static bool IsOnPixels(Rect rect)
+    {
+        return IsWhole(rect.X) && IsWhole(rect.Y) && IsWhole(rect.Width) && IsWhole(rect.Height);
+
+        static bool IsWhole(float x) => MathF.Abs(x - MathF.Round(x)) < 0.01f;
+    }
+
+    private void DrawTile(SvgPattern pattern, Matrix3x2 transform, in Layer layer)
+    {
+        var area = Pixels(pattern.Tile.TransformBounds(transform), layer.Area);
+        var count = (long)area.Width * area.Height;
+        if (count == 0 || count > _pixelsLeft || !Spend(area)) return;
+        _pixelsLeft -= count;
+        var own = new Layer(area);
+        Draw(pattern.Content, transform, own);
+        var covered = Cover(Path.Rectangle(pattern.Tile), transform, area, FillRule.NonZero);
+        for (var y = covered.Y; y < covered.Bottom; y++)
+        {
+            var source = own.Row(y, covered.X, covered.Width);
+            var target = layer.Row(y, covered.X, covered.Width);
+            // Tiles that share a pixel share it out: neither is over the other.
+            for (var x = 0; x < source.Length; x++) target[x] += source[x] * (_mask[((y - covered.Y) * covered.Width) + x] / 255f);
+        }
+        _pixelsLeft += count;
+    }
+
+    private void RepeatTile(SvgPattern pattern, Matrix3x2 transform, Matrix3x2 inverse, in Layer layer)
+    {
+        var tile = pattern.Tile;
+        static int Side(float x, float y, float length) => Math.Clamp((int)MathF.Round(MathF.Sqrt((x * x) + (y * y)) * length), 1, 1024);
+        int width = Side(transform.M11, transform.M12, tile.Width), height = Side(transform.M21, transform.M22, tile.Height);
+        var own = new Layer(new PixelRect(0, 0, width, height));
+        if (!Spend(own.Area)) return;
+        Draw(pattern.Content, Matrix3x2.CreateTranslation(-tile.X, -tile.Y) * Matrix3x2.CreateScale(width / tile.Width, height / tile.Height), own);
+        for (var y = 0; y < layer.Area.Height; y++)
+        {
+            for (var x = 0; x < layer.Area.Width; x++)
+            {
+                var at = Vector2.Transform(new Vector2(layer.Area.X + x + 0.5f, layer.Area.Y + y + 0.5f), inverse);
+                float u = (at.X - tile.X) / tile.Width, v = (at.Y - tile.Y) / tile.Height;
+                u = ((u - MathF.Floor(u)) * width) - 0.5f;
+                v = ((v - MathF.Floor(v)) * height) - 0.5f;
+                int column = (int)MathF.Floor(u), row = (int)MathF.Floor(v);
+                layer.Pixels[(y * layer.Area.Width) + x] = Vector4.Lerp(
+                    Vector4.Lerp(Pixel(own, column, row), Pixel(own, column + 1, row), u - column),
+                    Vector4.Lerp(Pixel(own, column, row + 1), Pixel(own, column + 1, row + 1), u - column), v - row);
+            }
+        }
+
+        static Vector4 Pixel(in Layer tile, int x, int y) =>
+            tile.Pixels[((y + tile.Area.Height) % tile.Area.Height * tile.Area.Width) + ((x + tile.Area.Width) % tile.Area.Width)];
     }
 
     private static Vector4 Premultiply(Color color, float opacity)

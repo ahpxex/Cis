@@ -12,10 +12,10 @@ namespace Cis.Graphics;
 /// <remarks>
 /// <para>
 /// It has SVG's shapes and paths, groups, transforms, fills and strokes with dashes, gradients (with any number of
-/// colors, reflected and repeated, a focus), clip paths, masks, opacity, <c>use</c> and <c>symbol</c>, nested
+/// colors, reflected and repeated, a focus), patterns, clip paths, masks, opacity, <c>use</c> and <c>symbol</c>, nested
 /// pictures, <c>viewBox</c> and <c>preserveAspectRatio</c>, <c>style</c> attributes and simple style sheets, and
 /// pictures in the file itself. It has no text (what is shown to people is better drawn by the app, in its language;
-/// drawing programs write text as outlines when asked), filters, patterns, markers, animation or scripts: what it doesn't
+/// drawing programs write text as outlines when asked), filters, markers, animation or scripts: what it doesn't
 /// have isn't drawn, and the rest is.
 /// </para>
 /// <para>
