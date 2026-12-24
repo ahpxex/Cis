@@ -818,6 +818,10 @@ public sealed partial class WinPlatform : IPlatform
 
     private WinScreenCapture? _screenCapture;
 
+    public IWebViews? WebViews => null;
+
+    public IBrowserSignIn? BrowserSignIn => null;
+
     public IScreenCapture? ScreenCapture => WinScreenCapture.IsSupported ? _screenCapture ??= new WinScreenCapture(this) : null;
 
     // The app's message box while it is up.

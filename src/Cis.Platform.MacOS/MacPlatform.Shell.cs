@@ -175,6 +175,10 @@ public sealed unsafe partial class MacPlatform
         }
     }
 
+    public IWebViews? WebViews => null;
+
+    public IBrowserSignIn? BrowserSignIn => null;
+
     /// <inheritdoc/>
     /// <remarks>ScreenCaptureKit (<see cref="MacScreenCapture"/>), from macOS 14; null before.</remarks>
     public IScreenCapture? ScreenCapture => MacScreenCapture.IsSupported ? _screenCapture ??= new MacScreenCapture(this) : null;
