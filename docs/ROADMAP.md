@@ -1535,7 +1535,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 声音（`Application.Audio`）：输出设备的列表和变化、播放器选设备（`MediaPlayer.AudioOutput`）、直接输出 PCM、读麦克风的样本。
    - 录像（`VideoRecorder`、`UseVideoRecorder`）：摄像头、屏幕或播放器的画面加麦克风，写成 `.mp4`；没有系统正在放的声音。
    - 测试：`WindowTests.dll --sound` 单独跑 macOS 和 Windows 的声音与视频检查（静音，锁屏也能跑）；Linux CI 用内核的 uinput 建一个真的手柄（`CIS_REQUIRE_UINPUT=1`）。
-   - 顺带修了 Linux 上 PipeWire 的三类错误，前两类来自 GStreamer 的 PipeWire 插件（1.0.5 上查出，较新的版本只修了一部分），以前就有：屏幕录制或摄像头的来源突然消失时，插件借出的内存被收走，还在读的转换把应用带崩（现在每一帧在插件里先复制，`Gst.CopyWhatItGives`）；播放或摄像头开着时列设备，插件的设备列表器在共用的连接上留下已释放的设备和挂了两次的监听器，之后崩溃或卡死（现在列设备用自己的连接，`GstDevices`，测试在修之前必现）；PipeWire 1.0 及以前，刚建好就销毁的连接会永远等自己的线程（现在让库取消那个线程，`PipeWire.NewContext`）。另外，门户还没回复时取消请求，原来没人去关它，选择窗口会留在屏幕上，现在一回复就关。
+   - 顺带修了 Linux 上 PipeWire 的四类错误，前三类来自 GStreamer 的 PipeWire 插件（1.0.5 上查出，较新的版本只修了一部分），以前就有：屏幕录制或摄像头的来源突然消失时，插件借出的内存被收走，还在读的转换把应用带崩（现在每一帧在插件里先复制，`Gst.CopyWhatItGives`）；播放或摄像头开着时列设备，插件的设备列表器在共用的连接上留下已释放的设备和挂了两次的监听器，之后崩溃或卡死（现在列设备用自己的连接，`GstDevices`，测试在修之前必现）；在选定的输出设备上播放时，插件的 `pipewiresink` 和 PipeWire 的线程按相反的顺序取两把锁（1.0），或拿着停止要用的锁等第一块声音（1.2 起，按源码看），UI 线程跟着永远卡住（现在一律经 PulseAudio 的接口 `pulsesink` 播放，名字相同；没有 Pulse 服务时打开就说明，测试在修之前必现）；PipeWire 1.0 及以前，刚建好就销毁的连接会永远等自己的线程（现在让库取消那个线程，`PipeWire.NewContext`）。另外，门户还没回复时取消请求，原来没人去关它，选择窗口会留在屏幕上，现在一回复就关。
    - 还要手动查：媒体键和系统的播放控件，听到朗读，真的手柄和震动，选择、切换、拔掉耳机（Windows 上播放中途切换从没查过），授权后的摄像头加麦克风录像和录屏。
 5. **图片格式**：GIF、APNG、WebP（含动图）、BMP、ICO、SVG；编码 JPEG；裁剪和放大。照旧自己用 C# 写，不依赖第三方库。
    已做：`ImageDecoder` 按开头的字节认 PNG、APNG、JPEG、GIF、WebP（有损、无损、动图）、BMP、ICO 和 SVG，都有尺寸、内存和工作量的上限；动图是 `AnimatedBitmap`（后台先解出下一帧，看不见或用户要减少动态效果时停着），`Image` 直接放。`JpegEncoder` 的输出与 cjpeg 逐字节相同，`BitmapScaler.Resize`、`Bitmap.Crop`、`Path.Dash`。Books 的封面和插图、三个平台的剪贴板都用上了。
@@ -1564,6 +1564,8 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 串口不做：.NET 有 `System.IO.Ports`，三个系统都能用。
 
 没查清的偶发：`Cis.Rendering.OpenGL.Tests` 的 `A_window_opened_after_another_closed_takes_its_context_on_a_thread_of_its_own` 在 Linux CI 上有一次读回窗口的一帧是黑的（运行 51662829232）。虚拟机里单独跑 160 次、整个程序集在满载下跑 30 遍都没再出现。测试失败时改为说出是第几个窗口、第几帧、多少字节不同，下次出现时据此查。
+
+另一处：`Cis.Text.Tests` 的 `Drawn_with_a_recycler_lines_broken_differently_draw_with_recycled_runs_and_allocate_nothing` 在 macOS CI 上有一次多分配了 40 字节（运行 51670882627）。这部分代码这次没有改过；本机满载下跑 70 遍、换 6 种 JIT 设置都没再出现，之后的 CI 也通过。
 
 不做的，和原因：
 - 只对网页有意义的（session、cookies、扩展、preload、webRequest、net-log）、Touch Bar（新机器上已经没有）、Chrome 的端上模型。
