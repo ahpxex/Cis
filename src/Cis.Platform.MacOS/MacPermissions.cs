@@ -5,8 +5,9 @@ namespace Cis.Platform.MacOS;
 
 /// <summary>
 /// The privacy permissions (<see cref="IPermissions"/>), as macOS's TCC keeps them: the camera and microphone through
-/// <c>AVCaptureDevice</c>, the location through <c>CLLocationManager</c> (<see cref="MacLocation"/>), screen recording through CoreGraphics' preflight and request, accessibility through
-/// HIServices' trust check. The settings are the Privacy &amp; Security panes of System Settings.
+/// <c>AVCaptureDevice</c>, the location through <c>CLLocationManager</c> (<see cref="MacLocation"/>), screen recording
+/// through CoreGraphics' preflight and request, accessibility through HIServices' trust check. The settings are the
+/// Privacy &amp; Security panes of System Settings.
 /// </summary>
 /// <remarks>
 /// <para>

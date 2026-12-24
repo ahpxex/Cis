@@ -5,12 +5,13 @@ namespace Cis.Platform.Windows;
 /// <summary>
 /// The privacy permissions (<see cref="IPermissions"/>), as Windows keeps them for desktop apps: the camera and
 /// microphone switches of Settings' Privacy &amp; security, read from the capability access manager's consent store; the
-/// location's, which the manager itself says (<see cref="WinLocation"/>); screen recording and accessibility, which Windows lets every desktop app use.
+/// location's, which the manager itself says (<see cref="WinLocation"/>); screen recording and accessibility, which
+/// Windows lets every desktop app use.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Windows asks a desktop app's user nothing but where the device is (see below): a desktop app (one not in a package) may use the camera unless one of three
-/// switches is off, the device's (Camera access, which an administrator turns off for every user), the user's (Let apps
+/// Windows asks a desktop app's user nothing but where the device is (see below): a desktop app (one not in a package)
+/// may use the camera unless one of three switches is off, the device's (Camera access, which an administrator turns off for every user), the user's (Let apps
 /// access your camera) and the one for desktop apps (Let desktop apps access your camera). Each is a <c>Value</c> of
 /// <c>Allow</c> or <c>Deny</c> under <c>CapabilityAccessManager\ConsentStore\webcam</c> (the device's in the machine's
 /// hive, the others in the user's, the desktop apps' in its <c>NonPackaged</c> key); one missing allows, as Settings shows
@@ -68,8 +69,9 @@ internal sealed class WinPermissions(WinPlatform platform) : IPermissions
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Settings' Privacy &amp; security page for the camera, the microphone or the location (<c>ms-settings:privacy-webcam</c>,
-    /// <c>ms-settings:privacy-microphone</c>, <c>ms-settings:privacy-location</c>); nothing for screen recording and accessibility, which have none.
+    /// Settings' Privacy &amp; security page for the camera, the microphone or the location
+    /// (<c>ms-settings:privacy-webcam</c>, <c>ms-settings:privacy-microphone</c>, <c>ms-settings:privacy-location</c>);
+    /// nothing for screen recording and accessibility, which have none.
     /// </remarks>
     public void OpenSettings(PermissionKind permission)
     {

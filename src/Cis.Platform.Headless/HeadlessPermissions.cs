@@ -3,10 +3,10 @@ namespace Cis.Platform.Headless;
 /// <summary>
 /// The permissions the user grants the app (<see cref="IPlatform.Permissions"/>), kept in memory: the test plays the
 /// user answering the system's prompt (<see cref="Answer"/>) and changing them in the system's settings
-/// (<see cref="SetStatus"/>). As on macOS, the camera, the microphone and the location are asked for in a prompt the request waits on,
-/// and only when the app declares why it uses them (<see cref="HeadlessOptions.UsageDescriptions"/>); screen recording
-/// and accessibility read <see cref="PermissionStatus.NotDetermined"/> until granted, and a request shows a prompt that
-/// leads to the settings and answers at once.
+/// (<see cref="SetStatus"/>). As on macOS, the camera, the microphone and the location are asked for in a prompt the
+/// request waits on, and only when the app declares why it uses them (<see cref="HeadlessOptions.UsageDescriptions"/>);
+/// screen recording and accessibility read <see cref="PermissionStatus.NotDetermined"/> until granted, and a request
+/// shows a prompt that leads to the settings and answers at once.
 /// </summary>
 public sealed class HeadlessPermissions : IPermissions
 {
