@@ -13,7 +13,8 @@ namespace Cis.UI;
 /// <see cref="Menu.Items"/>, each entry's properties in signals), so every window's bar follows the app's changes.
 /// </summary>
 /// <param name="style">How the windows draw it.</param>
-internal sealed class MenuBarModel(WindowMenuStyle style) : INativeMenuBar
+/// <param name="about">Opens the window telling of the app: what <see cref="About"/> does.</param>
+internal sealed class MenuBarModel(WindowMenuStyle style, Action about) : INativeMenuBar
 {
     /// <summary>How the windows draw it: a row of titles, or one button.</summary>
     public WindowMenuStyle Style { get; } = style;
@@ -22,11 +23,17 @@ internal sealed class MenuBarModel(WindowMenuStyle style) : INativeMenuBar
 
     public Menu ApplicationItems { get; } = new();
 
+    /// <summary>The command telling of the app, after <see cref="ApplicationItems"/>: hidden unless the app says what (<see cref="Application.About"/>).</summary>
+    public Item About { get; } = new(NativeMenuItemKind.Command, about) { IsVisible = false };
+
+    /// <summary>Whether there is a command of the app as a whole to show: one of <see cref="ApplicationItems"/>, or <see cref="About"/>; tracked.</summary>
+    public bool HasApplicationItems => WindowMenus.HasShown(ApplicationItems) || About.IsVisible;
+
     /// <summary>
     /// Whether a window has something to draw it for, tracked; without it, windows draw none. For a row of titles, one of
     /// them: a menu, the Edit menu or a command, shown (so none where the app's commands are all in the application
-    /// menu). For one button, a command of the app's: a menu or a command, shown, or one in the application menu; not the
-    /// Edit menu, whose commands the button's menu leaves out (<see cref="WindowMenus.BuildMain"/>).
+    /// menu). For one button, a command of the app's: a menu or a command, shown, or one in the application menu, or
+    /// About; not the Edit menu, whose commands the button's menu leaves out (<see cref="WindowMenus.BuildMain"/>).
     /// </summary>
     public bool HasMenus => Style == WindowMenuStyle.Button ? HasCommands : HasTitles;
 
@@ -38,7 +45,7 @@ internal sealed class MenuBarModel(WindowMenuStyle style) : INativeMenuBar
             {
                 if (WindowMenus.IsInMainMenu(item) && item.IsVisible) return true;
             }
-            return WindowMenus.HasShown(ApplicationItems);
+            return HasApplicationItems;
         }
     }
 

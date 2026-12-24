@@ -259,7 +259,8 @@ public partial class Application : IApplication
         _builtMenuBar = null;
         _menuBarModel = null;
         if (_platform is null || _menuBar is not { } block) return;
-        var bar = _platform.MenuBar ?? (_menuBarModel = new MenuBarModel(_platform.MenusInWindows));
+        var bar = _platform.MenuBar ?? (_menuBarModel = new MenuBarModel(_platform.MenusInWindows, () => ShowAbout()));
+        ApplyAbout();
         _builtMenuBar = ShellMenus.Build(block);
         try
         {
@@ -329,6 +330,7 @@ public partial class Application : IApplication
         _fonts = new FontLibrary(new SystemFontSource(platform.Fonts));
         if (_icon is not null && !platform.HasInstalledIcon) platform.SetApplicationIcon(_icon);
         HotReload.Register(this);
+        ApplyAbout();
         BuildMenuBar();
         Tile.Attach(platform);
         foreach (var item in _statusItems.ToArray()) item.Attach();

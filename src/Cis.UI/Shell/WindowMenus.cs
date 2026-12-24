@@ -12,7 +12,8 @@ namespace Cis.UI;
 /// <remarks>
 /// <para>
 /// The app's commands in the application menu (<c>ApplicationMenu(...)</c>, on macOS the menu named after the app) go at
-/// the end of the app's first menu, after a line, as Windows apps keep such commands in their first menu. There is no
+/// the end of the app's first menu, after a line, as Windows apps keep such commands in their first menu, and About
+/// after them, where the app says what of itself (<see cref="Application.About"/>). There is no
 /// Exit: Windows closes a window from its title bar and with Alt+F4, and an app ends as its last window closes.
 /// </para>
 /// <para>
@@ -34,10 +35,10 @@ internal static class WindowMenus
                 {
                     var menu = new Menu();
                     Add(menu, title.Submenu!, window);
-                    if (IsFirstMenu(model, title) && HasShown(model.ApplicationItems))
+                    if (IsFirstMenu(model, title) && model.HasApplicationItems)
                     {
                         menu.Add(new MenuSeparator());
-                        Add(menu, model.ApplicationItems, window);
+                        AddApplicationItems(menu, model, window);
                     }
                     return menu;
                 }
@@ -68,12 +69,19 @@ internal static class WindowMenus
         }
         if (shown is [{ Submenu: { } only, IsEnabled: true }]) Add(menu, only, window);
         else foreach (var item in shown) Add(menu, item, window);
-        if (HasShown(model.ApplicationItems))
+        if (model.HasApplicationItems)
         {
             if (shown.Count > 0) menu.Add(new MenuSeparator());
-            Add(menu, model.ApplicationItems, window);
+            AddApplicationItems(menu, model, window);
         }
         return menu;
+    }
+
+    /// <summary>The app's commands in the application menu, and About last, as the desktops' apps have it.</summary>
+    private static void AddApplicationItems(Menu menu, MenuBarModel model, Window window)
+    {
+        Add(menu, model.ApplicationItems, window);
+        Add(menu, model.About, window);
     }
 
     /// <summary>Whether <paramref name="item"/>, one of the bar's menus, is in the one menu for all of them (<see cref="BuildMain"/>): a menu of the app's, or a command.</summary>

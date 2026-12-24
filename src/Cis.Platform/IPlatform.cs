@@ -525,6 +525,15 @@ public interface IPlatform
 
     /// <summary>The system's font panel; null where there is none (Windows, Linux, a phone), where Cis.UI draws the app's own.</summary>
     IFontPanel? FontPanel { get; }
+
+    /// <summary>
+    /// The system's window telling of the app; null where there is none (Windows, Linux, a phone), where Cis.UI draws the
+    /// app's own.
+    /// </summary>
+    IAboutPanel? AboutPanel { get; }
+
+    /// <summary>The app as the system knows it: its name, and its version and identifier where it has them.</summary>
+    AppIdentity Identity { get; }
 }
 
 /// <summary>

@@ -59,6 +59,9 @@ public sealed record HeadlessOptions
     /// <summary>Whether views show what the system knows of a word (<see cref="IPlatformView.TryLookUp"/>).</summary>
     public bool SupportsLookUp { get; init; } = true;
 
+    /// <summary>The app as the system knows it (<see cref="IPlatform.Identity"/>): an app named "App" without a version unless set.</summary>
+    public AppIdentity Identity { get; init; } = new("App", null, null);
+
     /// <summary>Whether views can be see-through (<see cref="ViewOptions.Transparent"/>, <see cref="IPlatformView.IsTransparent"/>).</summary>
     public bool SupportsTransparency { get; init; } = true;
 
@@ -166,7 +169,10 @@ public sealed record HeadlessOptions
     /// </summary>
     public bool SupportsPrinting { get; init; } = true;
 
-    /// <summary>Whether the platform has the system's color and font panels (<see cref="IPlatform.ColorPanel"/>, <see cref="IPlatform.FontPanel"/>).</summary>
+    /// <summary>
+    /// Whether the platform has the system's color, font and about panels (<see cref="IPlatform.ColorPanel"/>,
+    /// <see cref="IPlatform.FontPanel"/>, <see cref="IPlatform.AboutPanel"/>).
+    /// </summary>
     public bool HasSystemPanels { get; init; } = true;
 
     /// <summary>

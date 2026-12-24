@@ -315,6 +315,7 @@ internal static unsafe class CocoaClasses
             .AddMethod("applicationDidFinishLaunching:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DidFinishLaunching, VoidObject)
             .AddMethod("applicationShouldTerminate:", (nint)(delegate* unmanaged<nint, nint, nint, nint>)&ShouldTerminate, "Q@:@")
             .AddMethod("cisQuit:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&Quit, VoidObject)
+            .AddMethod("cisAbout:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&About, VoidObject)
             // The app's menu commands and status items are targeted at the delegate.
             .AddMethod("cisMenuItemChosen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&MenuItemChosen, VoidObject)
             .AddMethod("validateMenuItem:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&ValidateAppMenuItem, BoolObject)
@@ -1259,6 +1260,19 @@ internal static unsafe class CocoaClasses
         try
         {
             _ = PlatformPeer(self)?.Quit();
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void About(nint self, nint cmd, nint sender)
+    {
+        try
+        {
+            PlatformPeer(self)?.AboutPanel?.Show();
         }
         catch (Exception ex)
         {

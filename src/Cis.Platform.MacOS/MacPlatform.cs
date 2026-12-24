@@ -930,7 +930,8 @@ public sealed partial class MacPlatform : IPlatform
         var mainMenu = NewMenu("");
 
         var appMenu = NewMenu(name);
-        AddItem(appMenu, $"About {name}", "orderFrontStandardAboutPanel:", "");
+        var about = AddItem(appMenu, $"About {name}", "cisAbout:", "");
+        Msg.SendVoid(about, Sel.Get("setTarget:"), _delegate);
         AddSeparator(appMenu);
         // The app's commands go here (after About and its separator), followed by a separator of their own.
         const int ApplicationOffset = 2;
