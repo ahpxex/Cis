@@ -1,0 +1,181 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Cis.Interop.Linux;
+using Cis.Interop.Linux.Tests;
+using Cis.Platform.WindowTests;
+
+namespace Cis.Platform.Linux.Tests;
+
+/// <summary>
+/// Sound the app makes and hears and videos it writes, through GStreamer (<see cref="LinuxAudioOutput"/>,
+/// <see cref="LinuxAudioInput"/>, <see cref="LinuxVideoWriter"/>): all that is played is silence, and what is heard is a
+/// test tone, never the microphone. Devices are those of a PipeWire of the test's own.
+/// </summary>
+public sealed partial class SoundTests
+{
+    private static readonly string[] s_daemonVariables = ["PIPEWIRE_RUNTIME_DIR", "PIPEWIRE_REMOTE"];
+
+    [Fact]
+    public async Task A_video_is_written_and_plays_back_as_it_was()
+    {
+        RequireGStreamer("mp4mux", "h264parse", "appsrc");
+        if (!Array.Exists(LinuxVideoWriter.Encoders, encoder => Gst.HasElement(encoder.Element))) Missing("GStreamer has no H.264 encoder");
+        using var ui = new UiThread();
+        var media = CreateMedia(ui);
+        var path = Path.Combine(Path.GetTempPath(), $"cis-video-{Environment.ProcessId}.mp4");
+        try
+        {
+            await ui.Run(() => Checks().WriteAndPlay(media, path)).WaitAsync(Waits.Timeout * 3, TestContext.Current.CancellationToken);
+            ui.ThrowIfFailed();
+        }
+        finally
+        {
+            File.Delete(path);
+            await ui.Run(media.Dispose);
+        }
+    }
+
+    [Fact]
+    public async Task A_stream_asks_for_its_sound_while_it_plays()
+    {
+        RequireGStreamer("appsrc", "autoaudiosink");
+        using var ui = new UiThread();
+        var media = CreateMedia(ui);
+        await ui.Run(() => Checks().PlaySilence(media, mayLackOutputs: true)).WaitAsync(Waits.Timeout * 3, TestContext.Current.CancellationToken);
+        await ui.Run(media.Dispose);
+        ui.ThrowIfFailed();
+    }
+
+    [Fact]
+    public async Task A_microphones_samples_come_as_they_are_heard()
+    {
+        RequireGStreamer("audiotestsrc", "appsink");
+        using var ui = new UiThread();
+        var media = CreateMedia(ui);
+        var format = new AudioFormat(16000, 1);
+        var gate = new Lock();
+        var loudest = 0f;
+        var expected = 0L;
+        var gaps = 0;
+        await ui.Run(() =>
+        {
+            media.ReadPermission = static _ => PermissionStatus.Denied;
+            Assert.Throws<UnauthorizedAccessException>(() => media.OpenMicrophone(format, static (_, _) => { }));
+            media.ReadPermission = static _ => PermissionStatus.Granted;
+            media.MicrophoneSource = "audiotestsrc is-live=true volume=0.5 freq=440";
+        });
+        var input = await ui.Run(() => media.OpenMicrophone(format, (samples, time) =>
+        {
+            lock (gate)
+            {
+                if (time != format.TimeOf(expected)) gaps++;
+                expected += samples.Length;
+                foreach (var sample in samples) loudest = Math.Max(loudest, Math.Abs(sample));
+            }
+        }));
+        await BusChecks.Until(() =>
+        {
+            lock (gate) return expected > format.SampleRate / 4;
+        }, "a quarter of a second");
+        Assert.True(await ui.Run(() => input.IsListening));
+        await ui.Run(input.Dispose);
+        long heard;
+        lock (gate) heard = expected;
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        lock (gate)
+        {
+            Assert.Equal(heard, expected);
+            Assert.Equal(0, gaps);
+            Assert.InRange(loudest, 0.45f, 0.55f);
+        }
+        await ui.Run(media.Dispose);
+        ui.ThrowIfFailed();
+    }
+
+    [Fact]
+    public async Task Devices_are_listed_followed_and_played_on()
+    {
+        if (PrivatePipeWire.Missing() is { } missing)
+        {
+            if (Environment.GetEnvironmentVariable("CIS_REQUIRE_SCREENCAST") == "1") Assert.Fail($"{missing}, and CIS_REQUIRE_SCREENCAST is set.");
+            Assert.Skip($"{missing}: there are no devices of the test's own.");
+        }
+        using var bus = new PrivateBus();
+        bus.Require();
+        var folder = Directory.CreateTempSubdirectory("cis-sound-").FullName;
+        using var pipeWire = new PrivatePipeWire(folder, bus);
+        await pipeWire.StartAsync();
+        // GStreamer's provider looks for the daemon in the process's own variables, which .NET's don't reach.
+        var kept = s_daemonVariables.Select(name => (Name: name, Value: Environment.GetEnvironmentVariable(name))).ToArray();
+        foreach (var (name, _) in kept) _ = setenv(name, pipeWire.Variables()[name], 1);
+        try
+        {
+            using var ui = new UiThread();
+            var media = CreateMedia(ui);
+            var changes = 0;
+            await ui.Run(() => media.AudioOutputsChanged += () => changes++);
+            pipeWire.StartSink("cis-null");
+            await pipeWire.FindNodeAsync("cis-null");
+            await BusChecks.Until(() => ui.Run(() => changes > 0 && media.AudioOutputs.Any(output => output.Id == "cis-null")), "the device");
+            var device = (await ui.Run(() => media.AudioOutputs)).Single(output => output.Id == "cis-null");
+            Assert.Equal("Cis Null", device.Name);
+            var asked = 0;
+            var output = await ui.Run(() => media.OpenAudioOutput(new AudioFormat(48000, 2), _ => Interlocked.Increment(ref asked), device));
+            await ui.Run(output.Start);
+            await BusChecks.Until(() => ui.Run(() => output.Filled > TimeSpan.FromMilliseconds(300)), "sound on it");
+            Assert.Null(await ui.Run(() => output.Error));
+            await ui.Run(output.Dispose);
+            // Listing, of cameras and microphones too, leaves the watching as it is.
+            _ = await ui.Run(() => media.Cameras);
+            _ = LinuxMicrophones.Any();
+            var before = await ui.Run(() => changes);
+            pipeWire.StopSource("cis-null");
+            await BusChecks.Until(() => ui.Run(() => changes > before && media.AudioOutputs.All(output => output.Id != "cis-null")), "it to be gone");
+            await ui.Run(() => Assert.Throws<InvalidOperationException>(() => media.OpenAudioOutput(AudioFormat.Default, static _ => { }, device)));
+            await ui.Run(media.Dispose);
+            ui.ThrowIfFailed();
+        }
+        finally
+        {
+            foreach (var (name, value) in kept) _ = value is null ? unsetenv(name) : setenv(name, value, 1);
+            pipeWire.Stop();
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private static SoundAndVideoChecks Checks() => new(static (held, what) => Assert.True(held, what), static async condition =>
+    {
+        var waited = Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (waited.Elapsed > Waits.Timeout) return false;
+            await Task.Delay(5);
+        }
+        return true;
+    });
+
+    private static LinuxMedia CreateMedia(UiThread ui) =>
+        LinuxMedia.TryCreate(() => ui.Dispatcher, static _ => PermissionStatus.Granted, static () => false,
+            new PortalCameras(static () => throw new InvalidOperationException("Nothing here asks the portal.")), out var why) ?? throw new InvalidOperationException(why);
+
+    private static void RequireGStreamer(params string[] elements)
+    {
+        if (!GStreamer.TryInitialize(out var why)) Missing(why!);
+        foreach (var element in elements)
+        {
+            if (!Gst.HasElement(element)) Missing($"GStreamer's {element} isn't installed");
+        }
+    }
+
+    private static void Missing(string what)
+    {
+        if (Environment.GetEnvironmentVariable("CIS_REQUIRE_GSTREAMER") == "1") Assert.Fail($"{what}, and CIS_REQUIRE_GSTREAMER is set.");
+        Assert.Skip($"{what}.");
+    }
+
+    [LibraryImport("libc", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int setenv(string name, string value, int overwrite);
+
+    [LibraryImport("libc", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int unsetenv(string name);
+}

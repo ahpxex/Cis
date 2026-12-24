@@ -4,7 +4,7 @@ namespace Cis.Interop.Linux;
 
 /// <summary>
 /// GStreamer's app library (<c>libgstapp-1.0.so.0</c>, in gst-plugins-base): <c>appsink</c>, the element through which
-/// an application takes the samples a pipeline makes. A sample is the caller's (<see cref="GStreamer.gst_mini_object_unref"/>).
+/// an application takes the samples a pipeline makes, and <c>appsrc</c>, through which it gives a pipeline its own. A sample is the caller's (<see cref="GStreamer.gst_mini_object_unref"/>).
 /// </summary>
 internal static unsafe partial class GStreamerApp
 {
@@ -31,6 +31,21 @@ internal static unsafe partial class GStreamerApp
     /// </summary>
     [LibraryImport(Library)]
     public static partial void gst_app_sink_set_callbacks(nint sink, AppSinkCallbacks* callbacks, nint userData, delegate* unmanaged<nint, void> destroy);
+
+    /// <summary>
+    /// Gives an <c>appsrc</c> its next buffer (taking it): <see cref="GStreamer.FlowOk"/>, or why it is no longer taken
+    /// (<see cref="GStreamer.FlowFlushing"/> once the pipeline stops). One that blocks waits while its queue is full.
+    /// </summary>
+    [LibraryImport(Library)]
+    public static partial int gst_app_src_push_buffer(nint source, nint buffer);
+
+    /// <summary>Ends an <c>appsrc</c>'s stream, after what it was given.</summary>
+    [LibraryImport(Library)]
+    public static partial int gst_app_src_end_of_stream(nint source);
+
+    /// <summary>How many bytes an <c>appsrc</c> holds that the pipeline hasn't taken.</summary>
+    [LibraryImport(Library)]
+    public static partial ulong gst_app_src_get_current_level_bytes(nint source);
 
     /// <summary>
     /// <c>GstAppSinkCallbacks</c>: <c>eos</c>, <c>new_preroll</c>, <c>new_sample</c>, then what later versions added

@@ -434,6 +434,7 @@ public partial class Application : IApplication
             ReleaseSleepPreventions();
             ReleaseGlobalShortcuts();
             ScreenCapture.StopAll();
+            EndMedia();
             Hid.Stop();
         }
     }

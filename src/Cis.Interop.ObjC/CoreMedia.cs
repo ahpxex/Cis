@@ -119,4 +119,29 @@ internal static unsafe partial class CoreMedia
 
     [LibraryImport(Frameworks.CoreMedia)]
     public static partial CMTime CMSampleBufferGetPresentationTimeStamp(nint sampleBuffer);
+
+    /// <summary>A new pixel buffer (+1) from a pool; 0 (kCVReturnSuccess) on success.</summary>
+    [LibraryImport(Frameworks.CoreVideo)]
+    public static partial int CVPixelBufferPoolCreatePixelBuffer(nint allocator, nint pool, nint* buffer);
+
+    /// <summary>A new description (+1) of sound's format, without a channel layout, cookie or extensions.</summary>
+    [LibraryImport(Frameworks.CoreMedia)]
+    public static partial int CMAudioFormatDescriptionCreate(nint allocator, AudioStreamBasicDescription* format, nuint layoutSize, nint layout,
+        nuint cookieSize, nint cookie, nint extensions, nint* description);
+
+    /// <summary>A new block buffer (+1); without a memory block it makes its own of <paramref name="blockLength"/> bytes, at once with <see cref="BlockBufferAssureMemoryNow"/>.</summary>
+    [LibraryImport(Frameworks.CoreMedia)]
+    public static partial int CMBlockBufferCreateWithMemoryBlock(nint structureAllocator, nint memoryBlock, nuint blockLength, nint blockAllocator,
+        nint customBlockSource, nuint offsetToData, nuint dataLength, uint flags, nint* buffer);
+
+    /// <summary>kCMBlockBufferAssureMemoryNowFlag.</summary>
+    public const uint BlockBufferAssureMemoryNow = 1;
+
+    [LibraryImport(Frameworks.CoreMedia)]
+    public static partial int CMBlockBufferReplaceDataBytes(void* source, nint destination, nuint offset, nuint length);
+
+    /// <summary>A new sample buffer (+1) of <paramref name="samples"/> frames of sound with a constant frame size.</summary>
+    [LibraryImport(Frameworks.CoreMedia)]
+    public static partial int CMAudioSampleBufferCreateReadyWithPacketDescriptions(nint allocator, nint data, nint format, nint samples, CMTime time,
+        nint packetDescriptions, nint* sampleBuffer);
 }

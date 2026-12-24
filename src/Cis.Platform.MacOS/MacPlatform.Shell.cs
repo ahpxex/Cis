@@ -17,6 +17,9 @@ public sealed unsafe partial class MacPlatform
     private bool _updatesRead;
     private MacScreenCapture? _screenCapture;
     private MacMedia? _media;
+    private MacNowPlaying? _nowPlaying;
+    private MacSpeech? _speech;
+    private MacGamepads? _gamepads;
     private MacWebViews? _webViews;
     private MacBrowserSignIn? _browserSignIn;
     private MacHid? _hid;
@@ -230,6 +233,33 @@ public sealed unsafe partial class MacPlatform
     public IMedia Media => _media ??= new MacMedia(this);
 
     IMedia? IPlatform.Media => Media;
+
+    /// <inheritdoc cref="IPlatform.NowPlaying"/>
+    /// <remarks>MediaPlayer's info and command centers (<see cref="MacNowPlaying"/>).</remarks>
+    public INowPlaying NowPlaying => _nowPlaying ??= new MacNowPlaying(this);
+
+    INowPlaying? IPlatform.NowPlaying => NowPlaying;
+
+    /// <inheritdoc cref="IPlatform.Speech"/>
+    /// <remarks><c>AVSpeechSynthesizer</c> (<see cref="MacSpeech"/>).</remarks>
+    public ISpeech Speech => _speech ??= new MacSpeech(this);
+
+    ISpeech? IPlatform.Speech => Speech;
+
+    /// <inheritdoc cref="IPlatform.Gamepads"/>
+    /// <remarks>GameController (<see cref="MacGamepads"/>).</remarks>
+    public IGamepads Gamepads => _gamepads ??= new MacGamepads(this);
+
+    IGamepads? IPlatform.Gamepads => Gamepads;
+
+    // What the system shows of the app's media, and what it tells of devices, ends with the run.
+    private void TakeDownMedia()
+    {
+        _nowPlaying?.TakeDown();
+        _media?.TakeDown();
+        _gamepads?.TakeDown();
+        _gamepads = null;
+    }
 
     /// <inheritdoc cref="IPlatform.Hid"/>
     /// <remarks>IOKit (<see cref="MacHid"/>).</remarks>

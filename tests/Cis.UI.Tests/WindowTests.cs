@@ -1,14 +1,38 @@
 using System.Runtime.CompilerServices;
 using Cis.Graphics;
 using Cis.Platform;
+using Cis.Platform.Headless;
 using Cis.Reactive;
 using Cis.Testing;
+using Cis.UI.Testing;
+using static Cis.UI.Markup;
 
 namespace Cis.UI.Tests;
 
 /// <summary>A window's life: shown and hidden, asked to close, closed; and the frames it asks for.</summary>
 public class WindowTests
 {
+    /// <summary>What reads the window's app isn't built again as the window closes: what it would be built into is gone.</summary>
+    [Fact]
+    public void Content_that_reads_the_app_isnt_built_again_as_the_window_closes()
+    {
+        var built = new List<bool>();
+        var app = new Application(() => Window("Closing", content: () => StackPanel(content: () =>
+        {
+            var window = UseWindow();
+            Switch(() => window.Application is not null, has =>
+            {
+                built.Add(has);
+                Label(has ? "In an app" : "Not yet");
+            });
+        })));
+        using var ui = AppSession.Launch(app, new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions()) });
+        Assert.True(built[^1]);
+        var before = built.Count;
+        app.Windows[0].Close();
+        Assert.Equal(before, built.Count);
+    }
+
     [Fact]
     public void Hiding_and_showing_the_view_is_told_once_each_and_frames_wait_until_it_shows()
     {

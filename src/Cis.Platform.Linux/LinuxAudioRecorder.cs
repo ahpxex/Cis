@@ -407,36 +407,23 @@ internal static unsafe class LinuxMicrophones
     /// <summary>Whether the system has a microphone. Asks nothing; any thread.</summary>
     public static bool Any()
     {
-        var monitor = GStreamer.gst_device_monitor_new();
-        GLib.List* devices = null;
+        var any = false;
+        GstDevices.Visit("Audio/Source", device => any = !IsMonitor(device));
+        return any;
+    }
+
+    // PulseAudio's provider lists each output's monitor as a source too.
+    private static bool IsMonitor(nint device)
+    {
+        var properties = GStreamer.gst_device_get_properties(device);
+        if (properties == 0) return false;
         try
         {
-            fixed (byte* classes = "Audio/Source"u8)
-            {
-                _ = GStreamer.gst_device_monitor_add_filter(monitor, classes, 0);
-            }
-            devices = GStreamer.gst_device_monitor_get_devices(monitor);
-            for (var node = devices; node is not null; node = node->Next)
-            {
-                var properties = GStreamer.gst_device_get_properties(node->Data);
-                if (properties == 0) return true;
-                try
-                {
-                    // PulseAudio's provider lists each output's monitor as a source too.
-                    if (Gst.String(properties, "device.class"u8) != "monitor") return true;
-                }
-                finally
-                {
-                    GStreamer.gst_structure_free(properties);
-                }
-            }
-            return false;
+            return Gst.String(properties, "device.class"u8) == "monitor";
         }
         finally
         {
-            for (var node = devices; node is not null; node = node->Next) GStreamer.gst_object_unref(node->Data);
-            if (devices is not null) GLib.g_list_free(devices);
-            GStreamer.gst_object_unref(monitor);
+            GStreamer.gst_structure_free(properties);
         }
     }
 }

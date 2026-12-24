@@ -27,6 +27,13 @@ public class WindowTests
     [Fact]
     public Task A_real_window_draws_takes_input_resizes_and_closes() => Run();
 
+    /// <summary>
+    /// What needs no window, silently: a video written and played back, a stream of sound, speech at volume zero and into
+    /// samples, what the system shows as playing.
+    /// </summary>
+    [Fact]
+    public Task Sound_speech_and_videos_go_through_the_systems_services_unheard() => Run("--sound");
+
     /// <summary>The WebView2 Runtime's pages in a real window; skipped where it isn't installed, or another app keeps Windows' keyboard.</summary>
     [Fact]
     public Task Web_pages_load_talk_with_the_app_and_give_the_keyboard_back() => Run("--web");

@@ -131,6 +131,8 @@ public sealed partial class LinuxPlatform
     {
         if (_portalSettings is { } settings) settings.Changed -= OnShellSettingChanged;
         StopStatusItems();
+        _nowPlaying?.Dispose();
+        _nowPlaying = null;
         _appTile?.Dispose();
         _globalShortcuts?.Dispose();
         _globalShortcuts = null;

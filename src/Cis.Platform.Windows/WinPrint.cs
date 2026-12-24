@@ -599,25 +599,12 @@ internal sealed unsafe partial class WinPrint
     private static IPdfDocument* LoadDocument(ReadOnlySpan<byte> bytes, out string? failure)
     {
         failure = null;
-        var memory = Kernel32.GlobalAlloc(Kernel32.GMEM_MOVEABLE, (nuint)bytes.Length);
-        if (memory == 0) throw new WindowsException("GlobalAlloc failed for the document.");
-        var held = Kernel32.GlobalLock(memory);
-        bytes.CopyTo(new Span<byte>(held, bytes.Length));
-        _ = Kernel32.GlobalUnlock(memory);
-        IStream* stream = null;
         IUnknown* random = null;
         IPdfDocumentStatics* statics = null;
         IAsyncOperationOfPdfDocument* operation = null;
         try
         {
-            var hr = Ole32.CreateStreamOnHGlobal(memory, 1, &stream);
-            if (hr < 0)
-            {
-                _ = Kernel32.GlobalFree(memory);
-                throw Com.Failure(hr, "CreateStreamOnHGlobal");
-            }
-            var iid = Shcore.IRandomAccessStreamIID;
-            Com.ThrowIfFailed(Shcore.CreateRandomAccessStreamOverStream(stream, Shcore.BSOS_DEFAULT, &iid, (void**)&random), "CreateRandomAccessStreamOverStream");
+            random = Shcore.RandomAccessStreamOf(bytes);
             statics = Toasts.Factory<IPdfDocumentStatics>(Pdf.DocumentClass, IPdfDocumentStatics.IID);
             Com.ThrowIfFailed(statics->LoadFromStreamAsync(random, &operation), "PdfDocument.LoadFromStreamAsync");
             using var ended = new ManualResetEventSlim();
@@ -633,7 +620,7 @@ internal sealed unsafe partial class WinPrint
             }
             ended.Wait();
             IPdfDocument* document = null;
-            hr = operation->GetResults(&document);
+            var hr = operation->GetResults(&document);
             if (hr < 0 || handler.Status != Sharing.AsyncStatusCompleted || document is null)
             {
                 Com.Release(ref document);
@@ -647,7 +634,6 @@ internal sealed unsafe partial class WinPrint
             Com.Release(ref operation);
             Com.Release(ref statics);
             Com.Release(ref random);
-            Com.Release(ref stream);
         }
     }
 

@@ -82,29 +82,8 @@ internal static unsafe class LinuxCameras
         [.. cameras.Where(camera => !camera.IsExternal), .. cameras.Where(camera => camera.IsExternal)];
 
     // Calls visit with each video source the device monitor lists, and what it is, until visit says it is done.
-    private static void Enumerate(Func<nint, CameraDevice, bool> visit)
-    {
-        var monitor = GStreamer.gst_device_monitor_new();
-        GLib.List* devices = null;
-        try
-        {
-            fixed (byte* classes = "Video/Source"u8)
-            {
-                _ = GStreamer.gst_device_monitor_add_filter(monitor, classes, 0);
-            }
-            devices = GStreamer.gst_device_monitor_get_devices(monitor);
-            for (var node = devices; node is not null; node = node->Next)
-            {
-                if (Describe(node->Data) is { } camera && visit(node->Data, camera)) break;
-            }
-        }
-        finally
-        {
-            for (var node = devices; node is not null; node = node->Next) GStreamer.gst_object_unref(node->Data);
-            if (devices is not null) GLib.g_list_free(devices);
-            GStreamer.gst_object_unref(monitor);
-        }
-    }
+    private static void Enumerate(Func<nint, CameraDevice, bool> visit) =>
+        GstDevices.Visit("Video/Source", device => Describe(device) is { } camera && visit(device, camera));
 
     // What a device of the monitor's is, or null for one without a name to go by.
     private static CameraDevice? Describe(nint device)
