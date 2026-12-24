@@ -19,7 +19,13 @@ public class WindowTests
     private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(90);
 
     [Fact]
-    public async Task A_real_window_receives_input_resizes_live_and_closes_from_a_handler()
+    public Task A_real_window_receives_input_resizes_live_and_closes_from_a_handler() => Run();
+
+    /// <summary>WebKit's pages in a real window, which it does whether or not anything is seen of it: covered, or the screen locked.</summary>
+    [Fact]
+    public Task Web_pages_load_talk_with_the_app_and_give_the_keyboard_back() => Run("--web");
+
+    private static async Task Run(params string[] arguments)
     {
         // The host is built next to this assembly: artifacts/bin/<project>/<configuration>/.
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Name;
@@ -27,7 +33,7 @@ public class WindowTests
             AppContext.BaseDirectory, "..", "..", "Cis.Platform.MacOS.WindowTests", configuration, "Cis.Platform.MacOS.WindowTests.dll"));
         Assert.True(File.Exists(host), $"The window test host was not built: {host}");
 
-        var start = new ProcessStartInfo(DotnetHost(), [host])
+        var start = new ProcessStartInfo(DotnetHost(), [host, .. arguments])
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,

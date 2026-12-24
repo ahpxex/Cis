@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -28,6 +29,28 @@ internal static unsafe class UiaChild
         }
         // A thread of the pool, a multithreaded apartment as clients' are (UI Automation calls handlers on its own threads).
         return Task.Run(() => args[0] == "--uia-client" ? Client(window) : Dump(window)).GetAwaiter().GetResult();
+    }
+
+    /// <summary>What starts this program so, its output and input to be read and written.</summary>
+    public static ProcessStartInfo StartInfo(string mode, nint window)
+    {
+        var self = Environment.ProcessPath!;
+        var start = new ProcessStartInfo(self)
+        {
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        // Run by the dotnet host, as the tests are, or as its own executable.
+        if (string.Equals(System.IO.Path.GetFileNameWithoutExtension(self), "dotnet", StringComparison.OrdinalIgnoreCase))
+        {
+            start.ArgumentList.Add(System.IO.Path.Combine(AppContext.BaseDirectory, "Cis.Platform.Windows.WindowTests.dll"));
+        }
+        start.ArgumentList.Add(mode);
+        start.ArgumentList.Add(window.ToString(CultureInfo.InvariantCulture));
+        return start;
     }
 
     private static nint WindowOf(string given)

@@ -19,6 +19,9 @@
     <!-- The stand-in for AppKit's dragging info, shared with the unit tests. -->
     <Compile Include="../Cis.Platform.MacOS.Tests/FakeDraggingInfo.cs" Link="FakeDraggingInfo.cs" />
     <Compile Include="../Cis.Platform.MacOS.Tests/FakeDraggingSession.cs" Link="FakeDraggingSession.cs" />
+    <!-- What every backend's web view does, and the server its pages come from. -->
+    <Compile Include="../Cis.Platform.WebChecks/WebViewChecks.cs" Link="WebViewChecks.cs" />
+    <Compile Include="../Cis.Testing/LoopbackServer.cs" Link="LoopbackServer.cs" />
   </ItemGroup>
 
   <ItemGroup>

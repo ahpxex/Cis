@@ -463,6 +463,7 @@ public partial class Application : IApplication
     void IApplication.OnOpenUrls(IReadOnlyList<Uri> urls)
     {
         ArgumentNullException.ThrowIfNull(urls);
+        urls = TakeSignInAnswer(urls);
         if (urls.Count > 0) OnOpenUrls(urls);
     }
 

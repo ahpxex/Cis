@@ -458,6 +458,15 @@ wait "label=, paused." match=contains role=Text
 wait "label=Failed: " match=prefix role=Text             # a file that isn't there, with the system's reason
 audit
 screenshot path=${OUT}/gallery-video.png
+click "label=Web page" role=ListItem reveal=true
+wait "label=A page and the app" role=Text               # a page of the gallery's own: nothing is asked of the network
+audit
+screenshot path=${OUT}/gallery-web.png
+click "label=Ask over the Page…" role=Button reveal=true  # a picture of the page stands in under the dialog
+wait "label=Is the page still there?" role=Dialog
+screenshot path=${OUT}/gallery-web-dialog.png
+press key=Escape
+wait "label=Is the page still there?" role=Dialog gone=true
 click label=Devices role=ListItem reveal=true
 wait "label=Human interface devices" role=Text          # whatever this computer has, none of it opened
 audit

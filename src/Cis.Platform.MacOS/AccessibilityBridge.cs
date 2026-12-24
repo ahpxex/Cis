@@ -150,8 +150,13 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
             if (selectedOnly && (child.States & AccessibilityStates.Selected) == 0) continue;
             if (ElementOf(child) is var element && element != 0) Msg.SendVoid(array, Sel.Get("addObject:"), element);
         }
+        // A web page's own elements are WebKit's, below the view it draws in.
+        if (!selectedOnly && PageOf(node) is var page && page != 0) Msg.SendVoid(array, Sel.Get("addObject:"), page);
         return array;
     }
+
+    // The view of the web page a node shows, or 0.
+    private static nint PageOf(IAccessibilityNode? node) => node?.WebView is MacWebView { IsShown: true } web ? web.NativeView : 0;
 
     /// <summary>
     /// The elements of a list's, tree's or table's rows, or of those selected only, as an autoreleased array; 0 without
@@ -312,7 +317,12 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
     }
 
     /// <summary>The element of the deepest node at a point on the screen, or 0.</summary>
-    public nint HitTest(CGPoint screen) => host.Tree is { } tree ? ElementOf(tree.NodeAt(host.FromScreen(screen))) : 0;
+    public nint HitTest(CGPoint screen)
+    {
+        if (host.Tree is not { } tree || tree.NodeAt(host.FromScreen(screen)) is not { } node) return 0;
+        var page = PageOf(node);
+        return page != 0 && Msg.Send(page, Sel.Get("accessibilityHitTest:"), screen) is var hit && hit != 0 ? hit : ElementOf(node);
+    }
 
     /// <summary>The element of the node that has focus as AppKit is told it (<see cref="FocusNode"/>), or 0.</summary>
     public nint Focused() => ElementOf(FocusNode());
