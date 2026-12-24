@@ -183,6 +183,82 @@ internal static unsafe partial class WinShell
     }
 
     /// <summary>
+    /// Writes the shortcut at <paramref name="path"/> (a <c>.lnk</c>, replaced if there), which opens the program
+    /// <paramref name="target"/> in <paramref name="folder"/> with the program's icon, under the app user model id
+    /// <paramref name="appId"/>: the taskbar then groups the app's windows with it, and toasts name the app by it.
+    /// </summary>
+    /// <remarks>Called in a single-threaded apartment.</remarks>
+    /// <exception cref="IOException">The shell couldn't write it.</exception>
+    internal static void WriteShortcut(string path, string target, string folder, string appId)
+    {
+        var clsid = Shell32.CLSID_ShellLink;
+        var iid = IShellLinkW.IID;
+        IShellLinkW* link = null;
+        IPropertyStore* properties = null;
+        IPersistFile* file = null;
+        var hr = Ole32.CoCreateInstance(&clsid, null, Ole32.CLSCTX_INPROC_SERVER, &iid, (void**)&link);
+        try
+        {
+            if (hr >= 0)
+            {
+                fixed (char* program = target, working = folder)
+                {
+                    hr = link->SetPath(program);
+                    if (hr >= 0) hr = link->SetWorkingDirectory(working);
+                    if (hr >= 0) hr = link->SetIconLocation(program, 0);
+                }
+            }
+            var storeIid = IPropertyStore.IID;
+            if (hr >= 0) hr = ((IUnknown*)link)->QueryInterface(&storeIid, (void**)&properties);
+            if (hr >= 0)
+            {
+                fixed (char* id = appId)
+                {
+                    var value = new Taskbar.PROPVARIANT { vt = Taskbar.VT_LPWSTR, pwszVal = id };
+                    var key = Taskbar.PKEY_AppUserModel_ID;
+                    hr = properties->SetValue(&key, &value);
+                }
+                if (hr >= 0) hr = properties->Commit();
+            }
+            var persistIid = IPersistFile.IID;
+            if (hr >= 0) hr = ((IUnknown*)link)->QueryInterface(&persistIid, (void**)&file);
+            if (hr >= 0)
+            {
+                fixed (char* name = path) hr = file->Save(name, 1);
+            }
+        }
+        finally
+        {
+            Com.Release(ref file);
+            Com.Release(ref properties);
+            Com.Release(ref link);
+        }
+        if (hr < 0) throw new IOException($"The shortcut {path} couldn't be written: {Com.Failure(hr, "IShellLinkW").Message}");
+    }
+
+    /// <summary>
+    /// Deletes the shortcuts directly in <paramref name="folder"/> that open the program <paramref name="target"/>,
+    /// whatever they are named; what can't be deleted stays.
+    /// </summary>
+    /// <remarks>Called in a single-threaded apartment.</remarks>
+    internal static void RemoveShortcuts(string folder, string target)
+    {
+        if (!Directory.Exists(folder)) return;
+        foreach (var path in Directory.GetFiles(folder, "*.lnk"))
+        {
+            if (!string.Equals(ShortcutTarget(path), target, StringComparison.OrdinalIgnoreCase)) continue;
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"cis: the shortcut {path} wasn't deleted: {e.Message}");
+            }
+        }
+    }
+
+    /// <summary>
     /// Moves the item at <paramref name="path"/> to the Recycle Bin, on a thread of its own (a single-threaded apartment,
     /// as the shell's file operations need); the task completes there with where the item is in the bin now, or null
     /// where the shell doesn't say.
