@@ -342,26 +342,31 @@ jobs:
             libegl1 libegl-mesa0 libgl1-mesa-dri libgl1
 
       # GStreamer for the media tests (CIS_REQUIRE_GSTREAMER), as a desktop has it: its pipelines, appsink, the test
-      # sources and level (base), MP4's demuxer and muxer (good), and FFmpeg's H.264 decoder and AAC encoder (libav).
+      # sources and level (base), MP4's demuxer and muxer (good), FFmpeg's H.264 decoder and AAC encoder (libav), and
+      # for written videos an H.264 encoder (ugly's x264) and parser (bad).
       - name: Install GStreamer
         run: |
           sudo apt-get install -y -q --no-install-recommends libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gstreamer1.0-plugins-base \
-            gstreamer1.0-plugins-good gstreamer1.0-libav
+            gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-plugins-ugly gstreamer1.0-plugins-bad
 
       # Enchant and Hunspell's American English for the spell checking tests (CIS_REQUIRE_ENCHANT), as a desktop has
       # them.
       - name: Install Enchant
         run: sudo apt-get install -y -q --no-install-recommends libenchant-2-2 hunspell-en-us
 
-      # A device of the HID tests' own is made in the kernel (CIS_REQUIRE_UHID): its module, which the runner's kernel
-      # keeps with its extra ones, and the udev rules that let the tests make it and open it, as an app's package would.
+      # A device of the HID tests' own is made in the kernel (CIS_REQUIRE_UHID), and gamepads of the gamepad tests'
+      # (CIS_REQUIRE_UINPUT): their modules, which the runner's kernel keeps with its extra ones, and the udev rules that
+      # let the tests make them and open them, as an app's package would and a login session does for gamepads.
       - name: Allow devices made in the kernel
         run: |
           sudo modprobe uhid || { sudo apt-get install -y -q --no-install-recommends "linux-modules-extra-$(uname -r)" && sudo modprobe uhid; }
           echo 'KERNEL=="uhid", MODE="0666"
-          SUBSYSTEM=="hidraw", MODE="0666"' | sudo tee /etc/udev/rules.d/70-cis-tests.rules
+          SUBSYSTEM=="hidraw", MODE="0666"
+          KERNEL=="uinput", MODE="0666"
+          SUBSYSTEM=="input", KERNEL=="event*", MODE="0666"' | sudo tee /etc/udev/rules.d/70-cis-tests.rules
           sudo udevadm control --reload
-          sudo chmod 666 /dev/uhid
+          sudo modprobe uinput
+          sudo chmod 666 /dev/uhid /dev/uinput
 
       - name: Build
         run: dotnet build Cis.slnx -c Release
@@ -372,6 +377,7 @@ jobs:
       - name: Test
         env:
           CIS_REQUIRE_UHID: "1"
+          CIS_REQUIRE_UINPUT: "1"
           CIS_REQUIRE_SWAY: "1"
           CIS_REQUIRE_OPENGL: "1"
           CIS_REQUIRE_GSTREAMER: "1"
