@@ -150,8 +150,7 @@ public partial class Window
         _ = _main.Finish(target, Colors.White);
         // Nothing here compares one page with the next, as frames are compared: what the page drew is let go.
         _main.Clear();
-        Array.Clear(_animated, 0, _animatedCount);
-        _animatedCount = 0;
+        ClearAnimated();
     }
 }
 

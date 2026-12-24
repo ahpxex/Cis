@@ -50,6 +50,21 @@ public sealed class ClipboardTests : IDisposable
     }
 
     [Fact]
+    public async Task A_WebP_reads_as_its_pixels()
+    {
+        using (AutoreleasePool.Push())
+        {
+            // A lossless one of a single pixel.
+            Write(("org.webmproject.webp", NSData.Create([
+                0x52, 0x49, 0x46, 0x46, 0x1e, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x4c, 0x11, 0x00, 0x00,
+                0x00, 0x2f, 0x00, 0x00, 0x00, 0x10, 0x07, 0x50, 0xe4, 0x2a, 0xd4, 0xa3, 0x80, 0x81, 0x88, 0xe8, 0x7f, 0x00, 0x00])));
+        }
+        Assert.Equal(ClipboardFormats.Image, _clipboard.Formats);
+        var image = await _clipboard.GetImageAsync();
+        Assert.Equal((1, 1), (image!.Width, image.Height));
+    }
+
+    [Fact]
     public async Task An_image_that_cant_be_read_reads_as_none()
     {
         using (AutoreleasePool.Push())

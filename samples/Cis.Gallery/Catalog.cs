@@ -22,7 +22,7 @@ public static class Catalog
         new(GalleryPage.Link, "Text", "Link", "Words that take the user somewhere: another part of the app, or a web page.", ["Link"]),
         new(GalleryPage.Icon, "Text", "Icon", "Vector icons drawn in the color of the text around them, sharp at any size.", ["Icon"]),
         new(GalleryPage.Badge, "Text", "Badge", "A few words in a capsule: a status, a count, something new.", ["Badge"]),
-        new(GalleryPage.Image, "Text", "Image", "A bitmap placed in its room, stretched the way the app asks.", ["Image", "Bitmap"]),
+        new(GalleryPage.Image, "Text", "Image", "A picture placed in its room, stretched the way the app asks: bitmaps, animations and SVGs.", ["Image", "Bitmap", "SVG", "GIF"]),
         new(GalleryPage.Button, "Buttons", "Button", "Pressed with the pointer, or with Space and Enter once Tab gives it focus.", ["Button"]),
         new(GalleryPage.ToggleButton, "Buttons", "Toggle button", "A button that stays pressed in until pressed again.", ["ToggleButton"]),
         new(GalleryPage.CheckBox, "Buttons", "Check box", "Something ticked on or off, as a box, a circle or a switch.", ["CheckBox", "Switch"]),

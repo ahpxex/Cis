@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40">
+  <style>:root { --accent: #c0c; --edge: var(--accent) } .b { fill: var(--none, var(--accent)) }</style>
+  <rect x="5" y="5" width="30" height="30" fill="var(--theme-color, #08c)"/>
+  <rect class="b" x="45" y="5" width="30" height="30"/>
+  <g style="--accent: green"><rect class="b" x="85" y="5" width="30" height="30" stroke="var(--edge)" stroke-width="4" opacity="var(--x)"/></g>
+</svg>

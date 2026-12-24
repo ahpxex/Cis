@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90">
+  <defs><rect width="120" height="90" fill="red"/></defs>
+  <g display="none"><rect width="120" height="90" fill="red"/></g>
+  <g visibility="hidden"><rect x="10" y="10" width="40" height="30" fill="red"/><rect x="60" y="10" width="40" height="30" fill="green" visibility="visible"/></g>
+  <rect width="0" height="40" fill="red"/><circle cx="60" cy="60" r="0" stroke="red"/>
+  <switch><g requiredExtensions="http://example.org/none"><rect width="120" height="90" fill="red"/></g><rect x="10" y="50" width="90" height="30" fill="blue"/><rect width="120" height="90" fill="red"/></switch>
+  <path d="M10 85h40q" stroke="green" stroke-width="3"/>
+</svg>

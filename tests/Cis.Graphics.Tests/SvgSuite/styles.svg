@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90">
+  <style>/* sizes */ .box { fill: #0a7; stroke: black; stroke-width: 2 }
+    #one { fill: #e60 } g.night> rect { fill: #113 } g rect.lit, circle:hover { fill: yellow !important } @media print { rect { fill: red } } * { stroke-linejoin: round }</style>
+  <rect class="box" x="8" y="8" width="28" height="28"/>
+  <rect class="box" id="one" x="46" y="8" width="28" height="28"/>
+  <rect class="box" x="84" y="8" width="28" height="28" style="fill:purple;stroke:none"/>
+  <g class="night"><rect x="8" y="48" width="28" height="28"/><g><rect x="46" y="48" width="28" height="28" fill="silver"/></g><rect class="lit" x="84" y="48" width="28" height="28"/></g>
+</svg>

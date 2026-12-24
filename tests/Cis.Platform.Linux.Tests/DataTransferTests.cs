@@ -81,6 +81,18 @@ public class DataTransferTests
         Assert.Null(ClipboardTypes.DataTypeOf("application/x-com.example.two words"));
     }
 
+    [Theory]
+    [InlineData("image/png")]
+    [InlineData("image/jpeg")]
+    [InlineData("image/webp")]
+    [InlineData("image/gif")]
+    [InlineData("image/bmp")]
+    public void Every_type_of_image_the_decoders_read_is_offered_as_an_image_and_read(string type)
+    {
+        Assert.Equal(ClipboardFormats.Image, ClipboardTypes.FormatsOf([type]));
+        Assert.Contains(type, ClipboardTypes.ImageTypes);
+    }
+
     [Fact]
     public void Links_come_from_Firefoxs_URL_type_and_from_a_URI_list_but_never_a_file()
     {
