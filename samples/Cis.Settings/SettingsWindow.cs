@@ -310,9 +310,10 @@ public static class SettingsWindow
     }
 
     /// <summary>
-    /// What the system lets the app use once the user allows it, each with whether they have: the camera and microphone
-    /// are asked for in the system's prompt; screen recording and accessibility, and anything the user said no to, are
-    /// allowed in the system's settings, which a button opens. The statuses are read again as the app comes back from there.
+    /// What the system lets the app use once the user allows it, each with whether they have: the camera, the
+    /// microphone and the location are asked for in the system's prompt; screen recording and accessibility, and anything
+    /// the user said no to, are allowed in the system's settings, which a button opens. The statuses are read again as the
+    /// app comes back from there.
     /// </summary>
     private static void Permissions(Application app, Window window) =>
         Group(header: "Permissions", footer: $"The system keeps your answers in {app.Platform.SystemNames.Settings}.",
@@ -322,6 +323,8 @@ public static class SettingsWindow
                 PermissionRow(app, window, PermissionKind.Microphone, "Microphone");
                 PermissionRow(app, window, PermissionKind.ScreenRecording, "Screen recording");
                 PermissionRow(app, window, PermissionKind.Accessibility, "Accessibility");
+                // Where nothing tells the location there is nothing to allow.
+                if (app.SupportsLocation) PermissionRow(app, window, PermissionKind.Location, "Location");
             });
 
     /// <summary>The largest a screenshot shows on the page, in points.</summary>
@@ -401,7 +404,7 @@ public static class SettingsWindow
     private static void PermissionRow(Application app, Window window, PermissionKind kind, string title)
     {
         // The system's prompt asks for these; for the others it only points to the system's settings.
-        var asksInPrompt = kind is PermissionKind.Camera or PermissionKind.Microphone;
+        var asksInPrompt = kind is PermissionKind.Camera or PermissionKind.Microphone or PermissionKind.Location;
         var names = app.Platform.SystemNames;
         FormRow(title, description: Bind(() => app.Permissions.Status(kind) switch
         {

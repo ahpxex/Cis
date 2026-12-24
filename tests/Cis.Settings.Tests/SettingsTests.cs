@@ -35,7 +35,7 @@ public sealed class SettingsTests
                     LaunchAtLoginNeedsApproval = loginNeedsApproval,
                     RefusesLaunchAtLogin = refusesLogin,
                     // What the bundle says why it uses (Cis.Settings.csproj).
-                    UsageDescriptions = usageDescriptions ?? [PermissionKind.Camera, PermissionKind.Microphone],
+                    UsageDescriptions = usageDescriptions ?? [PermissionKind.Camera, PermissionKind.Microphone, PermissionKind.Location],
                     Biometry = biometry,
                     HasDevicePassword = hasDevicePassword,
                     PermissionStatuses = new Dictionary<PermissionKind, PermissionStatus> { [PermissionKind.ScreenRecording] = screenRecording },
@@ -403,9 +403,10 @@ public sealed class SettingsTests
         using var ui = new Harness(usageDescriptions: [PermissionKind.Camera]);
         var permissions = Assert.IsType<HeadlessPermissions>(ui.Platform.Permissions);
         ui.Show(Section.Privacy);
-        // The camera and microphone are asked for in the system's prompt; screen recording only in System Settings.
+        // The camera, microphone and location are asked for in the system's prompt; screen recording only in System Settings.
         Assert.True(ui.Driver.Has("Allow Camera", AccessibilityRole.Button));
         Assert.True(ui.Driver.Has("Allow Microphone", AccessibilityRole.Button));
+        Assert.True(ui.Driver.Has("Allow Location", AccessibilityRole.Button));
         Assert.False(ui.Driver.Has("Allow Screen recording", AccessibilityRole.Button));
         Assert.True(ui.Driver.Has("Open System Settings for Screen recording", AccessibilityRole.Button));
         Assert.True(ui.Driver.Has("Open System Settings for Accessibility", AccessibilityRole.Button));
