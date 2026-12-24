@@ -64,6 +64,30 @@ public sealed class WebViewTests : IDisposable
         Assert.Null(Find());
     }
 
+    [Fact]
+    public void A_private_profile_has_a_name_of_its_own_and_its_folder_goes_once_no_view_has_it()
+    {
+        using var held = new PrivateProfile();
+        string left;
+        using (var closed = new PrivateProfile()) left = closed.Name;
+        Assert.NotEqual(held.Name, left);
+
+        // As the engine names them, and one that isn't a private view's.
+        string FolderOf(string name) => System.IO.Path.Combine(_programs.FullName, "WV2Profile_" + name.ToLowerInvariant());
+        foreach (var folder in (string[])[FolderOf(held.Name), FolderOf(left), FolderOf("private-someone"), System.IO.Path.Combine(_programs.FullName, "Default")])
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(System.IO.Path.Combine(folder, "Preferences"), "{}");
+        }
+        PrivateProfile.DeleteLeft(_programs.FullName);
+        Assert.True(Directory.Exists(FolderOf(held.Name)));
+        Assert.False(Directory.Exists(FolderOf(left)));
+        Assert.True(Directory.Exists(FolderOf("private-someone")));
+        Assert.True(Directory.Exists(System.IO.Path.Combine(_programs.FullName, "Default")));
+        // A folder that isn't there yet is nothing to delete from.
+        PrivateProfile.DeleteLeft(System.IO.Path.Combine(_programs.FullName, "missing"));
+    }
+
     [Theory]
     [InlineData(Key.A, "a", "a", "KeyA")]
     [InlineData(Key.A, null, "a", "KeyA")]

@@ -22,7 +22,7 @@ namespace Cis.Platform.Windows;
 /// </para>
 /// <para>
 /// What pages keep is under <c>%LOCALAPPDATA%\&lt;app&gt;\WebView2</c>. A view that keeps nothing has a private profile of
-/// its own in this process, in memory; another running copy of the app may have the same one.
+/// its own, in memory (<see cref="PrivateProfile"/>).
 /// </para>
 /// </remarks>
 internal sealed unsafe class WinWebViews(WinPlatform platform) : IWebViews
@@ -36,7 +36,8 @@ internal sealed unsafe class WinWebViews(WinPlatform platform) : IWebViews
     // Why the runtime installed can't be used, if it once couldn't.
     private string? _failure;
     private readonly List<WinWebView> _views = [];
-    private readonly HashSet<int> _privateProfiles = [];
+    // Whether what private views of earlier runs left behind was looked for.
+    private bool _deletedLeft;
     private bool _ended;
 
     /// <summary>Told once the environment is there, or why there is none.</summary>
@@ -72,16 +73,6 @@ internal sealed unsafe class WinWebViews(WinPlatform platform) : IWebViews
         _waiting.Clear();
         Com.Release(ref _environment);
     }
-
-    /// <summary>A private profile no other view of this process has, to give back (<see cref="ReturnPrivateProfile"/>).</summary>
-    internal int TakePrivateProfile()
-    {
-        var number = 1;
-        while (!_privateProfiles.Add(number)) number++;
-        return number;
-    }
-
-    internal void ReturnPrivateProfile(int number) => _privateProfiles.Remove(number);
 
     /// <summary>
     /// Has <paramref name="made"/> called with the environment (an <see cref="ICoreWebView2Environment"/>, the platform's
@@ -143,6 +134,11 @@ internal sealed unsafe class WinWebViews(WinPlatform platform) : IWebViews
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return $"The folder web pages keep their data in couldn't be made: {ex.Message}";
+        }
+        if (!_deletedLeft)
+        {
+            _deletedLeft = true;
+            _ = Task.Run(() => PrivateProfile.DeleteLeft(Path.Combine(folder, "EBWebView")));
         }
         var completion = ComObjects.InterfaceOf<IEnvironmentCreatedHandler>(new WebViewCompletion((result, made) =>
         {

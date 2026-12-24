@@ -124,6 +124,7 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
         await Navigations(web, recorder, server.Address, elsewhere);
         await Downloads(web, recorder, server.Address);
         await Failures(web, recorder, server.Address);
+        await Private(views, web, server.Address);
 
         Step("disposal");
         web.LoadHtml("<title>Last</title>");
@@ -394,6 +395,25 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
     {
         switch (request.Path)
         {
+    /// <summary>Views that keep nothing share nothing: neither while both are there, nor with one made after another is gone.</summary>
+    private async Task Private(IWebViews views, IWebView web, Uri home)
+    {
+        Step("private views");
+        await web.RunScriptAsync("document.cookie = 'mine=1; max-age=600'; localStorage.setItem('mine', '1')");
+        Check(await web.RunScriptAsync("return document.cookie") == "\"mine=1\"", "one keeps a cookie");
+        for (var i = 0; i < 2; i++)
+        {
+            var recorder = new Recorder();
+            using var other = views.Create(new WebViewOptions { KeepsData = false }, recorder);
+            other.Load(home);
+            Check(await Until(() => recorder.State is { Title: "Home", IsLoading: false }), $"another loads the page: {recorder.State}");
+            var found = await other.RunScriptAsync("return document.cookie + localStorage.getItem('mine') + localStorage.getItem('theirs')");
+            Check(found == "\"nullnull\"", $"and finds nothing of {(i == 0 ? "the first's" : "the one before it")}: {found}");
+            await other.RunScriptAsync("document.cookie = 'theirs=1; max-age=600'; localStorage.setItem('theirs', '1')");
+        }
+        Check(await web.RunScriptAsync("return document.cookie") == "\"mine=1\"", "the first keeps its own");
+    }
+
             case "/":
                 return Page("""
                     <!doctype html><title>Home</title><body style="margin:0">Home

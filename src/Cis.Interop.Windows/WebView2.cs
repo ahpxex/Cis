@@ -241,6 +241,15 @@ internal unsafe struct ICoreWebView2Profile2
         ((delegate* unmanaged[Stdcall, MemberFunction]<ICoreWebView2Profile2*, void*, int>)Slot(ref this, 12))(This(ref this), handler);
 }
 
+/// <summary>What pages keep, to be taken away with all of it (<c>ICoreWebView2Profile8</c>).</summary>
+internal unsafe struct ICoreWebView2Profile8
+{
+    public static readonly Guid IID = new("fbf70c2f-eb1f-4383-85a0-163e92044011");
+
+    public int Delete() =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<ICoreWebView2Profile8*, int>)Slot(ref this, 24))(This(ref this));
+}
+
 /// <summary>What a page's engine offers (<c>ICoreWebView2Settings</c>).</summary>
 internal unsafe struct ICoreWebView2Settings
 {

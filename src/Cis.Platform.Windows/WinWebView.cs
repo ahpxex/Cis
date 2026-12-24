@@ -40,7 +40,8 @@ internal sealed unsafe partial class WinWebView : IWebView
     private readonly IWebViewHandler _handler;
     private readonly string[] _origins;
     private readonly Host _host = new();
-    private readonly int _privateProfile;
+    // Null for one that keeps its data.
+    private readonly PrivateProfile? _privateProfile;
 
     private ICoreWebView2Controller* _controller;
     private ICoreWebView2* _web;
@@ -78,7 +79,7 @@ internal sealed unsafe partial class WinWebView : IWebView
         _options = options;
         _handler = handler;
         _origins = [.. options.MessageOrigins];
-        if (!options.KeepsData) _privateProfile = owner.TakePrivateProfile();
+        if (!options.KeepsData) _privateProfile = new PrivateProfile();
         WindowClass.Create(_host, "", WS_CHILD | WS_CLIPCHILDREN, 0, 0, 0, 1, 1, _platform.HiddenWindow);
         Start();
     }
@@ -132,7 +133,7 @@ internal sealed unsafe partial class WinWebView : IWebView
         try
         {
             int result;
-            if (_options.KeepsData)
+            if (_privateProfile is null)
             {
                 result = ((ICoreWebView2Environment*)made)->CreateController(_host.Handle, completion);
             }
@@ -145,7 +146,7 @@ internal sealed unsafe partial class WinWebView : IWebView
                     return;
                 }
                 Com.ThrowIfFailed(environment->CreateControllerOptions(&options), "CreateCoreWebView2ControllerOptions");
-                fixed (char* name = $"Private-{_privateProfile}") Com.ThrowIfFailed(options->SetProfileName(name), "put_ProfileName");
+                fixed (char* name = _privateProfile.Name) Com.ThrowIfFailed(options->SetProfileName(name), "put_ProfileName");
                 Com.ThrowIfFailed(options->SetIsInPrivateMode(1), "put_IsInPrivateModeEnabled");
                 result = environment->CreateControllerWithOptions(_host.Handle, options, completion);
             }
@@ -717,12 +718,7 @@ internal sealed unsafe partial class WinWebView : IWebView
         var source = new TaskCompletionSource();
         WhenAttached(() =>
         {
-            var pages = Com.Query<ICoreWebView2, ICoreWebView2_13>(_web, ICoreWebView2_13.IID);
-            IUnknown* profile = null;
-            if (pages is not null) _ = pages->GetProfile(&profile);
-            Com.Release(ref pages);
-            var data = profile is null ? null : Com.Query<IUnknown, ICoreWebView2Profile2>(profile, ICoreWebView2Profile2.IID);
-            Com.Release(ref profile);
+            var data = Profile<ICoreWebView2Profile2>(ICoreWebView2Profile2.IID);
             if (data is null)
             {
                 source.TrySetException(new InvalidOperationException("This WebView2 Runtime can't clear what pages kept: it needs an update."));
@@ -747,9 +743,32 @@ internal sealed unsafe partial class WinWebView : IWebView
     {
         if (IsDisposed) return;
         Dispatcher.VerifyAccess();
+        _privateProfile?.Dispose();
         TakeOut();
         IsDisposed = true;
         _whenAttached.Clear();
+    // With the folder the engine makes for it, as its process ends.
+    private void DeletePrivateProfile()
+    {
+        if (_privateProfile is null || _web is null) return;
+        var profile = Profile<ICoreWebView2Profile8>(ICoreWebView2Profile8.IID);
+        if (profile is not null) _ = profile->Delete();
+        Com.Release(ref profile);
+    }
+
+    /// <summary>The profile the page's data is in, as the interface <typeparamref name="T"/>; null in a runtime without it.</summary>
+    private T* Profile<T>(Guid iid)
+        where T : unmanaged
+    {
+        var pages = Com.Query<ICoreWebView2, ICoreWebView2_13>(_web, ICoreWebView2_13.IID);
+        IUnknown* profile = null;
+        if (pages is not null) _ = pages->GetProfile(&profile);
+        Com.Release(ref pages);
+        var result = profile is null ? null : Com.Query<IUnknown, T>(profile, iid);
+        Com.Release(ref profile);
+        return result;
+    }
+
         _whenOriginKnown.Clear();
         CancelScripts();
         // It may be let go of from inside one of its own calls, which the engine finishes with it.
@@ -762,7 +781,7 @@ internal sealed unsafe partial class WinWebView : IWebView
         TakeOut();
         IsDisposed = true;
         _owner.Remove(this);
-        if (_privateProfile != 0) _owner.ReturnPrivateProfile(_privateProfile);
+        DeletePrivateProfile();
         ReleaseEngine();
         if (_host.Handle != 0) _ = DestroyWindow(_host.Handle);
     }
