@@ -41,6 +41,7 @@ internal sealed class PrivatePipeWire(string directory, PrivateBus bus) : IDispo
     {
         foreach (var source in _sources.Values) source.Dispose();
         _sources.Clear();
+        if (_processes.Count == 0) return;
         for (var i = _processes.Count - 1; i >= 0; i--) _processes[i].Dispose();
         _processes.Clear();
         File.Delete(Socket);

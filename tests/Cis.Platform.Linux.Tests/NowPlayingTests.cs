@@ -107,7 +107,7 @@ public sealed class NowPlayingTests(PrivateBus bus) : IClassFixture<PrivateBus>,
         Assert.False(File.Exists(file));
         await session.Ui.Run(playing.Dispose);
 
-        DBusValue Of(string key) => metadata.TryGetValue(key, out var value) ? value : throw new InvalidOperationException($"No {key} in {metadata}.");
+        DBusValue Of(string key) => metadata.TryGetValue(key, out var value) ? value.WithoutVariants() : throw new InvalidOperationException($"No {key} in {metadata}.");
 
         async Task<DBusValue> Property(string name) =>
             (await player.GetPropertyAsync(Name, LinuxNowPlaying.ObjectPath, LinuxNowPlaying.PlayerInterface, name)).WithoutVariants();

@@ -125,6 +125,9 @@ public sealed partial class SoundTests
             await BusChecks.Until(() => ui.Run(() => output.Filled > TimeSpan.FromMilliseconds(300)), "sound on it");
             Assert.Null(await ui.Run(() => output.Error));
             await ui.Run(output.Dispose);
+            // Listing, of cameras and microphones too, leaves the watching as it is.
+            _ = await ui.Run(() => media.Cameras);
+            _ = LinuxMicrophones.Any();
             var before = await ui.Run(() => changes);
             pipeWire.StopSource("cis-null");
             await BusChecks.Until(() => ui.Run(() => changes > before && media.AudioOutputs.All(output => output.Id != "cis-null")), "it to be gone");

@@ -11,8 +11,7 @@ namespace Cis.Platform.Linux;
 /// </summary>
 internal sealed unsafe class LinuxAudioDevices(Func<Dispatcher> dispatcher) : IDisposable
 {
-    private nint _monitor;
-    private GstBusWatch? _watch;
+    private IDisposable? _watch;
     private Action? _changed;
     private int _told;
 
@@ -69,64 +68,27 @@ internal sealed unsafe class LinuxAudioDevices(Func<Dispatcher> dispatcher) : ID
 
     private void Watch()
     {
-        if (_monitor != 0) return;
-        _monitor = NewMonitor();
-        if (GStreamer.gst_device_monitor_start(_monitor) == 0)
+        _watch ??= GstDevices.Watch(() =>
         {
-            GStreamer.gst_object_unref(_monitor);
-            _monitor = 0;
-            return;
-        }
-        _watch = GstBusWatch.StartOn(GStreamer.gst_device_monitor_get_bus(_monitor),
-            GStreamer.MessageDeviceAdded | GStreamer.MessageDeviceRemoved | GStreamer.MessageDeviceChanged, _ =>
+            // Those there already come one after another as it starts: told once for all that come together.
+            if (Interlocked.Exchange(ref _told, 1) != 0) return;
+            dispatcher().Post(() =>
             {
-                // Those there already come one after another as it starts: told once for all that come together.
-                if (Interlocked.Exchange(ref _told, 1) != 0) return;
-                dispatcher().Post(() =>
-                {
-                    Volatile.Write(ref _told, 0);
-                    if (_monitor != 0) _changed?.Invoke();
-                });
-            }, "Cis audio devices");
+                Volatile.Write(ref _told, 0);
+                if (_watch is not null) _changed?.Invoke();
+            });
+        });
     }
 
     public void Dispose()
     {
-        if (_monitor == 0) return;
-        _watch?.Stop();
+        _watch?.Dispose();
         _watch = null;
-        GStreamer.gst_device_monitor_stop(_monitor);
-        GStreamer.gst_object_unref(_monitor);
-        _monitor = 0;
-    }
-
-    private static nint NewMonitor()
-    {
-        var monitor = GStreamer.gst_device_monitor_new();
-        fixed (byte* classes = "Audio/Sink"u8) _ = GStreamer.gst_device_monitor_add_filter(monitor, classes, 0);
-        return monitor;
     }
 
     // Calls visit with each sink listed, and what it is, until visit says it is done.
-    private static void Enumerate(Func<nint, AudioOutputDevice, bool> visit)
-    {
-        var monitor = NewMonitor();
-        GLib.List* devices = null;
-        try
-        {
-            devices = GStreamer.gst_device_monitor_get_devices(monitor);
-            for (var node = devices; node is not null; node = node->Next)
-            {
-                if (Describe(node->Data) is { } output && visit(node->Data, output)) break;
-            }
-        }
-        finally
-        {
-            for (var node = devices; node is not null; node = node->Next) GStreamer.gst_object_unref(node->Data);
-            if (devices is not null) GLib.g_list_free(devices);
-            GStreamer.gst_object_unref(monitor);
-        }
-    }
+    private static void Enumerate(Func<nint, AudioOutputDevice, bool> visit) =>
+        GstDevices.Visit("Audio/Sink", device => Describe(device) is { } output && visit(device, output));
 
     private static AudioOutputDevice? Describe(nint device)
     {
