@@ -4,16 +4,16 @@ using Cis.Interop.Linux;
 namespace Cis.Platform.Linux;
 
 /// <summary>
-/// The permissions (<see cref="IPermissions"/>) as Linux's desktops keep them: none for an app outside a sandbox; for a
-/// sandboxed one (Flatpak, Snap) the desktop portal's, of which only the camera's is the user's to answer. The media
-/// read the camera's and microphone's here before touching a device (<see cref="LinuxMedia"/>), and the screen capture
-/// reads screen recording's (<see cref="LinuxScreenCapture"/>).
+/// The permissions (<see cref="IPermissions"/>) as Linux's desktops keep them: only the location's for an app outside a
+/// sandbox; for a sandboxed one (Flatpak, Snap) the desktop portal's, of which the camera's and the location's are the
+/// user's to answer. The media read the camera's and microphone's here before touching a device
+/// (<see cref="LinuxMedia"/>), and the screen capture reads screen recording's (<see cref="LinuxScreenCapture"/>).
 /// </summary>
 /// <remarks>
 /// <para>
-/// An app that isn't sandboxed is asked nothing: it may open the cameras and microphones the user's account can, and the
-/// accessibility bus is every app's, so each reads <see cref="PermissionStatus.Granted"/>; whether a device opens is the
-/// device's to say, as the call that opens it fails.
+/// An app that isn't sandboxed asks the user for nothing but the location: it may open the cameras and microphones the
+/// user's account can, and the accessibility bus is every app's, so each reads <see cref="PermissionStatus.Granted"/>;
+/// whether a device opens is the device's to say, as the call that opens it fails.
 /// </para>
 /// <para>
 /// A sandboxed app reaches the cameras only through the portal's Camera, which asks the user (<c>AccessCamera</c>) and
@@ -25,6 +25,10 @@ namespace Cis.Platform.Linux;
 /// are the sandbox's audio socket, granted or not by its manifest, which no one asks at run time: granted.
 /// </para>
 /// <para>
+/// The location is every app's to ask for, of GeoClue or the portal, which ask the user (<see cref="LinuxLocation"/>
+/// says when the answer is known); where the desktop has neither, it reads denied.
+/// </para>
+/// <para>
 /// Screen recording reads <see cref="PermissionStatus.Granted"/> everywhere: the desktop keeps no permission for it.
 /// What the app may record is decided each time, in the portal's ScreenCast chooser, where the user picks the screens
 /// and windows to share or cancels (<see cref="LinuxScreenCapture"/>); that choice is the user's consent, made anew for
@@ -32,26 +36,29 @@ namespace Cis.Platform.Linux;
 /// </para>
 /// <para>
 /// The settings that govern a permission (<see cref="OpenSettings"/>) are the desktop's per-app ones, which only a
-/// sandboxed app has: GNOME Settings' Apps page of the app, KDE's Flatpak permissions. The sandbox itself keeps the app
-/// from running the desktop's programs, though, and no portal opens the desktop's settings, so from inside one nothing
-/// opens unless the sandbox lets the program run. Outside a sandbox nothing governs the app, and nothing opens.
+/// sandboxed app has: GNOME Settings' Apps page of the app, KDE's Flatpak permissions; and GNOME Settings' Privacy page
+/// for the location, which lists the apps allowed it, sandboxed or not. The sandbox itself keeps the app from running
+/// the desktop's programs, though, and no portal opens the desktop's settings, so from inside one nothing opens unless
+/// the sandbox lets the program run. Outside a sandbox nothing else governs the app, and nothing opens.
 /// </para>
 /// </remarks>
 internal sealed class LinuxPermissions : IPermissions, IDisposable
 {
     private readonly DesktopHost _host;
     private readonly string? _appId;
-    private PermissionStatus? _camera;
-    private IDisposable? _following;
-    private bool _followed;
-    private bool _disposed;
+    private readonly StoredPermission _camera;
+    private readonly Func<LinuxLocation?> _location;
 
     /// <param name="host">The desktop's services as the platform has them.</param>
     /// <param name="sandboxAppId">The id the portal knows the sandboxed app by (<see cref="LinuxSandbox.AppId"/>); null outside a sandbox.</param>
-    public LinuxPermissions(DesktopHost host, string? sandboxAppId)
+    /// <param name="location">What tells the app where the computer is, which has the location's permission; null where nothing can.</param>
+    public LinuxPermissions(DesktopHost host, string? sandboxAppId, Func<LinuxLocation?>? location = null)
     {
         _host = host;
         _appId = sandboxAppId;
+        _camera = new StoredPermission(host, sandboxAppId, PermissionStore.DevicesTable, PermissionStore.CameraEntry,
+            static services => services.CameraPermission, DesktopServices.CameraStatusOf);
+        _location = location ?? (static () => null);
     }
 
     /// <summary>What the services offer now (nothing while they are read).</summary>
@@ -76,20 +83,22 @@ internal sealed class LinuxPermissions : IPermissions, IDisposable
     /// <summary>The status of <paramref name="permission"/> as known now (see the remarks); on the UI thread, asks nothing.</summary>
     internal PermissionStatus Read(PermissionKind permission)
     {
-        if (permission != PermissionKind.Camera || !CameraIsThePortals) return PermissionStatus.Granted;
-        Follow();
-        return _camera ?? Services.CameraPermission ?? PermissionStatus.NotDetermined;
+        if (permission == PermissionKind.Location) return _location()?.Status ?? PermissionStatus.Denied;
+        return permission == PermissionKind.Camera && CameraIsThePortals ? _camera.Read() : PermissionStatus.Granted;
     }
 
     /// <inheritdoc/>
     /// <remarks>
     /// For a sandboxed app's camera, the portal's <c>AccessCamera</c>: it asks the user unless the user answered before
     /// (the store keeps the answer), and the status is what it answered; the request needs no declared reason, as the
-    /// portal names the app itself. Everything else answers at once with its status, asking nothing.
+    /// portal names the app itself. For the location, the service that tells it is started and ended, at which the user is
+    /// asked the same way (<see cref="LinuxLocation.RequestAsync"/>). Everything else answers at once with its status,
+    /// asking nothing.
     /// </remarks>
     public Task<PermissionStatus> RequestAsync(PermissionKind permission)
     {
         _host.Dispatcher.VerifyAccess();
+        if (permission == PermissionKind.Location && _location() is { } location) return _host.Dispatcher.Complete(location.RequestAsync());
         if (permission != PermissionKind.Camera || !CameraIsThePortals || _host.Bus is not { } bus) return Task.FromResult(Read(permission));
         return _host.Dispatcher.Complete(AccessCameraAsync(bus));
     }
@@ -107,7 +116,7 @@ internal sealed class LinuxPermissions : IPermissions, IDisposable
             return Read(PermissionKind.Camera);
         }
         // The portal ends a request it can't go on with (its dialog failed) without an answer: nothing is known then.
-        if (answer != PortalResponseCode.Ended) _camera = answer == PortalResponseCode.Success ? PermissionStatus.Granted : PermissionStatus.Denied;
+        if (answer != PortalResponseCode.Ended) _camera.Answered(answer == PortalResponseCode.Success ? PermissionStatus.Granted : PermissionStatus.Denied);
         return Read(PermissionKind.Camera);
     }
 
@@ -115,8 +124,9 @@ internal sealed class LinuxPermissions : IPermissions, IDisposable
     /// <remarks>
     /// The desktop's settings for the sandboxed app, where it can run them (see the remarks): GNOME Settings' Apps page
     /// of the app (<c>gnome-control-center applications ID</c>), which shows its camera and microphone, or KDE's Flatpak
-    /// permissions (<c>systemsettings kcm_flatpak</c>). Nothing for screen recording and accessibility, which no setting
-    /// governs, nor for an app that isn't sandboxed.
+    /// permissions (<c>systemsettings kcm_flatpak</c>); for the location, GNOME Settings' Privacy page
+    /// (<c>gnome-control-center privacy</c>), whether the app is sandboxed or not. Nothing for screen recording and
+    /// accessibility, which no setting governs, nor for anything else of an app that isn't sandboxed.
     /// </remarks>
     public void OpenSettings(PermissionKind permission)
     {
@@ -141,66 +151,13 @@ internal sealed class LinuxPermissions : IPermissions, IDisposable
     /// </summary>
     internal static string[]? SettingsCommand(PermissionKind permission, bool sandboxed, string? appId, bool gnome, bool kde, bool flatpak)
     {
+        if (permission == PermissionKind.Location) return gnome ? ["gnome-control-center", "privacy"] : null;
         if (!sandboxed || permission is not (PermissionKind.Camera or PermissionKind.Microphone)) return null;
         if (gnome && appId is not null) return ["gnome-control-center", "applications", appId];
         if (kde && flatpak) return ["systemsettings", "kcm_flatpak"];
         return null;
     }
 
-    /// <summary>
-    /// Follows the store's changes of the camera's answer, once, where the store could be read before the launch
-    /// (<see cref="DesktopServices.CameraPermission"/>): the user changing it in the desktop's settings is seen.
-    /// </summary>
-    private void Follow()
-    {
-        if (_followed || _disposed || _appId is null || Services.CameraPermission is null || _host.Bus is not { } bus) return;
-        _followed = true;
-        _host.Dispatcher.Observe(FollowAsync(bus, _appId));
-    }
-
-    private async Task FollowAsync(DBusConnection bus, string appId)
-    {
-        var rule = new DBusMatchRule { Sender = PermissionStore.Name, Path = PermissionStore.Path, Interface = PermissionStore.Interface, Member = "Changed" };
-        rule.Args[0] = PermissionStore.DevicesTable;
-        rule.Args[1] = PermissionStore.CameraEntry;
-        IDisposable following;
-        try
-        {
-            following = await bus.AddMatchAsync(rule, signal => OnStoreChanged(signal, appId)).ConfigureAwait(true);
-        }
-        catch (DBusException e)
-        {
-            _host.Log("The portal's permission store can't be followed", e);
-            return;
-        }
-        if (_disposed) following.Dispose();
-        else _following = following;
-    }
-
-    // Changed (s table, s id, b deleted, v data, a{sas} permissions): the entry as it is now.
-    private void OnStoreChanged(DBusMessage signal, string appId)
-    {
-        if (_disposed || !signal.HasSignature("ssbva{sas}")) return;
-        var reader = signal.GetReader();
-        if (reader.ReadString() != PermissionStore.DevicesTable || reader.ReadString() != PermissionStore.CameraEntry) return;
-        var deleted = reader.ReadBoolean();
-        _ = reader.ReadVariant();
-        var permissions = reader.ReadValue("a{sas}");
-        IReadOnlyList<string>? answer = null;
-        if (!deleted && permissions.TryGetValue(appId, out var words))
-        {
-            var list = new string[words.Count];
-            for (var i = 0; i < list.Length; i++) list[i] = words[i].AsString();
-            answer = list;
-        }
-        _camera = DesktopServices.CameraStatusOf(answer);
-    }
-
     /// <summary>Stops following the store, as the run ends.</summary>
-    public void Dispose()
-    {
-        _disposed = true;
-        _following?.Dispose();
-        _following = null;
-    }
+    public void Dispose() => _camera.Dispose();
 }

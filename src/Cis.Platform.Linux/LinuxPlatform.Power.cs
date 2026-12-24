@@ -118,7 +118,7 @@ public sealed partial class LinuxPlatform
         _systemBusStarted.TrySetResult(bus);
         // Authenticating the user is read on it too, but not waited for: what polkit and fprintd say is told as it comes.
         _ = StartUserAuthentication();
-        await Task.WhenAll(WatchLoginAsync(bus), WatchPowerAsync(bus), WatchPowerProfileAsync(bus)).ConfigureAwait(true);
+        await Task.WhenAll(WatchLoginAsync(bus), WatchPowerAsync(bus), WatchPowerProfileAsync(bus), FindGeoClueAsync(bus)).ConfigureAwait(true);
     }
 
     private void StopSystem()
