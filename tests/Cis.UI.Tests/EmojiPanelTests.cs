@@ -18,7 +18,7 @@ public sealed class EmojiPanelTests
         {
             TextBox(text, autoFocus: true, accessibilityLabel: "Note");
             var window = UseWindow();
-            Button("Emoji", focusOnPress: false, onClick: () => window.ShowEmojiPanel());
+            Button("Emoji", focusOnPress: false, visible: Bind(() => window.HasEmojiPanel), onClick: () => window.ShowEmojiPanel());
         })));
         using var ui = AppSession.Launch(app, new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions()) });
         Assert.True(ui.Window.HasEmojiPanel);

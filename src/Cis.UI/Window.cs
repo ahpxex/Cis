@@ -40,6 +40,7 @@ public partial class Window : IViewHandler
     private ColorScheme? _appearance;
     private readonly Signal<ScrollBarStyle> _scrollBarStyle = new(ScrollBarStyle.Overlay);
     private readonly Signal<bool> _reducesMotion = new(false);
+    private readonly Signal<bool> _hasEmojiPanel = new(false);
     private readonly Signal<ContrastPreference> _contrast = new(ContrastPreference.Standard);
     private readonly Signal<Thickness> _safeArea = new(Thickness.Zero);
     private readonly Signal<float> _scale = new(1);
@@ -863,6 +864,7 @@ public partial class Window : IViewHandler
         SetColorScheme(_view.ColorScheme);
         _scrollBarStyle.Value = _view.ScrollBarStyle;
         _reducesMotion.Value = _view.ReducesMotion;
+        _hasEmojiPanel.Value = _view.SupportsEmojiPanel;
         SetTextScale(_view.TextScale);
         if (_isTopmost) _ = _view.TrySetTopmost(true);
         if (_whenOpened is { } waiting)
@@ -952,14 +954,16 @@ public partial class Window : IViewHandler
 
     /// <summary>
     /// Whether the system has a panel of emoji and symbols the app can open (<see cref="ShowEmojiPanel"/>): on macOS and
-    /// Windows. False while the window isn't open.
+    /// Windows. Tracked: false until the window opens, which is after its content is built, so a button for it follows
+    /// it (<c>visible: Bind(() => window.HasEmojiPanel)</c>).
     /// </summary>
-    public bool HasEmojiPanel => _view?.SupportsEmojiPanel == true;
+    public bool HasEmojiPanel => _hasEmojiPanel.Value;
 
     /// <summary>
     /// Opens the system's panel of emoji and symbols for the text box with focus, which gets what the user picks as if
     /// they typed it. Call it from a command that leaves focus in the text: a button with <c>focusOnPress: false</c>, a
-    /// menu. False, opening nothing, where there is none (<see cref="HasEmojiPanel"/>) or no text is being edited in the
+    /// menu; one that first gives a box focus posts it (<see cref="Dispatcher"/>), as focus moves once the handler is
+    /// done. False, opening nothing, where there is none (<see cref="HasEmojiPanel"/>) or no text is being edited in the
     /// window.
     /// </summary>
     public bool ShowEmojiPanel() => _view?.TryShowEmojiPanel() == true;
