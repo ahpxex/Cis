@@ -188,7 +188,7 @@ public static partial class JpegDecoder
     /// Turns the components' samples into the image's pixels: each upsampled to full resolution (libjpeg's fancy
     /// upsampling where a component is subsampled by two), then converted to RGB.
     /// </summary>
-    private static Bitmap Convert(Component[] components, ColorTransform transform, int width, int height, int hMax, int vMax, bool adobe)
+    private static byte[] Convert(Component[] components, ColorTransform transform, int width, int height, int hMax, int vMax, bool adobe)
     {
         var pixels = new byte[checked(width * height * 4)];
         var rows = new byte[components.Length][];
@@ -263,7 +263,7 @@ public static partial class JpegDecoder
                     }
             }
         }
-        return Bitmap.Adopt(width, height, pixels);
+        return pixels;
     }
 
     private static byte Clamp(int value) => (byte)Math.Clamp(value, 0, 255);

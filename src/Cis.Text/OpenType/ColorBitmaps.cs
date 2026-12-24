@@ -146,7 +146,7 @@ internal sealed class ColorBitmaps : IBitmapGlyphs
         {
             var i = located[StrikeOrder.Candidate(first, n, located.Length)];
             if (!Resolve(_strikes[i], glyphId, out var record, out var mirrored)) continue;
-            if (!PngDecoder.TryDecode(Image(record), out var image, ColorGlyphRasterizer.MaxPixels)) continue;
+            if (!PngDecoder.TryDecode(Image(record), out var image, ColorGlyphRasterizer.MaxPixels, applyOrientation: false)) continue;
             var destination = Place(record, image.Width, image.Height, unitsPerEm / _ppems[i], origin);
             if (mirrored)
             {
@@ -175,7 +175,7 @@ internal sealed class ColorBitmaps : IBitmapGlyphs
         if (!HasBitmap(glyphId)) return bounds;
         foreach (var i in Located(glyphId))
         {
-            if (!Resolve(_strikes[i], glyphId, out var record, out _) || !PngDecoder.TryReadSize(Image(record), out var width, out var height)) continue;
+            if (!Resolve(_strikes[i], glyphId, out var record, out _) || !PngDecoder.TryReadSize(Image(record), out var width, out var height, applyOrientation: false)) continue;
             var placed = Place(record, width, height, unitsPerEm / _ppems[i], origin);
             bounds = bounds.IsEmpty ? placed : bounds.Union(placed);
         }

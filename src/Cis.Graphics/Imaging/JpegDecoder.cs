@@ -11,8 +11,14 @@ namespace Cis.Graphics;
 /// <para>
 /// The arithmetic follows libjpeg's defaults (the accurate integer inverse DCT, triangular "fancy" upsampling of
 /// chroma subsampled by two, and its fixed-point YCbCr conversion), so an image decodes to the same pixels as in
-/// libjpeg and the many programs built on it. Samples are taken as sRGB: color profiles are ignored, as are EXIF
-/// orientation and the other metadata.
+/// libjpeg and the many programs built on it. Samples are taken as sRGB: color profiles are ignored, as is the other
+/// metadata but for the orientation.
+/// </para>
+/// <para>
+/// A phone's photo is stored as its sensor lay and says in its Exif data how to turn it. It is turned here, as browsers
+/// do, so the size and the pixels are those of the picture upright; the pixels are the stored ones, moved. The first Exif
+/// segment before the image's data counts, and one that is malformed is as good as none: it never fails the picture.
+/// Pass <c>applyOrientation: false</c> for the picture as stored.
 /// </para>
 /// <para>
 /// Data is untrusted. The image's size is checked against a limit before anything is allocated, and the work its scans
@@ -34,19 +40,21 @@ public static partial class JpegDecoder
     internal const int MaxPasses = 16;
 
     /// <summary>Decodes a JPEG image, throwing <see cref="InvalidDataException"/> if it is malformed, unsupported or larger than <paramref name="maxPixels"/>.</summary>
-    public static Bitmap Decode(ReadOnlySpan<byte> jpeg, int maxPixels = DefaultMaxPixels)
+    /// <param name="applyOrientation">Whether to turn the picture as its Exif orientation says; false for the pixels as they are stored.</param>
+    public static Bitmap Decode(ReadOnlySpan<byte> jpeg, int maxPixels = DefaultMaxPixels, bool applyOrientation = true)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxPixels);
-        var decoder = new Decoder(jpeg, maxPixels);
+        var decoder = new Decoder(jpeg, maxPixels, applyOrientation);
         return decoder.Run();
     }
 
     /// <summary>Decodes a JPEG image, or returns false if it is malformed, unsupported or too large.</summary>
-    public static bool TryDecode(ReadOnlySpan<byte> jpeg, [NotNullWhen(true)] out Bitmap? bitmap, int maxPixels = DefaultMaxPixels)
+    /// <param name="applyOrientation">Whether to turn the picture as its Exif orientation says; false for the pixels as they are stored.</param>
+    public static bool TryDecode(ReadOnlySpan<byte> jpeg, [NotNullWhen(true)] out Bitmap? bitmap, int maxPixels = DefaultMaxPixels, bool applyOrientation = true)
     {
         try
         {
-            bitmap = Decode(jpeg, maxPixels);
+            bitmap = Decode(jpeg, maxPixels, applyOrientation);
             return true;
         }
         catch (InvalidDataException)
@@ -60,32 +68,45 @@ public static partial class JpegDecoder
     /// Reads an image's size from its frame header, without decoding it; false if no frame header is found before the
     /// data ends (only the start of a file need be given) or it is malformed.
     /// </summary>
-    public static bool TryReadSize(ReadOnlySpan<byte> jpeg, out int width, out int height)
+    /// <param name="applyOrientation">
+    /// Whether the size is the turned picture's, as <see cref="Decode"/> gives it by default. An orientation comes before
+    /// the frame header in the files cameras write; one after it counts if it is in the data given.
+    /// </param>
+    public static bool TryReadSize(ReadOnlySpan<byte> jpeg, out int width, out int height, bool applyOrientation = true)
     {
         width = height = 0;
+        var orientation = applyOrientation ? 0 : ExifOrientation.Stored;
         if (jpeg.Length < 4 || jpeg[0] != 0xFF || jpeg[1] != 0xD8) return false;
         var position = 2;
         while (true)
         {
             // Fill bytes (0xFF repeated) may come before a marker.
-            if (position >= jpeg.Length || jpeg[position] != 0xFF) return false;
+            if (position >= jpeg.Length || jpeg[position] != 0xFF) break;
             while (position < jpeg.Length && jpeg[position] == 0xFF) position++;
-            if (position >= jpeg.Length) return false;
+            if (position >= jpeg.Length) break;
             var marker = jpeg[position++];
             if (marker is 0xD8 or 0x01 or (>= 0xD0 and <= 0xD7)) continue;
-            if (marker is 0xD9 or 0xDA) return false;
-            if (position + 2 > jpeg.Length) return false;
+            if (marker is 0xD9 or 0xDA) break;
+            if (position + 2 > jpeg.Length) break;
             var length = BinaryPrimitives.ReadUInt16BigEndian(jpeg[position..]);
-            if (length < 2) return false;
-            if (IsFrameMarker(marker))
+            if (length < 2) break;
+            if (IsFrameMarker(marker) && width == 0)
             {
                 if (position + 7 > jpeg.Length || length < 8) return false;
                 height = BinaryPrimitives.ReadUInt16BigEndian(jpeg[(position + 3)..]);
                 width = BinaryPrimitives.ReadUInt16BigEndian(jpeg[(position + 5)..]);
-                return width > 0 && height > 0;
+                if (width == 0 || height == 0) return false;
             }
+            else if (marker == 0xE1 && orientation == 0 && position + length <= jpeg.Length && jpeg.Slice(position + 2, length - 2) is var segment && ExifOrientation.IsExif(segment))
+            {
+                orientation = ExifOrientation.ReadSegment(segment);
+            }
+            // The frame header is all there is to wait for, once the orientation is known (or not wanted).
+            if (width > 0 && orientation != 0) break;
             position += length;
         }
+        (width, height) = ExifOrientation.Turn(width, height, orientation);
+        return width > 0;
     }
 
     /// <summary>Whether <paramref name="marker"/> starts a frame (SOF0 to SOF15, which leave out DHT, JPG and DAC).</summary>
