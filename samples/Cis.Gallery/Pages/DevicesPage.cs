@@ -9,7 +9,7 @@ namespace Cis.Gallery;
 
 /// <summary>
 /// The devices connected to the computer that an app speaks to itself: listed as the user connects them, one opened
-/// when asked, its latest report shown as it comes.
+/// when asked, its latest report shown as it comes; and gamepads, with what is held on each.
 /// </summary>
 public static class DevicesPage
 {
@@ -22,6 +22,7 @@ public static class DevicesPage
             var problem = new Signal<string>("");
             var open = new Signal<HidConnection?>(null);
             OnCleanup(() => open.Peek()?.Dispose());
+            Example("Gamepads", () => Gamepads(window));
             Example("Human interface devices", () =>
             {
                 Note("Macro pads, foot switches, scales, lamps: whatever describes itself as HID. The list follows as devices " +
@@ -43,8 +44,9 @@ public static class DevicesPage
                             style: LabelStyle.Secondary, maxLines: 1);
                     });
             });
-            Keyboard(("Space, Enter", "Opens the device, or closes it."));
-            ScreenReader("Each device reads as its name and numbers, then its button, which says which device it opens.");
+            Keyboard(("Space, Enter", "Opens the device, or closes it; on Rumble, runs the gamepad's motors."));
+            ScreenReader("Each device reads as its name and numbers, then its button, which says which device it opens; a gamepad as " +
+                "its name and the buttons held.");
 
             async void Toggle(Application application, HidDevice device)
             {
@@ -70,6 +72,23 @@ public static class DevicesPage
                 }
             }
         });
+
+    /// <summary>The gamepads connected: what is held on each, where its sticks and triggers are, and its motors run when asked.</summary>
+    private static void Gamepads(Window window)
+    {
+        Note("A gamepad's state is a signal, its buttons named by place, so every maker's reads the same; it counts only while the app is in front.");
+        Show(() => window.Application is not { Gamepads.IsSupported: true },
+            then: () => Note("This system gives the app no gamepads."),
+            otherwise: () => Show(() => window.Application!.Gamepads.Connected.Count == 0,
+                then: () => Note("No gamepad is connected."),
+                otherwise: () => Group(header: "Gamepads", content: () => For(() => window.Application!.Gamepads.Connected, gamepad =>
+                    FormRow(gamepad.Name, Bind(() => Held(gamepad.State.Value)), content: () =>
+                        Button("Rumble", enabled: gamepad.CanRumble, onClick: () => gamepad.Rumble(0.6f, 0.4f, TimeSpan.FromMilliseconds(300)),
+                            accessibilityLabel: $"Rumble {gamepad.Name}"))))));
+    }
+
+    private static string Held(GamepadState state) => string.Create(CultureInfo.InvariantCulture,
+        $"{(state.Buttons == 0 ? "Nothing held" : state.Buttons)}; sticks {state.LeftStick.X:0.0}, {state.LeftStick.Y:0.0} and {state.RightStick.X:0.0}, {state.RightStick.Y:0.0}; triggers {state.LeftTrigger:0.0} and {state.RightTrigger:0.0}");
 
     private static string Named(HidDevice device) => device.Name.Length > 0 ? device.Name : "Unnamed device";
 

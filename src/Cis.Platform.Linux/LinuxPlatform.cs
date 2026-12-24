@@ -52,6 +52,10 @@ public sealed partial class LinuxPlatform : IPlatform
     private bool _launched;
     private bool _quitsWithLastView = true;
     private LinuxMedia? _media;
+    private LinuxNowPlaying? _nowPlaying;
+    private LinuxSpeech? _speech;
+    private bool _speechLooked;
+    private LinuxGamepads? _gamepads;
     private bool _mediaLoaded;
     private LinuxHid? _hid;
     private LinuxSpellChecker? _spellChecker;
@@ -312,6 +316,7 @@ public sealed partial class LinuxPlatform : IPlatform
         _views.Add(view);
         if (view.Kind != WindowKind.Popup) _windows.Add(view);
         _accessibility?.OnWindowsChanged();
+        _gamepads?.SetInFront(IsInFront);
         view.UpdateIdleInhibitor();
     }
 
@@ -320,6 +325,7 @@ public sealed partial class LinuxPlatform : IPlatform
         _views.Remove(view);
         _windows.Remove(view);
         _accessibility?.OnWindowsChanged();
+        _gamepads?.SetInFront(IsInFront);
         // Panels and popup windows don't keep the app running: they close with it.
         if (_quitsWithLastView && _launched && !HasStandardView) Stop();
     }
@@ -544,6 +550,32 @@ public sealed partial class LinuxPlatform : IPlatform
             return _media;
         }
     }
+
+    /// <inheritdoc/>
+    /// <remarks>As an MPRIS player on the session bus (<see cref="LinuxNowPlaying"/>).</remarks>
+    public INowPlaying? NowPlaying => _stopping ? null : _nowPlaying ??= new LinuxNowPlaying(this, XdgDirectories.Current.CacheHome);
+
+    /// <inheritdoc/>
+    /// <remarks>Through Speech Dispatcher (<see cref="LinuxSpeech"/>); null where it isn't installed.</remarks>
+    public ISpeech? Speech
+    {
+        get
+        {
+            if (!_speechLooked)
+            {
+                _speech = LinuxSpeech.TryCreate(Dispatcher);
+                _speechLooked = true;
+            }
+            return _speech;
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>The kernel's input devices (<see cref="LinuxGamepads"/>), looked for the first time this is read.</remarks>
+    public IGamepads? Gamepads => _stopping ? null : _gamepads ??= new LinuxGamepads(this);
+
+    /// <summary>Whether a gamepad is the app's to read: one of its windows is active, or it has none (a game run full screen without a desktop, a tool).</summary>
+    internal bool IsInFront => _views.Count == 0 || IsActive;
 
     /// <inheritdoc/>
     public IHidDevices? Hid => _hid ??= new LinuxHid(Dispatcher);

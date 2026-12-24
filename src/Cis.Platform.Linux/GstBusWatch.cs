@@ -42,9 +42,13 @@ internal sealed unsafe class GstBusWatch
     private static ReadOnlySpan<byte> StopName => "cis-bus-watch-stop"u8;
 
     /// <summary>Starts watching <paramref name="pipeline"/>'s bus for messages of <paramref name="types"/> (<c>GstMessageType</c> bits).</summary>
-    public static GstBusWatch Start(nint pipeline, uint types, Action<nint> handle, string name)
+    public static GstBusWatch Start(nint pipeline, uint types, Action<nint> handle, string name) =>
+        StartOn(GStreamer.gst_element_get_bus(pipeline), types, handle, name);
+
+    /// <summary>Starts watching <paramref name="bus"/>, taking over the caller's reference to it.</summary>
+    public static GstBusWatch StartOn(nint bus, uint types, Action<nint> handle, string name)
     {
-        var watch = new GstBusWatch(GStreamer.gst_element_get_bus(pipeline), types, handle);
+        var watch = new GstBusWatch(bus, types, handle);
         watch._thread = new Thread(watch.Run) { IsBackground = true, Name = name };
         watch._thread.Start();
         return watch;

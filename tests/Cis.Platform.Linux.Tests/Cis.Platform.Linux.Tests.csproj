@@ -27,6 +27,11 @@
     <Compile Include="../Cis.Interop.Linux.Tests/FakeSecretService.cs" Link="Doubles/FakeSecretService.cs" />
   </ItemGroup>
 
+  <!-- What every platform's tests check of sound, speech and videos written: here they need no window. -->
+  <ItemGroup>
+    <Compile Include="../Cis.Platform.MacOS.WindowTests/SoundAndVideoChecks.cs" Link="SoundAndVideoChecks.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="../../src/Cis.Platform.Linux/Cis.Platform.Linux.csproj" />
     <ProjectReference Include="../../src/Cis.Text/Cis.Text.csproj" />

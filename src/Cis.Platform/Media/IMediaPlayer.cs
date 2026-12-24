@@ -101,6 +101,13 @@ public interface IMediaPlayer : IDisposable
     /// <summary>Whether its audio is silenced, whatever <see cref="Volume"/> says.</summary>
     bool IsMuted { get; set; }
 
+    /// <summary>
+    /// Where its audio plays, one of <see cref="IMedia.AudioOutputs"/>; null, as at first, for the system's default, whichever
+    /// that is as time goes by. Kept from one source to the next. A device that went away since is the default's again, or
+    /// silence, as the system has it.
+    /// </summary>
+    AudioOutputDevice? AudioOutput { get; set; }
+
     /// <summary>Whether it starts over at the end rather than ending.</summary>
     bool IsLooping { get; set; }
 

@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Makes what an app is handed out as from what dotnet publish wrote: a .dmg, .deb, .rpm, .AppImage, a Windows
+       installer, the archives its updates download, and the icon files of every platform from one PNG (what it takes:
+       Program.cs). The Cis package carries it (tools/cis-package), and build/Cis.targets runs it with the dotnet that
+       builds the app, so an app that only references the package has it too. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>cis-package</AssemblyName>
+    <RootNamespace>Cis.PackageTool</RootNamespace>
+    <!-- Run as dotnet cis-package.dll by whatever SDK builds the app: no executable of one platform, and a newer
+         runtime when that is the one installed. -->
+    <UseAppHost>false</UseAppHost>
+    <RollForward>Major</RollForward>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Reads, scales and writes the icons' pictures. -->
+    <ProjectReference Include="../../src/Cis.Graphics/Cis.Graphics.csproj" />
+    <!-- The end of a Windows installer, written here and read by the installer as it runs: one source for both. -->
+    <Compile Include="../../src/Cis.Platform.Windows/SetupPayload.cs" Link="Windows/SetupPayload.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cis.PackageTool.Tests" />
+    <!-- app-icons writes the same containers. -->
+    <InternalsVisibleTo Include="Cis.Generators" />
+  </ItemGroup>
+
+</Project>

@@ -1534,11 +1534,19 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 测试：`tests/Cis.Platform.WebChecks` 是两个平台共用的检查，两个窗口测试程序用 `--web` 单独跑它。
    - 还要手动查：系统登录窗口的提示，页面的 alert 和选文件，VoiceOver、讲述人和输入法在页面里，没激活的窗口里第一次点页面，焦点在页面里时的 Alt+F4，真的下载，没有 WebView2 的机器，在不同缩放的屏幕之间移动。
 7. **打包与上手**：`dotnet new` 的项目模板；一条命令打出安装包（dmg、Windows 安装程序、deb、rpm、AppImage），开发者 ID 签名和公证；从一张图生成各平台的图标。
+   已做：`dotnet publish -p:CisPackages=true` 用随 `Cis` 包发布的 `cis-package`（`tools/Cis.PackageTool`）打出 dmg、Windows 安装程序、deb、rpm、AppImage 和更新用的压缩包，只有 nupkg 的应用也能用。
+   - deb、rpm 和 AppImage 里的 SquashFS 由 C# 写出；AppImage 的运行时第一次用时下载，按 SHA-256 核对。
+   - Windows 安装程序是应用自己的可执行文件加上它的文件夹。不用 MSI：它的数据库会和自动更新替换文件夹冲突。按用户安装、不要管理员，可以静默、升级，默认不降级。从“下载”文件夹运行时不加载旁边的 DLL：在虚拟机里放了 3615 个同名的假 DLL，一个都没加载。
+   - 开发者 ID 签名、公证和 Authenticode 只引用凭据，不保存。`CisIcon` 从一张 PNG 生成各平台的图标。
+   - `Cis.Templates`：`dotnet new cis-app` 和 `cis-app-tests`（另带端到端测试）。
+   - 还要手动查：真的签名、公证、Gatekeeper 和 SmartScreen，访达里的 dmg，RHEL 和 openSUSE，Arm64 的 Windows 安装程序；`Cis.Templates` 这个包名第一次推送时才知道能不能用。
 8. **硬件**：串口和 HID。
    HID 已做：`IPlatform.Hid`、`Application.Hid`（`HidCenter`），列出设备、插拔时告知、读写输入输出和特征报告，读报告描述符。macOS 用 IOKit，Windows 用 hid.dll 和配置管理器，Linux 用 hidraw 加 sysfs（设备文件的权限要 udev 规则给，没有时说明）。键盘、鼠标和 FIDO 安全密钥列出来但从不打开，所以不问“输入监控”权限，也读不到别人按了什么。Gallery 的 Devices 页显示设备。
    - 测试：Linux CI 上用内核的 uhid 建一个真的设备读写（`CIS_REQUIRE_UHID=1`），由它查出 sysfs 的描述符文件报的长度不对、真的设备全被漏掉，已修；Windows 上用命名管道扮演设备查读写。
    - 还要手动查：macOS 和 Windows 上真的设备读写和插拔（这两台机器上只有受保护的设备）。
    - 串口不做：.NET 有 `System.IO.Ports`，三个系统都能用。
+
+没查清的偶发：`Cis.Rendering.OpenGL.Tests` 的 `A_window_opened_after_another_closed_takes_its_context_on_a_thread_of_its_own` 在 Linux CI 上有一次读回窗口的一帧是黑的（运行 51662829232）。虚拟机里单独跑 160 次、整个程序集在满载下跑 30 遍都没再出现。测试失败时改为说出是第几个窗口、第几帧、多少字节不同，下次出现时据此查。
 
 不做的，和原因：
 - 只对网页有意义的（session、cookies、扩展、preload、webRequest、net-log）、Touch Bar（新机器上已经没有）、Chrome 的端上模型。

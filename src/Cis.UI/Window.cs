@@ -1333,8 +1333,9 @@ public partial class Window : IViewHandler
         _menuBarApplication.Value = null;
         _application?.OnWindowClosed(this);
         _application = null;
-        _applicationReads.Value = _applicationReads.Peek() + 1;
         Closed?.Invoke();
+        // Told last: what the content's block made is gone by then, rather than built again without an app in elements already disposed.
+        _applicationReads.Value = _applicationReads.Peek() + 1;
     }
 
     // ---- Frames ----------------------------------------------------------------------------------------------

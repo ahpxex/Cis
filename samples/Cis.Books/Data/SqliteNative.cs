@@ -34,7 +34,7 @@ internal static partial class SqliteNative
 
     static SqliteNative() => NativeLibrary.SetDllImportResolver(typeof(SqliteNative).Assembly, Resolve);
 
-    /// <summary>Finds the system's library under the name each system gives it.</summary>
+    /// <summary>Finds the system's library (on Windows in the system's folder alone, not beside the app) under the name each system gives it.</summary>
     private static nint Resolve(string name, Assembly assembly, DllImportSearchPath? searchPath)
     {
         if (name != Library) return 0;
@@ -43,7 +43,7 @@ internal static partial class SqliteNative
             : ["libsqlite3.so.0", "libsqlite3.so"];
         foreach (var candidate in candidates)
         {
-            if (NativeLibrary.TryLoad(candidate, assembly, searchPath, out var handle)) return handle;
+            if (NativeLibrary.TryLoad(candidate, assembly, OperatingSystem.IsWindows() ? DllImportSearchPath.System32 : searchPath, out var handle)) return handle;
         }
         return 0;
     }

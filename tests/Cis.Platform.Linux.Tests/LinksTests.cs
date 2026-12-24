@@ -253,6 +253,33 @@ public sealed class LinksTests
     }
 
     [Fact]
+    public void An_app_run_from_an_AppImage_registers_the_AppImage_and_keeps_its_icon()
+    {
+        using var xdg = new TempXdg();
+        var mount = Path.Combine(xdg.Root, ".mount_NotesAbc");
+        var executable = Path.Combine(mount, "usr", "lib", "notes", "notes");
+        var environment = new Dictionary<string, string?> { ["APPIMAGE"] = "/home/me/Notes.AppImage", ["APPDIR"] = mount };
+        Assert.Equal("/home/me/Notes.AppImage", LinuxSystemRun.AppImageOf(executable, environment.GetValueOrDefault));
+        // Started by an app in an AppImage, which hands its variables on; and one that isn't in any.
+        Assert.Null(LinuxSystemRun.AppImageOf("/usr/bin/notes", environment.GetValueOrDefault));
+        Assert.Null(LinuxSystemRun.AppImageOf(mount + "2/notes", environment.GetValueOrDefault));
+        Assert.Null(LinuxSystemRun.AppImageOf(executable, _ => null));
+
+        var icon = TempXdg.Write(Path.Combine(mount, "usr", "lib", "notes", "share", "pixmaps", "org.example.notes.png"), "one");
+        bool Register() => LinuxLinks.Register("Notes", "org.example.notes", "/home/me/Notes.AppImage", LinuxDocumentTypes.None, [], xdg.Dirs, executable: executable);
+        Assert.True(Register());
+        var entry = LinuxDesktopEntry.Read(File.ReadAllText(Path.Combine(xdg.UserApplications, "org.example.notes.desktop")));
+        Assert.Equal("/home/me/Notes.AppImage", LinuxDesktopEntry.ProgramOf(entry["Exec"]));
+        Assert.Equal(Path.Combine(xdg.Dirs.DataHome, "cis", "icons", "org.example.notes.png"), entry["Icon"]);
+        Assert.Equal("one", File.ReadAllText(entry["Icon"]));
+
+        // A newer AppImage at the same place with another icon.
+        File.WriteAllText(icon, "two");
+        Assert.False(Register());
+        Assert.Equal("two", File.ReadAllText(entry["Icon"]));
+    }
+
+    [Fact]
     public void A_scheme_is_served_when_the_desktop_opens_it_with_the_apps_entry_running_this_executable()
     {
         using var xdg = new TempXdg("ubuntu:GNOME");

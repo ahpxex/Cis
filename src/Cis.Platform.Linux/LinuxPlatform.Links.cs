@@ -31,12 +31,12 @@ public sealed partial class LinuxPlatform
     /// app is the default of.
     /// </remarks>
     public IReadOnlyList<string> UrlSchemes =>
-        LinuxLinks.Served(DeclaredUrlSchemes, LinuxSystemRun.ThisExecutable(), LinuxApp.Id, XdgDirectories.Current);
+        LinuxLinks.Served(DeclaredUrlSchemes, LinuxSystemRun.ThisProgram(), LinuxApp.Id, XdgDirectories.Current);
 
     /// <inheritdoc/>
     /// <remarks>
     /// The user's recently used files (<see cref="LinuxRecentDocuments"/>), for an app run as its own executable that
-    /// may write to the user's desktop (see <see cref="LinuxSystemRun.RegisteringExecutable"/>); null otherwise, as the
+    /// may write to the user's desktop (see <see cref="LinuxSystemRun.RegisteringProgram"/>); null otherwise, as the
     /// bookmarks' command would start the <c>dotnet</c> host, and tests leave the user's file alone.
     /// </remarks>
     public IRecentDocuments? RecentDocuments
@@ -46,7 +46,7 @@ public sealed partial class LinuxPlatform
             if (!_recentDocumentsMade)
             {
                 _recentDocumentsMade = true;
-                if (LinuxSystemRun.RegisteringExecutable() is { } executable)
+                if (LinuxSystemRun.RegisteringProgram() is { } executable)
                 {
                     var dirs = XdgDirectories.Current;
                     _recentDocuments = new LinuxRecentDocuments(Path.Combine(dirs.DataHome, "recently-used.xbel"), LinuxApp.Id, executable,
@@ -108,16 +108,17 @@ public sealed partial class LinuxPlatform
     /// </summary>
     private void StartSystemRuns()
     {
-        if (LinuxSystemRun.RegisteringExecutable() is { } executable)
+        if (LinuxSystemRun.RegisteringProgram() is { } program)
         {
             var (name, id) = (LinuxApp.Name, LinuxApp.Id);
+            var executable = LinuxSystemRun.ThisExecutable()!;
             var written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             _entryWritten = written.Task;
             _ = Task.Run(() =>
             {
                 try
                 {
-                    LinuxLinks.Register(name, id, executable, DeclaredDocumentTypes, DeclaredUrlSchemes, XdgDirectories.Current, written.SetResult);
+                    LinuxLinks.Register(name, id, program, DeclaredDocumentTypes, DeclaredUrlSchemes, XdgDirectories.Current, written.SetResult, executable);
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
                 {

@@ -25,6 +25,11 @@ internal static class Frameworks
     public const string CoreMedia = "/System/Library/Frameworks/CoreMedia.framework/CoreMedia";
     public const string CoreVideo = "/System/Library/Frameworks/CoreVideo.framework/CoreVideo";
     public const string PDFKit = "/System/Library/Frameworks/PDFKit.framework/PDFKit";
+    public const string MediaPlayer = "/System/Library/Frameworks/MediaPlayer.framework/MediaPlayer";
+    public const string GameController = "/System/Library/Frameworks/GameController.framework/GameController";
+    public const string CoreHaptics = "/System/Library/Frameworks/CoreHaptics.framework/CoreHaptics";
+    public const string CoreAudio = "/System/Library/Frameworks/CoreAudio.framework/CoreAudio";
+    public const string AudioToolbox = "/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox";
     public const string QuickLookThumbnailing = "/System/Library/Frameworks/QuickLookThumbnailing.framework/QuickLookThumbnailing";
     public const string QuickLookUI = "/System/Library/Frameworks/Quartz.framework/Frameworks/QuickLookUI.framework/QuickLookUI";
     public const string WebKit = "/System/Library/Frameworks/WebKit.framework/WebKit";
@@ -49,6 +54,9 @@ internal static class Frameworks
     private static readonly Lazy<nint> s_applicationServices = new(() => NativeLibrary.Load(ApplicationServices));
     private static readonly Lazy<nint> s_screenCaptureKit = new(() => NativeLibrary.Load(ScreenCaptureKit));
     private static readonly Lazy<nint> s_pdfKit = new(() => NativeLibrary.Load(PDFKit));
+    private static readonly Lazy<nint> s_mediaPlayer = new(() => NativeLibrary.Load(MediaPlayer));
+    private static readonly Lazy<nint> s_gameController = new(() => NativeLibrary.Load(GameController));
+    private static readonly Lazy<nint> s_coreHaptics = new(() => NativeLibrary.Load(CoreHaptics));
     private static readonly Lazy<nint> s_quickLookThumbnailing = new(() => NativeLibrary.Load(QuickLookThumbnailing));
     private static readonly Lazy<nint> s_quickLookUI = new(() => NativeLibrary.Load(QuickLookUI));
     private static readonly Lazy<nint> s_webKit = new(() => NativeLibrary.Load(WebKit));
@@ -81,6 +89,15 @@ internal static class Frameworks
 
     /// <summary>AVFAudio, whose <c>AVAudioRecorder</c> records the microphone and whose constants name its settings.</summary>
     public static nint AVFAudioHandle => s_avfAudio.Value;
+
+    /// <summary>MediaPlayer, whose <c>MPNowPlayingInfoCenter</c> shows what the app plays and whose <c>MPRemoteCommandCenter</c> hears the media keys.</summary>
+    public static nint MediaPlayerHandle => s_mediaPlayer.Value;
+
+    /// <summary>GameController, whose <c>GCController</c> is a gamepad.</summary>
+    public static nint GameControllerHandle => s_gameController.Value;
+
+    /// <summary>CoreHaptics, whose engines run a gamepad's motors.</summary>
+    public static nint CoreHapticsHandle => s_coreHaptics.Value;
 
     /// <summary>Loads LocalAuthentication, whose <c>LAContext</c> asks the user to authenticate.</summary>
     public static void EnsureLocalAuthenticationLoaded() => _ = s_localAuthentication.Value;

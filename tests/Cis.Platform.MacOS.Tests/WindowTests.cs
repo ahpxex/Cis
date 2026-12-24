@@ -21,6 +21,13 @@ public class WindowTests
     [Fact]
     public Task A_real_window_receives_input_resizes_live_and_closes_from_a_handler() => Run();
 
+    /// <summary>
+    /// What needs the main thread but no window, silently: a video written and played back, a stream of sound, speech at
+    /// volume zero and into samples, what the system shows as playing.
+    /// </summary>
+    [Fact]
+    public Task Sound_speech_and_videos_go_through_the_systems_services_unheard() => Run("--sound");
+
     /// <summary>WebKit's pages in a real window, which it does whether or not anything is seen of it: covered, or the screen locked.</summary>
     [Fact]
     public Task Web_pages_load_talk_with_the_app_and_give_the_keyboard_back() => Run("--web");

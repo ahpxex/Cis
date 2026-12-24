@@ -7,8 +7,9 @@ using static Cis.UI.Markup;
 namespace Cis.Gallery;
 
 /// <summary>
-/// Video: the gallery's clip played in the window with its controls, the same player shown at each stretch, what a
-/// player says when it can't play, the camera's preview, and the microphone recorded and played back.
+/// Video: the gallery's clip played in the window with its controls and the system's, the same player shown at each
+/// stretch, what a player says when it can't play, the camera's preview, the microphone recorded and played back, and
+/// the clip recorded into a video.
 /// </summary>
 public static class MediaPage
 {
@@ -35,6 +36,9 @@ public static class MediaPage
     /// beside the app's executable.
     /// </summary>
     public static Uri Clip { get; } = new(Path.Combine(AppContext.BaseDirectory, "sample.mp4"));
+
+    /// <summary>The name of the switch that shows the clip in the system's media controls.</summary>
+    public const string SystemControlsName = "Show in the system's media controls";
 
     public static void Build() =>
         Page(GalleryPage.Media, () =>
@@ -73,6 +77,7 @@ public static class MediaPage
                     });
                 });
             });
+            Example("With the system", () => WithTheSystem(player));
             Example("Stretching", () =>
             {
                 Note("The same player in square boxes, which a wide picture has to be fitted to: each view brings in the pictures it shows.");
@@ -105,6 +110,7 @@ public static class MediaPage
             });
             Example("Camera", Camera);
             Example("Recording", Recording);
+            Example("Recording a video", () => VideoRecording(player));
             Keyboard(
                 ("Tab", "Passes the video by, to its play button and position."),
                 ("Space, Enter", "Play or pause, on the button."),
@@ -123,6 +129,101 @@ public static class MediaPage
         Reactive.Reactive.Follow(() => player.IsPlaying, playing => window.ThumbnailButtons =
             [playing ? new ThumbnailButton(s_pause, "Pause", player.Pause) : new ThumbnailButton(s_play, "Play", player.Play)]);
         OnCleanup(() => window.ThumbnailButtons = []);
+    }
+
+    /// <summary>
+    /// What the system does with a player: its media controls and the keyboard's media keys play, pause and seek it while the
+    /// switch is on (off at first, so the gallery doesn't take the keys from the user's music), and its sound goes to the
+    /// device chosen.
+    /// </summary>
+    private static void WithTheSystem(MediaPlayer player)
+    {
+        var window = UseWindow();
+        var shown = new Signal<bool>(false);
+        IDisposable? following = null;
+        OnCleanup(() => following?.Dispose());
+        var device = new Signal<AudioOutputDevice?>(null);
+        Note("The clip in Control Center, the media overlay or the desktop's player, where the user plays, pauses and seeks it, as with the keyboard's media keys.");
+        CheckBox(shown, text: SystemControlsName, style: CheckBoxStyle.Switch, horizontalAlignment: Alignment.Start,
+            enabled: Bind(() => window.Application is { NowPlaying.IsSupported: true }));
+        Reactive.Reactive.Follow(() => shown.Value, on =>
+        {
+            following?.Dispose();
+            following = on ? window.Application!.NowPlaying.Follow(player, static () => new NowPlayingInfo { Title = VideoName, Artist = "Cis Gallery" }) : null;
+        });
+        SoundPage.Outputs(window, device, () => player.AudioOutput = device.Peek());
+    }
+
+    /// <summary>
+    /// The clip as it plays written into a file of its own, and that file played: the same recorder takes a camera's pictures
+    /// or a display's. Only while the user asks.
+    /// </summary>
+    private static void VideoRecording(MediaPlayer player)
+    {
+        var window = UseWindow();
+        var recorder = UseVideoRecorder();
+        var playback = UseMediaPlayer(loop: true);
+        // This run's video, in the temporary folder, removed with the page once it is no longer written.
+        var file = Path.Combine(Path.GetTempPath(), $"cis-gallery-recording-{Environment.ProcessId}.mp4");
+        var gone = false;
+        OnCleanup(() =>
+        {
+            gone = true;
+            window.Dispatcher.Observe(RemoveAsync());
+        });
+        StackPanel(spacing: 10, maxWidth: 320, horizontalAlignment: Alignment.Start, content: () =>
+        {
+            Note("A VideoRecorder writes a player's, a camera's or a display's pictures into an .mp4 file, with the microphone's sound if asked; here the clip above, playing, without sound.");
+            Flex(spacing: 12, alignItems: Alignment.Center, content: () =>
+            {
+                Button(() => recorder.State.Value is VideoRecorderState.Stopped or VideoRecorderState.Finishing ? "Record the Clip" : "Finish", onClick: () =>
+                {
+                    if (recorder.State.Peek() == VideoRecorderState.Stopped)
+                    {
+                        playback.Close();
+                        recorder.Start(file, player.Video);
+                        player.Play();
+                        return;
+                    }
+                    player.Pause();
+                    window.Dispatcher.Observe(FinishAsync());
+                }, enabled: Bind(() => recorder.State.Value != VideoRecorderState.Finishing && player.VideoSize.Value is not null));
+                Label((TextBuilder text) => Time(text, recorder.Duration.Value), style: LabelStyle.Secondary);
+            });
+            Note(() => recorder.Error.Value ?? recorder.State.Value switch
+            {
+                VideoRecorderState.Starting => "Waiting for a picture…",
+                VideoRecorderState.Recording => "Recording the clip…",
+                VideoRecorderState.Finishing => "Finishing the file…",
+                _ when playback.State.Value == MediaState.Failed => $"It can't play: {playback.Error.Value}",
+                _ when recorder.Path.Value is not null => $"Recorded {Time(recorder.Duration.Value)} of the clip.",
+                _ => "No video recorded yet.",
+            });
+            Show(() => playback.VideoSize.Value is not null, () =>
+                Box(height: 180, cornerRadius: 8, clipToBounds: true, background: Themed(t => t.ControlFill), content: () =>
+                    VideoView(player: playback, accessibilityLabel: "Recorded clip")));
+        });
+
+        async Task FinishAsync()
+        {
+            await recorder.StopAsync();
+            if (gone || recorder.Error.Peek() is not null || !File.Exists(file)) return;
+            playback.Open(new Uri(file));
+            playback.Play();
+        }
+
+        async Task RemoveAsync()
+        {
+            await recorder.StopAsync();
+            try
+            {
+                File.Delete(file);
+            }
+            catch (IOException)
+            {
+                // Its player still has it open: the temporary folder keeps it.
+            }
+        }
     }
 
     /// <summary>

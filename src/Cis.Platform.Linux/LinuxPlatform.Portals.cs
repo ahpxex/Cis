@@ -87,6 +87,8 @@ public sealed partial class LinuxPlatform
         _secrets?.Dispose();
         _secrets = null;
         _media?.Dispose();
+        _gamepads?.Dispose();
+        _gamepads = null;
         _hid?.Dispose();
         _hid = null;
         _permissions?.Dispose();

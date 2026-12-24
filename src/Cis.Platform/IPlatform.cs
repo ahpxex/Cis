@@ -546,6 +546,15 @@ public interface IPlatform
     /// <summary>Playing audio and video, recording the microphone and showing the cameras; null where the platform has no media frameworks.</summary>
     IMedia? Media { get; }
 
+    /// <summary>What the app plays as the system shows it, and its media keys and controls; null where there are none.</summary>
+    INowPlaying? NowPlaying { get; }
+
+    /// <summary>The system reading text aloud; null where it can't (no speech service).</summary>
+    ISpeech? Speech { get; }
+
+    /// <summary>The gamepads connected; null where the platform reads none.</summary>
+    IGamepads? Gamepads { get; }
+
     /// <summary>The human interface devices connected to the computer that the app speaks to itself; null where the platform gives apps none.</summary>
     IHidDevices? Hid { get; }
 

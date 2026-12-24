@@ -90,6 +90,30 @@ internal static unsafe class Gst
         }
     }
 
+    /// <summary>
+    /// Sets a property from its text as <c>gst-launch</c> writes it, whatever its type; one the element hasn't is left out.
+    /// </summary>
+    public static void Set(nint element, ReadOnlySpan<byte> property, string value)
+    {
+        fixed (byte* name = property)
+        fixed (byte* text = GLib.Utf8Z(value))
+        {
+            GStreamer.gst_util_set_object_arg(element, name, text);
+        }
+    }
+
+    /// <summary>A buffer holding a copy of <paramref name="bytes"/>, shown or heard at <paramref name="time"/> for <paramref name="duration"/> (nanoseconds).</summary>
+    public static nint Buffer(ReadOnlySpan<byte> bytes, long time, long duration)
+    {
+        var buffer = GStreamer.gst_buffer_new_allocate(0, (nuint)bytes.Length, 0);
+        if (buffer == 0) throw new InvalidOperationException("GStreamer has no memory for a buffer.");
+        fixed (byte* source = bytes) _ = GStreamer.gst_buffer_fill(buffer, 0, source, (nuint)bytes.Length);
+        var header = GStreamer.BufferHeader(buffer);
+        header->Pts = (ulong)time;
+        header->Duration = (ulong)duration;
+        return buffer;
+    }
+
     /// <summary>What an error message says went wrong: its <c>GError</c>'s message, as the element that failed wrote it.</summary>
     public static string ErrorText(nint message)
     {

@@ -112,6 +112,15 @@ internal static unsafe partial class MediaFoundation
     /// <summary>MF_TRANSCODE_CONTAINERTYPE: the container a sink writer writes, whatever the file's extension.</summary>
     public static readonly Guid TranscodeContainerType = new(0x150ff23f, 0x4abc, 0x478b, 0xac, 0x4f, 0xe1, 0x91, 0x6f, 0xba, 0x1c, 0xca);
 
+    /// <summary>MF_SINK_WRITER_DISABLE_THROTTLING: writing doesn't wait for a stream ahead of what is encoded.</summary>
+    public static readonly Guid SinkWriterDisableThrottling = new(0x08b845d8, 0x2b74, 0x4afe, 0x9d, 0x53, 0xbe, 0x16, 0xd2, 0xd5, 0xae, 0x4f);
+
+    /// <summary>MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS: the GPU's encoders are used where they can be.</summary>
+    public static readonly Guid EnableHardwareTransforms = new(0xa634a91c, 0x822b, 0x41b9, 0xa4, 0x94, 0x4d, 0xe4, 0x64, 0x36, 0x12, 0xb0);
+
+    /// <summary>MF_LOW_LATENCY: an encoder gives each picture as it can, holding none back for later ones.</summary>
+    public static readonly Guid LowLatency = new(0x9c27891a, 0xed7a, 0x40e1, 0x88, 0xe8, 0xb2, 0x27, 0x27, 0xa0, 0x24, 0xee);
+
     /// <summary>MFTranscodeContainerType_MPEG4.</summary>
     public static readonly Guid ContainerMpeg4 = new(0xdc6cd05d, 0xb9d0, 0x40ef, 0xbd, 0x35, 0xfa, 0x62, 0x2c, 0x1a, 0xb2, 0x8a);
 
@@ -120,6 +129,21 @@ internal static unsafe partial class MediaFoundation
     public static readonly Guid Subtype = new(0xf7e34c9a, 0x42e8, 0x4714, 0xb7, 0x4b, 0xcb, 0x29, 0xd7, 0x2c, 0x35, 0xe5);
     public static readonly Guid FrameSize = new(0x1652c33d, 0xd6b2, 0x4012, 0xb8, 0x34, 0x72, 0x03, 0x08, 0x49, 0xa3, 0x7d);
     public static readonly Guid DefaultStride = new(0x644b4e48, 0x1e02, 0x4516, 0xb0, 0xeb, 0xc0, 0x1c, 0xa9, 0xd4, 0x9a, 0xc6);
+    public static readonly Guid FrameRate = new(0xc459a2e8, 0x3d2c, 0x4e44, 0xb1, 0x32, 0xfe, 0xe5, 0x15, 0x6c, 0x7b, 0xb0);
+    public static readonly Guid PixelAspectRatio = new(0xc6376a1e, 0x8d0a, 0x4027, 0xbe, 0x45, 0x6d, 0x9a, 0x0a, 0xd3, 0x9b, 0xb6);
+    public static readonly Guid AverageBitRate = new(0x20332624, 0xfb0d, 0x4d9e, 0xbd, 0x0d, 0xcb, 0xf6, 0x78, 0x6c, 0x10, 0x2e);
+
+    /// <summary>MF_MT_INTERLACE_MODE: 2 for whole pictures (MFVideoInterlace_Progressive).</summary>
+    public static readonly Guid InterlaceMode = new(0xe2724bb8, 0xe676, 0x4806, 0xb4, 0xb2, 0xa8, 0xd6, 0xef, 0xb4, 0x4c, 0xcd);
+
+    // How the colors are written: BT.709's are MFVideoTransFunc_709 (5), MFVideoPrimaries_BT709 (2) and MFVideoTransferMatrix_BT709 (1).
+    public static readonly Guid TransferFunction = new(0x5fb0fce9, 0xbe5c, 0x4935, 0xa8, 0x11, 0xec, 0x83, 0x8f, 0x8e, 0xed, 0x93);
+    public static readonly Guid VideoPrimaries = new(0xdbfbe4d7, 0x0740, 0x4ee0, 0x81, 0x92, 0x85, 0x0a, 0xb0, 0xe2, 0x19, 0x35);
+    public static readonly Guid YuvMatrix = new(0x3e23d450, 0x2c75, 0x4d25, 0xa0, 0x0e, 0xb9, 0x16, 0x70, 0xd1, 0x23, 0x27);
+
+    /// <summary>MF_MT_VIDEO_NOMINAL_RANGE: 1 for 0 to 255, 2 for 16 to 235.</summary>
+    public static readonly Guid NominalRange = new(0xc21b8ee5, 0xb956, 0x4071, 0x8d, 0xaf, 0x32, 0x5e, 0xdf, 0x5c, 0xab, 0x11);
+
     public static readonly Guid AudioSamplesPerSecond = new(0x5faeeae7, 0x0290, 0x4c31, 0x9e, 0x8a, 0xc5, 0x34, 0xf6, 0x8d, 0x9d, 0xba);
     public static readonly Guid AudioChannels = new(0x37e48bf5, 0x645e, 0x4c5b, 0x89, 0xde, 0xad, 0xa9, 0xe2, 0x9b, 0x69, 0x6a);
     public static readonly Guid AudioBitsPerSample = new(0xf2deb57f, 0x40fa, 0x4764, 0xaa, 0x33, 0xed, 0x4f, 0x2d, 0x1f, 0xf6, 0x69);
@@ -133,6 +157,12 @@ internal static unsafe partial class MediaFoundation
 
     /// <summary>MFVideoFormat_RGB32: 32-bit BGRX (D3DFMT_X8R8G8B8), the fourth byte unset.</summary>
     public static readonly Guid VideoFormatRgb32 = FormatGuid(22);
+
+    /// <summary>MFVideoFormat_H264.</summary>
+    public static readonly Guid VideoFormatH264 = FormatGuid(0x34363248);
+
+    /// <summary>MFAudioFormat_Float: 32-bit samples from -1 to 1 (WAVE_FORMAT_IEEE_FLOAT).</summary>
+    public static readonly Guid AudioFormatFloat = FormatGuid(3);
 
     /// <summary>MFAudioFormat_PCM: integer samples (WAVE_FORMAT_PCM).</summary>
     public static readonly Guid AudioFormatPcm = FormatGuid(1);
@@ -363,6 +393,34 @@ internal unsafe struct IMFSinkWriter
     /// <summary>Encodes what is left and finishes the file; it is complete when this returns.</summary>
     public int FinalizeWriting() =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<IMFSinkWriter*, int>)Com.Slot(ref this, 11))(Com.This(ref this));
+
+    /// <summary>How far the stream is; <c>cb</c> of <paramref name="statistics"/> is its size.</summary>
+    public int GetStatistics(uint stream, MF_SINK_WRITER_STATISTICS* statistics) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IMFSinkWriter*, uint, MF_SINK_WRITER_STATISTICS*, int>)Com.Slot(ref this, 13))(Com.This(ref this), stream, statistics);
+}
+
+/// <summary>What a sink writer took, encoded and wrote of a stream.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct MF_SINK_WRITER_STATISTICS
+{
+    public uint cb;
+    public long llLastTimestampReceived;
+    public long llLastTimestampEncoded;
+    public long llLastTimestampProcessed;
+    public long llLastStreamTickReceived;
+    public long llLastSinkSampleRequest;
+    public ulong qwNumSamplesReceived;
+    public ulong qwNumSamplesEncoded;
+    public ulong qwNumSamplesProcessed;
+    public ulong qwNumStreamTicksReceived;
+
+    /// <summary>The bytes of the samples waiting to be encoded.</summary>
+    public uint dwByteCountQueued;
+    public ulong qwByteCountProcessed;
+    public uint dwNumOutstandingSinkSampleRequests;
+    public uint dwAverageSampleRateReceived;
+    public uint dwAverageSampleRateEncoded;
+    public uint dwAverageSampleRateProcessed;
 }
 
 /// <summary>Hands a Direct3D 11 device to Media Foundation (<c>IMFDXGIDeviceManager</c>).</summary>
@@ -493,6 +551,16 @@ internal unsafe struct IMFMediaEngine
     /// </summary>
     public int OnVideoStreamTick(long* presentationTime) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<IMFMediaEngine*, long*, int>)Com.Slot(ref this, 44))(Com.This(ref this), presentationTime);
+}
+
+/// <summary>Where a media engine's sound goes (<c>IMFMediaEngineAudioEndpointId</c>, Windows 10 1709 on).</summary>
+internal unsafe struct IMFMediaEngineAudioEndpointId
+{
+    public static readonly Guid IID = new(0x7a3bac98, 0x0e76, 0x49fb, 0x8c, 0x20, 0x8a, 0x86, 0xfd, 0x98, 0xea, 0xf2);
+
+    /// <summary>The audio device by its id; null for the default.</summary>
+    public int SetAudioEndpointId(char* id) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IMFMediaEngineAudioEndpointId*, char*, int>)Com.Slot(ref this, 3))(Com.This(ref this), id);
 }
 
 /// <summary>Makes media engines (<c>IMFMediaEngineClassFactory</c>).</summary>

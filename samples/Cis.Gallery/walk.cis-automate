@@ -456,8 +456,18 @@ wait "label=, playing." match=contains role=Text
 click "label=Play or pause" role=Button
 wait "label=, paused." match=contains role=Text
 wait "label=Failed: " match=prefix role=Text             # a file that isn't there, with the system's reason
+click "label=Record the Clip" role=Button reveal=true  # the clip as it plays, written into a file and played
+wait "label=Recording the clip…" role=Text
+click label=Finish role=Button
+wait "label= of the clip." match=contains role=Text
+wait "label=Recorded clip" role=Image
 audit
 screenshot path=${OUT}/gallery-video.png
+click label=Sound role=ListItem reveal=true
+wait "label=Nothing is read." role=Text                # silent until asked, as this script leaves it
+wait label=Silent. role=Text
+audit
+screenshot path=${OUT}/gallery-sound.png
 click "label=Web page" role=ListItem reveal=true
 wait "label=A page and the app" role=Text               # a page of the gallery's own: nothing is asked of the network
 audit

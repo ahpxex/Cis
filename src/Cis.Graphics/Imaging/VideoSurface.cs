@@ -148,6 +148,25 @@ public sealed class VideoSurface
         }
     }
 
+    /// <summary>
+    /// Has <paramref name="read"/> read the newest picture (to save it, or to encode it), which doesn't change meanwhile, and
+    /// lets it go: the frame must not be kept. False, without calling it, when there is none. Any thread.
+    /// </summary>
+    public bool Read<TState>(TState state, Action<VideoFrame, TState> read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        if (Acquire() is not { } frame) return false;
+        try
+        {
+            read(frame, state);
+            return true;
+        }
+        finally
+        {
+            Return(frame);
+        }
+    }
+
     /// <summary>Lets go of a frame <see cref="Acquire"/> gave, which no renderer reads any more.</summary>
     internal void Return(VideoFrame frame)
     {

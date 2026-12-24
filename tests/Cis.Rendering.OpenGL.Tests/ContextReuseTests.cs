@@ -36,7 +36,11 @@ public sealed class ContextReuseTests
                 for (var f = 0; f < 3; f++)
                 {
                     Assert.Equal(RenderResult.Presented, renderer.Render(Frame(i + f), new Size(40 + i, 30), 1, null));
-                    Assert.Equal(Gpu.Read(renderer).Pixels, window.Read(renderer.PixelWidth, renderer.PixelHeight));
+                    var (frame, shown) = (Gpu.Read(renderer).Pixels, window.Read(renderer.PixelWidth, renderer.PixelHeight));
+                    // Seen once, on CI, black: which window and frame it was, and whether all of it, says where to look.
+                    Assert.True(frame.AsSpan().SequenceEqual(shown),
+                        $"Window {i}, frame {f} of {renderer.PixelWidth} x {renderer.PixelHeight}: {frame.Zip(shown).Count(static bytes => bytes.First != bytes.Second)} of {frame.Length} bytes " +
+                        $"the window was given aren't the frame's; {shown.Count(static value => value == 0)} are zero.");
                 }
             });
         }

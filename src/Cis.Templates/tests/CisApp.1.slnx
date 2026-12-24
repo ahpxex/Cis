@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="CisApp.1/CisApp.1.csproj" />
+  <Project Path="CisApp.1.Tests/CisApp.1.Tests.csproj" />
+</Solution>

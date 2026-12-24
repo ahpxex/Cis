@@ -25,6 +25,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- What every platform's window tests check of sound, speech and videos written. -->
+    <Compile Include="../Cis.Platform.MacOS.WindowTests/SoundAndVideoChecks.cs" Link="SoundAndVideoChecks.cs" />
+    <Compile Include="../Cis.Platform.MacOS.WindowTests/WindowlessRun.cs" Link="WindowlessRun.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/Cis.Platform.Windows/Cis.Platform.Windows.csproj" />
   </ItemGroup>
 

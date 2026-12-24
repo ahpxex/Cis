@@ -217,7 +217,7 @@ internal static unsafe partial class UIAutomation
         s_raiseNotification is null ? Ole32.E_NOTIMPL : s_raiseNotification(provider, kind, processing, displayString, activityId);
 
     private static delegate* unmanaged[Stdcall]<void*, int, int, char*, char*, int> FindRaiseNotification() =>
-        NativeLibrary.TryLoad("uiautomationcore.dll", out var library) && NativeLibrary.TryGetExport(library, "UiaRaiseNotificationEvent", out var export)
+        NativeLibrary.TryLoad("uiautomationcore.dll", typeof(UIAutomation).Assembly, DllImportSearchPath.System32, out var library) && NativeLibrary.TryGetExport(library, "UiaRaiseNotificationEvent", out var export)
             ? (delegate* unmanaged[Stdcall]<void*, int, int, char*, char*, int>)export
             : null;
 }

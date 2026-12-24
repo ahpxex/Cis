@@ -36,6 +36,8 @@ public sealed class UninstallTests : IDisposable
         Directory.Delete(_folder, recursive: true);
     }
 
+    private string ShortcutFolder => System.IO.Path.Combine(_folder, "Start menu");
+
     private static string? Read(string path, string name)
     {
         using var key = Registry.CurrentUser.OpenSubKey(path);
@@ -61,6 +63,7 @@ public sealed class UninstallTests : IDisposable
         Assert.Equal($"\"{Executable}\",0", Read(Entry, "DisplayIcon"));
         Assert.Equal(_app.Path, Read(Entry, "InstallLocation"));
         Assert.Equal($"\"{Executable}\" --cis-uninstall", Read(Entry, "UninstallString"));
+        Assert.Equal($"\"{Executable}\" --cis-uninstall-quiet", Read(Entry, "QuietUninstallString"));
         // Kilobytes, rounded up; and DWORDs, as Settings reads them.
         Assert.Equal("5", Read(Entry, "EstimatedSize"));
         using (var key = Registry.CurrentUser.OpenSubKey(Entry)!)
@@ -221,7 +224,7 @@ public sealed class UninstallTests : IDisposable
                 recorded.Asked.Add(options);
                 return answer(recorded.Asked.Count);
             },
-            recorded.Cleared.Add, () => recorded.Changed++, recorded.Removed.Add);
+            recorded.Cleared.Add, () => recorded.Changed++, recorded.Removed.Add, [ShortcutFolder]);
     }
 
     [Fact]

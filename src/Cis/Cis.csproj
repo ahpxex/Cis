@@ -8,13 +8,14 @@
     This project compiles no code of its own. It references every library privately and copies their
     assemblies and XML docs into lib/<tfm>/ at pack time. PackBundledLibraries walks only the direct
     references, so each library is listed here, not just the ones at the top of the dependency graph.
-    The analyzers (Cis.Analyzers) go in analyzers/dotnet/cs/, where the app's compiler loads them.
+    The analyzers (Cis.Analyzers) go in analyzers/dotnet/cs/, where the app's compiler loads them, and the packager
+    (Cis.PackageTool) in tools/cis-package/, where build/Cis.targets runs it.
   -->
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <Description>Cis: a native GUI framework written in pure C#. It draws its own UI on the GPU (Metal on macOS), with its own layout, path rasterization, OpenType parsing, shaping and text layout, and no native third-party libraries. Applications build a retained element tree declaratively in C#, driven by fine-grained signals. Preview: macOS only.</Description>
     <IncludeBuildOutput>false</IncludeBuildOutput>
-    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackBundledLibraries;PackAnalyzers</TargetsForTfmSpecificContentInPackage>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackBundledLibraries;PackAnalyzers;PackPackageTool</TargetsForTfmSpecificContentInPackage>
     <!-- NU5128: the lib/ assemblies come from PackBundledLibraries, not from this project's build output. -->
     <NoWarn>$(NoWarn);NU5128</NoWarn>
   </PropertyGroup>
@@ -43,6 +44,8 @@
     <ProjectReference Include="../Cis.Updates/Cis.Updates.csproj" PrivateAssets="all" />
     <!-- The analyzers load into the app's compiler, so they go in analyzers/dotnet/cs (PackAnalyzers), not lib/. -->
     <ProjectReference Include="../Cis.Analyzers/Cis.Analyzers.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" CisAnalyzer="true" />
+    <!-- A program of its own that the app's build runs, with the two libraries it uses beside it (PackPackageTool). -->
+    <ProjectReference Include="../../tools/Cis.PackageTool/Cis.PackageTool.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" CisPackageTool="true" />
   </ItemGroup>
 
   <ItemGroup>
@@ -65,7 +68,7 @@
        so this also works when packing with the NoBuild option. -->
   <Target Name="PackBundledLibraries">
     <ItemGroup>
-      <_CisLibrary Include="@(ProjectReference)" Condition="'%(ProjectReference.CisAnalyzer)' != 'true'" />
+      <_CisLibrary Include="@(ProjectReference)" Condition="'%(ProjectReference.CisAnalyzer)' != 'true' and '%(ProjectReference.CisPackageTool)' != 'true'" />
     </ItemGroup>
     <MSBuild Projects="@(_CisLibrary)" Targets="GetTargetPath">
       <Output TaskParameter="TargetOutputs" ItemName="_CisBundledAssembly" />
@@ -86,6 +89,22 @@
     </MSBuild>
     <ItemGroup>
       <TfmSpecificPackageFile Include="@(_CisAnalyzer)" PackagePath="analyzers/dotnet/cs/" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The packager as it was built, without its documentation files. -->
+  <Target Name="PackPackageTool">
+    <ItemGroup>
+      <_CisPackageToolProject Include="@(ProjectReference)" Condition="'%(ProjectReference.CisPackageTool)' == 'true'" />
+    </ItemGroup>
+    <MSBuild Projects="@(_CisPackageToolProject)" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" ItemName="_CisPackageTool" />
+    </MSBuild>
+    <PropertyGroup>
+      <_CisPackageToolFolder>@(_CisPackageTool->'%(RootDir)%(Directory)')</_CisPackageToolFolder>
+    </PropertyGroup>
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(_CisPackageToolFolder)*.dll;$(_CisPackageToolFolder)cis-package.deps.json;$(_CisPackageToolFolder)cis-package.runtimeconfig.json" PackagePath="tools/cis-package/" />
     </ItemGroup>
   </Target>
 
