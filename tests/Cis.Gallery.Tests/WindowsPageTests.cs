@@ -148,4 +148,44 @@ public class WindowsPageTests
         ui.GetByRole(AccessibilityRole.ListItem, "Label").Click();
         Assert.Equal(ActivationPolicy.Regular, ui.Platform.ActivationPolicy);
     }
+
+    [Fact]
+    public void A_file_chosen_is_shown_by_its_icon_its_app_and_the_systems_preview()
+    {
+        using var ui = Launch();
+        ShowPage(ui);
+        ui.Platform.DefaultApps.Set(DefaultAppTarget.Extension("txt"), new InstalledApp("Text Editor", "/Applications/Text Editor.app", "com.example.text", IsThisApp: false));
+        var file = Path.Combine(Path.GetTempPath(), $"cis-gallery-shown-{Environment.ProcessId}.txt");
+        File.WriteAllText(file, "a file");
+        try
+        {
+            Expect(ui.GetByRole(AccessibilityRole.Button, "Preview")).ToBeDisabled();
+            ui.GetByRole(AccessibilityRole.Button, "Choose a File…").Click();
+            ui.View.AnswerOpenFiles(file);
+            Expect(ui.GetByText($"{Path.GetFileName(file)} opens with Text Editor.")).ToHaveCount(1);
+            Expect(ui.GetByRole(AccessibilityRole.Image, "Icon")).ToHaveCount(1);
+            Expect(ui.GetByRole(AccessibilityRole.Image, "Thumbnail")).ToHaveCount(0);
+            ui.GetByRole(AccessibilityRole.Button, "Preview").Click();
+            Assert.Equal([file], ui.Platform.FileImages.Previewed);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public void The_computers_condition_shows_as_it_changes_and_the_gallery_opens_itself_again()
+    {
+        using var ui = Launch();
+        ShowPage(ui);
+        ui.Platform.SetIdleTime(TimeSpan.FromMinutes(10));
+        ui.AdvanceTime(TimeSpan.FromSeconds(1));
+        // 600 s, and the seconds that pass while the test looks.
+        Expect(ui.GetByText("60", LabelMatch.Prefix)).ToHaveCount(1);
+        ui.Platform.SetThermalState(ThermalState.Serious);
+        Expect(ui.GetByText("Hot")).ToHaveCount(1);
+        ui.GetByRole(AccessibilityRole.Button, "Open the Gallery Again").Click();
+        Assert.NotNull(ui.Platform.RelaunchArguments);
+    }
 }
