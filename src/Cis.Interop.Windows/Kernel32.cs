@@ -101,6 +101,24 @@ internal static unsafe partial class Kernel32
     [LibraryImport("kernel32.dll", SetLastError = true)]
     public static partial nint CreateEventW(void* attributes, int manualReset, int initialState, char* name);
 
+    /// <summary>Signals an event.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial int SetEvent(nint handle);
+
+    /// <summary>CREATE_WAITABLE_TIMER_HIGH_RESOLUTION (Windows 10 1803 on): due when it says, not at the clock's next tick 16 ms away.</summary>
+    public const uint TimerHighResolution = 0x2;
+
+    /// <summary>What a timer waited on needs (SYNCHRONIZE and TIMER_MODIFY_STATE).</summary>
+    public const uint TimerAccess = 0x0010_0002;
+
+    /// <summary>A timer, unnamed, reset as a wait on it ends; the caller closes it. 0 where the system hasn't the flags asked.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial nint CreateWaitableTimerExW(void* attributes, char* name, uint flags, uint access);
+
+    /// <summary>Has the timer signaled at <paramref name="dueTime"/>: in 100-nanosecond units from now when negative.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial int SetWaitableTimer(nint timer, long* dueTime, int period, void* completion, void* argument, int resume);
+
     /// <summary>
     /// Has the system's thread pool call <paramref name="callback"/> (with <paramref name="context"/>, and whether the
     /// time ran out) each time <paramref name="handle"/> is signaled, until <see cref="UnregisterWaitEx"/>.

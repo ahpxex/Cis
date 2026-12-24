@@ -176,6 +176,8 @@ internal unsafe struct IEnumFORMATETC
 /// <summary>A stream of bytes (<c>IStream</c>), as a data object may hand a format on, or a print job takes its ticket in.</summary>
 internal unsafe struct IStream
 {
+    public static readonly Guid IID = new(0x0000000C, 0x0000, 0x0000, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46);
+
     // objidl.h: STREAM_SEEK.
     public const uint STREAM_SEEK_SET = 0;
     public const uint STREAM_SEEK_END = 2;

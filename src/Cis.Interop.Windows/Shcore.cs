@@ -23,4 +23,36 @@ internal static unsafe partial class Shcore
     /// </summary>
     [LibraryImport("shcore.dll")]
     public static partial int CreateRandomAccessStreamOverStream(IStream* stream, int options, Guid* iid, void** result);
+
+    /// <summary><paramref name="stream"/>, a Windows Runtime stream, as a COM stream queried for <paramref name="iid"/>, which the caller owns.</summary>
+    [LibraryImport("shcore.dll")]
+    public static partial int CreateStreamOverRandomAccessStream(void* stream, Guid* iid, void** result);
+
+    /// <summary>A copy of <paramref name="bytes"/> as a Windows Runtime stream (<c>IRandomAccessStream</c>), which the caller owns.</summary>
+    /// <exception cref="WindowsException">The system can't make it.</exception>
+    public static IUnknown* RandomAccessStreamOf(ReadOnlySpan<byte> bytes)
+    {
+        var memory = Kernel32.GlobalAlloc(Kernel32.GMEM_MOVEABLE, (nuint)bytes.Length);
+        if (memory == 0) throw new WindowsException($"GlobalAlloc failed for {bytes.Length} bytes.");
+        bytes.CopyTo(new Span<byte>(Kernel32.GlobalLock(memory), bytes.Length));
+        _ = Kernel32.GlobalUnlock(memory);
+        IStream* stream = null;
+        var hr = Ole32.CreateStreamOnHGlobal(memory, 1, &stream);
+        if (hr < 0)
+        {
+            _ = Kernel32.GlobalFree(memory);
+            throw Com.Failure(hr, "CreateStreamOnHGlobal");
+        }
+        try
+        {
+            var iid = IRandomAccessStreamIID;
+            IUnknown* random = null;
+            Com.ThrowIfFailed(CreateRandomAccessStreamOverStream(stream, BSOS_DEFAULT, &iid, (void**)&random), "CreateRandomAccessStreamOverStream");
+            return random;
+        }
+        finally
+        {
+            Com.Release(ref stream);
+        }
+    }
 }

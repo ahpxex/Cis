@@ -143,6 +143,27 @@ internal sealed unsafe partial class WinMediaPlayer : IMediaPlayer
     }
 
     /// <inheritdoc/>
+    public AudioOutputDevice? AudioOutput
+    {
+        get;
+        set
+        {
+            CheckUsable();
+            field = value;
+            if (_engine is not null) SetAudioOutput(_engine);
+        }
+    }
+
+    // An engine plays on the default until told, and on it again told of none. Before Windows 10 1709 it can't be.
+    private void SetAudioOutput(IMFMediaEngine* engine)
+    {
+        var endpoint = Com.Query<IMFMediaEngine, IMFMediaEngineAudioEndpointId>(engine, IMFMediaEngineAudioEndpointId.IID);
+        if (endpoint is null) return;
+        fixed (char* id = AudioOutput?.Id) _ = endpoint->SetAudioEndpointId(id);
+        Com.Release(ref endpoint);
+    }
+
+    /// <inheritdoc/>
     /// <remarks>The engine loops by itself then, telling no end.</remarks>
     public bool IsLooping
     {
@@ -226,6 +247,7 @@ internal sealed unsafe partial class WinMediaPlayer : IMediaPlayer
             _ = engine->SetVolume(_volume);
             _ = engine->SetMuted(_muted ? 1 : 0);
             _ = engine->SetLoop(_looping ? 1 : 0);
+            if (AudioOutput is not null) SetAudioOutput(engine);
             var made = engine;
             engine = null;
             return made;

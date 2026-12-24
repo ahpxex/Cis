@@ -1,3 +1,4 @@
+using Cis.Platform.WindowTests;
 using Cis.Platform.Windows;
 using Cis.Platform.Windows.WindowTests;
 
@@ -14,6 +15,8 @@ if (args is ["--hand-over-tile-command", var tileCommand])
 {
     return WinPlatform.HandOverToRunningApp($"tests {WinSystemRun.TileCommandSwitch} \"{tileCommand}\"", Environment.ProcessPath!) ? 0 : 5;
 }
+// What needs no window, seen by someone or not: sound, speech, videos written, what plays.
+if (args is [Sound.Argument]) return WindowlessRun.Run(WinPlatform.Run, Sound.Script);
 // A service's window station (a process started over SSH) shows its windows to no one: nothing can be checked.
 if (!Native.IsWindowStationVisible())
 {
