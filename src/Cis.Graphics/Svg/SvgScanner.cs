@@ -222,7 +222,7 @@ internal ref struct SvgScanner(ReadOnlySpan<char> text)
         }
     }
 
-    /// <summary>A CSS color: a name, <c>#rgb</c> with or without alpha, in three to eight digits, or <c>rgb()</c> and <c>hsl()</c> in either way of writing them.</summary>
+    /// <summary>A CSS color: a name, <c>#rgb</c> with or without alpha, in three to eight digits, <c>rgb()</c> and <c>hsl()</c> in either way of writing them, or <c>color()</c> of sRGB or Display P3.</summary>
     public static bool TryParseColor(ReadOnlySpan<char> text, out Color color)
     {
         text = text.Trim();
@@ -233,7 +233,21 @@ internal ref struct SvgScanner(ReadOnlySpan<char> text)
         var name = scanner.Word();
         if (!scanner.Skip('(')) return SvgColors.TryGet(text, out color);
         var isHsl = name.StartsWith("hsl", StringComparison.OrdinalIgnoreCase);
-        if (!isHsl && !name.StartsWith("rgb", StringComparison.OrdinalIgnoreCase)) return false;
+        var isP3 = false;
+        // Numbers of color() go to 1.
+        var most = 255f;
+        if (name.Equals("color", StringComparison.OrdinalIgnoreCase))
+        {
+            scanner.SkipSpace();
+            var space = scanner.Word();
+            isP3 = space.Equals("display-p3", StringComparison.OrdinalIgnoreCase);
+            if (!isP3 && !space.Equals("srgb", StringComparison.OrdinalIgnoreCase)) return false;
+            most = 1;
+        }
+        else if (!isHsl && !name.StartsWith("rgb", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
         Span<float> v = [0, 0, 0, 1];
         for (var i = 0; i < 4; i++)
         {
@@ -247,12 +261,30 @@ internal ref struct SvgScanner(ReadOnlySpan<char> text)
             if (!scanner.TryNumber(out v[i])) return false;
             var isPercent = scanner.Skip('%');
             if (!isPercent && isHsl && i == 0) scanner.Word();
-            v[i] = i == 3 ? isPercent ? v[i] / 100 : v[i] : isHsl ? i == 0 ? v[i] : v[i] / 100 : v[i] / (isPercent ? 100 : 255);
+            v[i] = i == 3 ? isPercent ? v[i] / 100 : v[i] : isHsl ? i == 0 ? v[i] : v[i] / 100 : v[i] / (isPercent ? 100 : most);
         }
         color = isHsl
             ? Color.FromHsl(((v[0] % 360) + 360) % 360, Math.Clamp(v[1], 0, 1), Math.Clamp(v[2], 0, 1), Math.Clamp(v[3], 0, 1))
             : new Color(Math.Clamp(v[0], 0, 1), Math.Clamp(v[1], 0, 1), Math.Clamp(v[2], 0, 1), Math.Clamp(v[3], 0, 1));
+        if (isP3) color = FromDisplayP3(color);
         return true;
+    }
+
+    /// <summary>The nearest color in sRGB: what it can't show of a channel is left out, as on a screen that is sRGB.</summary>
+    private static Color FromDisplayP3(Color color)
+    {
+        float r = ToLight(color.R), g = ToLight(color.G), b = ToLight(color.B);
+        return new Color(
+            FromLight((1.2249401f * r) - (0.2249401f * g)), FromLight((-0.0420569f * r) + (1.0420569f * g)),
+            FromLight((-0.0196376f * r) - (0.0786361f * g) + (1.0982737f * b)), color.A);
+
+        static float ToLight(float value) => value <= 0.04045f ? value / 12.92f : MathF.Pow((value + 0.055f) / 1.055f, 2.4f);
+
+        static float FromLight(float value)
+        {
+            value = Math.Clamp(value, 0, 1);
+            return value <= 0.0031308f ? value * 12.92f : (1.055f * MathF.Pow(value, 1 / 2.4f)) - 0.055f;
+        }
     }
 
     private static bool TryParseHex(ReadOnlySpan<char> digits, out Color color)
