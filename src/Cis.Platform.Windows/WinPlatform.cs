@@ -212,6 +212,7 @@ public sealed partial class WinPlatform : IPlatform
                 StopNotifications();
                 // Recordings end with the run (as Ended.RunEnded), and images still being taken are given up, before the windows they may show close.
                 _screenCapture?.EndWithRun();
+                EndShellWorker();
                 _media?.EndWithRun();
                 foreach (var view in _views.ToArray()) view.Dispose();
                 _appIcon.Reset();

@@ -24,6 +24,8 @@ internal static class Frameworks
     public const string CoreMedia = "/System/Library/Frameworks/CoreMedia.framework/CoreMedia";
     public const string CoreVideo = "/System/Library/Frameworks/CoreVideo.framework/CoreVideo";
     public const string PDFKit = "/System/Library/Frameworks/PDFKit.framework/PDFKit";
+    public const string QuickLookThumbnailing = "/System/Library/Frameworks/QuickLookThumbnailing.framework/QuickLookThumbnailing";
+    public const string QuickLookUI = "/System/Library/Frameworks/Quartz.framework/Frameworks/QuickLookUI.framework/QuickLookUI";
     public const string Accessibility = "/System/Library/Frameworks/Accessibility.framework/Accessibility";
 
     private static readonly Lazy<nint> s_appKit = new(() => NativeLibrary.Load(AppKit));
@@ -43,6 +45,8 @@ internal static class Frameworks
     private static readonly Lazy<nint> s_applicationServices = new(() => NativeLibrary.Load(ApplicationServices));
     private static readonly Lazy<nint> s_screenCaptureKit = new(() => NativeLibrary.Load(ScreenCaptureKit));
     private static readonly Lazy<nint> s_pdfKit = new(() => NativeLibrary.Load(PDFKit));
+    private static readonly Lazy<nint> s_quickLookThumbnailing = new(() => NativeLibrary.Load(QuickLookThumbnailing));
+    private static readonly Lazy<nint> s_quickLookUI = new(() => NativeLibrary.Load(QuickLookUI));
     private static readonly Lazy<nint> s_accessibility = new(() => NativeLibrary.TryLoad(Accessibility, out var handle) ? handle : 0);
 
     /// <summary>Loads AppKit (which pulls in Foundation) so its classes become visible to <c>objc_getClass</c>.</summary>
@@ -77,6 +81,12 @@ internal static class Frameworks
 
     /// <summary>Loads PDFKit, whose <c>PDFDocument</c> reads a PDF and prints it.</summary>
     public static void EnsurePDFKitLoaded() => _ = s_pdfKit.Value;
+
+    /// <summary>Loads QuickLookThumbnailing, whose <c>QLThumbnailGenerator</c> makes pictures of what is in files (macOS 10.15 and later).</summary>
+    public static void EnsureQuickLookThumbnailingLoaded() => _ = s_quickLookThumbnailing.Value;
+
+    /// <summary>Loads QuickLookUI, whose <c>QLPreviewPanel</c> shows previews of files.</summary>
+    public static void EnsureQuickLookUILoaded() => _ = s_quickLookUI.Value;
 
     /// <summary>ApplicationServices, whose HIServices answer whether the process may use the accessibility interfaces.</summary>
     public static nint ApplicationServicesHandle => s_applicationServices.Value;

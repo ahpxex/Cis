@@ -16,6 +16,8 @@ public sealed partial class HeadlessPlatform
     private HeadlessUpdateInstaller? _updates;
     private HeadlessScreenCapture? _screenCapture;
     private HeadlessMedia? _media;
+    private HeadlessFileImages? _fileImages;
+    private HeadlessDefaultApps? _defaultApps;
 
     /// <summary>The files and folders the app showed in the file manager (<see cref="IPlatform.RevealFile"/>), in order.</summary>
     public IReadOnlyList<string> RevealedFiles => _revealedFiles;
@@ -50,6 +52,16 @@ public sealed partial class HeadlessPlatform
         _openedFiles.Add(path);
         return Options.OpensUrls;
     }
+
+    /// <summary>The pictures files are shown by, the same on every machine.</summary>
+    public HeadlessFileImages FileImages => _fileImages ??= new HeadlessFileImages(this);
+
+    IFileImages IPlatform.FileImages => FileImages;
+
+    /// <summary>Which apps open files and links, kept in memory.</summary>
+    public HeadlessDefaultApps DefaultApps => _defaultApps ??= new HeadlessDefaultApps(this);
+
+    IDefaultApps IPlatform.DefaultApps => DefaultApps;
 
     /// <inheritdoc/>
     /// <remarks>

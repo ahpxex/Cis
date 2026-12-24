@@ -21,6 +21,8 @@ public sealed unsafe partial class MacPlatform
     private MacLaunchAtLogin? _launchAtLogin;
     private bool _launchAtLoginChecked;
     private bool _recentDocumentsChecked;
+    private MacFileImages? _fileImages;
+    private MacDefaultApps? _defaultApps;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -54,6 +56,17 @@ public sealed unsafe partial class MacPlatform
         if (Msg.Send(Workspace, Sel.Get("URLForApplicationToOpenURL:"), url) == 0) return false;
         return Msg.SendBool(Workspace, Sel.Get("openURL:"), url);
     }
+
+    /// <inheritdoc/>
+    /// <remarks>The workspace's icons, and Quick Look (<see cref="MacFileImages"/>).</remarks>
+    public IFileImages FileImages => _fileImages ??= new MacFileImages(this);
+
+    /// <summary>What Quick Look's panel shows, while it shows files of the app's.</summary>
+    internal MacFileImages? PreviewsInUse => _fileImages is { HasPreviews: true } previews ? previews : null;
+
+    /// <inheritdoc/>
+    /// <remarks>Launch Services', through the workspace (<see cref="MacDefaultApps"/>).</remarks>
+    public IDefaultApps DefaultApps => _defaultApps ??= new MacDefaultApps(this);
 
     /// <inheritdoc/>
     /// <remarks>

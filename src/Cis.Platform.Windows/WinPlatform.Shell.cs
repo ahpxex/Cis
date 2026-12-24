@@ -37,6 +37,32 @@ public sealed partial class WinPlatform
         return Dispatcher.Complete(WinShell.TrashAsync(path));
     }
 
+    private WinShellWorker? _shellWorker;
+    private WinFileImages? _fileImages;
+    private WinDefaultApps? _defaultApps;
+
+    private WinShellWorker ShellWorker() => _shellWorker ??= new WinShellWorker();
+
+    /// <summary>Lets the shell's thread end, as the run does.</summary>
+    private void EndShellWorker()
+    {
+        _shellWorker?.Dispose();
+        _shellWorker = null;
+    }
+
+    private WinFileImages ShellImages => _fileImages ??= new WinFileImages(Dispatcher, ShellWorker);
+
+    /// <inheritdoc/>
+    /// <remarks>The shell's (<see cref="WinFileImages"/>).</remarks>
+    public IFileImages FileImages => ShellImages;
+
+    /// <inheritdoc/>
+    /// <remarks>By the shell's associations; the user changes them in Settings (<see cref="WinDefaultApps"/>).</remarks>
+    public IDefaultApps DefaultApps => _defaultApps ??= new WinDefaultApps(Dispatcher, ShellWorker, ShellImages, Identity.Name,
+        WinSystemRun.ThisExecutable(), WinSystemRun.RegisteringExecutable() is not null, static target => target.IsScheme
+            ? DeclaredUrlSchemes.Contains(target.Name)
+            : WinDocumentTypes.Declared(AppContext.GetData, Identity.Name).Any(type => type.Extensions.Contains(target.Name)));
+
     private static void CheckFullPath(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);

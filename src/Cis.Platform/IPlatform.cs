@@ -457,6 +457,12 @@ public interface IPlatform
     /// <returns>False when there is nothing at the path or nothing to open it with, without the system saying so itself.</returns>
     bool OpenFile(string path);
 
+    /// <summary>The icons, thumbnails and previews the system shows files by.</summary>
+    IFileImages FileImages { get; }
+
+    /// <summary>Which apps the system opens files and links with, and making this app the one that does.</summary>
+    IDefaultApps DefaultApps { get; }
+
     /// <summary>
     /// Moves the file or folder at <paramref name="path"/> into the trash (the Recycle Bin on Windows), from where the
     /// user can put it back, renamed there if the trash holds one of the same name. The move happens off the UI thread;

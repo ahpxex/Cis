@@ -1,3 +1,4 @@
+using Cis.Graphics;
 using Cis.Platform;
 using Cis.Reactive;
 
@@ -76,5 +77,67 @@ public partial class Application
     /// <exception cref="FileNotFoundException">(Through the task.) There is nothing at the path.</exception>
     /// <exception cref="IOException">(Through the task.) The system couldn't move it.</exception>
     public Task<string?> MoveToTrashAsync(string path) =>
-        (_platform ?? throw new InvalidOperationException("The app hasn't launched yet.")).MoveToTrashAsync(path);
+        Launched.MoveToTrashAsync(path);
+
+    /// <summary>
+    /// The icon the file manager shows for the file, folder or app at <paramref name="path"/>, to fit a square of
+    /// <paramref name="pixels"/> (a size in points times <see cref="Window.Scale"/>), off the UI thread where it can take
+    /// a while (<see cref="IFileImages.GetIconAsync"/>). An <c>Image</c> shows it.
+    /// </summary>
+    /// <returns>The icon; null when there is nothing at the path, or no icon for it.</returns>
+    /// <exception cref="InvalidOperationException">The app hasn't launched yet.</exception>
+    /// <exception cref="ArgumentException">The path is not a full path.</exception>
+    public Task<Bitmap?> GetFileIconAsync(string path, int pixels) => Launched.FileImages.GetIconAsync(path, pixels);
+
+    /// <summary>
+    /// A picture of what is in the file at <paramref name="path"/> (a document's first page, a photo, a video's frame), to
+    /// fit a square of <paramref name="pixels"/>, as the system's viewers make it (<see cref="IFileImages.GetThumbnailAsync"/>).
+    /// </summary>
+    /// <returns>The picture; null when the system can make none, where <see cref="GetFileIconAsync"/>'s icon stands for the file.</returns>
+    /// <exception cref="InvalidOperationException">The app hasn't launched yet.</exception>
+    /// <exception cref="ArgumentException">The path is not a full path.</exception>
+    public Task<Bitmap?> GetFileThumbnailAsync(string path, int pixels) => Launched.FileImages.GetThumbnailAsync(path, pixels);
+
+    /// <summary>Whether the system shows previews of files (<see cref="PreviewFiles"/>): on macOS; false before launch.</summary>
+    public bool CanPreviewFiles => _platform?.FileImages.CanShowPreview ?? false;
+
+    /// <summary>
+    /// Shows <paramref name="paths"/> in the system's preview panel (Quick Look), as the space bar does in the Finder; the
+    /// user closes it (<see cref="IFileImages.ShowPreview"/>).
+    /// </summary>
+    /// <returns>False where the system has none, when nothing is at any of the paths, or before launch.</returns>
+    /// <exception cref="ArgumentException">No paths, or one that is not a full path.</exception>
+    public bool PreviewFiles(params IReadOnlyList<string> paths) => _platform?.FileImages.ShowPreview(paths) ?? false;
+
+    /// <summary>Closes the preview panel, if it is up.</summary>
+    public void ClosePreview() => _platform?.FileImages.ClosePreview();
+
+    /// <summary>Whether the system says which app opens what (not in a sandbox on Linux); false before launch.</summary>
+    public bool CanFindDefaultApps => _platform?.DefaultApps.CanFind ?? false;
+
+    /// <summary>The app a double-click on the file at <paramref name="path"/> opens it with; null for none (<see cref="IDefaultApps.FindForFileAsync"/>).</summary>
+    /// <exception cref="InvalidOperationException">The app hasn't launched yet.</exception>
+    /// <exception cref="ArgumentException">The path is not a full path.</exception>
+    public Task<InstalledApp?> FindDefaultAppAsync(string path) => Launched.DefaultApps.FindForFileAsync(path);
+
+    /// <summary>The app that opens the links of a scheme or the files of an extension; null for none (<see cref="IDefaultApps.FindAsync"/>).</summary>
+    /// <exception cref="InvalidOperationException">The app hasn't launched yet.</exception>
+    public Task<InstalledApp?> FindDefaultAppAsync(DefaultAppTarget target) => Launched.DefaultApps.FindAsync(target);
+
+    /// <summary>The icon of <paramref name="app"/>, to fit a square of <paramref name="pixels"/>; null where it can't be had.</summary>
+    /// <exception cref="InvalidOperationException">The app hasn't launched yet.</exception>
+    public Task<Bitmap?> GetAppIconAsync(InstalledApp app, int pixels) => Launched.DefaultApps.GetIconAsync(app, pixels);
+
+    /// <summary>
+    /// Asks the system to open the links of a scheme, or the files of an extension, the app declares with this app, as the
+    /// user asked it to (<see cref="IDefaultApps.MakeDefaultAsync"/>): on macOS it may ask them, on Windows it opens
+    /// Settings, where only they can choose.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The app hasn't launched yet; or, through the task, the system can't open <paramref name="target"/> with it: it
+    /// doesn't declare it, or isn't run as an app of its own.
+    /// </exception>
+    public Task<DefaultAppChange> MakeDefaultAppAsync(DefaultAppTarget target) => Launched.DefaultApps.MakeDefaultAsync(target);
+
+    private IPlatform Launched => _platform ?? throw new InvalidOperationException("The app hasn't launched yet.");
 }

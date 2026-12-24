@@ -19,7 +19,7 @@ public sealed class UninstallTests : IDisposable
 
     public UninstallTests()
     {
-        _keys = new WinRegistrationKeys($@"{_root}\Classes", $@"{_root}\Run", $@"{_root}\StartupApproved", $@"{_root}\Uninstall");
+        _keys = new WinRegistrationKeys($@"{_root}\Classes", $@"{_root}\Run", $@"{_root}\StartupApproved", $@"{_root}\Uninstall", $@"{_root}\Software");
         var path = Directory.CreateDirectory(System.IO.Path.Combine(_folder, App)).FullName;
         File.WriteAllBytes(System.IO.Path.Combine(path, "Notes.exe"), new byte[3000]);
         File.WriteAllBytes(System.IO.Path.Combine(path, "notes.dll"), new byte[2000]);

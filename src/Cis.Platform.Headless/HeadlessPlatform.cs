@@ -47,6 +47,15 @@ public sealed record HeadlessOptions
     /// <summary>Whether the platform keeps bookmarks of files (<see cref="IPlatform.FileBookmarks"/>).</summary>
     public bool HasFileBookmarks { get; init; } = true;
 
+    /// <summary>Whether the system shows previews of files (<see cref="IFileImages.CanShowPreview"/>).</summary>
+    public bool HasFilePreview { get; init; } = true;
+
+    /// <summary>Whether the system says which app opens what (<see cref="IDefaultApps.CanFind"/>).</summary>
+    public bool FindsDefaultApps { get; init; } = true;
+
+    /// <summary>The schemes and extensions the app declares, which it can make itself the default for (<see cref="IDefaultApps.MakeDefaultAsync"/>).</summary>
+    public IReadOnlyList<DefaultAppTarget> DeclaredTargets { get; init; } = [];
+
     /// <summary>
     /// The words the spell checker knows (<see cref="IPlatform.SpellChecker"/>), whatever their case; null (unless set)
     /// for no spell checker, so that text boxes mark nothing.
