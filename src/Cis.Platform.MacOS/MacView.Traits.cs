@@ -124,7 +124,17 @@ internal sealed unsafe partial class MacView
         _buttonsPosition = position;
         if (position is not null) PlaceWindowButtons();
         else if (moved) RestoreWindowButtons();
+        // The strip the title bar takes from the content is another one now, which AppKit doesn't always tell.
+        OnGeometryChanged();
         return true;
+    }
+
+    /// <summary>How high the title bar is for the buttons where the app asked for them; 0 where AppKit has them, or none are in the window.</summary>
+    private double MovedTitleBarHeight()
+    {
+        if (_buttonsPosition is not { } position || _fullScreen || _inTransition) return 0;
+        var button = Msg.Send(_window, Sel.Get("standardWindowButton:"), NS.WindowCloseButton);
+        return button == 0 ? 0 : Msg.SendRect(button, Sel.Get("frame")).Height + (2 * position.Y);
     }
 
     private void ShowWindowButtons(bool visible)
@@ -157,8 +167,7 @@ internal sealed unsafe partial class MacView
         var container = TitleBarContainer();
         if (container == 0) return;
         if (_titleBarHeight == 0) RememberWindowButtons(container);
-        var height = Msg.SendRect(Msg.Send(_window, Sel.Get("standardWindowButton:"), NS.WindowCloseButton), Sel.Get("frame")).Height;
-        SetTitleBarHeight(container, height + (2 * position.Y));
+        SetTitleBarHeight(container, MovedTitleBarHeight());
         for (var i = 0; i < s_windowButtonKinds.Length; i++)
             MoveWindowButton(i, new CGPoint(position.X + _buttonOrigins[i].X - _buttonOrigins[0].X, position.Y));
     }

@@ -1338,8 +1338,10 @@ internal sealed partial class MacView : IPlatformView
         var bounds = Msg.SendRect(_view, Sel.Get("bounds"));
         var scale = (float)Msg.SendDouble(_window, Sel.Get("backingScaleFactor"));
         var insets = AppKitMsg.SendEdgeInsets(_view, Sel.Get("safeAreaInsets"));
+        // A title bar made higher for buttons the app moved: AppKit's insets follow it on some machines and not on others.
+        var top = Math.Max(insets.Top, MovedTitleBarHeight());
         return new ViewMetrics(new Size((float)bounds.Width, (float)bounds.Height), scale > 0 ? scale : 1,
-            new Thickness((float)insets.Left, (float)insets.Top, (float)insets.Right, (float)insets.Bottom), default);
+            new Thickness((float)insets.Left, (float)top, (float)insets.Right, (float)insets.Bottom), default);
     }
 
     private void SetContentsScale(float scale)
