@@ -216,6 +216,7 @@ public class BrowserSignInTests
     [Theory]
     [InlineData(200, "not json")]
     [InlineData(200, "[]")]
+    [InlineData(200, """{"access_token":"\ud800","token_type":"bearer"}""")]
     [InlineData(200, "{}")]
     [InlineData(200, """{"access_token":"a","token_type":"mac"}""")]
     [InlineData(500, """{"access_token":"a","token_type":"bearer"}""")]

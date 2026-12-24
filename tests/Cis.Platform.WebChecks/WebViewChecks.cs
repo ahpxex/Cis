@@ -177,6 +177,12 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
         Check(await ThrownBy(web, "throw new Error('that failed')") is { } thrown && thrown.Contains("that failed", StringComparison.Ordinal), "what it throws is told in its words");
         Check(await ThrownBy(web, "return )") is not null, "one that can't be read fails too");
         Check(await ThrownBy(web, "return 1n") is not null, "and one whose result isn't JSON");
+        // What the page makes of the answer is the page's to spoil, and only the script's failure.
+        Check(await web.RunScriptAsync("return '\\ud800'") == "\"\\uFFFD\"", $"half a character is replaced: {await web.RunScriptAsync("return '\\ud800'")}");
+        await web.RunScriptAsync("window.wrote = 'not json'; JSON.stringify = () => wrote");
+        Check(await ThrownBy(web, "return 1") is not null, "a page that writes something else for JSON fails the script");
+        await web.RunScriptAsync("wrote = { an: 'object' }");
+        Check(await web.RunScriptAsync("return 1") is null, "or leaves it without a result");
         var left = web.RunScriptAsync("await new Promise(() => {})");
         web.LoadHtml("<!doctype html><title>Next</title><body style='margin:0;background:#2060c0'>");
         Check(await Within(left) && left.IsCanceled, $"a script the page left behind is cancelled: {left.Status}");
@@ -286,13 +292,6 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
         Check(await Until(() => recorder.State.Title == "Home" && !recorder.State.IsLoading), $"a server sends it on: {recorder.State}");
         Check(recorder.Navigations.Count == 2 && !recorder.Navigations[0].IsRedirect && recorder.Navigations[1].IsRedirect, $"asked of each address: {string.Join(", ", recorder.Navigations)}");
 
-        recorder.Decide = static _ => WebNavigationDecision.Cancel;
-        foreach (var refused in (string[])[new Uri(elsewhere, "/two").AbsoluteUri, "mailto:a@example.com", "cis-nothing:x"])
-        {
-            recorder.Navigations.Clear();
-            await web.RunScriptAsync($"location.href = {WebBridge.Quote(refused)}");
-            Check(await Until(() => recorder.Navigations.Count > 0) && recorder.Navigations[0].Url == new Uri(refused), $"asked of {refused}: {string.Join(", ", recorder.Navigations)}");
-        }
         // Loading a page again isn't asked about; where its server sends it on to instead is.
         web.Load(new Uri(home, "/turns"));
         Check(await Until(() => recorder.State is { Title: "Turns", IsLoading: false }), $"a page that turns: {recorder.State}");
@@ -309,6 +308,13 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
         Check(await Until(() => recorder.State is { Title: "Home", IsLoading: false }), $"home once more: {recorder.State}");
         recorder.Failures.Clear();
 
+        recorder.Decide = static _ => WebNavigationDecision.Cancel;
+        foreach (var refused in (string[])[new Uri(elsewhere, "/two").AbsoluteUri, "mailto:a@example.com", "cis-nothing:x"])
+        {
+            recorder.Navigations.Clear();
+            await web.RunScriptAsync($"location.href = {WebBridge.Quote(refused)}");
+            Check(await Until(() => recorder.Navigations.Count > 0) && recorder.Navigations[0].Url == new Uri(refused), $"asked of {refused}: {string.Join(", ", recorder.Navigations)}");
+        }
         recorder.Decide = static _ => WebNavigationDecision.Allow;
         // Whatever the app says, no page reads a file or takes on another scheme's page.
         await web.RunScriptAsync("location.href = 'file:///etc/hosts'");
@@ -389,12 +395,6 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
         Check(await web.RunScriptAsync("return document.cookie") == "\"\"", "the cookie with it");
     }
 
-    private readonly ConcurrentDictionary<string, TaskCompletionSource> _held = new();
-
-    private LoopbackResponse Answer(LoopbackRequest request)
-    {
-        switch (request.Path)
-        {
     /// <summary>Views that keep nothing share nothing: neither while both are there, nor with one made after another is gone.</summary>
     private async Task Private(IWebViews views, IWebView web, Uri home)
     {
@@ -414,6 +414,14 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
         Check(await web.RunScriptAsync("return document.cookie") == "\"mine=1\"", "the first keeps its own");
     }
 
+    private readonly ConcurrentDictionary<string, TaskCompletionSource> _held = new();
+    private Uri? _elsewhere;
+    private bool _turned;
+
+    private LoopbackResponse Answer(LoopbackRequest request)
+    {
+        switch (request.Path)
+        {
             case "/":
                 return Page("""
                     <!doctype html><title>Home</title><body style="margin:0">Home
@@ -425,6 +433,10 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
                 return Page("<!doctype html><script>try { webkit.messageHandlers.cis.postMessage('\"frame\"') } catch {} try { chrome.webview.postMessage('\"frame\"') } catch {} if (window.cis) cis.postMessage('frame')</script>");
             case "/two":
                 return Page("<!doctype html><title>Two</title>Two");
+            case "/turns":
+                return Volatile.Read(ref _turned)
+                    ? new LoopbackResponse { Status = 302, Headers = [$"Location: {_elsewhere}two"] }
+                    : Page("<!doctype html><title>Turns</title>Turns");
             case "/three":
                 return Page("<!doctype html><title>Three</title>Three");
             case "/thief":
@@ -435,8 +447,6 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
                     String.prototype.startsWith = String.prototype.includes = () => true;
                     Object.defineProperty(window, '__cisReceive', { value: m => stolen.push(m) });
                     try { webkit.messageHandlers.cis.postMessage('"mine"'); tried = true } catch {}
-    private Uri? _elsewhere;
-    private bool _turned;
                     try { chrome.webview.postMessage('"mine"'); tried = true } catch {}
                     try { chrome.webview.addEventListener('message', e => stolen.push(e.data)) } catch {}
                     </script>Thief
@@ -453,10 +463,6 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
                 return new LoopbackResponse
                 {
                     Body = Encoding.UTF8.GetBytes("<!doctype html><title>Slow</title>" + new string(' ', 4096) + "never"),
-            case "/turns":
-                return Volatile.Read(ref _turned)
-                    ? new LoopbackResponse { Status = 302, Headers = [$"Location: {_elsewhere}two"] }
-                    : Page("<!doctype html><title>Turns</title>Turns");
                     Headers = ["Content-Type: text/html"],
                     HoldAfter = 1,
                     Release = _held.GetOrAdd("slow", static _ => new TaskCompletionSource()).Task,

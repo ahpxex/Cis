@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Cis.Interop.Windows;
 using Cis.Threading;
 using static Cis.Interop.Windows.User32;
@@ -608,9 +607,7 @@ internal sealed unsafe partial class WinWebView : IWebView
         Check();
         var source = new TaskCompletionSource<string?>();
         _running.Add(source);
-        // Read by itself first: a script that closes the function it is in would run outside it. On lines of its own, so
-        // a comment it ends in ends too.
-        var body = $"(async () => {{ const cisResult = await (async () => {{\n{script}\n}})(); return cisResult === undefined ? null : JSON.stringify(cisResult); }})()";
+        var body = $"(async () => {{ {WebBridge.ResultScript(script)} }})()";
         WhenAttached(() => Call("Runtime.evaluate", $"{{\"expression\":{WebBridge.Quote(body)},\"awaitPromise\":true,\"returnByValue\":true}}", json => EndScript(source, json)));
         return source.Task;
     }
@@ -624,27 +621,15 @@ internal sealed unsafe partial class WinWebView : IWebView
             Dispatcher.Post(() => source.TrySetCanceled());
             return;
         }
-        using var answer = JsonDocument.Parse(json);
-        if (answer.RootElement.TryGetProperty("exceptionDetails", out var thrown))
+        try
         {
-            var message = ThrownText(thrown);
-            Dispatcher.Post(() => source.TrySetException(new WebScriptException(message)));
-            return;
+            var result = WebBridge.ReadResult(DevToolsAnswers.ReadScript(json));
+            Dispatcher.Post(() => source.TrySetResult(result));
         }
-        var result = answer.RootElement.GetProperty("result");
-        var value = result.TryGetProperty("value", out var found) && found.ValueKind == JsonValueKind.String ? found.GetString() : null;
-        Dispatcher.Post(() => source.TrySetResult(value));
-    }
-
-    // An error's description has its stack under it.
-    private static string ThrownText(JsonElement details)
-    {
-        if (details.TryGetProperty("exception", out var exception))
+        catch (WebScriptException ex)
         {
-            if (exception.TryGetProperty("description", out var description) && description.GetString() is { } text) return text.Split('\n')[0];
-            if (exception.TryGetProperty("value", out var value)) return value.ToString();
+            Dispatcher.Post(() => source.TrySetException(ex));
         }
-        return details.TryGetProperty("text", out var said) ? said.GetString() ?? "The script failed." : "The script failed.";
     }
 
     private void CancelScripts()
@@ -676,12 +661,10 @@ internal sealed unsafe partial class WinWebView : IWebView
 
     private void AskOrigin(int document) => Call("Page.getFrameTree", "{}", json =>
     {
-        if (IsDisposed || document != _documentNumber || json is null) return;
-        using var answer = JsonDocument.Parse(json);
-        var frame = answer.RootElement.GetProperty("frameTree").GetProperty("frame");
-        var origin = frame.TryGetProperty("securityOrigin", out var said) ? said.GetString() ?? "" : "";
-        // An origin of nobody's else's (a page in a sandbox, the app's HTML) has no host.
-        _engineOrigin = origin is "://" or "null" ? "" : origin;
+        if (IsDisposed || document != _documentNumber) return;
+        // Unknown, the page and the app don't talk.
+        _engineOrigin = DevToolsAnswers.ReadOrigin(json);
+        if (_engineOrigin is null) return;
         var waiting = _whenOriginKnown.ToArray();
         _whenOriginKnown.Clear();
         foreach (var action in waiting)
@@ -704,8 +687,8 @@ internal sealed unsafe partial class WinWebView : IWebView
         if (message.Length > WebBridge.MaxMessageLength) return;
         WhenOriginKnown(() =>
         {
-            if (WebBridge.AllowedSender(_origins, sender, _engineOrigin, _showsHtml) is not { } origin || !WebBridge.IsMessage(message)) return;
-            _handler.OnMessage(message, origin);
+            if (WebBridge.AllowedSender(_origins, sender, _engineOrigin, _showsHtml) is not { } origin) return;
+            if (WebBridge.ReadMessage(message) is { } json) _handler.OnMessage(json, origin);
         });
     }
 
@@ -743,10 +726,27 @@ internal sealed unsafe partial class WinWebView : IWebView
     {
         if (IsDisposed) return;
         Dispatcher.VerifyAccess();
-        _privateProfile?.Dispose();
         TakeOut();
         IsDisposed = true;
         _whenAttached.Clear();
+        _whenOriginKnown.Clear();
+        CancelScripts();
+        // It may be let go of from inside one of its own calls, which the engine finishes with it.
+        Dispatcher.Post(End);
+    }
+
+    /// <summary>Closes the engine's page and the window it is in.</summary>
+    internal void End()
+    {
+        TakeOut();
+        IsDisposed = true;
+        _owner.Remove(this);
+        DeletePrivateProfile();
+        ReleaseEngine();
+        _privateProfile?.Dispose();
+        if (_host.Handle != 0) _ = DestroyWindow(_host.Handle);
+    }
+
     // With the folder the engine makes for it, as its process ends.
     private void DeletePrivateProfile()
     {
@@ -767,23 +767,6 @@ internal sealed unsafe partial class WinWebView : IWebView
         var result = profile is null ? null : Com.Query<IUnknown, T>(profile, iid);
         Com.Release(ref profile);
         return result;
-    }
-
-        _whenOriginKnown.Clear();
-        CancelScripts();
-        // It may be let go of from inside one of its own calls, which the engine finishes with it.
-        Dispatcher.Post(End);
-    }
-
-    /// <summary>Closes the engine's page and the window it is in.</summary>
-    internal void End()
-    {
-        TakeOut();
-        IsDisposed = true;
-        _owner.Remove(this);
-        DeletePrivateProfile();
-        ReleaseEngine();
-        if (_host.Handle != 0) _ = DestroyWindow(_host.Handle);
     }
 
     private void ReleaseEngine()

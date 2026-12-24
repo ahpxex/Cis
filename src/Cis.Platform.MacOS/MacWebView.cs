@@ -214,8 +214,7 @@ internal sealed unsafe partial class MacWebView : IWebView
         using var pool = AutoreleasePool.Push();
         var pending = new PendingScript(this);
         _running.Add(pending);
-        // On lines of its own, so a comment it ends in ends too.
-        var body = NSString.Create($"const cisResult = await (async () => {{\n{script}\n}})(); return cisResult === undefined ? null : JSON.stringify(cisResult);");
+        var body = NSString.Create(WebBridge.ResultScript(script));
         var block = EscapingBlock.Create((nint)(delegate* unmanaged<nint, nint, nint, void>)&MacWebViewClasses.ScriptEnded, pending);
         try
         {
@@ -235,7 +234,14 @@ internal sealed unsafe partial class MacWebView : IWebView
         if (!_running.Remove(script)) return;
         if (error == 0)
         {
-            script.Complete(IsString(result) ? NSString.ToManaged(result) : null);
+            try
+            {
+                script.Complete(WebBridge.ReadResult(IsString(result) ? NSString.ToManaged(result) : null));
+            }
+            catch (WebScriptException ex)
+            {
+                script.Fail(ex);
+            }
             return;
         }
         // WKError.h: the page's process ended, or the view was let go: the page is gone, and the script with it.
@@ -279,8 +285,7 @@ internal sealed unsafe partial class MacWebView : IWebView
         if (WebBridge.AllowedSender(_origins, url, OriginOf(Msg.Send(frame, Sel.Get("securityOrigin"))), _showsHtml) is not { } origin) return;
         var body = Msg.Send(message, Sel.Get("body"));
         if (!IsString(body) || Msg.Send(body, Sel.Get("length")) > WebBridge.MaxMessageLength) return;
-        var json = NSString.ToManaged(body);
-        if (WebBridge.IsMessage(json)) _handler.OnMessage(json, origin);
+        if (WebBridge.ReadMessage(NSString.ToManaged(body)) is { } json) _handler.OnMessage(json, origin);
     }
 
     /// <summary>A <c>WKSecurityOrigin</c> as a browser writes it; empty for a page of none.</summary>

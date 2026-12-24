@@ -91,11 +91,41 @@ public class WebBridgeTests
     [Fact]
     public void What_a_page_sends_past_the_script_is_read_as_a_message_or_dropped()
     {
-        Assert.True(WebBridge.IsMessage("{\"a\":1}"));
-        Assert.False(WebBridge.IsMessage("not json"));
-        Assert.False(WebBridge.IsMessage(null));
-        Assert.False(WebBridge.IsMessage(new string('1', WebBridge.MaxMessageLength + 1)));
+        Assert.Equal("{\"a\":1}", WebBridge.ReadMessage("{\"a\":1}"));
+        Assert.Null(WebBridge.ReadMessage("not json"));
+        Assert.Null(WebBridge.ReadMessage(""));
+        Assert.Null(WebBridge.ReadMessage(null));
+        Assert.Null(WebBridge.ReadMessage(new string('1', WebBridge.MaxMessageLength + 1)));
+        // Half a character as it is, which UTF-8 can't write.
+        Assert.Null(WebBridge.ReadMessage("\"\ud800\""));
     }
+
+    // JSON.stringify writes half a character as its escape, which .NET reads as JSON and throws at as the string is read.
+    [Theory]
+    [InlineData(@"""\ud800""", @"""\uFFFD""")]
+    [InlineData(@"""\udc00\ud83d\ude00\ud83d""", @"""\uFFFD\ud83d\ude00\uFFFD""")]
+    [InlineData(@"""\ud83d\ud83d\ude00""", @"""\uFFFD\ud83d\ude00""")]
+    [InlineData(@"""\\ud800 \n\u00e9""", @"""\\ud800 \n\u00e9""")]
+    [InlineData(@"{""\ud800"":1}", @"{""\uFFFD"":1}")]
+    public void Half_a_character_is_the_replacement_character(string sent, string read)
+    {
+        Assert.Equal(read, WebBridge.ReadMessage(sent));
+        Assert.Equal(read, WebBridge.ReadResult(sent));
+        using var document = System.Text.Json.JsonDocument.Parse(read);
+        if (document.RootElement.ValueKind == System.Text.Json.JsonValueKind.String) Assert.NotNull(document.RootElement.GetString());
+    }
+
+    [Fact]
+    public void A_scripts_result_is_json_or_the_scripts_failure()
+    {
+        Assert.Null(WebBridge.ReadResult(null));
+        Assert.Null(WebBridge.ReadResult(""));
+        Assert.Equal("null", WebBridge.ReadResult("null"));
+        Assert.Throws<WebScriptException>(() => WebBridge.ReadResult("a page's own JSON.stringify wrote this"));
+    }
+
+    [Fact]
+    public void A_host_with_letters_none_may_have_has_no_origin() => Assert.Null(WebOrigins.Of(new Uri("http://ex\u0600a/")));
 
     [Theory]
     [InlineData("report.pdf", "report.pdf")]

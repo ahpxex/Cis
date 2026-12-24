@@ -17,8 +17,17 @@ public static class WebOrigins
     public static string? Of(Uri url)
     {
         ArgumentNullException.ThrowIfNull(url);
-        if (!url.IsAbsoluteUri || (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps) || url.IdnHost.Length == 0) return null;
-        var host = url.HostNameType == UriHostNameType.IPv6 ? $"[{url.IdnHost}]" : url.IdnHost;
+        if (!url.IsAbsoluteUri || (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps) || url.Host.Length == 0) return null;
+        string host;
+        try
+        {
+            host = url.HostNameType == UriHostNameType.IPv6 ? $"[{url.IdnHost}]" : url.IdnHost;
+        }
+        catch (UriFormatException)
+        {
+            // Letters no host may have: a browser has no such page.
+            return null;
+        }
         return url.IsDefaultPort ? $"{url.Scheme}://{host}" : string.Create(CultureInfo.InvariantCulture, $"{url.Scheme}://{host}:{url.Port}");
     }
 
@@ -111,20 +120,63 @@ internal static class WebBridge
             ? $"(() => {{ {OriginTest([origin])} window.__cisReceive({Quote(json)}); }})();"
             : null;
 
-    /// <summary>Whether what a page sent is a message: JSON, and not too long. A page can use the engine's channel without <c>cis</c>.</summary>
-    public static bool IsMessage(string? json)
+    /// <summary>
+    /// The message in what a page sent: null where it isn't JSON, or is too long. A page can use the engine's channel
+    /// without <c>cis</c>.
+    /// </summary>
+    public static string? ReadMessage(string? sent) => sent is null || sent.Length > MaxMessageLength ? null : ReadJson(sent);
+
+    /// <summary>
+    /// The function body that runs the app's <paramref name="script"/> and returns a string: its result as JSON, or an
+    /// empty one for none; read with <see cref="ReadResult"/>.
+    /// </summary>
+    public static string ResultScript(string script) =>
+        // On lines of its own, so a comment it ends in ends too. The page may have a JSON of its own, which writes anything.
+        $"const cisResult = await (async () => {{\n{script}\n}})(); const cisJson = cisResult === undefined ? '' : JSON.stringify(cisResult); return typeof cisJson === 'string' ? cisJson : '';";
+
+    /// <summary>What <see cref="ResultScript"/> returned: the result as JSON, null for none.</summary>
+    /// <exception cref="WebScriptException">It isn't JSON, which the page's own objects can make it.</exception>
+    public static string? ReadResult(string? returned) =>
+        string.IsNullOrEmpty(returned) ? null : ReadJson(returned) ?? throw new WebScriptException("The script's result isn't JSON.");
+
+    /// <summary>
+    /// <paramref name="text"/> if it is JSON, else null. Half a character, which a page's strings can have and .NET's
+    /// JSON reader throws at as the string is read, long after it was taken for JSON, is the replacement character.
+    /// </summary>
+    private static string? ReadJson(string text)
     {
-        if (json is null || json.Length > MaxMessageLength) return false;
         try
         {
-            CheckMessage(json);
-            return true;
+            CheckMessage(text);
         }
         catch (ArgumentException)
         {
-            return false;
+            return null;
         }
+        return WithWholeCharacters(text);
     }
+
+    private static string WithWholeCharacters(string json)
+    {
+        StringBuilder? result = null;
+        for (var i = json.IndexOf('\\'); i >= 0 && i < json.Length; i = json.IndexOf('\\', i))
+        {
+            var unit = EscapedUnit(json, i);
+            if (char.IsHighSurrogate(unit) && char.IsLowSurrogate(EscapedUnit(json, i + 6)))
+            {
+                i += 12;
+                continue;
+            }
+            // Any other escape is a backslash and one more, or six in all; the rest of those holds no backslash.
+            if (char.IsSurrogate(unit)) (result ??= new StringBuilder(json)).Remove(i, 6).Insert(i, "\\uFFFD");
+            i += 2;
+        }
+        return result?.ToString() ?? json;
+    }
+
+    /// <summary>The UTF-16 unit written <c>\uXXXX</c> at <paramref name="at"/>, or 0 for anything else there.</summary>
+    private static char EscapedUnit(string json, int at) =>
+        at + 6 <= json.Length && json[at] == '\\' && json[at + 1] == 'u' ? (char)ushort.Parse(json.AsSpan(at + 2, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture) : '\0';
 
     /// <summary>Checks that a message the app sends is JSON, as what it isn't would fail in the page, far from the mistake.</summary>
     public static void CheckMessage(string json)

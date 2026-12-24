@@ -215,7 +215,8 @@ internal static class SignInProtocol
             var scopes = Text(root, "scope") is { } given ? given.Split(' ', StringSplitOptions.RemoveEmptyEntries) : request.Scopes;
             return new SignInTokens(access, Expiry(root, now), Text(root, "refresh_token"), Text(root, "id_token"), scopes);
         }
-        catch (JsonException ex)
+        // Or JSON with half a character in a string, thrown at as it is read.
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             throw new SignInException($"The service answered with something other than tokens (HTTP {status}).", null, ex);
         }
