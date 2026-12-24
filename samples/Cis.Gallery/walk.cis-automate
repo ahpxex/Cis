@@ -451,6 +451,10 @@ wait "label=, paused." match=contains role=Text
 wait "label=Failed: " match=prefix role=Text             # a file that isn't there, with the system's reason
 audit
 screenshot path=${OUT}/gallery-video.png
+click label=Devices role=ListItem reveal=true
+wait "label=Human interface devices" role=Text          # whatever this computer has, none of it opened
+audit
+screenshot path=${OUT}/gallery-devices.png
 
 # Overlays: pop-overs, menus, dialogs and questions asked in place.
 click label=Pop-over role=ListItem reveal=true
