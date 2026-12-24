@@ -1510,6 +1510,14 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 顺带修了 Linux 的一个错误：窗口自己改大小和合成器改大小撞上时，两个大小会一直来回换，每次都出一帧。
    - 还要手动查：macOS 的 kiosk、指针锁定和所有桌面；防截屏是否真的挡住截屏（macOS 15 起 ScreenCaptureKit 可能照样截得到）；Windows 上不列出的窗口在任务栏和 Alt+Tab 里；GNOME 和 KDE 上的透明度。
 2. **外壳**：状态项的位置、右键、双击、中键、拖上去的文件，面板贴着它打开（Tauri 的 positioner）；菜单项的图标和说明；通知的回复框、图片、急迫程度、被关掉时告知；任务栏进度的出错和暂停状态、缩略图上的按钮（Windows）；文件对话框的提示语、按钮文字、显示隐藏文件、一次选几个文件夹；关于窗口；表情符号面板。
+   已做，三个平台和 Headless：
+   - 状态项（`StatusItem`）：在屏幕上的位置、单击、双击、右键、中键，拖上去的文件（只有 macOS），`Panel` 在它旁边打开应用自己的面板（Wayland 不说状态项在哪，由桌面摆放）。Todo 用它显示今天的提醒，可以直接添加和勾掉。
+   - 窗口外的菜单（应用菜单栏、程序坞、跳转列表、状态项）的项有图标、第二行（`subtitle:`）和工具提示。
+   - 通知：回复框、图片、紧急程度，用户关掉时告知应用（`NotificationDismissed`）。Linux 上只有 KDE 有回复框。
+   - 图标上的进度有暂停、出错、没有终点三种状态（`Tile.ProgressState`）；Windows 任务栏的缩略图下有按钮（`Window.ThumbnailButtons`）。
+   - 文件对话框的说明、按钮文字、显示隐藏文件、一次选几个文件夹（Linux 的门户没有隐藏文件的选项）。
+   - 关于窗口（`Application.About`）：macOS 用系统的面板，别处由 Cis 画；表情面板（`Window.ShowEmojiPanel`）在 macOS 和 Windows 上有，Wayland 上没有这个接口。
+   - 还要手动查：真的通知的回复、图片和关掉时的告知（macOS 的 `.app`、发布后的 Windows 应用、GNOME、KDE）；Mac 菜单栏和 Linux 托盘上状态项的各种点击、拖放和面板；Windows 任务栏预览里的按钮；macOS 的表情面板和程序坞上各种进度的样子；三个系统上文件对话框的新选项。
 3. **系统**：用户多久没有输入、发热状态、低电量模式、系统要关机；文件的图标和缩略图、Quick Look；某个 scheme 或文件由哪个应用打开、把自己设成默认；重启应用；用户的语言顺序；应用该放数据、缓存、日志的文件夹；键值存储；打印机列表和不经对话框打印；地理位置。
    已做，三个平台和 Headless：
    - 状态：`Application` 的空闲时间、发热、低电量模式，系统要结束会话时告知（`SystemEvent.SessionEnding`）；用户的语言顺序；应用的数据、缓存、日志、临时文件夹（都只有本用户能进）；`Application.Restart`。
@@ -1520,6 +1528,15 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 定位（`UseLocation`、`LocationFeed`）：Core Location、`Windows.Devices.Geolocation`、GeoClue 或门户；没允许时说明原因。
    - 还要手动查：三个系统的定位提示和真的位置，改默认应用时系统的确认，真的打印机，发布的应用重启自己，注销和关机，真的发热和低电量模式。
 4. **媒体与输入设备**：正在播放（控制中心、媒体键、锁屏）；朗读文字；手柄；音频输出设备的列表和选择、直接输出 PCM；摄像头和屏幕录成文件。
+   已做，三个平台和 Headless（做不到的写在下面）：
+   - 正在播放（`Application.NowPlaying`）：标题、封面、进度和媒体键的命令，`Follow(player, …)` 跟着一个播放器走。macOS 用 MediaPlayer，Windows 用 SMTC，Linux 用 MPRIS。
+   - 朗读（`Application.Speech`、`Speaker`、`UseSpeaker`）：声音列表、语速、逐词告知，合成成样本（Linux 的 speech-dispatcher 不能合成，`CanSynthesize` 为 false）。
+   - 手柄（`Application.Gamepads`）：按键、摇杆、震动、插拔。macOS 用 GameController，Windows 用 XInput（认不出 PlayStation 手柄，也没有名字），Linux 读 evdev（要登录会话给的权限）。
+   - 声音（`Application.Audio`）：输出设备的列表和变化、播放器选设备（`MediaPlayer.AudioOutput`）、直接输出 PCM、读麦克风的样本。
+   - 录像（`VideoRecorder`、`UseVideoRecorder`）：摄像头、屏幕或播放器的画面加麦克风，写成 `.mp4`；没有系统正在放的声音。
+   - 测试：`WindowTests.dll --sound` 单独跑 macOS 和 Windows 的声音与视频检查（静音，锁屏也能跑）；Linux CI 用内核的 uinput 建一个真的手柄（`CIS_REQUIRE_UINPUT=1`）。
+   - 顺带修了 Linux 上 PipeWire 的两类错误，都来自 GStreamer 的 PipeWire 插件（1.0.5 上查出，较新的版本只修了一部分），以前就有：屏幕录制或摄像头的来源突然消失时，插件借出的内存被收走，还在读的转换把应用带崩（现在每一帧在插件里先复制，`Gst.CopyWhatItGives`）；播放或摄像头开着时列设备，插件的设备列表器在共用的连接上留下已释放的设备和挂了两次的监听器，之后崩溃或卡死（现在列设备用自己的连接，`GstDevices`，测试在修之前必现）。
+   - 还要手动查：媒体键和系统的播放控件，听到朗读，真的手柄和震动，选择、切换、拔掉耳机（Windows 上播放中途切换从没查过），授权后的摄像头加麦克风录像和录屏。
 5. **图片格式**：GIF、APNG、WebP（含动图）、BMP、ICO、SVG；编码 JPEG；裁剪和放大。照旧自己用 C# 写，不依赖第三方库。
    已做：`ImageDecoder` 按开头的字节认 PNG、APNG、JPEG、GIF、WebP（有损、无损、动图）、BMP、ICO 和 SVG，都有尺寸、内存和工作量的上限；动图是 `AnimatedBitmap`（后台先解出下一帧，看不见或用户要减少动态效果时停着），`Image` 直接放。`JpegEncoder` 的输出与 cjpeg 逐字节相同，`BitmapScaler.Resize`、`Bitmap.Crop`、`Path.Dash`。Books 的封面和插图、三个平台的剪贴板都用上了。
    - JPEG 和 PNG（含 APNG）按 EXIF 方向转正，尺寸也是转正后的，`applyOrientation: false` 取存储的原样；哪些 EXIF 算数、WebP 不转，都照 Chromium 实测的做法。
