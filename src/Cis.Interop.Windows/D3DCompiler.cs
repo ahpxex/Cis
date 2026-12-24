@@ -80,7 +80,7 @@ internal static unsafe partial class D3DCompiler
     /// </summary>
     public static string Identity()
     {
-        var handle = NativeLibrary.Load(Library, typeof(D3DCompiler).Assembly, null);
+        var handle = NativeLibrary.Load(Library, typeof(D3DCompiler).Assembly, DllImportSearchPath.System32);
         try
         {
             var path = Kernel32.ModulePath(handle);

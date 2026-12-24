@@ -34,9 +34,30 @@ internal static unsafe partial class Kernel32
     [LibraryImport("kernel32.dll")]
     public static partial char* GetCommandLineW();
 
-    /// <summary>Loads a library (or counts another use of it, loaded), as the calling thread's activation context resolves its name; 0 if it couldn't.</summary>
+    /// <summary>Look for a library in the system's folder alone (<c>LOAD_LIBRARY_SEARCH_SYSTEM32</c>).</summary>
+    private const uint LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x800;
+
     [LibraryImport("kernel32.dll", SetLastError = true)]
-    public static partial nint LoadLibraryW(char* fileName);
+    private static partial nint LoadLibraryExW(char* fileName, nint reserved, uint flags);
+
+    /// <summary>
+    /// Loads one of Windows' own libraries (or counts another use of it, loaded) from the system's folder, or, where the
+    /// calling thread's activation context names a version of it, from the side-by-side store; 0 if it couldn't.
+    /// </summary>
+    public static nint LoadSystemLibrary(string fileName)
+    {
+        fixed (char* name = fileName) return LoadLibraryExW(name, 0, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    }
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    private static partial int SetDefaultDllDirectories(uint directoryFlags);
+
+    /// <summary>
+    /// Has every library the process loads by name from now on, by whatever loads it, come from the system's folder
+    /// alone: not from beside the executable, nor from the current folder or the <c>PATH</c>. For the rest of the
+    /// process, so only for a run that loads none of the app's own.
+    /// </summary>
+    public static bool UseSystemLibrariesOnly() => SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32) != 0;
 
     [LibraryImport("kernel32.dll")]
     private static partial nint GetProcAddress(nint module, byte* name);

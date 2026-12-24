@@ -118,7 +118,7 @@
                                                        it downloads once and checks
 
     Windows: the installer is the app's own executable with the app's folder behind it, so it must be one that runs by
-    itself (PublishAot, or PublishSingleFile with SelfContained). It installs into %LOCALAPPDATA%\Programs\<CisAppName>,
+    itself and loads nothing from the folder it was downloaded to (PublishAot). It installs into %LOCALAPPDATA%\Programs\<CisAppName>,
     makes the shortcuts, and opens the app; run again, or a newer one, it replaces the app where it is. Its switches,
     each with two hyphens in front: silent (asks and shows nothing, and doesn't open the app), folder PATH,
     desktop-shortcut, launch, no-launch, and downgrade (a silent run replaces a newer version only with it). It ends
@@ -195,6 +195,17 @@
     <OutputType>WinExe</OutputType>
     <LinkerSubsystem>WINDOWS</LinkerSubsystem>
   </PropertyGroup>
+
+  <!--
+    A NativeAOT executable's own imports come from Windows' system folder alone (LOAD_LIBRARY_SEARCH_SYSTEM32 in its load
+    configuration), as Cis's native calls do: by default Windows looks beside the executable first, where a file dropped
+    with a system library's name would run as the app (Downloads, for an installer). An app linked to a library of its
+    own that it ships beside it (not one it loads itself, which this doesn't touch) sets CisSystemImportsOnly to false;
+    it can then have no installer (CisPackages=setup).
+  -->
+  <ItemGroup Condition="'$(_CisForWindows)' == 'true' and '$(CisSystemImportsOnly)' != 'false'">
+    <LinkerArg Include="/DEPENDENTLOADFLAG:0x800" />
+  </ItemGroup>
 
   <!--
     Hot reload under dotnet watch, in a Debug build that isn't being published. PublishAot implies PublishTrimmed, and

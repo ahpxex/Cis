@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Reflection.PortableExecutable;
 using Cis.Platform.Windows;
 
 namespace Cis.PackageTool;
@@ -19,7 +20,11 @@ internal static class WindowsSetup
         // The installer is the executable by itself, wherever it was downloaded to.
         if (File.Exists(Path.ChangeExtension(program, ".dll")))
         {
-            throw new PackageException("A Windows installer is the app's own executable, which must run without the files beside it: publish with PublishAot, or with PublishSingleFile and SelfContained.");
+            throw new PackageException("A Windows installer is the app's own executable, which must run without the files beside it: publish with PublishAot.");
+        }
+        if (DependentLoadFlags(program) != SearchSystem32)
+        {
+            throw new PackageException("A Windows installer runs from where it was downloaded to, and this executable would load libraries from there. Publish with PublishAot, and without CisSystemImportsOnly set to false.");
         }
         var path = Path.Combine(folder, $"{app.FileName}-{app.Version}-{architecture}-Setup.exe");
         File.Copy(program, path, overwrite: true);
@@ -34,6 +39,36 @@ internal static class WindowsSetup
             throw new PackageException($"{program}: {ex.Message}", ex);
         }
         return path;
+    }
+
+    /// <summary><c>LOAD_LIBRARY_SEARCH_SYSTEM32</c>: a library is looked for in the system's folder alone.</summary>
+    public const int SearchSystem32 = 0x800;
+
+    /// <summary>
+    /// Where the executable at <paramref name="program"/> has Windows look for the libraries it imports (its load
+    /// configuration's <c>DependentLoadFlags</c>, the linker's <c>/DEPENDENTLOADFLAG</c>); 0 where it doesn't say, for
+    /// Windows' usual order, the executable's own folder first.
+    /// </summary>
+    /// <exception cref="PackageException">It isn't a Windows program.</exception>
+    public static int DependentLoadFlags(string program)
+    {
+        try
+        {
+            using var file = File.OpenRead(program);
+            using var reader = new PEReader(file);
+            var header = reader.PEHeaders.PEHeader ?? throw new BadImageFormatException("no optional header");
+            // IMAGE_LOAD_CONFIG_DIRECTORY's field, after pointers of the program's size; the structure says how long it is.
+            var offset = header.Magic == PEMagic.PE32Plus ? 78 : 54;
+            var directory = header.LoadConfigTableDirectory;
+            if (directory.RelativeVirtualAddress == 0) return 0;
+            var config = reader.GetSectionData(directory.RelativeVirtualAddress);
+            if (config.Length < 4 || config.GetReader(0, 4).ReadInt32() < offset + 2 || config.Length < offset + 2) return 0;
+            return config.GetReader(offset, 2).ReadUInt16();
+        }
+        catch (BadImageFormatException ex)
+        {
+            throw new PackageException($"{program} isn't a Windows program: {ex.Message}", ex);
+        }
     }
 
     public static string Architecture(AppDescription app) => app.RuntimeIdentifier switch
