@@ -1502,6 +1502,13 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 2026-12-25 拿 Electron 主进程的 API（`docs/api`，2026-12-21 的 main）、Tauri 2 的 `@tauri-apps/api`、官方插件和打包器逐项对照现在的代码（用户提出）。1.17 对照过第一轮，这里是那之后还缺的。照 1.17 的做法：契约写在 `Cis.Platform`，平台没有时是 null 或 false；Headless 扮演和测试；三个后端各自实现；`Cis.UI` 的写法；Gallery 里看得到。文件、网络、WebSocket、子进程、SQLite、日志、命令行参数由 .NET 的库给出，不算缺口。
 
 1. **窗口与指针**：指针形状只有 5 种（CSS 和 Tauri 有三十多种），没有自定义的和隐藏的；指针锁定（相对移动，游戏和三维视图用）；窗口的不透明度、不许被截屏、固定宽高比、出现在所有桌面、kiosk、不在任务栏显示、系统窗口按钮的显示和位置；窗口自己记住位置（Electron 的 persisted state、Tauri 的 window-state）。
+   已做，三个平台和 Headless：
+   - 指针：CSS 的全套形状、用图片做的、隐藏（`PointerCursor`）；锁定和限制在窗口内（`Window.LockPointer`、`ConfinePointer`，移动经 `onPointerMotion:`）。窗口失去键盘、目标元素离开或隐藏时锁定一定结束。
+   - 窗口：`Opacity`、`IsContentProtected`、`AspectRatio`、`ShowsOnAllDesktops`、`IsKiosk`、`IsListed`、`ShowsWindowButtons`、`WindowButtonsPosition`；平台做不到时 `TrySet…` 返回 false。
+   - 记住位置：给窗口一个 `placementName:`，应用替它记着（`Application.WindowPlacements`），下次在原处打开；屏幕已经拔掉、最大化、全屏都照顾到。Todo 和 Books 用它。
+   - 做不到的：macOS 只能锁定、不能限制在窗口内；Windows 没有“所有桌面都显示”，窗口按钮不能移动；Wayland 不让应用防截屏、显示在所有桌面、从窗口列表隐藏、动窗口按钮，透明度要合成器支持。
+   - 顺带修了 Linux 的一个错误：窗口自己改大小和合成器改大小撞上时，两个大小会一直来回换，每次都出一帧。
+   - 还要手动查：macOS 的 kiosk、指针锁定和所有桌面；防截屏是否真的挡住截屏（macOS 15 起 ScreenCaptureKit 可能照样截得到）；Windows 上不列出的窗口在任务栏和 Alt+Tab 里；GNOME 和 KDE 上的透明度。
 2. **外壳**：状态项的位置、右键、双击、中键、拖上去的文件，面板贴着它打开（Tauri 的 positioner）；菜单项的图标和说明；通知的回复框、图片、急迫程度、被关掉时告知；任务栏进度的出错和暂停状态、缩略图上的按钮（Windows）；文件对话框的提示语、按钮文字、显示隐藏文件、一次选几个文件夹；关于窗口；表情符号面板。
 3. **系统**：用户多久没有输入、发热状态、低电量模式、系统要关机；文件的图标和缩略图、Quick Look；某个 scheme 或文件由哪个应用打开、把自己设成默认；重启应用；用户的语言顺序；应用该放数据、缓存、日志的文件夹；键值存储；打印机列表和不经对话框打印；地理位置。
    已做，三个平台和 Headless：
