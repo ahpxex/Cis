@@ -163,16 +163,10 @@ public sealed class UserAuthenticationTests : IDisposable
     private static Task<FakeService> FprintAsync(PrivateBus system, params string[] fingers) => FprintAsync(system, () => fingers);
 
     /// <summary>An fprintd whose default reader has the fingers <paramref name="fingers"/> says enrolled as it is asked.</summary>
-    private static async Task<FakeService> FprintAsync(PrivateBus system, Func<string[]> fingers)
+    private static Task<FakeService> FprintAsync(PrivateBus system, Func<string[]> fingers)
     {
         const string Device = "/net/reactivated/Fprint/Device/0";
-        var service = await FakeService.StartAsync(system, Fprint.ServiceName, Fprint.ManagerPath, s_fprintManager, call =>
-        {
-            var reply = call.CreateReply("o");
-            reply.WriteObjectPath(Device);
-            call.Reply(reply);
-        });
-        _ = service.Connection.RegisterObject(Device, DBusObject.Of(new TestInterface(s_fprintDevice, call =>
+        var device = new TestInterface(s_fprintDevice, call =>
         {
             var enrolled = fingers();
             if (enrolled.Length == 0)
@@ -184,8 +178,13 @@ public sealed class UserAuthenticationTests : IDisposable
             reply.WriteValue(DBusValue.StringArray(enrolled));
             call.Reply(reply);
             return true;
-        })));
-        return service;
+        });
+        return FakeService.StartAsync(system, Fprint.ServiceName, Fprint.ManagerPath, s_fprintManager, call =>
+        {
+            var reply = call.CreateReply("o");
+            reply.WriteObjectPath(Device);
+            call.Reply(reply);
+        }, connection => _ = connection.RegisterObject(Device, DBusObject.Of(device)));
     }
 
     [Fact]

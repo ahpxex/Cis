@@ -16,7 +16,18 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../Cis.Platform.WebChecks/WebViewChecks.cs" Link="WebViewChecks.cs" />
+    <Compile Include="../Cis.Testing/LoopbackServer.cs" Link="LoopbackServer.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="../../samples/Cis.Gallery/Assets/sample.mp4" Link="sample.mp4" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- What every platform's window tests check of sound, speech and videos written. -->
+    <Compile Include="../Cis.Platform.MacOS.WindowTests/SoundAndVideoChecks.cs" Link="SoundAndVideoChecks.cs" />
+    <Compile Include="../Cis.Platform.MacOS.WindowTests/WindowlessRun.cs" Link="WindowlessRun.cs" />
   </ItemGroup>
 
   <ItemGroup>

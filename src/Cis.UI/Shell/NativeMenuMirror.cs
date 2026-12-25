@@ -24,6 +24,11 @@ internal sealed class NativeMenuMirror : IDisposable
     private readonly List<Entry> _entries = [];
     private bool _disposed;
 
+    /// <summary>The size the system's menus show an icon at, in points, and the pixels it is drawn at: twice as many.</summary>
+    private const int IconPoints = 16;
+
+    private const int IconPixels = 32;
+
     /// <param name="applicationItems">For the menu bar's menu, the application menu's commands, where its <c>ApplicationMenu</c> entry goes.</param>
     public NativeMenuMirror(Menu menu, INativeMenu native, KeyBindingStyle keys, INativeMenu? applicationItems = null)
     {
@@ -52,6 +57,9 @@ internal sealed class NativeMenuMirror : IDisposable
         public Menu? Submenu { get; set; }
 
         public NativeMenuMirror? SubmenuMirror { get; set; }
+
+        // The icon its native entry shows, drawn once for as long as it stays the same.
+        public VectorIcon? Icon { get; set; }
     }
 
     /// <summary>An entry came at <paramref name="index"/> among the menu's.</summary>
@@ -150,6 +158,7 @@ internal sealed class NativeMenuMirror : IDisposable
         entry.Maker = null;
         if (entry.Native is not null) _native.RemoveAt(at);
         entry.Native = null;
+        entry.Icon = null;
     }
 
     private void Update(Entry entry)
@@ -158,6 +167,15 @@ internal sealed class NativeMenuMirror : IDisposable
         native.IsVisible = entry.Element.IsVisible;
         if (entry.Element is not MenuItem item) return;
         native.Text = item.Text;
+        native.Subtitle = item.Subtitle;
+        native.ToolTip = item.ToolTip ?? "";
+        if (!ReferenceEquals(entry.Icon, item.Icon))
+        {
+            entry.Icon = item.Icon;
+            // The windows' own menus draw the icon itself; the system's take its pixels.
+            if (native is MenuBarModel.Item own) own.VectorIcon = item.Icon;
+            else native.Icon = item.Icon is { } icon ? IconBitmaps.Render(icon, IconPixels, IconPixels / (float)IconPoints) : null;
+        }
         native.IsEnabled = item.IsEnabled;
         native.IsChecked = item.IsChecked;
         native.Shortcut = item.Shortcut is { } gesture ? new MenuShortcut(gesture.Key, gesture.ModifiersFor(_keys)) : null;

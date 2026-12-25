@@ -81,7 +81,7 @@ public class GalleryTests
             Assert.Equal("close", replies[^1].Step.Words[0]);
             ui.WaitUntil(() => ui.View.IsClosed);
             var shots = Directory.GetFiles(output, "*.png");
-            Assert.Equal(58, shots.Length);
+            Assert.Equal(replies.Count(static r => r.Step.Words[0] == "screenshot"), shots.Length);
             var (width, height, _) = Png.Decode(File.ReadAllBytes(Path.Combine(output, "gallery-small.png")));
             Assert.Equal((1280, 960), (width, height));
         }
@@ -684,6 +684,177 @@ public class GalleryTests
     }
 
     [Fact]
+    public void The_devices_page_follows_what_is_connected_and_reads_the_one_opened()
+    {
+        var app = new GalleryApp(null);
+        app.State.Page.Value = GalleryPage.Devices;
+        using var ui = AppSession.Launch(app, new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions()) });
+        var hid = ui.Platform.Hid!;
+        Expect(ui.GetByText("No device is connected.")).ToBeVisible();
+        var pad = new HidDevice("pad", 0x1234, 0x5678, "Macro pad") { Usages = [new HidUsage(0xFF00, 1)], MaxInputReport = 4 };
+        ui.Step("the user connects two devices", () =>
+        {
+            hid.Connect(pad);
+            hid.Connect(new HidDevice("keys", 1, 2, "Keyboard") { Usages = [new HidUsage(HidUsage.GenericDesktopPage, 6)] });
+        });
+        Expect(ui.GetByRole(AccessibilityRole.Button, "Open Keyboard")).Not.ToBeEnabled();
+        ui.GetByRole(AccessibilityRole.Button, "Open Macro pad").Click();
+        Expect(ui.GetByText("Listening to Macro pad. No report yet.")).ToBeVisible();
+        Expect(ui.GetByRole(AccessibilityRole.Button, "Close Macro pad")).ToBeVisible();
+        ui.Step("the device sends a report", () => hid.Connections[0].SendFromDevice(2, [0xCA, 0xFE]));
+        Expect(ui.GetByText("Listening to Macro pad. Report 2: CAFE")).ToBeVisible();
+        ui.Step("the user unplugs it", () => hid.Disconnect(pad));
+        Expect(ui.GetByText("The device “Macro pad” is no longer connected.")).ToBeVisible();
+        Expect(ui.GetByText("Macro pad", LabelMatch.Exact)).Not.ToBeVisible();
+
+        // Left open, it is closed with its page.
+        ui.Step("the user connects it again", () => hid.Connect(pad));
+        ui.GetByRole(AccessibilityRole.Button, "Open Macro pad").Click();
+        Expect(ui.GetByText("Listening to Macro pad. No report yet.")).ToBeVisible();
+        app.State.Page.Value = GalleryPage.Label;
+        ui.Frames();
+        Assert.Empty(hid.Connections);
+    }
+
+    [Fact]
+    public void The_devices_page_shows_what_a_gamepad_holds_and_runs_its_motors()
+    {
+        var app = new GalleryApp(null);
+        app.State.Page.Value = GalleryPage.Devices;
+        using var ui = AppSession.Launch(app, new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions()) });
+        Expect(ui.GetByText("No gamepad is connected.")).ToBeVisible();
+        HeadlessGamepad? pad = null;
+        ui.Step("the user connects a gamepad", () => pad = ui.Platform.Gamepads!.Connect("Pad"));
+        ui.Step("and holds a button", () => pad!.Press(GamepadButtons.South));
+        Expect(ui.GetByText("South; sticks", LabelMatch.Prefix)).ToBeVisible();
+        ui.GetByRole(AccessibilityRole.Button, "Rumble Pad").Click();
+        Assert.Equal((0.6f, 0.4f, TimeSpan.FromMilliseconds(300)), pad!.LastRumble);
+        ui.Step("and unplugs it", pad!.Disconnect);
+        Expect(ui.GetByText("No gamepad is connected.")).ToBeVisible();
+    }
+
+    [Fact]
+    public void The_sound_page_reads_a_text_word_by_word_and_plays_its_tone_on_the_device_chosen()
+    {
+        var app = new GalleryApp(null);
+        app.State.Page.Value = GalleryPage.Sound;
+        var speakers = new AudioOutputDevice("speakers", "Speakers", true);
+        using var ui = AppSession.Launch(app, new AppSessionOptions
+        {
+            Platform = TestSystemFonts.With(new HeadlessOptions { AudioOutputs = [speakers, new AudioOutputDevice("headphones", "Headphones", false)] }),
+        });
+        void Shown(Locator locator)
+        {
+            locator.ScrollIntoView();
+            Expect(locator).ToBeVisible();
+        }
+        // Nothing sounds by itself.
+        var media = ui.Platform.Media!;
+        Assert.Empty(media.OpenAudioOutputs);
+        Assert.All(ui.Platform.Speech!.Speakers, s => Assert.Equal(SpeechState.Idle, s.State));
+
+        ui.GetByLabel("Text to read").Fill("One two");
+        ui.GetByRole(AccessibilityRole.Button, "Read").Click();
+        ui.AdvanceTime(TimeSpan.Zero);
+        var speaker = Assert.Single(ui.Platform.Speech.Speakers);
+        Assert.Equal(("One two", new SpokenWord(0, 3)), (speaker.Text, speaker.Word));
+        ui.GetByRole(AccessibilityRole.Button, "Pause Reading").Click();
+        Assert.Equal(SpeechState.Paused, speaker.State);
+        ui.GetByRole(AccessibilityRole.Button, "Go On Reading").Click();
+        ui.AdvanceTime(HeadlessSpeech.WordTime * 3);
+        Expect(ui.GetByText("Nothing is read.")).ToBeVisible();
+
+        ui.GetByRole(AccessibilityRole.PopUpButton, "Plays on").SelectOption("Headphones");
+        ui.GetByRole(AccessibilityRole.Button, "Play the Tone").Click();
+        var output = Assert.Single(media.OpenAudioOutputs);
+        Assert.Equal("Headphones", output.Device?.Name);
+        Assert.Contains(output.Pull(4800), sample => sample is > 0.05f and <= 0.1f);
+        // The headphones go: the tone stops, saying so, and plays again where the system chooses.
+        ui.Step("the user unplugs the headphones", () => media.SetAudioOutputs(speakers));
+        Shown(ui.GetByText("“Headphones” was disconnected."));
+        Expect(ui.GetByRole(AccessibilityRole.PopUpButton, "Plays on")).ToHaveValue("The system's choice");
+        ui.GetByRole(AccessibilityRole.Button, "Play the Tone").Click();
+        Shown(ui.GetByText("Playing."));
+        app.State.Page.Value = GalleryPage.Label;
+        ui.Frames();
+        Assert.Empty(media.OpenAudioOutputs);
+        Assert.Empty(ui.Platform.Speech.Speakers);
+    }
+
+    [Fact]
+    public void The_video_page_shows_its_clip_in_the_systems_controls_only_when_asked_and_records_it()
+    {
+        var app = new GalleryApp(null);
+        app.State.Page.Value = GalleryPage.Media;
+        using var ui = AppSession.Launch(app, new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions()) });
+        void Shown(Locator locator)
+        {
+            locator.ScrollIntoView();
+            Expect(locator).ToBeVisible();
+        }
+        var system = ui.Platform.NowPlaying!;
+        Assert.Null(system.Shown);
+        var toggle = ui.GetByRole(AccessibilityRole.Switch, MediaPage.SystemControlsName);
+        toggle.ScrollIntoView();
+        toggle.Click();
+        Assert.Equal(MediaPage.VideoName, system.Shown?.Title);
+        ui.Step("the user presses the play key", () => system.PressPlayPause());
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(100));
+        Assert.Equal(NowPlayingState.Playing, system.Shown?.State);
+        toggle.Click();
+        Assert.Null(system.Shown);
+
+        Assert.Empty(ui.Platform.Media!.VideoWriters);
+        ui.GetByRole(AccessibilityRole.Button, "Record the Clip").Click();
+        Shown(ui.GetByText("Recording the clip…"));
+        ui.AdvanceTime(TimeSpan.FromSeconds(1));
+        Assert.True(Assert.Single(ui.Platform.Media.VideoWriters).FramesWritten > 0);
+        ui.GetByRole(AccessibilityRole.Button, "Finish").Click();
+        Shown(ui.GetByText("Recorded 0:01 of the clip."));
+        var file = new Uri(ui.Platform.Media.VideoWriters[0].Path);
+        Assert.True(File.Exists(file.LocalPath));
+        Assert.Contains(ui.Platform.Media.Players, p => p.Source == file);
+        app.State.Page.Value = GalleryPage.Label;
+        ui.Frames();
+        ui.WaitUntil(() => !File.Exists(file.LocalPath));
+    }
+
+    [Fact]
+    public void The_web_page_and_the_app_talk_and_a_picture_stands_in_under_a_dialog()
+    {
+        var app = new GalleryApp(null);
+        app.State.Page.Value = GalleryPage.WebView;
+        using var ui = AppSession.Launch(app, new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions()) });
+        var web = Assert.Single(ui.Platform.WebViews!.Views);
+        Assert.False(web.Options.KeepsData);
+        ui.Step("the page loads", () => web.FinishLoading("Hello from a page"));
+        Expect(ui.GetByText("Hello from a page")).ToBeVisible();
+        Expect(ui.GetByRole(AccessibilityRole.Group, WebViewPage.PageName)).ToBeVisible();
+        Assert.True(web.IsShown);
+
+        ui.Step("its button is pressed", () => Assert.True(web.SendMessage("""{"name":"Ada","presses":2}""")));
+        Expect(ui.GetByText("The page says: Ada, 2 times.")).ToBeVisible();
+        ui.Step("it says what it never does", () => web.SendMessage("""{"name":3}"""));
+        Expect(ui.GetByText("The page said something else.")).ToBeVisible();
+        ui.GetByRole(AccessibilityRole.Button, "Say Hello").Click();
+        Assert.Equal(["\"Hello from Cis!\""], web.Messages);
+        web.RunsScript = static _ => "\"Ada\"";
+        ui.GetByRole(AccessibilityRole.Button, "Read the Name").Click();
+        Expect(ui.GetByText("The script read: \"Ada\"")).ToBeVisible();
+
+        ui.GetByRole(AccessibilityRole.Button, "Ask over the Page…").Click();
+        Expect(ui.GetByRole(AccessibilityRole.Dialog, "Is the page still there?")).ToBeVisible();
+        ui.WaitUntil(() => !web.IsShown);
+        ui.GetByRole(AccessibilityRole.Button, "It Is").Click();
+        ui.WaitUntil(() => web.IsShown);
+
+        // It goes with its page of the gallery.
+        app.State.Page.Value = GalleryPage.Label;
+        ui.Frames();
+        Assert.True(web.IsDisposed);
+    }
+
+    [Fact]
     public void The_video_page_shows_the_camera_only_when_asked_and_asks_the_user_for_it_first()
     {
         var app = new GalleryApp(null);
@@ -716,18 +887,57 @@ public class GalleryTests
     }
 
     [Fact]
+    public void The_window_has_the_clips_play_and_pause_under_its_preview_while_the_video_page_shows()
+    {
+        var app = new GalleryApp(null);
+        app.State.Page.Value = GalleryPage.Media;
+        using var ui = AppSession.Launch(app, new AppSessionOptions
+        {
+            Platform = TestSystemFonts.With(new HeadlessOptions { MediaSources = new Dictionary<Uri, HeadlessMediaSource> { [MediaPage.Clip] = new(TimeSpan.FromSeconds(3)) } }),
+        });
+        Expect(ui.GetByRole(AccessibilityRole.Button, MediaPage.PlayName)).ToBeEnabled();
+        Assert.True(ui.View.PressThumbnailButton("Play"));
+        ui.WaitUntil(() => ui.View.ThumbnailButtons is [{ ToolTip: "Pause" }]);
+        Assert.True(ui.View.PressThumbnailButton("Pause"));
+        ui.WaitUntil(() => ui.View.ThumbnailButtons is [{ ToolTip: "Play" }]);
+
+        app.State.Page.Value = GalleryPage.Label;
+        ui.Frames();
+        Assert.Empty(ui.View.ThumbnailButtons);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_text_box_page_types_emoji_from_the_systems_panel_where_there_is_one(bool has)
+    {
+        var app = new GalleryApp(null);
+        app.State.Page.Value = GalleryPage.TextBox;
+        using var ui = AppSession.Launch(app, new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions { SupportsEmojiPanel = has }) });
+        var button = ui.GetByRole(AccessibilityRole.Button, "Emoji…");
+        if (!has)
+        {
+            Expect(button).ToHaveCount(0);
+            return;
+        }
+        button.Click();
+        Assert.True(ui.View.IsEmojiPanelOpen);
+        ui.Step("the user picks one", () => ui.View.PickEmoji("🎉"));
+        Expect(ui.GetByRole(AccessibilityRole.TextField, "Message")).ToHaveValue("🎉", LabelMatch.Contains);
+    }
+
+    [Fact]
     public void The_video_page_records_the_microphone_only_when_asked_after_the_user_allows_it_and_plays_it_back()
     {
         var app = new GalleryApp(null);
         app.State.Page.Value = GalleryPage.Media;
-        var file = Path.Combine(Path.GetTempPath(), $"cis-gallery-recording-{Environment.ProcessId}.m4a");
+        var sources = new Dictionary<Uri, HeadlessMediaSource>();
         using var ui = AppSession.Launch(app, new AppSessionOptions
         {
             Platform = TestSystemFonts.With(new HeadlessOptions
             {
                 UsageDescriptions = [PermissionKind.Microphone],
-                // A recording is sound alone.
-                MediaSources = new Dictionary<Uri, HeadlessMediaSource> { [new Uri(file)] = new(TimeSpan.FromSeconds(2), HasVideo: false) },
+                MediaSources = sources,
             }),
         });
         var media = ui.Platform.Media!;
@@ -756,9 +966,14 @@ public class GalleryTests
         ui.Step("two seconds pass", () => ui.Platform.AdvanceTime(TimeSpan.FromSeconds(2)));
         ui.GetByRole(AccessibilityRole.Button, "Stop").Click();
         Shown(ui.GetByText("Recorded 0:02."));
+        // In a folder of its own that nobody else on the computer can write in.
+        var file = Assert.Single(media.Recorders, r => r.Path is not null).Path!;
         Assert.True(File.Exists(file));
+        var folder = Path.GetDirectoryName(file)!;
+        if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(folder));
 
-        // Played back: sound alone, to its end.
+        // Played back: a recording is sound alone, to its end.
+        sources[new Uri(file)] = new HeadlessMediaSource(TimeSpan.FromSeconds(2), HasVideo: false);
         ui.GetByRole(AccessibilityRole.Button, "Play the Recording").Click();
         Shown(ui.GetByRole(AccessibilityRole.Button, "Stop Playing"));
         var player = Assert.Single(media.Players, p => p.Source == new Uri(file));
@@ -769,7 +984,7 @@ public class GalleryTests
         // The page's recording goes with the page.
         app.State.Page.Value = GalleryPage.Button;
         ui.Frames();
-        Assert.False(File.Exists(file));
+        Assert.False(Directory.Exists(folder));
     }
 
     [Fact]

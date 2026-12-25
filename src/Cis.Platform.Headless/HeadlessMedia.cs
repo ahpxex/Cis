@@ -22,7 +22,7 @@ public sealed record HeadlessMediaSource(TimeSpan Duration, int Width = 160, int
 /// or records for real. As on macOS, a camera or recording starts only with the user's permission
 /// (<see cref="HeadlessPermissions"/>), which nothing here asks for.
 /// </summary>
-public sealed class HeadlessMedia : IMedia
+public sealed partial class HeadlessMedia : IMedia
 {
     private readonly HeadlessPlatform _platform;
     private readonly List<HeadlessMediaPlayer> _players = new();
@@ -144,6 +144,9 @@ public sealed class HeadlessMediaPlayer : IMediaPlayer
 
     /// <inheritdoc/>
     public bool IsLooping { get; set; }
+
+    /// <inheritdoc/>
+    public AudioOutputDevice? AudioOutput { get; set; }
 
     /// <inheritdoc/>
     public bool IsMuted { get; set; }

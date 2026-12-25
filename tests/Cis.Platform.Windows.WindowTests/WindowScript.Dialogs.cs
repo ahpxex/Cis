@@ -53,7 +53,7 @@ internal sealed partial class WindowScript
             FileTypes = [new FileType("Text", ["txt"]), new FileType("Image", ["png", "jpg"])],
         });
         Check(view.IsDialogUp, "the view has a dialog up once it asked for files");
-        Check(Throws<InvalidOperationException>(() => view.OpenFolderAsync(new OpenFolderOptions())), "a second dialog of the view is refused while one is up");
+        Check(Throws<InvalidOperationException>(() => view.OpenFoldersAsync(new OpenFolderOptions())), "a second dialog of the view is refused while one is up");
         Check(Throws<InvalidOperationException>(() => view.TakeFocus()), "automation can't take the keyboard while a dialog is up");
         Check(Throws<InvalidOperationException>(() => view.SendMouse(PointerEventKind.Move, new Point(10, 10), PointerButtons.None, KeyModifiers.None, 0)),
             "automation's mouse is refused while a dialog is up");
@@ -108,15 +108,15 @@ internal sealed partial class WindowScript
             $"the save dialog accepted gives the name suggested with the kind's extension, in its folder: {destination}");
         Check(!File.Exists(path), "and nothing is written there: saving is the app's");
 
-        var pick = view.OpenFolderAsync(new OpenFolderOptions { StartFolder = inner });
+        var pick = view.OpenFoldersAsync(new OpenFolderOptions { StartFolder = inner });
         if (await NameBox(view, "the folder dialog") is { } folderDialog)
         {
             Native.SetText(folderDialog.Name, "");
             _ = PostMessageW(folderDialog.Dialog, WM_COMMAND, IDOK, 0);
         }
         var picked = await Answer(pick);
-        Check(string.Equals(picked?.Path.TrimEnd('\\'), inner, StringComparison.OrdinalIgnoreCase),
-            $"the folder dialog accepted in a folder gives that folder: {picked}");
+        Check(picked is [{ Path: var chosen }] && string.Equals(chosen.TrimEnd('\\'), inner, StringComparison.OrdinalIgnoreCase),
+            $"the folder dialog accepted in a folder gives that folder: {(picked is null ? "no answer" : string.Join(", ", picked))}");
     }
 
     private const uint WM_COMMAND = 0x0111;
@@ -176,7 +176,15 @@ internal sealed partial class WindowScript
     private async Task FolderDialog(WinView view)
     {
         Step("dialogs: a folder");
-        var pick = view.OpenFolderAsync(new OpenFolderOptions { Title = "Cis test: folder", StartFolder = System.IO.Path.GetTempPath() });
+        var pick = view.OpenFoldersAsync(new OpenFolderOptions
+        {
+            Title = "Cis test: folder",
+            Message = "Books in them & below are added.",
+            AcceptLabel = "Add",
+            AllowMultiple = true,
+            ShowsHiddenFiles = true,
+            StartFolder = System.IO.Path.GetTempPath(),
+        });
         var dialog = await DialogWindow(view);
         if (dialog == 0)
         {
@@ -184,9 +192,17 @@ internal sealed partial class WindowScript
             return;
         }
         Check(Native.TitleOf(dialog) == "Cis test: folder", $"the folder dialog's title is the one asked: \"{Native.TitleOf(dialog)}\"");
+        // The dialog makes the message's control a little after it appears.
+        var texts = new List<string>();
+        await Until(() => (texts = Native.Descendants(dialog).Select(Native.TextOf).ToList()).Exists(IsMessage));
+        Check(texts.Exists(IsMessage), $"the folder dialog shows the message: {string.Join(" | ", texts.Where(t => t.Length > 0))}");
+        Check(texts.Contains("Add"), "the folder dialog's button accepting says what was asked");
         _ = PostMessageW(dialog, WM_CLOSE, 0, 0);
-        var folder = await Answer(pick);
-        Check(pick.IsCompleted && folder is null, $"the folder dialog cancelled gives no folder: {folder}");
+        var folders = await Answer(pick);
+        Check(pick.IsCompleted && folders is { Count: 0 }, $"the folder dialog cancelled gives no folder: {folders?.Count}");
+
+        // The control's text has the ampersand as it was given to the dialog, doubled, or as it is drawn.
+        static bool IsMessage(string text) => text is "Books in them && below are added." or "Books in them & below are added.";
     }
 
     /// <summary>A window closing as its dialogs begin: none is left up, and each answers a closed view's answer.</summary>
@@ -194,11 +210,11 @@ internal sealed partial class WindowScript
     {
         Step("dialogs: given up as they open");
         var other = OpenOther("Cis window tests (given up)");
-        var folder = other.OpenFolderAsync(new OpenFolderOptions { Title = "Cis test: given up" });
+        var folder = other.OpenFoldersAsync(new OpenFolderOptions { Title = "Cis test: given up" });
         var dialog = other.Dialog;
         other.Dispose();
         var answer = await Answer(folder);
-        Check(folder.IsCompleted && answer is null, $"a folder dialog of a window closed as it opens answers nothing: {answer}");
+        Check(folder.IsCompleted && answer is { Count: 0 }, $"a folder dialog of a window closed as it opens answers nothing: {answer?.Count}");
         await Until(() => dialog is not { IsRunning: true }, s_dialogPatience);
         Check(dialog is not { IsRunning: true }, "the folder dialog given up as it opened closed itself (its thread ended)");
 

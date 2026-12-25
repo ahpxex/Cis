@@ -77,7 +77,7 @@ The `Cis` package contains these assemblies:
 | Assembly | Contents |
 | --- | --- |
 | `Cis.Core` | Geometry, color, reactive state (`Signal`, `Computed`, `Effect`, `Owner`) and the UI-thread `Dispatcher`. |
-| `Cis.Graphics` | Scene display list and `DrawingContext`, paths and stroking, an anti-aliasing coverage rasterizer, mask atlas, color glyphs, PNG decoding. |
+| `Cis.Graphics` | Scene display list and `DrawingContext`, paths and stroking, an anti-aliasing coverage rasterizer, mask atlas, color glyphs, image decoding (PNG, JPEG, GIF, WebP, BMP, ICO, animations included) and SVG, PNG and JPEG encoding. |
 | `Cis.Text` | OpenType parsing (TrueType and CFF outlines, variations, COLR and sbix), shaping ported from HarfBuzz for every script, font matching and fallback, Unicode segmentation, line breaking and bidi, paragraph layout. |
 | `Cis.Platform` | The platform abstraction: windows, pointer and keyboard input, text input (IME), accessibility, clipboard, system fonts. |
 | `Cis.UI` | `Application` and `Window`, the element tree, layout, input routing, focus, theming, accessibility, the control functions (`Cis.UI.Markup`), and controls: `Label`, `Button`, `CheckBox`, `TextBox`, `ScrollView`, `VirtualList`, `StackPanel`, `Grid`, `Box`, `Paint`, `Clock`. |

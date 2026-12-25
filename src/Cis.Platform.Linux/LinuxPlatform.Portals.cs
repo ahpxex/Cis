@@ -45,6 +45,7 @@ public sealed partial class LinuxPlatform
         IsSandboxed = LinuxSandbox.IsSandboxed,
         Logger = Log,
         NotificationResponded = OnNotificationResponded,
+        NotificationDismissed = OnNotificationDismissed,
         ActivationToken = () => _wayland is { } wayland ? ActivationToken.RequestAsync(wayland, _views) : Task.FromResult<string?>(null),
         ActiveParentWindow = ActiveParentWindowAsync,
     };
@@ -60,7 +61,12 @@ public sealed partial class LinuxPlatform
         {
             try
             {
-                _services.TrySetResult(await DesktopServices.ProbeAsync(bus, Log, LinuxSandbox.AppId).ConfigureAwait(true));
+                var services = await DesktopServices.ProbeAsync(bus, Log, LinuxSandbox.AppId).ConfigureAwait(true);
+                _services.TrySetResult(services);
+                if (_stopping) return;
+                var session = services.Inhibit >= 3 ? WatchPortalSessionAsync(bus) : Task.CompletedTask;
+                if (LinuxSandbox.IsSandboxed) await WatchPortalPowerProfileAsync(bus).ConfigureAwait(true);
+                await session.ConfigureAwait(true);
             }
             catch (Exception)
             {
@@ -70,7 +76,7 @@ public sealed partial class LinuxPlatform
         }
     }
 
-    /// <summary>Ends what the services hold as the run ends: screen captures, inhibitions, notifications' listening, the secrets' connection, the cameras', the permissions' following.</summary>
+    /// <summary>Ends what the services hold as the run ends: screen captures, inhibitions, notifications' listening, the secrets' connection, the cameras', the location's, the permissions' following.</summary>
     private void StopDesktopServices()
     {
         _services.TrySetResult(DesktopServices.None);
@@ -81,8 +87,14 @@ public sealed partial class LinuxPlatform
         _secrets?.Dispose();
         _secrets = null;
         _media?.Dispose();
+        _gamepads?.Dispose();
+        _gamepads = null;
+        _hid?.Dispose();
+        _hid = null;
         _permissions?.Dispose();
         _permissions = null;
+        _location?.Dispose();
+        _location = null;
     }
 
     /// <summary>What was read, or nothing while it is being read.</summary>
@@ -251,6 +263,17 @@ public sealed partial class LinuxPlatform
 
     /// <inheritdoc/>
     /// <remarks>
+    /// None: WebKitGTK is a GTK widget, drawn inside a GTK window, and on Wayland no client's surface goes inside another
+    /// client's window; WPE WebKit draws into an app's buffers, but no desktop has it installed.
+    /// </remarks>
+    public IWebViews? WebViews => null;
+
+    /// <inheritdoc/>
+    /// <remarks>None: the app opens the browser itself.</remarks>
+    public IBrowserSignIn? BrowserSignIn => null;
+
+    /// <inheritdoc/>
+    /// <remarks>
     /// The desktop portal's ScreenCast, its PipeWire streams read with GStreamer (<see cref="LinuxScreenCapture"/>);
     /// null where the portal has no ScreenCast (once the desktop's services are read), or where GStreamer, PipeWire's
     /// GStreamer source (<c>pipewiresrc</c>), <c>videoconvert</c> or <c>appsink</c> isn't installed; and before the run.
@@ -298,5 +321,10 @@ public sealed partial class LinuxPlatform
             }
         }
         _application.OnNotificationResponse(response);
+    }
+
+    private void OnNotificationDismissed(string id)
+    {
+        if (!Failed && _launched && !_stopping) _application.OnNotificationDismissed(id);
     }
 }

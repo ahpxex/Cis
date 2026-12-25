@@ -6,7 +6,8 @@ namespace Cis.Platform.Windows;
 /// <summary>
 /// The media (<see cref="IMedia"/>) through Media Foundation: the media engine plays (<see cref="WinMediaPlayer"/>), a
 /// source reader shows a camera (<see cref="WinCameraSession"/>), a source reader into a sink writer records the
-/// microphone (<see cref="WinAudioRecorder"/>).
+/// microphone (<see cref="WinAudioRecorder"/>), a sink writer alone writes videos (<see cref="WinVideoWriter"/>); streams
+/// of samples are WASAPI's (<see cref="WinAudioOutput"/>) and a source reader's (<see cref="WinAudioInput"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -23,6 +24,7 @@ namespace Cis.Platform.Windows;
 internal sealed unsafe partial class WinMedia(WinPlatform platform) : IMedia
 {
     private Task<VideoDevice?>? _device;
+    private readonly WinAudioDevices _devices = new(() => platform.Dispatcher);
     private IMFMediaEngineClassFactory* _factory;
 
     /// <summary>
@@ -83,6 +85,44 @@ internal sealed unsafe partial class WinMedia(WinPlatform platform) : IMedia
         return new WinAudioRecorder(platform, permission => ReadPermission(permission), attributes => OpenMicrophoneReader is { } open ? open(attributes) : 0);
     }
 
+    /// <inheritdoc/>
+    public IReadOnlyList<AudioOutputDevice> AudioOutputs => WinAudioDevices.Outputs;
+
+    /// <inheritdoc/>
+    public event Action? AudioOutputsChanged
+    {
+        add => _devices.Changed += value;
+        remove => _devices.Changed -= value;
+    }
+
+    /// <inheritdoc/>
+    public IAudioOutput OpenAudioOutput(AudioFormat format, AudioFill fill, AudioOutputDevice? device = null)
+    {
+        ArgumentNullException.ThrowIfNull(fill);
+        platform.Dispatcher.VerifyAccess();
+        return new WinAudioOutput(platform.Dispatcher, format, fill, device);
+    }
+
+    /// <inheritdoc/>
+    public IAudioInput OpenMicrophone(AudioFormat format, AudioHeard heard)
+    {
+        ArgumentNullException.ThrowIfNull(heard);
+        platform.Dispatcher.VerifyAccess();
+        // Before the microphone is touched: a device source made while the switch is off fails without saying why.
+        Authorize(ReadPermission(PermissionKind.Microphone), PermissionKind.Microphone);
+        return new WinAudioInput(platform.Dispatcher, format, heard, attributes => OpenMicrophoneReader is { } open ? open(attributes) : 0);
+    }
+
+    /// <inheritdoc/>
+    public IVideoWriter CreateVideoWriter(string path, VideoWriterOptions options)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        ArgumentNullException.ThrowIfNull(options);
+        if (!System.IO.Path.IsPathFullyQualified(path)) throw new ArgumentException("A video goes to a full path.", nameof(path));
+        options.Validate();
+        return new WinVideoWriter(path, options);
+    }
+
     /// <summary>Throws unless <paramref name="status"/> is granted: the camera or microphone may be used only then.</summary>
     /// <exception cref="UnauthorizedAccessException">The user hasn't allowed it, turned it off, or a policy keeps the app from it.</exception>
     internal static void Authorize(PermissionStatus status, PermissionKind permission)
@@ -122,10 +162,11 @@ internal sealed unsafe partial class WinMedia(WinPlatform platform) : IMedia
 
     /// <summary>
     /// The platform's run ended: it lets go of its hold on the shared device (players still using it keep it until they
-    /// close) and of the engine factory; the next run makes them again.
+    /// close) and of the engine factory, which the next run makes again, and hears of no more audio devices.
     /// </summary>
     internal void EndWithRun()
     {
+        _devices.Stop();
         Com.Release(ref _factory);
         var device = _device;
         _device = null;

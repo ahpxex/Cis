@@ -56,13 +56,13 @@ internal sealed class LinuxUpdateInstaller : IUpdateInstaller
     private const string LocalTree = "/usr/local";
 
     private readonly LinuxAppFolder _app;
-    private readonly Func<string, IUpdateRelaunch> _relaunch;
+    private readonly Func<string, IRelaunch> _relaunch;
     private readonly Func<string, string, int> _exchange;
 
     /// <param name="app">The app's folder, which updates replace.</param>
     /// <param name="relaunch">What runs a program after the process ends.</param>
     /// <param name="exchange">What trades two folders' places in one step: 0, or the <c>errno</c> (<see cref="Libc.Exchange"/>; tests give one that fails).</param>
-    internal LinuxUpdateInstaller(LinuxAppFolder app, Func<string, IUpdateRelaunch>? relaunch = null, Func<string, string, int>? exchange = null)
+    internal LinuxUpdateInstaller(LinuxAppFolder app, Func<string, IRelaunch>? relaunch = null, Func<string, string, int>? exchange = null)
     {
         _app = app;
         _relaunch = relaunch ?? (program => LinuxRelaunch.Start(program, []));
@@ -405,7 +405,7 @@ internal sealed class LinuxUpdateInstaller : IUpdateInstaller
         _ = Libc.Flush(staging, wholeFileSystem: false);
     }
 
-    public IUpdateRelaunch RelaunchAfterExit()
+    public IRelaunch RelaunchAfterExit()
     {
         try
         {
@@ -535,10 +535,8 @@ internal sealed record LinuxExternalUpdates(string AppPath, string Refusal) : IU
     /// The updater of the app run as <paramref name="executable"/> when something else updates it, read from
     /// <paramref name="environment"/>; null otherwise:
     /// <list type="bullet">
-    /// <item>An AppImage: its runtime mounts it and runs the app from there, naming the file in <c>APPIMAGE</c> and the
-    /// mount in <c>APPDIR</c> (the executable is in it; a program started by an AppImage's app inherits the variables, but
-    /// not the place). An AppImage is one file its publisher hands out whole, updated by downloading the new one, or by
-    /// AppImageUpdate from the update information it carries.</item>
+    /// <item>An AppImage (<see cref="LinuxSystemRun.AppImageOf"/>): one file its publisher hands out whole, updated by
+    /// downloading the new one, or by AppImageUpdate from the update information it carries.</item>
     /// <item>A Flatpak (<paramref name="flatpak"/>): Flatpak installs and updates its apps, and they can't write where
     /// they are installed.</item>
     /// <item>A Snap: snapd mounts it at <c>SNAP</c> (the executable is in it) and refreshes it on its own.</item>
@@ -546,8 +544,7 @@ internal sealed record LinuxExternalUpdates(string AppPath, string Refusal) : IU
     /// </summary>
     internal static LinuxExternalUpdates? Of(string executable, Func<string, string?> environment, bool flatpak)
     {
-        if (environment("APPIMAGE") is { Length: > 0 } image && Path.IsPathFullyQualified(image)
-            && environment("APPDIR") is { Length: > 0 } mount && IsUnder(executable, mount))
+        if (LinuxSystemRun.AppImageOf(executable, environment) is { } image)
         {
             return new LinuxExternalUpdates(image,
                 $"The app runs from an AppImage ({image}), which this app doesn't replace: download the new version's AppImage from where you got this one, or update it with AppImageUpdate.");
@@ -574,7 +571,7 @@ internal sealed record LinuxExternalUpdates(string AppPath, string Refusal) : IU
         Task.FromException<IStagedUpdate>(new UpdateInstallException(UpdateInstallProblem.CannotReplace, Refusal));
 
     /// <exception cref="UpdateInstallException">Always: nothing was installed here to open (<see cref="UpdateInstallProblem.CannotReplace"/>).</exception>
-    public IUpdateRelaunch RelaunchAfterExit() => throw new UpdateInstallException(UpdateInstallProblem.CannotReplace, Refusal);
+    public IRelaunch RelaunchAfterExit() => throw new UpdateInstallException(UpdateInstallProblem.CannotReplace, Refusal);
 
     /// <summary>Nothing: no update was ever staged here.</summary>
     public void CleanUp()

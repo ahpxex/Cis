@@ -1,4 +1,5 @@
 using Cis.Interop.Windows;
+using static Cis.Interop.Windows.Taskbar;
 using static Cis.Interop.Windows.User32;
 
 namespace Cis.Platform.Windows;
@@ -62,7 +63,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     // The timer of the frame asked for at a time, and that time.
     private bool _frameTimer;
     private TimeSpan _frameDueAt;
-    private PointerCursor _cursor;
+    private PointerCursor _cursor = PointerCursor.Arrow;
 
     private const nuint FrameTimerId = 1;
 
@@ -146,7 +147,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         get
         {
             if (_borderless || _fullScreen) return WS_POPUP | WS_CLIPCHILDREN;
-            var style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN;
+            var style = WS_OVERLAPPED | WS_CAPTION | WS_CLIPCHILDREN;
+            if (!_buttonsHidden) style |= WS_SYSMENU;
             if ((_abilities & WindowAbilities.Resize) != 0) style |= WS_THICKFRAME;
             if ((_abilities & WindowAbilities.Minimize) != 0) style |= WS_MINIMIZEBOX;
             if ((_abilities & WindowAbilities.Maximize) != 0 && (_abilities & WindowAbilities.Resize) != 0) style |= WS_MAXIMIZEBOX;
@@ -377,18 +379,28 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         // A panel floats whatever it is asked; a popup window stays just above its owner.
         if (_kind != WindowKind.Standard) return true;
         _topmost = topmost;
-        _ = SetWindowPos(Handle, topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        ApplyTopmost();
         return true;
     }
+
+    private void ApplyTopmost() =>
+        _ = SetWindowPos(Handle, _topmost || _kiosk ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 
     public bool TrySetAbilities(WindowAbilities abilities)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
         _abilities = abilities;
-        if (_borderless) return true;
-        _ = SetWindowLongPtrW(Handle, GWL_STYLE, (nint)(Style | (IsWindowVisible(Handle) != 0 ? WS_VISIBLE : 0)));
-        _ = SetWindowPos(Handle, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        if (!_borderless) RefreshStyle();
         return true;
+    }
+
+    /// <summary>Gives the window the style it has now (<see cref="Style"/>), its frame drawn anew.</summary>
+    /// <remarks>What Windows itself keeps there stays: whether it shows, is maximized or minimized, and is held by a dialog.</remarks>
+    private void RefreshStyle()
+    {
+        const uint State = WS_VISIBLE | WS_MAXIMIZE | WS_MINIMIZE | WS_DISABLED;
+        _ = SetWindowLongPtrW(Handle, GWL_STYLE, (nint)(Style | ((uint)GetWindowLongPtrW(Handle, GWL_STYLE) & State)));
+        _ = SetWindowPos(Handle, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     }
 
     public bool TrySetMinimized(bool minimized)
@@ -473,22 +485,48 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         }
     }
 
+    // The cursor made of the image the view's shows, and the scale it was made at; 0 while it shows none.
+    private nint _imageCursor;
+    private float _imageCursorScale;
+
     public void SetCursor(PointerCursor cursor)
     {
+        ArgumentNullException.ThrowIfNull(cursor);
         if (_cursor == cursor) return;
+        var old = _imageCursor;
+        _imageCursor = 0;
         _cursor = cursor;
         // Shown now if the pointer is over the content; WM_SETCURSOR keeps it as it moves.
-        if (_pointer.IsHovering) ShowCursor();
+        if (_pointer.IsHovering && !_closed) ShowCursor();
+        // Only once another shows: the system mustn't lose one it is showing.
+        if (old != 0) _ = DestroyIcon(old);
     }
 
-    private void ShowCursor() => User32.SetCursor(LoadCursorW(0, _cursor switch
+    private void ShowCursor()
     {
-        PointerCursor.Text => IDC_IBEAM,
-        PointerCursor.PointingHand => IDC_HAND,
-        PointerCursor.ResizeLeftRight => IDC_SIZEWE,
-        PointerCursor.ResizeUpDown => IDC_SIZENS,
-        _ => IDC_ARROW,
-    }));
+        if (_pointerLock == PointerLock.Locked)
+        {
+            User32.SetCursor(0);
+            return;
+        }
+        if (_cursor.Shape != CursorShape.Image)
+        {
+            User32.SetCursor(WinCursors.OfShape(_cursor.Shape));
+            return;
+        }
+        var old = _imageCursor;
+        if (old == 0 || _imageCursorScale != _metrics.Scale)
+        {
+            _imageCursor = WinCursors.CreateFromImage(_cursor, _metrics.Scale);
+            _imageCursorScale = _metrics.Scale;
+        }
+        else
+        {
+            old = 0;
+        }
+        User32.SetCursor(_imageCursor != 0 ? _imageCursor : WinCursors.OfShape(CursorShape.Arrow));
+        if (old != 0) _ = DestroyIcon(old);
+    }
 
     /// <inheritdoc/>
     /// <remarks>Windows' share sheet for the window (<see cref="WinShareSheet"/>), which Windows places itself: the anchor isn't used.</remarks>
@@ -510,6 +548,24 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     /// <inheritdoc/>
     /// <remarks>False: Windows has no dictionary of its own that apps show over a word (as macOS's Look Up).</remarks>
     public bool SupportsLookUp => false;
+
+    /// <inheritdoc/>
+    public bool SupportsEmojiPanel => true;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The panel has no call to open it: it opens as the user opens it, with Windows and period, sent to the system as
+    /// the keyboard sends them (as Chromium does for its apps' Emoji command). So only while the window is the one in
+    /// front, whose text the panel then types into; a modifier the user still holds from the shortcut that asked is let
+    /// go first, which would make other keys of them.
+    /// </remarks>
+    public bool TryShowEmojiPanel()
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        _platform.Dispatcher.VerifyAccess();
+        if (_textInput is null || _textInputOptions.IsReadOnly || User32.GetForegroundWindow() != Handle) return false;
+        return Keyboard.Send(User32.VK_LWIN, User32.VK_OEM_PERIOD);
+    }
 
     public bool IsTransparent => _transparent;
 
@@ -541,6 +597,7 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         // The windows it owns close first, as their owner is still there (and their render threads stop before
         // Windows destroys their windows with it).
         CloseOwned();
+        TakeOutWebViews();
         _loop.Dispose();
         _ = DestroyWindow(Handle);
     }
@@ -699,6 +756,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         if (!_ready || _closed) return;
         if (!_minimized && !_fullScreen && IsZoomed(Handle) == 0) _restoreBounds = ContentBounds();
         MoveOwned();
+        HoldPointer();
+        TellPagesMoved();
         TellPlacement();
     }
 
@@ -783,6 +842,8 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
             _pointer.Cancel(WinClock.Now);
             _penInContact = false;
             CancelTouches(WinClock.Now);
+            EndPointerLock();
+            if (_closed) return;
         }
         _handler.OnFocusChanged(focused);
     }
@@ -805,6 +866,9 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
         if (message == WinPlatform.TaskbarButtonCreatedMessage && message != 0)
         {
             _platform.OnTaskbarButtonCreated(hwnd);
+            OnTaskbarButtonForThumbnail();
+            // Made anew as Explorer restarts, for a window left out of it too.
+            if (!_listed) _platform.Tile?.ShowButton(hwnd, false);
             return 0;
         }
         switch (message)
@@ -850,11 +914,15 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
                 // In full screen it is its monitor's size, whatever the app's limits.
                 if (_ready && !_fullScreen) LimitTracking((MINMAXINFO*)lParam);
                 return 0;
+            case WM_SIZING when _aspectRatio is { } ratio:
+                KeepRatio(ratio, wParam, (RECT*)lParam);
+                return 1;
             case WM_ENTERSIZEMOVE:
                 _sizing = true;
                 return 0;
             case WM_EXITSIZEMOVE:
                 _sizing = false;
+                HoldPointer();
                 ReleaseKeysLetGo();
                 return 0;
             case WM_EXITMENULOOP:
@@ -864,9 +932,11 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
             case WM_SETFOCUS:
                 OnKeyboard(true);
                 if (!_closed) ReleaseKeysLetGo();
+                if (!_closed) ReturnKeyboardToPage();
                 return 0;
             case WM_KILLFOCUS:
-                OnKeyboard(false);
+                // To a page in it, the keyboard is the view's still.
+                if (!IsPageWindow((nint)wParam)) OnKeyboard(false);
                 return 0;
             case WM_ACTIVATEAPP:
                 _platform.OnActivateApp(wParam != 0);
@@ -889,6 +959,9 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
                 return 1;
             case WM_CLOSE:
                 if (AskToClose()) Destroy();
+                return 0;
+            case WM_COMMAND when (wParam >> 16 & 0xFFFF) == Taskbar.THBN_CLICKED:
+                OnThumbnailButton((int)(wParam & 0xFFFF));
                 return 0;
             case WM_DESTROY:
                 OnDestroying();
@@ -926,10 +999,14 @@ internal sealed unsafe partial class WinView : WindowTarget, IPlatformView
     private void OnDestroying()
     {
         if (_closed) return;
+        ReleasePointerLock();
         _closed = true;
+        TakeOutWebViews();
         LeaveOwner();
         if (_frameTimer) _ = KillTimer(Handle, FrameTimerId);
         _frameTimer = false;
+        if (_imageCursor != 0) _ = DestroyIcon(_imageCursor);
+        _imageCursor = 0;
         _loop.Dispose();
         RevokeDropTarget();
         _textStore?.Close();

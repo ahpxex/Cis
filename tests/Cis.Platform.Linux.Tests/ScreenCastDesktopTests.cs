@@ -68,7 +68,9 @@ public sealed class ScreenCastDesktopTests
         Assert.False(await session.Ui.Run(() => recording.IsRecording));
         await Assert.ThrowsAsync<CaptureSourceGoneException>(() => session.Ui.Run(() => capture.CaptureAsync(display)));
 
-        // Shared again; then the source goes away (PipeWire's node is gone), the session living on.
+        // Shared again, which a desktop does with a source of its own (the test's, linked to again, sometimes sends
+        // nothing: GStreamer's pipewiresink, 1.0.5); then the source goes away (PipeWire's node is gone), the session living on.
+        await desktop.ShareAnewAsync();
         var again = Assert.Single((await session.Ui.Run(() => capture.GetSourcesAsync())).Displays);
         var sourceEnded = new TaskCompletionSource<RecordingEndReason?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = 0;
@@ -92,6 +94,8 @@ public sealed class ScreenCastDesktopTests
         private readonly string _directory;
         private readonly PrivatePipeWire _pipeWire;
         private KeptProcess? _portal;
+        private string _source = "";
+        private int _sources;
 
         private CastingDesktop(string directory, PrivateBus bus)
         {
@@ -148,16 +152,30 @@ public sealed class ScreenCastDesktopTests
                 """, TestContext.Current.CancellationToken);
 
             await _pipeWire.StartAsync();
-            // R 0x33, G 0x66, B 0xCC, 320 × 200 at 30 pictures a second.
-            _pipeWire.StartSource("cis-test-screen", 0xFF3366CC);
-            Node = await _pipeWire.FindNodeAsync("cis-test-screen");
+            await StartSourceAsync();
             Backend = await FakeScreenCastBackend.StartAsync(Bus, BackendName, Node);
             _portal = KeptProcess.Start(portal, [], Variables());
             await PrivatePipeWire.Until(() => NameHasOwner(PortalRequest.PortalName), "the portal to own its name");
         }
 
+        // R 0x33, G 0x66, B 0xCC, 320 × 200 at 30 pictures a second.
+        private async Task StartSourceAsync()
+        {
+            _source = $"cis-test-screen-{++_sources}";
+            _pipeWire.StartSource(_source, 0xFF3366CC);
+            Node = await _pipeWire.FindNodeAsync(_source);
+        }
+
+        /// <summary>Stops the source shared, and shares another from now on.</summary>
+        public async Task ShareAnewAsync()
+        {
+            StopSource();
+            await StartSourceAsync();
+            Backend.Node = Node;
+        }
+
         /// <summary>Stops the shared source: its node goes away.</summary>
-        public void StopSource() => _pipeWire.StopSource("cis-test-screen");
+        public void StopSource() => _pipeWire.StopSource(_source);
 
         private Dictionary<string, string> Variables() => new(_pipeWire.Variables())
         {
@@ -195,7 +213,7 @@ public sealed class ScreenCastDesktopTests
         private const string SessionInterface = "org.freedesktop.impl.portal.Session";
 
         private readonly DBusConnection _connection;
-        private readonly uint _node;
+        private volatile uint _node;
         private readonly List<IDisposable> _registrations = [];
         private readonly List<string> _sessions = [];
 
@@ -203,6 +221,12 @@ public sealed class ScreenCastDesktopTests
         {
             _connection = connection;
             _node = node;
+        }
+
+        /// <summary>The PipeWire node of the source chosen from now on.</summary>
+        public uint Node
+        {
+            set => _node = value;
         }
 
         /// <summary>The calls the portal made: their member and options.</summary>

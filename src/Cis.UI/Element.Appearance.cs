@@ -329,6 +329,21 @@ public abstract partial class Element
 
     internal void RunAnimationFrame(in FrameTiming timing) => OnAnimationFrame(timing);
 
+    /// <summary>
+    /// Whether the element moves on its own at times it knows, as an animated picture's frames change: as
+    /// <see cref="IsAnimating"/>, but its window produces a frame only when the next change is due
+    /// (<see cref="NextMoveAt"/>), and counts as settled meanwhile. <see cref="OnAnimationFrame"/> runs at the start of
+    /// every frame produced, whatever for: it moves on only what is due by then.
+    /// </summary>
+    internal bool MovesAtTimes { get; private protected set; }
+
+    /// <summary>
+    /// While the element <see cref="MovesAtTimes"/>, called as it is drawn, at least partly in view, in the frame that
+    /// reaches the display at <paramref name="frameTime"/>: when it changes next, on the same clock, or null while it
+    /// doesn't know (it asks for a frame once it does).
+    /// </summary>
+    internal virtual TimeSpan? NextMoveAt(TimeSpan frameTime) => null;
+
     /// <summary>Whether a change to clipping or opacity awaits the next composition; clears it.</summary>
     internal bool TakeCompositionChange()
     {

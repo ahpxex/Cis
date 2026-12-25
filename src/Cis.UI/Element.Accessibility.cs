@@ -412,6 +412,8 @@ internal sealed class ElementAccessibilityNode(Element element) : IAccessibility
 
     public IAccessibilityText? Text => _element?.AccessibilityText;
 
+    public IWebView? WebView => (_element as WebView)?.AccessibleView;
+
     public bool Perform(AccessibilityActions action) => _element?.PerformAccessibilityAction(action) ?? false;
 
     public bool SetValue(string value) => _element?.SetAccessibilityValue(value) ?? false;

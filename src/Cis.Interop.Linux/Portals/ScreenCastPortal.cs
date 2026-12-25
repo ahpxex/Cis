@@ -213,17 +213,7 @@ internal sealed class ScreenCastPortal
         IEnumerable<KeyValuePair<string, DBusValue>> options, CancellationToken cancellationToken)
     {
         using var request = await PortalRequest.StartAsync(_connection, PortalInterfaces.ScreenCast, method, signature, writeArguments, options, cancellationToken).ConfigureAwait(false);
-        PortalResponse response;
-        try
-        {
-            response = await request.Response.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            // The chooser goes away with the request.
-            request.Close();
-            throw;
-        }
+        var response = await request.WaitAsync(cancellationToken).ConfigureAwait(false);
         return response.Code switch
         {
             PortalResponseCode.Success => response,

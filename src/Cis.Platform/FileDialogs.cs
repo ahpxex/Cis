@@ -1,19 +1,52 @@
 namespace Cis.Platform;
 
-/// <summary>What the dialog asking the user for files to open offers (<see cref="IPlatformView.OpenFilesAsync"/>).</summary>
-public sealed record OpenFileOptions
+/// <summary>What the system's file dialogs have in common: what they say, and where they start.</summary>
+public abstract record FileDialogOptions
 {
+    private protected FileDialogOptions()
+    {
+    }
+
     /// <summary>What the dialog asks for, shown in it (e.g. "Add Books"); empty for the system's default.</summary>
     public string Title { get; init; } = "";
 
-    /// <summary>Whether the user may choose several files at once.</summary>
-    public bool AllowMultiple { get; init; }
+    /// <summary>
+    /// A sentence in the dialog saying more than <see cref="Title"/> can, such as what becomes of the files; empty for
+    /// none.
+    /// </summary>
+    /// <remarks>
+    /// On macOS, where the dialog is a sheet without a title, it is shown above the files, in place of the title. On
+    /// Windows it stands under the files. The Linux desktops' dialogs have no place for it: it is their title when
+    /// <see cref="Title"/> is empty, and isn't shown otherwise, so say nothing here the user must have read.
+    /// </remarks>
+    public string Message { get; init; } = "";
+
+    /// <summary>
+    /// What the button that accepts the choice says (e.g. "Add", "Export"), without an access key; empty for the
+    /// system's word for it ("Open", "Save").
+    /// </summary>
+    public string AcceptLabel { get; init; } = "";
 
     /// <summary>
     /// The full path of the folder the dialog starts in; null for the system's choice (on macOS, where the user last
     /// was).
     /// </summary>
     public string? StartFolder { get; init; }
+
+    /// <summary>
+    /// Whether the dialog shows files and folders the system hides (those whose names start with a dot, or with the
+    /// hidden attribute on Windows), whatever the user has file windows show. False leaves it to the system: the user can
+    /// still have the dialog show them.
+    /// </summary>
+    /// <remarks>The Linux desktops' dialogs can't be asked: there it is always the user's to turn on, in the dialog.</remarks>
+    public bool ShowsHiddenFiles { get; init; }
+}
+
+/// <summary>What the dialog asking the user for files to open offers (<see cref="IPlatformView.OpenFilesAsync"/>).</summary>
+public sealed record OpenFileOptions : FileDialogOptions
+{
+    /// <summary>Whether the user may choose several files at once.</summary>
+    public bool AllowMultiple { get; init; }
 
     /// <summary>
     /// The kinds of file the user may choose; empty for any file. Where the system's dialog can't offer the kinds one
@@ -111,19 +144,10 @@ public sealed class PickedFile
 }
 
 /// <summary>What the dialog asking the user where to save a file offers (<see cref="IPlatformView.SaveFileAsync"/>).</summary>
-public sealed record SaveFileOptions
+public sealed record SaveFileOptions : FileDialogOptions
 {
-    /// <summary>What the dialog asks for, shown in it (e.g. "Export Reminders"); empty for the system's default.</summary>
-    public string Title { get; init; } = "";
-
     /// <summary>The name the dialog starts with, which the user may change (e.g. "Reminders.json"); empty for none.</summary>
     public string SuggestedName { get; init; } = "";
-
-    /// <summary>
-    /// The full path of the folder the dialog starts in; null for the system's choice (on macOS, where the user last
-    /// was).
-    /// </summary>
-    public string? StartFolder { get; init; }
 
     /// <summary>
     /// The kinds of file it may be saved as; empty for any. The system gives the name the first kind's extension when the
@@ -132,17 +156,11 @@ public sealed record SaveFileOptions
     public IReadOnlyList<FileType> FileTypes { get; init; } = [];
 }
 
-/// <summary>What the dialog asking the user for a folder offers (<see cref="IPlatformView.OpenFolderAsync"/>).</summary>
-public sealed record OpenFolderOptions
+/// <summary>What the dialog asking the user for folders offers (<see cref="IPlatformView.OpenFoldersAsync"/>).</summary>
+public sealed record OpenFolderOptions : FileDialogOptions
 {
-    /// <summary>What the dialog asks for, shown in it (e.g. "Add a Folder of Books"); empty for the system's default.</summary>
-    public string Title { get; init; } = "";
-
-    /// <summary>
-    /// The full path of the folder the dialog starts in; null for the system's choice (on macOS, where the user last
-    /// was).
-    /// </summary>
-    public string? StartFolder { get; init; }
+    /// <summary>Whether the user may choose several folders at once.</summary>
+    public bool AllowMultiple { get; init; }
 }
 
 /// <summary>Where the user chose to save a file.</summary>

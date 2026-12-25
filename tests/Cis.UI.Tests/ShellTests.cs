@@ -154,6 +154,38 @@ public class ShellTests
     }
 
     [Fact]
+    public void An_entrys_icon_second_line_and_tooltip_are_in_the_systems_menu_and_follow_their_values()
+    {
+        var where = new Signal<string>("Not synced yet");
+        var icon = new Signal<VectorIcon?>(Icons.Check);
+        var tip = new Signal<string>("Fetches what changed");
+        var app = App();
+        app.MenuBar = () => MenuItem("File", submenu: () =>
+        {
+            MenuItem("Sync", icon: icon, subtitle: where, toolTip: tip);
+            MenuItem("Close");
+        });
+        var platform = Launch(app);
+        var bar = platform.MenuBar!;
+        Assert.Equal(
+            """
+            "File"
+              "Sync" / "Not synced yet" (icon) (tooltip "Fetches what changed")
+              "Close"
+
+            """, bar.Menus.Describe());
+        // Sixteen points at a Retina screen's scale, by its coverage.
+        var drawn = bar.Menus.Find("File", "Sync")!.Icon!;
+        Assert.Equal((32, 32), (drawn.Width, drawn.Height));
+
+        where.Value = "Synced at 9:41";
+        icon.Value = null;
+        tip.Value = "";
+        platform.RunPending();
+        Assert.Equal("\"Sync\" / \"Synced at 9:41\"", bar.Menus.Find("File", "Sync")!.ToString());
+    }
+
+    [Fact]
     public void Choosing_a_command_runs_what_it_does_and_one_that_cant_be_chosen_doesnt()
     {
         var log = new List<string>();
@@ -318,14 +350,37 @@ public class ShellTests
     }
 
     [Fact]
+    public void A_component_takes_its_progress_and_state_off_the_icon_one_after_the_other_as_it_goes()
+    {
+        var app = App();
+        var tile = Launch(app).AppTile!;
+        var component = new Owner();
+        component.Run(() =>
+        {
+            app.Tile.Progress = new Computed<double?>(() => 0.5);
+            app.Tile.ProgressState = new Computed<TileProgressState>(() => TileProgressState.Paused);
+        });
+        Assert.Equal(TileProgressState.Paused, tile.ProgressState);
+
+        // What the component made is gone by the time it takes them off: taking one off doesn't read the other.
+        component.Dispose();
+        app.Tile.Progress = (double?)null;
+        app.Tile.ProgressState = TileProgressState.Normal;
+        Assert.Null(tile.Progress);
+        Assert.Equal(TileProgressState.Normal, tile.ProgressState);
+    }
+
+    [Fact]
     public void The_icons_badge_progress_and_menu_follow_their_values_from_launch_and_on()
     {
         var count = new Signal<int>(2);
         var progress = new Signal<double?>(null);
+        var failed = new Signal<bool>(false);
         var chosen = 0;
         var app = App();
         app.Tile.Badge = new Computed<string?>(() => count.Value > 0 ? count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
         app.Tile.Progress = progress;
+        app.Tile.ProgressState = new Computed<TileProgressState>(() => failed.Value ? TileProgressState.Error : TileProgressState.Normal);
         app.Tile.Menu = () =>
         {
             MenuItem("New Reminder", onClick: () => chosen++);
@@ -347,6 +402,9 @@ public class ShellTests
         Assert.Equal("\"New Reminder\"\n", tile.Menu.Describe());
         progress.Value = 1.5;
         Assert.Equal(1, tile.Progress);
+        Assert.Equal(TileProgressState.Normal, tile.ProgressState);
+        failed.Value = true;
+        Assert.Equal(TileProgressState.Error, tile.ProgressState);
         tile.Menu.Find("New Reminder")!.Choose();
         Assert.Equal(1, chosen);
 
@@ -376,6 +434,30 @@ public class ShellTests
         Assert.Equal([AttentionRequest.Informational], platform.AppTile.AttentionRequests);
         informational.Dispose();
         Assert.Empty(platform.AppTile.AttentionRequests);
+    }
+
+    [Fact]
+    public void A_windows_thumbnail_buttons_show_from_its_opening_and_as_they_change()
+    {
+        var log = new List<string>();
+        var app = new Application(() =>
+        {
+            var window = Window("Player", content: () => Label("Song"));
+            window.ThumbnailButtons = [new(Icons.ChevronLeft, "Previous", () => log.Add("previous")) { IsEnabled = false }, new(Icons.ChevronRight, "Next", () => log.Add("next"))];
+            return window;
+        });
+        var platform = Launch(app);
+        var view = (HeadlessView)app.MainWindow!.View!;
+        Assert.Equal(["Previous", "Next"], view.ThumbnailButtons.Select(button => button.ToolTip));
+        Assert.Equal((32, 32), (view.ThumbnailButtons[0].Icon.Width, view.ThumbnailButtons[0].Icon.Height));
+        Assert.False(view.PressThumbnailButton("Previous"));
+        Assert.True(view.PressThumbnailButton("Next"));
+        Assert.Equal(["next"], log);
+        app.MainWindow.ThumbnailButtons = [];
+        Assert.Empty(view.ThumbnailButtons);
+        var many = Enumerable.Repeat(new ThumbnailButton(Icons.Check, "A", () => { }), 8).ToArray();
+        Assert.Throws<ArgumentException>(() => app.MainWindow.ThumbnailButtons = many);
+        Assert.True(platform.Exit());
     }
 
     [Fact]
@@ -538,6 +620,25 @@ public class ShellTests
         await app.Notifications.PostAsync(new Notification("r3", "Later"));
         app.Notifications.Remove("r3");
         Assert.Empty(center.Posted);
+    }
+
+    [Fact]
+    public async Task What_the_user_answers_in_a_notification_and_which_they_dismiss_reach_the_app()
+    {
+        var responses = new List<NotificationResponse>();
+        var dismissed = new List<string>();
+        var app = App();
+        app.NotificationResponded += responses.Add;
+        app.NotificationDismissed += dismissed.Add;
+        var platform = Launch(app, new HeadlessOptions { NotificationAccess = NotificationAccess.Granted });
+
+        await app.Notifications.PostAsync(new Notification("lunch", "Lunch?") { Reply = new("answer", "Reply"), Urgency = NotificationUrgency.High });
+        await app.Notifications.PostAsync(new Notification("later", "Stand up") { Urgency = NotificationUrgency.Low });
+        platform.Notifications!.Reply("lunch", "At one");
+        platform.Notifications.Dismiss("later");
+        Assert.Equal([new NotificationResponse("lunch", "answer", "At one")], responses);
+        Assert.Equal(["later"], dismissed);
+        await Assert.ThrowsAsync<ArgumentException>(() => app.Notifications.PostAsync(new Notification("x", "X") { ImagePath = "relative.png" }));
     }
 
     [Fact]

@@ -30,6 +30,20 @@ internal static unsafe partial class NotifyIcon
         public nint hBalloonIcon;
     }
 
+    /// <summary>Which icon <see cref="Shell_NotifyIconGetRect"/> asks of (<c>NOTIFYICONIDENTIFIER</c>).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct NOTIFYICONIDENTIFIER
+    {
+        public uint cbSize;
+        public nint hWnd;
+        public uint uID;
+        public Guid guidItem;
+    }
+
+    /// <summary>Where the icon is on the desktop, in physical pixels: an HRESULT.</summary>
+    [LibraryImport("shell32.dll")]
+    public static partial int Shell_NotifyIconGetRect(NOTIFYICONIDENTIFIER* identifier, User32.RECT* rect);
+
     public const uint NIM_ADD = 0;
     public const uint NIM_MODIFY = 1;
     public const uint NIM_DELETE = 2;
@@ -86,6 +100,54 @@ internal static unsafe partial class NotifyIcon
     /// <summary>Appends an entry: <paramref name="flags"/> (<c>MF_</c>) say what kind, <paramref name="id"/> is its command or its submenu.</summary>
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial int AppendMenuW(nint menu, uint flags, nuint id, char* text);
+
+    /// <summary>What a menu's entry is (MENUITEMINFOW): here, only its picture is set.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MENUITEMINFOW
+    {
+        public uint cbSize;
+        public uint fMask;
+        public uint fType;
+        public uint fState;
+        public uint wID;
+        public nint hSubMenu;
+        public nint hbmpChecked;
+        public nint hbmpUnchecked;
+        public nuint dwItemData;
+        public char* dwTypeData;
+        public uint cch;
+        public nint hbmpItem;
+    }
+
+    /// <summary>The entry's picture (<c>hbmpItem</c>) is set: a 32-bit bitmap is drawn with its premultiplied alpha.</summary>
+    public const uint MIIM_BITMAP = 0x80;
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int SetMenuItemInfoW(nint menu, uint item, int byPosition, MENUITEMINFOW* info);
+
+    [LibraryImport("user32.dll")]
+    public static partial int GetMenuItemCount(nint menu);
+
+    /// <summary>How a menu looks (MENUINFO): here, only its style is set.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MENUINFO
+    {
+        public uint cbSize;
+        public uint fMask;
+        public uint dwStyle;
+        public uint cyMax;
+        public nint hbrBack;
+        public uint dwContextHelpID;
+        public nuint dwMenuData;
+    }
+
+    public const uint MIM_STYLE = 0x10;
+
+    /// <summary>A check and a picture share their place: an entry shows its check, or else its picture.</summary>
+    public const uint MNS_CHECKORBMP = 0x04000000;
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int SetMenuInfo(nint menu, MENUINFO* info);
 
     public const uint MF_STRING = 0x0;
     public const uint MF_GRAYED = 0x1;

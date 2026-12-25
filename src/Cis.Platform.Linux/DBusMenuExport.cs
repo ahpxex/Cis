@@ -10,9 +10,9 @@ namespace Cis.Platform.Linux;
 /// <remarks>
 /// <para>
 /// An entry is a <c>standard</c> item with its text as the <c>label</c> (an underscore doubled, as a single one marks
-/// a mnemonic), <c>enabled</c> and <c>visible</c>, a check (<c>toggle-type</c> <c>checkmark</c>, <c>toggle-state</c>
-/// 1) while checked, and a submenu's <c>children-display</c> <c>submenu</c>; or a <c>separator</c>. Shortcuts aren't
-/// shown: such a menu doesn't take the app's keys. Any change is told as <c>LayoutUpdated</c> of the whole menu (parent
+/// a mnemonic), its icon as a PNG (<c>icon-data</c>), <c>enabled</c> and <c>visible</c>, a check (<c>toggle-type</c> <c>checkmark</c>, <c>toggle-state</c>
+/// 1) while checked, and a submenu's <c>children-display</c> <c>submenu</c>; or a <c>separator</c>. Subtitles and tooltips
+/// have no property of it, and shortcuts aren't shown: such a menu doesn't take the app's keys. Any change is told as <c>LayoutUpdated</c> of the whole menu (parent
 /// 0), once for the changes made together, and the desktop reads the layout again.
 /// </para>
 /// <para>
@@ -152,6 +152,7 @@ internal sealed class DBusMenuExport : IDisposable
         {
             Write(writer, names, "label", DBusValue.String(Label(item.Text)));
             if (!item.IsEnabled) Write(writer, names, "enabled", DBusValue.Boolean(false));
+            if (names.Includes("icon-data") && item.IconData() is { } icon) Write(writer, names, "icon-data", DBusValue.Bytes(icon));
         }
         if (!item.IsVisible) Write(writer, names, "visible", DBusValue.Boolean(false));
         if (item.Kind == NativeMenuItemKind.Command && item.IsChecked)
@@ -325,6 +326,7 @@ internal sealed class DBusMenuExport : IDisposable
                 ({ Kind: NativeMenuItemKind.Separator }, "type") => DBusValue.String("separator"),
                 (_, "type") => DBusValue.String("standard"),
                 ({ Kind: not NativeMenuItemKind.Separator }, "label") => DBusValue.String(Label(item.Text)),
+                ({ Kind: not NativeMenuItemKind.Separator }, "icon-data") => item.IconData() is { } icon ? DBusValue.Bytes(icon) : null,
                 (_, "enabled") => DBusValue.Boolean(item.IsEnabled),
                 (_, "visible") => DBusValue.Boolean(item.IsVisible),
                 ({ Kind: NativeMenuItemKind.Command, IsChecked: true }, "toggle-type") => DBusValue.String("checkmark"),

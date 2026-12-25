@@ -56,25 +56,47 @@ internal static unsafe class LinuxCameras
     /// <summary>
     /// A source element (a reference of the caller's) that reads <paramref name="camera"/>, or 0 where it isn't
     /// connected or can't be read, <paramref name="why"/> saying more where there is more to say. One of the portal's
-    /// is read on <paramref name="connection"/>, which must stay open until the element is gone.
+    /// is read on <paramref name="connection"/>, which must stay open until the element is gone. PipeWire's source
+    /// doesn't say that its camera went (from 1.2 with WirePlumber 0.5), nor that PipeWire did:
+    /// <paramref name="gone"/> is called then, on any thread and perhaps more than once, until
+    /// <paramref name="following"/> is disposed; it must not wait.
     /// </summary>
-    public static nint CreateSource(CameraDevice camera, PortalCameras? portal, out SafeFileHandle? connection, out string? why)
+    public static nint CreateSource(CameraDevice camera, PortalCameras? portal, Action gone, out SafeFileHandle? connection, out IDisposable? following, out string? why)
     {
         connection = null;
+        following = null;
         why = null;
         foreach (var node in portal?.List(out why) ?? [])
         {
-            if (Describe(node)?.Id == camera.Id) return portal!.CreateSource(node, out connection, out why);
+            if (Describe(node)?.Id != camera.Id) continue;
+            var read = portal!.CreateSource(node, out connection, out why);
+            if (read != 0) following = portal.Follow(node, gone);
+            return read;
         }
         nint source = 0;
         Enumerate((device, found) =>
         {
             if (found.Id != camera.Id) return false;
-            var element = GStreamer.gst_device_create_element(device, null);
-            source = element == 0 ? 0 : GStreamer.gst_object_ref_sink(element);
+            source = GstDevices.CreateElement(device);
             return true;
         });
+        if (source != 0) following = Follow(source, gone);
         return source;
+    }
+
+    // Null for a source that isn't PipeWire's (a Video4Linux device's fails as it is unplugged).
+    private static PipeWireNodes? Follow(nint source, Action gone)
+    {
+        if (!GLib.HasProperty(source, "target-object"u8) || GLib.GetString(source, "target-object"u8) is not { } serial) return null;
+        if (PipeWire.Connect() is not { } connection) return null;
+        try
+        {
+            return PipeWireNodes.Open(connection, node => node["object.serial"] == serial, LinuxPlatform.ReportFailure, _ => gone());
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     /// <summary>The cameras in the order given, but the built-in ones first.</summary>
@@ -82,29 +104,8 @@ internal static unsafe class LinuxCameras
         [.. cameras.Where(camera => !camera.IsExternal), .. cameras.Where(camera => camera.IsExternal)];
 
     // Calls visit with each video source the device monitor lists, and what it is, until visit says it is done.
-    private static void Enumerate(Func<nint, CameraDevice, bool> visit)
-    {
-        var monitor = GStreamer.gst_device_monitor_new();
-        GLib.List* devices = null;
-        try
-        {
-            fixed (byte* classes = "Video/Source"u8)
-            {
-                _ = GStreamer.gst_device_monitor_add_filter(monitor, classes, 0);
-            }
-            devices = GStreamer.gst_device_monitor_get_devices(monitor);
-            for (var node = devices; node is not null; node = node->Next)
-            {
-                if (Describe(node->Data) is { } camera && visit(node->Data, camera)) break;
-            }
-        }
-        finally
-        {
-            for (var node = devices; node is not null; node = node->Next) GStreamer.gst_object_unref(node->Data);
-            if (devices is not null) GLib.g_list_free(devices);
-            GStreamer.gst_object_unref(monitor);
-        }
-    }
+    private static void Enumerate(Func<nint, CameraDevice, bool> visit) =>
+        GstDevices.Visit("Video/Source", device => Describe(device) is { } camera && visit(device, camera));
 
     // What a device of the monitor's is, or null for one without a name to go by.
     private static CameraDevice? Describe(nint device)

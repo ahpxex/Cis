@@ -24,6 +24,7 @@ public static class TextBoxPage
                 }));
             Example("Several lines", () =>
                 TextBox("Several lines of text wrap at the box's width, and Enter starts a new line.", multiline: true, placeholder: "Notes"));
+            Example("Emoji", Emoji);
             Example("States", () =>
             {
                 var email = new Signal<string>("ada@");
@@ -53,6 +54,32 @@ public static class TextBoxPage
                     "reads and moves through the text, and its selection. A password box reads as password text and never " +
                     "gives its text away.");
         });
+
+    /// <summary>
+    /// A button that opens the system's panel of emoji for the box beside it, which keeps the keyboard as it is pressed;
+    /// where an app can't open one, how the user does.
+    /// </summary>
+    private static void Emoji()
+    {
+        var window = UseWindow();
+        var focus = new Signal<string>("");
+        StackPanel(spacing: 10, content: () =>
+        {
+            Grid(columns: [Fill(), Auto], columnSpacing: 8, content: () =>
+            {
+                TextBox("Well done ", placeholder: "A message", focused: focus.Is("message"), accessibilityLabel: "Message");
+                Button("Emoji…", column: 1, focusOnPress: false, visible: Bind(() => window.HasEmojiPanel), onClick: () =>
+                {
+                    focus.Value = "message";
+                    // Once the box has focus, which it gets after this.
+                    window.Dispatcher.Post(() => window.ShowEmojiPanel());
+                });
+            });
+            Note(() => window.HasEmojiPanel
+                ? "The system's panel types what is picked where the caret is."
+                : "The system's panel of emoji is the input method's here, opened with its own key: an app can't open it.");
+        });
+    }
 
     private static bool IsAddress(string text) => text.IndexOf('@') is > 0 and var at && at < text.Length - 1 && text.IndexOf('.', at) > at + 1;
 }

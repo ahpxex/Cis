@@ -4,6 +4,50 @@ namespace Cis.Platform.MacOS.WindowTests;
 
 internal sealed partial class WindowScript
 {
+    /// <summary>The standard about panel, opened by the application menu's own item, saying what the app gave it.</summary>
+    private async Task AboutPanel()
+    {
+        var about = (MacAboutPanel)_platform!.AboutPanel!;
+        about.Info = new AboutInfo
+        {
+            Name = "Cis About Test",
+            Version = "4.2",
+            Credits = "Made by a test.",
+            Copyright = "© 2026 Nobody",
+            Website = new Uri("https://example.com/about"),
+        };
+        using (AutoreleasePool.Push())
+        {
+            var menu = Msg.Send(Msg.Send(Msg.Send(App, Sel.Get("mainMenu")), Sel.Get("itemAtIndex:"), (nint)0), Sel.Get("submenu"));
+            Msg.SendVoid(menu, Sel.Get("performActionForItemAtIndex:"), (nint)0);
+        }
+        await Frames(2);
+        Check(about.Panel != 0 && Msg.SendBool(about.Panel, Sel.Get("isVisible")), "the About item opens the about panel");
+        if (about.Panel == 0) return;
+        var texts = new List<string>();
+        using (AutoreleasePool.Push()) CollectTexts(Msg.Send(about.Panel, Sel.Get("contentView")), texts);
+        var said = string.Join(" | ", texts);
+        foreach (var text in (ReadOnlySpan<string>)["Cis About Test", "4.2", "Made by a test.", "example.com/about", "© 2026 Nobody"])
+        {
+            Check(said.Contains(text, StringComparison.Ordinal), $"the about panel says “{text}”: {said}");
+        }
+        Msg.SendVoid(about.Panel, Sel.Get("performClose:"), 0);
+        await Frames(2);
+        Check(!Msg.SendBool(about.Panel, Sel.Get("isVisible")), "the about panel closes");
+        about.Info = new AboutInfo();
+    }
+
+    /// <summary>The words of the text fields and text views in <paramref name="view"/>, however deep.</summary>
+    private static void CollectTexts(nint view, List<string> texts)
+    {
+        if (view == 0) return;
+        if (Msg.SendBool(view, Sel.Get("isKindOfClass:"), ObjCRuntime.GetClass("NSTextField"))) texts.Add(NSString.ToManaged(Msg.Send(view, Sel.Get("stringValue"))));
+        else if (Msg.SendBool(view, Sel.Get("isKindOfClass:"), ObjCRuntime.GetClass("NSTextView"))) texts.Add(NSString.ToManaged(Msg.Send(view, Sel.Get("string"))));
+        var children = Msg.Send(view, Sel.Get("subviews"));
+        var count = Msg.Send(children, Sel.Get("count"));
+        for (nint i = 0; i < count; i++) CollectTexts(Msg.Send(children, Sel.Get("objectAtIndex:"), i), texts);
+    }
+
     /// <summary>
     /// The system's alert, as a sheet on a window of its own and run modally for the app, answered by pressing its
     /// buttons (<c>performClick:</c>, what a click does); then the color and font panels: shown on a value, a pick
@@ -74,6 +118,9 @@ internal sealed partial class WindowScript
         {
             window.Dispose();
         }
+
+        Step("about panel");
+        await AboutPanel();
 
         Step("app alert");
         // Run modally: AppKit's modal loop runs the dispatcher's work, so the press is posted after the alert's own work.

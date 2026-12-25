@@ -50,6 +50,10 @@ internal unsafe struct IShellLinkW
     public int SetDescription(char* description) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<IShellLinkW*, char*, int>)Com.Slot(ref this, 7))(Com.This(ref this), description);
 
+    /// <summary>Sets the folder it starts its program in.</summary>
+    public int SetWorkingDirectory(char* folder) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IShellLinkW*, char*, int>)Com.Slot(ref this, 9))(Com.This(ref this), folder);
+
     /// <summary>The command-line arguments it starts its program with, in <paramref name="length"/> characters.</summary>
     public int GetArguments(char* arguments, int length) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<IShellLinkW*, char*, int, int>)Com.Slot(ref this, 10))(Com.This(ref this), arguments, length);

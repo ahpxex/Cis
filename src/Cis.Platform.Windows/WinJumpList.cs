@@ -4,8 +4,8 @@ using static Cis.Interop.Windows.Taskbar;
 
 namespace Cis.Platform.Windows;
 
-/// <summary>An entry of the jump list: a command's text and its id (<see cref="WinShellMenuItem.Id"/>).</summary>
-internal sealed record JumpListEntry(string Title, int Id);
+/// <summary>An entry of the jump list: a command's text, its id (<see cref="WinShellMenuItem.Id"/>) and its tooltip.</summary>
+internal sealed record JumpListEntry(string Title, int Id, string ToolTip = "");
 
 /// <summary>A category of the jump list: a submenu's text and its commands.</summary>
 internal sealed record JumpListCategory(string Name, IReadOnlyList<JumpListEntry> Entries);
@@ -27,7 +27,7 @@ internal sealed record JumpListContent(IReadOnlyList<JumpListEntry?> Tasks, IRea
 /// <remarks>
 /// <para>
 /// Each entry is a shell link to the executable with <see cref="WinSystemRun.TileCommandSwitch"/> and the command's
-/// value (<see cref="WinPlatform.TileCommandValue"/>), titled with its text, its icon the executable's.
+/// value (<see cref="WinPlatform.TileCommandValue"/>), titled with its text, described by its tooltip, its icon the executable's.
 /// </para>
 /// <para>
 /// The user may take an entry of a category off the list, and the shell refuses a category that holds it again: the
@@ -38,6 +38,9 @@ internal sealed record JumpListContent(IReadOnlyList<JumpListEntry?> Tasks, IRea
 /// </remarks>
 internal sealed unsafe class WinJumpList : IDisposable
 {
+    /// <summary>The most characters the shell takes for an entry's description: it refuses a task with more.</summary>
+    private const int LongestDescription = 259;
+
     private const int AccessDenied = unchecked((int)0x80070005);
 
     private readonly BlockingCollection<Action> _work = new();
@@ -369,6 +372,11 @@ internal sealed unsafe class WinJumpList : IDisposable
             {
                 fixed (char* arguments = Arguments(entry.Id))
                     hr = link->SetArguments(arguments);
+            }
+            if (hr >= 0 && entry is { ToolTip.Length: > 0 })
+            {
+                fixed (char* description = entry.ToolTip.Length <= LongestDescription ? entry.ToolTip : string.Concat(entry.ToolTip.AsSpan(0, LongestDescription - 1), "…"))
+                    hr = link->SetDescription(description);
             }
             var storeIid = IPropertyStore.IID;
             if (hr >= 0) hr = ((IUnknown*)link)->QueryInterface(&storeIid, (void**)&properties);

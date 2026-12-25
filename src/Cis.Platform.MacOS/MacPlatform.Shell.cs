@@ -1,4 +1,5 @@
 using Cis.Interop.ObjC;
+using Cis.Platform.Printing;
 
 namespace Cis.Platform.MacOS;
 
@@ -9,18 +10,28 @@ public sealed unsafe partial class MacPlatform
 
     private readonly MacFileBookmarks _fileBookmarks = new();
     private MacPermissions? _permissions;
+    private MacLocation? _location;
     private MacSpellChecker? _spellChecker;
     private MacUserAuthentication? _userAuthentication;
     private MacUpdateInstaller? _updates;
     private bool _updatesRead;
     private MacScreenCapture? _screenCapture;
     private MacMedia? _media;
+    private MacNowPlaying? _nowPlaying;
+    private MacSpeech? _speech;
+    private MacGamepads? _gamepads;
+    private MacWebViews? _webViews;
+    private MacBrowserSignIn? _browserSignIn;
+    private MacHid? _hid;
     private MacRecentDocuments? _recentDocuments;
     private string[]? _urlSchemes;
     private MacGlobalShortcuts? _globalShortcuts;
     private MacLaunchAtLogin? _launchAtLogin;
     private bool _launchAtLoginChecked;
     private bool _recentDocumentsChecked;
+    private MacFileImages? _fileImages;
+    private MacDefaultApps? _defaultApps;
+    private CupsPrinters? _printers;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -54,6 +65,25 @@ public sealed unsafe partial class MacPlatform
         if (Msg.Send(Workspace, Sel.Get("URLForApplicationToOpenURL:"), url) == 0) return false;
         return Msg.SendBool(Workspace, Sel.Get("openURL:"), url);
     }
+
+    /// <inheritdoc/>
+    /// <remarks>The workspace's icons, and Quick Look (<see cref="MacFileImages"/>).</remarks>
+    public IFileImages FileImages => _fileImages ??= new MacFileImages(this);
+
+    /// <summary>What Quick Look's panel shows, while it shows files of the app's.</summary>
+    internal MacFileImages? PreviewsInUse => _fileImages is { HasPreviews: true } previews ? previews : null;
+
+    /// <inheritdoc/>
+    /// <remarks>Launch Services', through the workspace (<see cref="MacDefaultApps"/>).</remarks>
+    public IDefaultApps DefaultApps => _defaultApps ??= new MacDefaultApps(this);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The printing system's (<see cref="CupsPrinters"/>). AppKit's print operation without its panel runs on the main
+    /// thread until the job is spooled, holding the windows; this doesn't. In a sandbox it takes the entitlement
+    /// <c>com.apple.security.print</c>, as the panel does.
+    /// </remarks>
+    public IPrinters? Printers => _printers ??= Cups.Load("/usr/lib/libcups.2.dylib") is { } cups ? new CupsPrinters(Dispatcher, cups) : null;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -143,6 +173,13 @@ public sealed unsafe partial class MacPlatform
     ISpellChecker? IPlatform.SpellChecker => SpellChecker;
 
     /// <inheritdoc/>
+    /// <remarks>Core Location's (<see cref="MacLocation"/>).</remarks>
+    ILocationService? IPlatform.Location => Location;
+
+    /// <summary>Where the Mac is, with the permission for it.</summary>
+    internal MacLocation Location => _location ??= new MacLocation(Dispatcher);
+
+    /// <inheritdoc/>
     /// <remarks>TCC's privacy permissions (<see cref="MacPermissions"/>).</remarks>
     public IPermissions Permissions => _permissions ??= new MacPermissions(this);
 
@@ -175,6 +212,18 @@ public sealed unsafe partial class MacPlatform
         }
     }
 
+    /// <inheritdoc cref="IPlatform.WebViews"/>
+    /// <remarks>WebKit (<see cref="MacWebViews"/>), loaded with the first page.</remarks>
+    public IWebViews WebViews => _webViews ??= new MacWebViews(this);
+
+    IWebViews? IPlatform.WebViews => WebViews;
+
+    /// <inheritdoc cref="IPlatform.BrowserSignIn"/>
+    /// <remarks><c>ASWebAuthenticationSession</c> (<see cref="MacBrowserSignIn"/>).</remarks>
+    public IBrowserSignIn BrowserSignIn => _browserSignIn ??= new MacBrowserSignIn(this);
+
+    IBrowserSignIn? IPlatform.BrowserSignIn => BrowserSignIn;
+
     /// <inheritdoc/>
     /// <remarks>ScreenCaptureKit (<see cref="MacScreenCapture"/>), from macOS 14; null before.</remarks>
     public IScreenCapture? ScreenCapture => MacScreenCapture.IsSupported ? _screenCapture ??= new MacScreenCapture(this) : null;
@@ -184,6 +233,39 @@ public sealed unsafe partial class MacPlatform
     public IMedia Media => _media ??= new MacMedia(this);
 
     IMedia? IPlatform.Media => Media;
+
+    /// <inheritdoc cref="IPlatform.NowPlaying"/>
+    /// <remarks>MediaPlayer's info and command centers (<see cref="MacNowPlaying"/>).</remarks>
+    public INowPlaying NowPlaying => _nowPlaying ??= new MacNowPlaying(this);
+
+    INowPlaying? IPlatform.NowPlaying => NowPlaying;
+
+    /// <inheritdoc cref="IPlatform.Speech"/>
+    /// <remarks><c>AVSpeechSynthesizer</c> (<see cref="MacSpeech"/>).</remarks>
+    public ISpeech Speech => _speech ??= new MacSpeech(this);
+
+    ISpeech? IPlatform.Speech => Speech;
+
+    /// <inheritdoc cref="IPlatform.Gamepads"/>
+    /// <remarks>GameController (<see cref="MacGamepads"/>).</remarks>
+    public IGamepads Gamepads => _gamepads ??= new MacGamepads(this);
+
+    IGamepads? IPlatform.Gamepads => Gamepads;
+
+    // What the system shows of the app's media, and what it tells of devices, ends with the run.
+    private void TakeDownMedia()
+    {
+        _nowPlaying?.TakeDown();
+        _media?.TakeDown();
+        _gamepads?.TakeDown();
+        _gamepads = null;
+    }
+
+    /// <inheritdoc cref="IPlatform.Hid"/>
+    /// <remarks>IOKit (<see cref="MacHid"/>).</remarks>
+    public IHidDevices Hid => _hid ??= new MacHid(Dispatcher);
+
+    IHidDevices? IPlatform.Hid => Hid;
 
     private static string[] ReadUrlSchemes()
     {

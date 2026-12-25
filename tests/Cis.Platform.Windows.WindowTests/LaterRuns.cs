@@ -59,7 +59,7 @@ internal sealed class LaterRuns
         }), (app, thrown) =>
         {
             Check(thrown is null, $"the run returned: {thrown}");
-            Check(app.Calls.SkipWhile(c => c != "close requested").SequenceEqual(["close requested", "may end", "closed", "exiting", "ended"]),
+            Check(app.Calls.SkipWhile(c => c != "close requested").SequenceEqual(["close requested", "may end", "session ending", "closed", "exiting", "ended"]),
                 $"the handler was asked, then as the session ended the view closed and the application was told it is exiting, before the message returned: {app.Describe()}");
             Check(app.Count("exiting") == 1, $"the application was told it is exiting once: {app.Describe()}");
         });
@@ -81,7 +81,7 @@ internal sealed class LaterRuns
         }, (app, thrown) =>
         {
             Check(thrown is null, $"the run returned: {thrown}");
-            Check(app.Calls.SkipWhile(c => c != "close requested").SequenceEqual(["close requested", "may not end", "goes on", "may end", "closed", "exiting"]),
+            Check(app.Calls.SkipWhile(c => c != "close requested").SequenceEqual(["close requested", "may not end", "goes on", "may end", "session ending", "closed", "exiting"]),
                 $"a view that refused kept the session, nothing closing; a critical end wasn't asked about and closed it: {app.Describe()}");
         });
 
@@ -350,6 +350,8 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
 {
     public List<string> Calls { get; } = [];
 
+    public List<bool> FocusChanges { get; } = [];
+
     public IPlatformView? View { get; private set; }
 
     public IPlatform? Platform { get; private set; }
@@ -418,6 +420,10 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
     {
     }
 
+    public void OnNotificationDismissed(string notificationId)
+    {
+    }
+
     public void OnOpenFiles(IReadOnlyList<PickedFile> files) => Calls.Add($"open {string.Join(", ", files)}");
 
     public void OnOpenUrls(IReadOnlyList<Uri> urls) => Calls.Add($"open links {string.Join(", ", urls)}");
@@ -426,6 +432,7 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
 
     public void OnSystemEvent(SystemEvent e)
     {
+        if (e == SystemEvent.SessionEnding) Calls.Add("session ending");
     }
 
     public void OnUnhandledException(Exception exception)
@@ -499,9 +506,7 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
         return true;
     }
 
-    public void OnFocusChanged(bool focused)
-    {
-    }
+    public void OnFocusChanged(bool focused) => FocusChanges.Add(focused);
 
     public void OnVisibilityChanged(bool visible)
     {

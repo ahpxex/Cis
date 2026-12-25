@@ -19,7 +19,7 @@ public sealed class UninstallTests : IDisposable
 
     public UninstallTests()
     {
-        _keys = new WinRegistrationKeys($@"{_root}\Classes", $@"{_root}\Run", $@"{_root}\StartupApproved", $@"{_root}\Uninstall");
+        _keys = new WinRegistrationKeys($@"{_root}\Classes", $@"{_root}\Run", $@"{_root}\StartupApproved", $@"{_root}\Uninstall", $@"{_root}\Software");
         var path = Directory.CreateDirectory(System.IO.Path.Combine(_folder, App)).FullName;
         File.WriteAllBytes(System.IO.Path.Combine(path, "Notes.exe"), new byte[3000]);
         File.WriteAllBytes(System.IO.Path.Combine(path, "notes.dll"), new byte[2000]);
@@ -35,6 +35,8 @@ public sealed class UninstallTests : IDisposable
         Registry.CurrentUser.DeleteSubKeyTree(_root, throwOnMissingSubKey: false);
         Directory.Delete(_folder, recursive: true);
     }
+
+    private string ShortcutFolder => System.IO.Path.Combine(_folder, "Start menu");
 
     private static string? Read(string path, string name)
     {
@@ -61,6 +63,7 @@ public sealed class UninstallTests : IDisposable
         Assert.Equal($"\"{Executable}\",0", Read(Entry, "DisplayIcon"));
         Assert.Equal(_app.Path, Read(Entry, "InstallLocation"));
         Assert.Equal($"\"{Executable}\" --cis-uninstall", Read(Entry, "UninstallString"));
+        Assert.Equal($"\"{Executable}\" --cis-uninstall-quiet", Read(Entry, "QuietUninstallString"));
         // Kilobytes, rounded up; and DWORDs, as Settings reads them.
         Assert.Equal("5", Read(Entry, "EstimatedSize"));
         using (var key = Registry.CurrentUser.OpenSubKey(Entry)!)
@@ -221,7 +224,7 @@ public sealed class UninstallTests : IDisposable
                 recorded.Asked.Add(options);
                 return answer(recorded.Asked.Count);
             },
-            recorded.Cleared.Add, () => recorded.Changed++, recorded.Removed.Add);
+            recorded.Cleared.Add, () => recorded.Changed++, recorded.Removed.Add, [ShortcutFolder]);
     }
 
     [Fact]
@@ -269,5 +272,45 @@ public sealed class UninstallTests : IDisposable
         Assert.True(WinPlatform.OpenedBySystem(["--cis-uninstall"], out var files, out var links));
         Assert.Empty(files);
         Assert.Empty(links);
+    }
+
+    [Fact]
+    public void Its_capabilities_name_what_it_can_be_the_default_for_and_go_with_it()
+    {
+        WinDocumentTypes.DocumentType[] types = [new("CisNotes.Note", "Note", ["note", "nte"], true)];
+        string[] schemes = ["notes", "https"];
+        var capabilities = $@"{_keys.Software}\Cis Apps\{App}\Capabilities";
+        Assert.True(WinDocumentTypes.Register(types, App, Executable, AppId, _keys.Classes));
+        Assert.True(WinDefaultPrograms.Register(schemes, types, App, Executable, _keys));
+
+        Assert.Equal(capabilities, Read($@"{_keys.Software}\RegisteredApplications", App));
+        Assert.Equal(App, Read(capabilities, "ApplicationName"));
+        Assert.NotEmpty(Read(capabilities, "ApplicationDescription")!);
+        Assert.Equal("CisNotes.Note", Read($@"{capabilities}\FileAssociations", ".note"));
+        Assert.Equal("CisNotes.Note", Read($@"{capabilities}\FileAssociations", ".nte"));
+        Assert.Equal("CisNotes.Link", Read($@"{capabilities}\URLAssociations", "https"));
+        Assert.Equal("", Read($@"{_keys.Classes}\CisNotes.Link", "URL Protocol"));
+        Assert.Equal($"\"{Executable}\" --cis-open-url \"%1\"", Read($@"{_keys.Classes}\CisNotes.Link\shell\open\command", ""));
+        Assert.False(WinDefaultPrograms.Register(schemes, types, App, Executable, _keys));
+
+        // A version that opens less says so.
+        Assert.True(WinDefaultPrograms.Register(["notes"], types, App, Executable, _keys));
+        Assert.Null(Read($@"{capabilities}\URLAssociations", "https"));
+        Assert.Equal("CisNotes.Link", Read($@"{capabilities}\URLAssociations", "notes"));
+
+        Assert.True(WinUninstall.RemoveRegistrations(App, AppId, Executable, _keys, Icons));
+        Assert.Null(Read($@"{_keys.Software}\RegisteredApplications", App));
+        Assert.False(Exists($@"{_keys.Software}\Cis Apps"));
+        Assert.False(Exists($@"{_keys.Classes}\CisNotes.Link"));
+    }
+
+    [Fact]
+    public void Another_programs_capabilities_of_the_same_name_stay()
+    {
+        var registered = $@"{_keys.Software}\RegisteredApplications";
+        using (var key = Registry.CurrentUser.CreateSubKey(registered)) key.SetValue(App, @"Software\Other\Capabilities");
+        Assert.False(WinDefaultPrograms.Register(["notes"], [], App, Executable, _keys));
+        Assert.False(WinDefaultPrograms.Remove(App, _keys));
+        Assert.Equal(@"Software\Other\Capabilities", Read(registered, App));
     }
 }

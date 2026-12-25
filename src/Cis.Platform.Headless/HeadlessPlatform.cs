@@ -47,6 +47,18 @@ public sealed record HeadlessOptions
     /// <summary>Whether the platform keeps bookmarks of files (<see cref="IPlatform.FileBookmarks"/>).</summary>
     public bool HasFileBookmarks { get; init; } = true;
 
+    /// <summary>Whether the system shows previews of files (<see cref="IFileImages.CanShowPreview"/>).</summary>
+    public bool HasFilePreview { get; init; } = true;
+
+    /// <summary>Whether the app can print without the system's dialog (<see cref="IPlatform.Printers"/>).</summary>
+    public bool HasPrinters { get; init; } = true;
+
+    /// <summary>Whether the system says which app opens what (<see cref="IDefaultApps.CanFind"/>).</summary>
+    public bool FindsDefaultApps { get; init; } = true;
+
+    /// <summary>The schemes and extensions the app declares, which it can make itself the default for (<see cref="IDefaultApps.MakeDefaultAsync"/>).</summary>
+    public IReadOnlyList<DefaultAppTarget> DeclaredTargets { get; init; } = [];
+
     /// <summary>
     /// The words the spell checker knows (<see cref="IPlatform.SpellChecker"/>), whatever their case; null (unless set)
     /// for no spell checker, so that text boxes mark nothing.
@@ -58,6 +70,12 @@ public sealed record HeadlessOptions
 
     /// <summary>Whether views show what the system knows of a word (<see cref="IPlatformView.TryLookUp"/>).</summary>
     public bool SupportsLookUp { get; init; } = true;
+
+    /// <summary>Whether views have the system's panel of emoji (<see cref="IPlatformView.TryShowEmojiPanel"/>).</summary>
+    public bool SupportsEmojiPanel { get; init; } = true;
+
+    /// <summary>The app as the system knows it (<see cref="IPlatform.Identity"/>): an app named "App" without a version unless set.</summary>
+    public AppIdentity Identity { get; init; } = new("App", null, null);
 
     /// <summary>Whether views can be see-through (<see cref="ViewOptions.Transparent"/>, <see cref="IPlatformView.IsTransparent"/>).</summary>
     public bool SupportsTransparency { get; init; } = true;
@@ -95,8 +113,8 @@ public sealed record HeadlessOptions
     public IReadOnlyDictionary<PermissionKind, PermissionStatus> PermissionStatuses { get; init; } = new Dictionary<PermissionKind, PermissionStatus>();
 
     /// <summary>
-    /// The permissions the app declares why it uses, as its bundle would (<c>CisUsageDescription</c>): the camera and
-    /// microphone can be asked for only then. None unless set.
+    /// The permissions the app declares why it uses, as its bundle would (<c>CisUsageDescription</c>): the camera, the
+    /// microphone and the location can be asked for only then. None unless set.
     /// </summary>
     public IReadOnlyList<PermissionKind> UsageDescriptions { get; init; } = [];
 
@@ -124,11 +142,32 @@ public sealed record HeadlessOptions
     /// </summary>
     public bool HasScreenCapture { get; init; } = true;
 
+    /// <summary>
+    /// Whether the platform can say where the device is (<see cref="IPlatform.Location"/>, a <see cref="HeadlessLocation"/>),
+    /// which needs <see cref="PermissionKind.Location"/> granted (<see cref="PermissionStatuses"/>).
+    /// </summary>
+    public bool HasLocation { get; init; } = true;
+
     /// <summary>Whether the platform can ask the user to authenticate (<see cref="IPlatform.UserAuthentication"/>).</summary>
     public bool HasUserAuthentication { get; init; } = true;
 
     /// <summary>Whether the platform plays media and has cameras and a microphone (<see cref="IPlatform.Media"/>).</summary>
     public bool HasMedia { get; init; } = true;
+
+    /// <summary>Whether the platform shows web pages in the app's windows (<see cref="IPlatform.WebViews"/>); off, as on Linux.</summary>
+    public bool HasWebViews { get; init; } = true;
+
+    /// <summary>Why it can show none at first (<see cref="IWebViews.Problem"/>), as Windows without its engine says; null unless set.</summary>
+    public string? WebViewProblem { get; init; }
+
+    /// <summary>
+    /// Whether the system has its own sign-in through the browser (<see cref="IPlatform.BrowserSignIn"/>), as macOS has;
+    /// off unless set, as on Windows and Linux.
+    /// </summary>
+    public bool HasBrowserSignIn { get; init; }
+
+    /// <summary>Whether the platform lets apps speak to human interface devices (<see cref="IPlatform.Hid"/>).</summary>
+    public bool HasHid { get; init; } = true;
 
     /// <summary>
     /// What media players play, by source (<see cref="IMediaPlayer.Open"/>): a file not listed plays as
@@ -144,6 +183,28 @@ public sealed record HeadlessOptions
 
     /// <summary>Whether the system has a microphone to record.</summary>
     public bool HasMicrophone { get; init; } = true;
+
+    /// <summary>What sound can be played on (<see cref="IMedia.AudioOutputs"/>): speakers unless set (<see cref="HeadlessMedia.SetAudioOutputs"/> changes them).</summary>
+    public IReadOnlyList<AudioOutputDevice> AudioOutputs { get; init; } = [new AudioOutputDevice("headless-speakers", "Headless Speakers", IsDefault: true)];
+
+    /// <summary>Whether the system can encode videos (<see cref="IMedia.CreateVideoWriter"/>).</summary>
+    public bool HasVideoEncoder { get; init; } = true;
+
+    /// <summary>Whether the system shows what the app plays and has media controls (<see cref="IPlatform.NowPlaying"/>).</summary>
+    public bool HasNowPlaying { get; init; } = true;
+
+    /// <summary>Whether the system reads text aloud (<see cref="IPlatform.Speech"/>).</summary>
+    public bool HasSpeech { get; init; } = true;
+
+    /// <summary>Whether speech can be had without playing it (<see cref="ISpeech.CanSynthesize"/>).</summary>
+    public bool SynthesizesSpeech { get; init; } = true;
+
+    /// <summary>The voices the system has (<see cref="ISpeech.Voices"/>).</summary>
+    public IReadOnlyList<SpeechVoice> Voices { get; init; } =
+        [new SpeechVoice("headless-en", "Headless", "en-US"), new SpeechVoice("headless-zh", "Headless (Chinese)", "zh-CN")];
+
+    /// <summary>Whether the platform reads gamepads (<see cref="IPlatform.Gamepads"/>); <see cref="HeadlessGamepads.Connect"/> connects one.</summary>
+    public bool HasGamepads { get; init; } = true;
 
     /// <summary>The biometric sensor the user has enrolled in (<see cref="IUserAuthentication.Biometry"/>); none unless set.</summary>
     public Biometry Biometry { get; init; }
@@ -166,7 +227,10 @@ public sealed record HeadlessOptions
     /// </summary>
     public bool SupportsPrinting { get; init; } = true;
 
-    /// <summary>Whether the platform has the system's color and font panels (<see cref="IPlatform.ColorPanel"/>, <see cref="IPlatform.FontPanel"/>).</summary>
+    /// <summary>
+    /// Whether the platform has the system's color, font and about panels (<see cref="IPlatform.ColorPanel"/>,
+    /// <see cref="IPlatform.FontPanel"/>, <see cref="IPlatform.AboutPanel"/>).
+    /// </summary>
     public bool HasSystemPanels { get; init; } = true;
 
     /// <summary>
@@ -174,6 +238,12 @@ public sealed record HeadlessOptions
     /// its alerts throw <see cref="NotSupportedException"/> and the UI draws its own.
     /// </summary>
     public bool HasAlerts { get; init; } = true;
+
+    /// <summary>The ways views can hold the pointer (<see cref="IPlatformView.TrySetPointerLock"/>): both, as at first; macOS has only <see cref="PointerLock.Locked"/>.</summary>
+    public IReadOnlyList<PointerLock> PointerLocks { get; init; } = [PointerLock.Confined, PointerLock.Locked];
+
+    /// <summary>What an app can ask of its windows on a multi-view platform, which desktops differ in: all of it unless set.</summary>
+    public HeadlessWindowTraits WindowTraits { get; init; } = HeadlessWindowTraits.All;
 
     /// <summary>Whether views can start drags that leave them (<see cref="IPlatformView.SupportsDragOut"/>).</summary>
     public bool SupportsDragOut { get; init; } = true;
@@ -200,6 +270,9 @@ public sealed record HeadlessOptions
     /// </summary>
     public Rect MainScreen { get; init; } = new(0, 0, 1440, 900);
 
+    /// <summary>Whether windows have buttons under their previews (<see cref="IPlatformView.TrySetThumbnailButtons"/>), as on Windows.</summary>
+    public bool SupportsThumbnailButtons { get; init; } = true;
+
     /// <summary>
     /// The screens the platform reports (<see cref="IPlatform.Screens"/>), the main one first, with its bounds
     /// <see cref="MainScreen"/>; <see cref="HeadlessPlatform.SetScreens"/> changes them. Null: one screen,
@@ -215,6 +288,25 @@ public sealed record HeadlessOptions
 
     /// <summary>What powers the computer at first (<see cref="IPlatform.Power"/>): the mains, without a battery, unless set.</summary>
     public PowerState Power { get; init; } = new(PowerSource.External, null, false);
+
+    /// <summary>How hot the computer is at first (<see cref="IPlatform.ThermalState"/>): nothing to do unless set.</summary>
+    public ThermalState ThermalState { get; init; } = ThermalState.Nominal;
+
+    /// <summary>Whether the system saves power at first (<see cref="IPlatform.IsLowPowerMode"/>).</summary>
+    public bool IsLowPowerMode { get; init; }
+
+    /// <summary>The languages the user reads, the best first (<see cref="IPlatform.PreferredLanguages"/>): English unless set.</summary>
+    public IReadOnlyList<string> PreferredLanguages { get; init; } = ["en-US"];
+
+    /// <summary>
+    /// The folder the app's own folders are in (<see cref="IPlatform.Folders"/>): a new name in the system's temporary
+    /// folder for each platform unless set, so one test never finds what another wrote; nothing is made there until the app
+    /// writes. A test of what an app writes gives a folder of its own, and removes it.
+    /// </summary>
+    public string FoldersRoot { get; init; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"cis-headless-{Guid.NewGuid():N}");
+
+    /// <summary>Whether the app can be opened again after it ended (<see cref="IPlatform.RelaunchAfterExit"/>).</summary>
+    public bool CanRelaunch { get; init; } = true;
 
     /// <summary>
     /// The user's settings of how input behaves at first (<see cref="IPlatform.InputSettings"/>):
@@ -424,6 +516,7 @@ public sealed partial class HeadlessPlatform : IPlatform
         // only a test waiting for work from other threads (RunUntil).
         Dispatcher = new Dispatcher(WakeUp, _clock);
         _context = new DispatcherSynchronizationContext(Dispatcher);
+        NoteInput();
         _runPending = () => Dispatcher.RunPending();
         if (Options.MenusInWindows != WindowMenuStyle.None && Options.HasMenuBar)
             throw new ArgumentException("The app's menu bar shows in its windows or along the top of the screen, not both: give HasMenuBar = false with MenusInWindows.", nameof(options));
@@ -515,11 +608,11 @@ public sealed partial class HeadlessPlatform : IPlatform
     /// <summary>The status items in the bar, in the order they were made.</summary>
     public IReadOnlyList<HeadlessStatusItem> StatusItems => _statusItems;
 
-    public IStatusItem CreateStatusItem(Action? pressed)
+    public IStatusItem CreateStatusItem(Action<StatusItemPress>? pressed, Func<DragEvent, DropEffects>? dragged = null)
     {
         Dispatcher.VerifyAccess();
         if (!SupportsStatusItems) throw new NotSupportedException("This platform has no bar for status items.");
-        var item = new HeadlessStatusItem(this, pressed);
+        var item = new HeadlessStatusItem(this, pressed, dragged);
         _statusItems.Add(item);
         return item;
     }
@@ -543,6 +636,14 @@ public sealed partial class HeadlessPlatform : IPlatform
         var application = Application;
         using var app = EnterAppCode();
         application.OnNotificationResponse(response);
+    }
+
+    /// <summary>Tells the application the user dismissed one of its notifications.</summary>
+    internal void TellNotificationDismissed(string id)
+    {
+        var application = Application;
+        using var app = EnterAppCode();
+        application.OnNotificationDismissed(id);
     }
 
     /// <summary>An in-memory clipboard shared by the platform's views.</summary>
@@ -1073,6 +1174,7 @@ public sealed partial class HeadlessPlatform : IPlatform
         {
             // What the app still records (or starts to) stops with the run, as on a desktop backend.
             EndScreenRecordings();
+            _hid?.EndWithRun();
         }
         return true;
     }

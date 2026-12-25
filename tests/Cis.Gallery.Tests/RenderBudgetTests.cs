@@ -75,6 +75,9 @@ public class RenderBudgetTests(ITestOutputHelper output)
         [GalleryPage.PageHeader] = 6,
         [GalleryPage.EmptyState] = 7,
         [GalleryPage.Media] = 20,
+        [GalleryPage.Sound] = 6,
+        [GalleryPage.WebView] = 6,
+        [GalleryPage.Devices] = 6,
         [GalleryPage.ProgressBar] = 5,
         [GalleryPage.ProgressRing] = 6,
         [GalleryPage.InfoBar] = 16,
@@ -86,6 +89,7 @@ public class RenderBudgetTests(ITestOutputHelper output)
         [GalleryPage.AskFirst] = 6,
         [GalleryPage.Windows] = 6,
         [GalleryPage.Drawing] = 19,
+        [GalleryPage.Cursor] = 7,
         [GalleryPage.Animation] = 6,
         [GalleryPage.DocumentReader] = 11,
     };

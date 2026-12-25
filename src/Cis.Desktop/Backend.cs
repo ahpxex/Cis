@@ -40,6 +40,9 @@ internal abstract class Backend
     /// <summary>Where the app named <paramref name="appName"/> keeps its logs, as is usual on the system.</summary>
     public abstract string LogsFolder(string appName);
 
+    /// <summary>Where the app named <paramref name="appName"/> keeps its files for the user, as is usual on the system.</summary>
+    public abstract AppFolders FoldersOf(string appName);
+
     /// <summary>The system's own crash log of a process run as the executable named that started at the time given and has ended; null if none.</summary>
     public abstract string? FindCrashLog(string executable, DateTimeOffset started);
 
@@ -55,7 +58,8 @@ internal abstract class Backend
     /// When the system started this process for something the platform does itself, does it: true once done, and this
     /// run returns at once, never starting the app; false for any other run. On Windows, one of the app's commands on its
     /// taskbar button (a jump list's entry starts a run of the program), handed to the run of the app that offered it
-    /// (false if no run answers for it, the run then starting the app), and the app's uninstall from Settings.
+    /// (false if no run answers for it, the run then starting the app), and the app's uninstall from Settings;
+    /// the app's installer, which is its own executable, installs it and ends the process.
     /// </summary>
     public virtual bool HandleSystemRun() => false;
 
@@ -93,6 +97,7 @@ internal abstract class Backend
         public override bool ActivateProcess(int processId) => MacPlatform.ActivateProcess(processId);
         public override AppIdentity Identity => MacPlatform.Identity;
         public override string LogsFolder(string appName) => MacPlatform.LogsFolder(appName);
+        public override AppFolders FoldersOf(string appName) => MacPlatform.FoldersOf(appName);
         public override string? FindCrashLog(string executable, DateTimeOffset started) => MacPlatform.FindCrashLog(executable, started);
     }
 
@@ -104,9 +109,15 @@ internal abstract class Backend
         public override bool ActivateProcess(int processId) => WinPlatform.ActivateProcess(processId);
         public override AppIdentity Identity => WinPlatform.Identity;
         public override string LogsFolder(string appName) => WinPlatform.LogsFolder(appName);
+        public override AppFolders FoldersOf(string appName) => WinPlatform.FoldersOf(appName);
         public override string? FindCrashLog(string executable, DateTimeOffset started) => WinPlatform.FindCrashLog(executable, started);
         public override IReadOnlyList<string>? SystemRunArguments => WinPlatform.SystemRunArguments;
-        public override bool HandleSystemRun() => WinPlatform.HandOverToRunningApp() || WinPlatform.UninstallIfAsked();
+        public override bool HandleSystemRun()
+        {
+            WinPlatform.InstallIfAsked();
+            return WinPlatform.HandOverToRunningApp() || WinPlatform.UninstallIfAsked();
+        }
+
         public override bool OpenedBySystem(IReadOnlyList<string> arguments, out IReadOnlyList<PickedFile> files, out IReadOnlyList<Uri> links) =>
             WinPlatform.OpenedBySystem(arguments, out files, out links);
     }
@@ -120,6 +131,7 @@ internal abstract class Backend
         public override bool ActivateProcess(int processId) => LinuxPlatform.ActivateProcess(processId);
         public override AppIdentity Identity => LinuxPlatform.Identity;
         public override string LogsFolder(string appName) => LinuxPlatform.LogsFolder(appName);
+        public override AppFolders FoldersOf(string appName) => LinuxPlatform.FoldersOf(appName);
         public override string? FindCrashLog(string executable, DateTimeOffset started) => LinuxPlatform.FindCrashLog(executable, started);
         public override IReadOnlyList<string>? SystemRunArguments => LinuxPlatform.SystemRunArguments;
         public override bool OpenedBySystem(IReadOnlyList<string> arguments, out IReadOnlyList<PickedFile> files, out IReadOnlyList<Uri> links) =>

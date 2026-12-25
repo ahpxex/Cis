@@ -1,18 +1,23 @@
+using System.Globalization;
+using Cis.Graphics;
 using Cis.Platform;
 using Cis.Reactive;
 using Cis.UI;
 using static Cis.Gallery.Components;
 using static Cis.UI.Markup;
+using Path = System.IO.Path;
 
 namespace Cis.Gallery;
 
 /// <summary>
 /// Windows: what the gallery's own window shows of a document (its file and unsaved changes) and lets the user do with
-/// it; windows of other shapes (a utility panel, a panel over other apps on the system's material, a borderless window
-/// drawn in any shape, documents as tabs); and the app as a whole: the alert sound, whether it is in the Dock (the
-/// taskbar, as the platform calls it), and what the system tells it.
+/// it; how it shows (its opacity, its ratio, captures, desktops, the system's lists, kiosk mode); windows of other shapes
+/// (a utility panel, a panel over other apps on the system's material, a borderless window drawn in any shape, documents
+/// as tabs); a file as the system shows it; the app as a whole: the alert sound, whether it is in the Dock (the taskbar,
+/// as the platform calls it), what the system tells it, and what it shows outside its windows; and the computer: its
+/// condition, its printers, and where it is, once the user asks and allows it.
 /// </summary>
-public static class WindowsPage
+public static partial class WindowsPage
 {
     /// <summary>The titles of the windows the page opens, which the walk and the tests find them by.</summary>
     public const string InspectorTitle = "Inspector";
@@ -34,8 +39,17 @@ public static class WindowsPage
             var platform = window.Application?.Platform;
             var names = platform?.SystemNames ?? SystemNames.MacOS;
             ThisWindow(window, names, platform?.ShowsWindowDocuments ?? true);
+            HowItShows(window, names);
             OtherShapes(window, names, platform?.SupportsWindowTabs ?? true);
+            AFile(window, names);
             TheApp(window, names);
+            OutsideTheWindows(window, names);
+            // What the system says of itself, once the window is open in the app that asks.
+            Show(() => window.Application is not null, () =>
+            {
+                TheComputer(window, window.Application!, names);
+                WhereItIs(window, window.Application!, names);
+            });
             if (platform?.KeyBindings == KeyBindingStyle.Pc)
             {
                 Keyboard(
@@ -120,9 +134,86 @@ public static class WindowsPage
         });
     }
 
+    /// <summary>
+    /// What the window asks of the system beyond its size and place. What the system doesn't give an app stays as it was,
+    /// and the page says so. Put back as the page goes.
+    /// </summary>
+    private static void HowItShows(Window window, SystemNames names)
+    {
+        Example("How it shows", () =>
+        {
+            var opacity = new Signal<double>(window.Opacity * 100);
+            var kiosk = new Signal<bool>(window.IsKiosk);
+            var refused = new Signal<string?>(null);
+            OnCleanup(() =>
+            {
+                if (!window.IsOpen) return;
+                window.Opacity = 1;
+                window.IsContentProtected = false;
+                window.AspectRatio = null;
+                window.ShowsOnAllDesktops = false;
+                window.IsListed = true;
+                window.ShowsWindowButtons = true;
+                window.IsKiosk = false;
+            });
+
+            // Asks for it and reads back what the window has: a system without it leaves the window as it was.
+            void Asked(string what, bool given) => refused.Value = given ? null : $"{names.System} doesn't give an app that here: {what}.";
+            void Option(string text, bool initial, Action<bool> set, Func<bool> get)
+            {
+                var on = new Signal<bool>(initial);
+                CheckBox(on, text: text, style: CheckBoxStyle.Switch, onCheckedChanged: value =>
+                {
+                    // Put back below, not asked for.
+                    if (get() == value) return;
+                    set(value);
+                    Asked(text, get() == value);
+                    if (get() != value) window.Dispatcher.Post(() => on.Value = get());
+                });
+            }
+
+            StackPanel(spacing: 12, content: () =>
+            {
+                Flex(spacing: 12, alignItems: Alignment.Center, content: () =>
+                {
+                    Label("Opacity");
+                    Slider(opacity, minimum: 30, maximum: 100, step: 5, width: 180, accessibilityLabel: "Window opacity", onValueChanged: value =>
+                    {
+                        var asked = (float)(value / 100);
+                        if (window.Opacity == asked) return;
+                        window.Opacity = asked;
+                        var given = window.Opacity == asked;
+                        Asked("Opacity", given);
+                        if (!given) window.Dispatcher.Post(() => opacity.Value = window.Opacity * 100);
+                    });
+                    Label(() => $"{opacity.Value:F0} %", style: LabelStyle.Secondary);
+                });
+                Option("Keep its proportions", false, on => window.AspectRatio = on ? window.Metrics.Size.Width / window.Metrics.Size.Height : null, () => window.AspectRatio is not null);
+                Option("Keep it out of captures", false, on => window.IsContentProtected = on, () => window.IsContentProtected);
+                Option("On every desktop", false, on => window.ShowsOnAllDesktops = on, () => window.ShowsOnAllDesktops);
+                Option(Described() == DescribedSystem.Windows ? "In the taskbar and Alt+Tab" : "In the lists of windows", true, on => window.IsListed = on, () => window.IsListed);
+                Option("Its title bar buttons", true, on => window.ShowsWindowButtons = on, () => window.ShowsWindowButtons);
+                Button(() => kiosk.Value ? "Leave Kiosk Mode" : "Kiosk Mode", horizontalAlignment: Alignment.Start, onClick: () =>
+                {
+                    var wanted = !window.IsKiosk;
+                    window.IsKiosk = wanted;
+                    kiosk.Value = window.IsKiosk;
+                    Asked("Kiosk mode", kiosk.Value == wanted);
+                });
+                Note("Kiosk mode covers the screen until the app ends it: this button does, and so does another page.");
+                Show(() => refused.Value is not null, () => Note(() => refused.Value ?? ""));
+            });
+        });
+    }
+
     private static async Task ChooseFile(Window window, Signal<string?> file)
     {
-        var picked = await window.OpenFilesAsync(new OpenFileOptions());
+        var picked = await window.OpenFilesAsync(new OpenFileOptions
+        {
+            Title = "Show a File",
+            Message = "The window shows it as the document it is open on. Nothing is read from it.",
+            AcceptLabel = "Show",
+        });
         if (picked.Count > 0 && picked[0].Path is { } path) file.Value = path;
     }
 
@@ -319,6 +410,117 @@ public static class WindowsPage
                 Show(() => kept.Value, () => Note($"{names.System} keeps every app with windows in the {names.AppTile}."));
                 Label("What the system told the app", fontWeight: 600);
                 Label(told, style: LabelStyle.Secondary, wrapping: TextWrapping.Wrap, minLines: 2);
+            });
+        });
+    }
+
+    /// <summary>A file the user chooses as the system shows it: its icon, a picture of what is in it, the app that opens it, and the system's preview.</summary>
+    private static void AFile(Window window, SystemNames names)
+    {
+        Example("A file, as the system shows it", () =>
+        {
+            const float Side = 64;
+            var app = window.Application;
+            var file = new Signal<string?>(null);
+            var shown = Load(() => file.Value, (path, _) => path is null || app is null
+                ? Task.FromResult(ShownFile.None)
+                : ShownFile.Of(app, path, (int)MathF.Ceiling(Side * window.Scale)), ShownFile.None);
+
+            StackPanel(spacing: 12, content: () =>
+            {
+                StackPanel(orientation: Orientation.Horizontal, spacing: 8, content: () =>
+                {
+                    Button("Choose a File…", onClick: () => _ = window.Dispatcher.Observe(ChooseFile(window, file)));
+                    Button("Preview", visible: app?.CanPreviewFiles ?? false, enabled: Bind(() => file.Value is not null),
+                        onClick: () => _ = file.Peek() is { } path && app!.PreviewFiles(path));
+                });
+                Show(() => file.Value is not null, () => StackPanel(orientation: Orientation.Horizontal, spacing: 16, content: () =>
+                {
+                    Image(Bind(() => shown.Current.Value.Icon), width: Side, height: Side, accessibilityLabel: "Icon");
+                    Image(Bind(() => shown.Current.Value.Thumbnail), width: Side, height: Side, visible: Bind(() => shown.Current.Value.Thumbnail is not null),
+                        accessibilityLabel: "Thumbnail");
+                    Label(() => file.Value is not { } path ? "" : shown.Current.Value.App is { } opener
+                        ? $"{Path.GetFileName(path)} opens with {opener}."
+                        : $"Nothing the system tells of opens {Path.GetFileName(path)}.",
+                        wrapping: TextWrapping.Wrap, verticalAlignment: Alignment.Center);
+                }));
+                Note($"The icon and the picture {names.System} itself shows the file by, and the app a double-click on it opens.");
+            });
+        });
+    }
+
+    /// <summary>What the system says of a file: its icon, its thumbnail and the name of its app, each null for none.</summary>
+    private sealed record ShownFile(Bitmap? Icon, Bitmap? Thumbnail, string? App)
+    {
+        public static ShownFile None { get; } = new(null, null, null);
+
+        public static async Task<ShownFile> Of(Application app, string path, int pixels) =>
+            new(await app.GetFileIconAsync(path, pixels), await app.GetFileThumbnailAsync(path, pixels), (await app.FindDefaultAppAsync(path))?.Name);
+    }
+
+    /// <summary>The computer's condition, which an app does less by, and what the system knows of its user.</summary>
+    private static void TheComputer(Window window, Application app, SystemNames names)
+    {
+        Example($"This {names.Device}", () =>
+        {
+            var idle = new Signal<string>("");
+            void Read() => idle.Value = app.IdleTime is { } time ? $"{(int)time.TotalSeconds} s ago" : "Not told";
+            Read();
+            OnCleanup(window.Dispatcher.StartTimer(TimeSpan.FromSeconds(1), Read).Dispose);
+
+            StackPanel(spacing: 12, content: () =>
+            {
+                KeyValueList(content: () =>
+                {
+                    KeyValue("Last key or pointer", idle);
+                    KeyValue("Heat", Bind(() => app.ThermalState switch
+                    {
+                        ThermalState.Nominal => "Cool",
+                        ThermalState.Fair => "Warm",
+                        ThermalState.Serious => "Hot",
+                        ThermalState.Critical => "Very hot",
+                        _ => "Not told",
+                    }));
+                    KeyValue("Saving power", Bind(() => app.IsLowPowerMode ? "Yes" : "No"));
+                    KeyValue("Languages", string.Join(", ", app.PreferredLanguages));
+                    KeyValue("Printers", Bind(Printers(app)));
+                });
+                Note("An app that does less while the user is away, the computer is hot or its power is low reads these, and is told as they change.");
+                Button("Open the Gallery Again", horizontalAlignment: Alignment.Start, onClick: () => _ = app.Restart());
+                Note("Closes the gallery as Quit does, then opens it anew, as an app does for a setting that needs it.");
+            });
+        });
+    }
+
+    /// <summary>The names of the printers, for the user to choose the one an app prints on without the dialog.</summary>
+    private static Func<string> Printers(Application app)
+    {
+        var printers = Load(static () => 0, async (_, _) => await app.GetPrintersAsync(), []);
+        return () => printers.Current.Value is { Count: > 0 } list ? string.Join(", ", list.Select(printer => printer.IsDefault ? $"{printer.Name} (the default)" : printer.Name)) : "None";
+    }
+
+    /// <summary>Where the computer is, found only while the user asks (the scripted runs never do), and once they allow it.</summary>
+    private static void WhereItIs(Window window, Application app, SystemNames names)
+    {
+        if (!app.SupportsLocation) return;
+        Example($"Where this {names.Device} is", () =>
+        {
+            var here = UseLocation();
+            var problem = new Signal<string?>(null);
+            bool IsDenied() => app.Permissions.Status(PermissionKind.Location) == PermissionStatus.Denied;
+            StackPanel(spacing: 12, content: () =>
+            {
+                Button(Bind(() => here.IsRunning.Value ? "Stop Following" : IsDenied() ? $"Open {names.Settings}…" : $"Find This {names.Device}"),
+                    horizontalAlignment: Alignment.Start, onClick: () =>
+                    {
+                        problem.Value = null;
+                        if (here.IsRunning.Peek()) here.Stop();
+                        else window.Dispatcher.Observe(AllowAsync(app.Permissions, PermissionKind.Location, "the location", () => here.Start(), problem));
+                    });
+                Note(() => problem.Value ?? here.Error.Value ?? (here.Current.Value is { } place
+                    ? string.Create(CultureInfo.CurrentCulture, $"{place.Latitude:0.0000}, {place.Longitude:0.0000}, to {place.Accuracy:N0} meters")
+                    : here.IsRunning.Value ? "Looking…" : "Not looked for."));
+                Note("The system asks you the first time. The location is followed while you ask, told every fifty meters, and stops as you leave the page.");
             });
         });
     }

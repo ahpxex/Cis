@@ -158,7 +158,8 @@ public sealed class LibraryViewTests : IDisposable
 
         ui.Show("Finished");
         ui.Click("Add a Folder of Books");
-        ui.View.AnswerFolder(picked.FullName);
+        // Several at once: each one's books, those of the one with none none.
+        ui.View.AnswerFolder(empty.FullName, picked.FullName);
         ui.WaitUntil(() => ui.State.Library.Peek()!.Books.Peek().Length == 2);
         Assert.Equal(Shelf.Library, ui.State.Shelf.Peek());
         Assert.Equal(["Walden", "Emma"], ui.Books());

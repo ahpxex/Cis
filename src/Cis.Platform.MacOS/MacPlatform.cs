@@ -288,11 +288,11 @@ public sealed partial class MacPlatform : IPlatform
 
     public bool SupportsStatusItems => true;
 
-    public IStatusItem CreateStatusItem(Action? pressed)
+    public IStatusItem CreateStatusItem(Action<StatusItemPress>? pressed, Func<DragEvent, DropEffects>? dragged = null)
     {
         Dispatcher.VerifyAccess();
         if (_stopping) throw new InvalidOperationException("The application is shutting down.");
-        var item = new MacStatusItem(this, pressed);
+        var item = new MacStatusItem(this, pressed, dragged);
         _statusItems.Add(item);
         return item;
     }
@@ -335,6 +335,10 @@ public sealed partial class MacPlatform : IPlatform
     {
         _dispatcher?.Post(() => TellOnceLaunched(() => _application.OnNotificationResponse(response)));
     }
+
+    /// <summary>The user dismissed one of the app's notifications: told as a response is.</summary>
+    internal void PostNotificationDismissed(string id) =>
+        _dispatcher?.Post(() => TellOnceLaunched(() => _application.OnNotificationDismissed(id)));
 
     /// <summary>
     /// The system asks the app to open <paramref name="urls"/> (an <c>NSArray</c> of <c>NSURL</c>; on the main thread,
@@ -723,12 +727,15 @@ public sealed partial class MacPlatform : IPlatform
     /// <summary>
     /// Takes down what the app showed outside its windows, as the run ends: its status items, its global shortcuts, its
     /// menus and commands in the menu bar, the Dock's badge, progress and menu, and the notification center's delegate;
-    /// and the main menu. Its screen recordings stop too.
+    /// and the main menu. Its screen recordings stop too, what it shows as playing goes, and the devices it opened are let go.
     /// </summary>
     private void TakeDownShell()
     {
         // Recordings the app left going stop with the run.
         _screenCapture?.EndWithRun();
+        TakeDownMedia();
+        _hid?.Dispose();
+        _hid = null;
         foreach (var item in _statusItems.ToArray()) item.Dispose();
         TakeDownPanels();
         _globalShortcuts?.ReleaseAll();
@@ -926,7 +933,8 @@ public sealed partial class MacPlatform : IPlatform
         var mainMenu = NewMenu("");
 
         var appMenu = NewMenu(name);
-        AddItem(appMenu, $"About {name}", "orderFrontStandardAboutPanel:", "");
+        var about = AddItem(appMenu, $"About {name}", "cisAbout:", "");
+        Msg.SendVoid(about, Sel.Get("setTarget:"), _delegate);
         AddSeparator(appMenu);
         // The app's commands go here (after About and its separator), followed by a separator of their own.
         const int ApplicationOffset = 2;

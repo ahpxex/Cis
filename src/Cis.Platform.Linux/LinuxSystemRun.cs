@@ -15,7 +15,8 @@ namespace Cis.Platform.Linux;
 /// An app copied onto the machine has no package to install its desktop entry, so it writes one for the user as it
 /// starts (<see cref="LinuxLinks.Register"/>), as Windows' runs write their keys and macOS registers a bundle the first
 /// time it sees it. Only an app with an executable of its own writes any: run by the <c>dotnet</c> host, a command would
-/// run the host, not the app, and a run with <see cref="NoRegistrationVariable"/> set writes nothing.
+/// run the host, not the app, and a run with <see cref="NoRegistrationVariable"/> set writes nothing. An app run from an
+/// AppImage registers the AppImage (<see cref="ThisProgram"/>).
 /// </para>
 /// <para>
 /// Arguments on Linux reach a process as the launcher split them, so unlike Windows' they need no reading from a
@@ -34,9 +35,29 @@ internal static partial class LinuxSystemRun
     /// </summary>
     public const string NoRegistrationVariable = "CIS_NO_SHELL_REGISTRATION";
 
-    /// <summary>The executable the app registers with the desktop: its own (<see cref="ThisExecutable"/>), unless <see cref="NoRegistrationVariable"/> says not to; null for none.</summary>
-    public static string? RegisteringExecutable() =>
-        Environment.GetEnvironmentVariable(NoRegistrationVariable) == "1" ? null : ThisExecutable();
+    /// <summary>The program the app registers with the desktop (<see cref="ThisProgram"/>), unless <see cref="NoRegistrationVariable"/> says not to; null for none.</summary>
+    public static string? RegisteringProgram() =>
+        Environment.GetEnvironmentVariable(NoRegistrationVariable) == "1" ? null : ThisProgram();
+
+    /// <summary>
+    /// What starts this app again, for commands that outlive this run (a desktop entry's, an autostart entry's): the
+    /// AppImage it runs from (<see cref="AppImageOf"/>), whose mounted executable is gone when it ends, else its
+    /// executable (<see cref="ThisExecutable"/>); null for the <c>dotnet</c> host.
+    /// </summary>
+    public static string? ThisProgram() =>
+        ThisExecutable() is { } executable ? AppImageOf(executable, Environment.GetEnvironmentVariable) ?? executable : null;
+
+    /// <summary>
+    /// The AppImage file <paramref name="executable"/> runs from; null for none. An AppImage's runtime mounts it, runs
+    /// the app from there and names the file in <c>APPIMAGE</c> and the mount in <c>APPDIR</c>
+    /// (<paramref name="environment"/>): the executable is in that mount, while a program the app starts inherits the
+    /// variables but not the place.
+    /// </summary>
+    public static string? AppImageOf(string executable, Func<string, string?> environment) =>
+        environment("APPIMAGE") is { Length: > 0 } image && Path.IsPathFullyQualified(image)
+            && environment("APPDIR") is { Length: > 0 } mount && executable.StartsWith(Path.TrimEndingDirectorySeparator(mount) + "/", StringComparison.Ordinal)
+            ? image
+            : null;
 
     /// <summary>The executable that runs the app: its own, not the <c>dotnet</c> host's; null for the host.</summary>
     public static string? ThisExecutable()

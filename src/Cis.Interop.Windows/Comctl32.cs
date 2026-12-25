@@ -78,12 +78,9 @@ internal static unsafe partial class Comctl32
     /// </summary>
     public static delegate* unmanaged[Stdcall]<TASKDIALOGCONFIG*, int*, int*, int*, int> TaskDialogIndirect()
     {
-        fixed (char* name = "comctl32.dll")
-        {
-            var module = Kernel32.LoadLibraryW(name);
-            if (module == 0) return null;
-            return (delegate* unmanaged[Stdcall]<TASKDIALOGCONFIG*, int*, int*, int*, int>)Kernel32.GetProcAddress(module, "TaskDialogIndirect"u8);
-        }
+        var module = Kernel32.LoadSystemLibrary("comctl32.dll");
+        if (module == 0) return null;
+        return (delegate* unmanaged[Stdcall]<TASKDIALOGCONFIG*, int*, int*, int*, int>)Kernel32.GetProcAddress(module, "TaskDialogIndirect"u8);
     }
 }
 

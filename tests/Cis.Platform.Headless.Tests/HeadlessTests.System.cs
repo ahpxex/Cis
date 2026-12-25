@@ -169,6 +169,83 @@ public partial class HeadlessTests
     }
 
     [Fact]
+    public void Heat_and_low_power_mode_are_told_when_they_change()
+    {
+        var platform = new HeadlessPlatform();
+        var app = new RecordingApplication { ViewCount = 0 };
+        platform.Launch(app);
+        Assert.Equal(ThermalState.Nominal, platform.ThermalState);
+        Assert.False(platform.IsLowPowerMode);
+        platform.SetThermalState(ThermalState.Serious);
+        platform.SetThermalState(ThermalState.Serious);
+        platform.SetLowPowerMode(true);
+        platform.SetLowPowerMode(true);
+        Assert.Equal(ThermalState.Serious, platform.ThermalState);
+        Assert.True(platform.IsLowPowerMode);
+        Assert.Equal(["launched", "system ThermalStateChanged", "system LowPowerModeChanged"], app.Calls);
+        Assert.Throws<ArgumentOutOfRangeException>(() => platform.SetThermalState((ThermalState)9));
+    }
+
+    [Fact]
+    public void The_idle_time_counts_on_the_platforms_clock_from_the_last_input()
+    {
+        var platform = new HeadlessPlatform();
+        platform.Launch(new RecordingApplication());
+        platform.AdvanceTime(TimeSpan.FromSeconds(90));
+        Assert.Equal(TimeSpan.FromSeconds(90), platform.IdleTime);
+        platform.Views[0].SendScroll(default);
+        Assert.Equal(TimeSpan.Zero, platform.IdleTime);
+        platform.AdvanceTime(TimeSpan.FromSeconds(1));
+        Assert.Equal(TimeSpan.FromSeconds(1), platform.IdleTime);
+        platform.SetIdleTime(TimeSpan.FromMinutes(5));
+        platform.AdvanceTime(TimeSpan.FromMinutes(1));
+        Assert.Equal(TimeSpan.FromMinutes(6), platform.IdleTime);
+        platform.SetIdleTime(null);
+        Assert.Null(platform.IdleTime);
+        Assert.Throws<ArgumentOutOfRangeException>(() => platform.SetIdleTime(TimeSpan.FromSeconds(-1)));
+    }
+
+    [Fact]
+    public void The_session_ending_is_told_before_the_app_is_asked_to_quit()
+    {
+        var platform = new HeadlessPlatform();
+        var app = new RecordingApplication { ViewCount = 0 };
+        platform.Launch(app);
+        Assert.True(platform.EndSession());
+        Assert.Equal(["launched", "system SessionEnding", "exiting"], app.Calls);
+    }
+
+    [Fact]
+    public void Opening_again_is_noted_until_taken_back_and_nothing_is_started()
+    {
+        var platform = new HeadlessPlatform();
+        platform.Launch(new RecordingApplication { ViewCount = 0 });
+        var relaunch = platform.RelaunchAfterExit(["--page", "two words"]);
+        Assert.NotNull(relaunch);
+        Assert.Equal(["--page", "two words"], platform.RelaunchArguments);
+        relaunch.Cancel();
+        Assert.Null(platform.RelaunchArguments);
+        Assert.Throws<ArgumentException>(() => platform.RelaunchAfterExit(["a\0b"]));
+        Assert.Throws<ArgumentNullException>(() => platform.RelaunchAfterExit([null!]));
+
+        var phone = new HeadlessPlatform(new HeadlessOptions { CanRelaunch = false });
+        phone.Launch(new RecordingApplication { ViewCount = 0 });
+        Assert.Null(phone.RelaunchAfterExit([]));
+    }
+
+    [Fact]
+    public void The_languages_and_the_apps_folders_come_from_the_options()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cis-folders-of-a-test");
+        var platform = new HeadlessPlatform(new HeadlessOptions { PreferredLanguages = ["zh-Hans-CN", "en-GB"], FoldersRoot = root });
+        Assert.Equal(["zh-Hans-CN", "en-GB"], platform.PreferredLanguages);
+        Assert.Equal(System.IO.Path.Combine(root, "Cache"), platform.Folders.Cache);
+        Assert.Equal(System.IO.Path.Combine(root, "Data"), platform.Folders.Data);
+        Assert.Equal(System.IO.Path.Combine(root, "State"), platform.Folders.State);
+        Assert.False(Directory.Exists(root));
+    }
+
+    [Fact]
     public void System_colors_differ_by_appearance_and_their_change_is_told()
     {
         var platform = new HeadlessPlatform();

@@ -20,6 +20,7 @@ internal static unsafe partial class FileDialogs
     public const uint FOS_ALLOWMULTISELECT = 0x200;
     public const uint FOS_PATHMUSTEXIST = 0x800;
     public const uint FOS_FILEMUSTEXIST = 0x1000;
+    public const uint FOS_FORCESHOWHIDDEN = 0x10000000;
 
     /// <summary>An item's display name as its full path in the file system (<c>SIGDN_FILESYSPATH</c>).</summary>
     public const uint SIGDN_FILESYSPATH = 0x80058000;
@@ -80,6 +81,10 @@ internal unsafe struct IFileDialog
     public int SetTitle(char* title) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<IFileDialog*, char*, int>)Com.Slot(ref this, 17))(Com.This(ref this), title);
 
+    /// <summary>What the button accepting the choice says; an ampersand marks its access key.</summary>
+    public int SetOkButtonLabel(char* label) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IFileDialog*, char*, int>)Com.Slot(ref this, 18))(Com.This(ref this), label);
+
     /// <summary>The item chosen, once <see cref="Show"/> succeeded (the save dialog's, or the folder).</summary>
     public int GetResult(IShellItem** item) =>
         ((delegate* unmanaged[Stdcall, MemberFunction]<IFileDialog*, IShellItem**, int>)Com.Slot(ref this, 20))(Com.This(ref this), item);
@@ -98,6 +103,16 @@ internal unsafe struct IFileDialog
 
     public static readonly Guid IID_IFileOpenDialog = new(0xD57C7288, 0xD4AD, 0x4768, 0xBE, 0x02, 0x9D, 0x96, 0x95, 0x32, 0xD9, 0x60);
     public static readonly Guid IID_IFileSaveDialog = new(0x84BCCD23, 0x5FDE, 0x4CDB, 0xAE, 0xA4, 0xAF, 0x64, 0xB8, 0x3D, 0x78, 0xAB);
+}
+
+/// <summary>What an app adds to a file dialog (<c>IFileDialogCustomize</c>, which the dialogs also are), before it shows.</summary>
+internal unsafe struct IFileDialogCustomize
+{
+    public static readonly Guid IID = new(0xE6FDD21A, 0x163F, 0x4975, 0x9C, 0x8C, 0xA6, 0x9F, 0x1B, 0xA3, 0x70, 0x34);
+
+    /// <summary>Adds a line of text under the files, as the control <paramref name="id"/> (the app's number for it).</summary>
+    public int AddText(uint id, char* text) =>
+        ((delegate* unmanaged[Stdcall, MemberFunction]<IFileDialogCustomize*, uint, char*, int>)Com.Slot(ref this, 11))(Com.This(ref this), id, text);
 }
 
 /// <summary>An item of the shell's namespace (<c>IShellItem</c>): here, a file or folder in the file system.</summary>

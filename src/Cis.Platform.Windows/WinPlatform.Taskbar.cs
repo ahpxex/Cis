@@ -64,6 +64,9 @@ public sealed partial class WinPlatform
         _appTile?.OnButtonCreated(hwnd);
     }
 
+    /// <summary>Whether Explorer said the window <paramref name="hwnd"/> has a taskbar button.</summary>
+    internal bool HasTaskbarButton(nint hwnd) => _taskbarButtons.Contains(hwnd);
+
     /// <summary>The windows with a taskbar button, in no order.</summary>
     internal IEnumerable<nint> TaskbarButtons
     {
@@ -146,6 +149,16 @@ public sealed partial class WinPlatform
             if (!Failed && _appTile == tile) tile.Commands.Find(id)?.Choose();
         });
         return 1;
+    }
+
+    /// <summary>
+    /// When this process runs the app's installer (<see cref="WinSetup"/>: the app's executable with the app's folder
+    /// behind it, which <c>dotnet publish -p:CisPackages=setup</c> makes), installs the app and ends the process with how
+    /// it went as its exit code, so the app never starts; returns for any other run.
+    /// </summary>
+    public static void InstallIfAsked()
+    {
+        if (WinSetup.RunIfAsked() is { } result) Environment.Exit((int)result);
     }
 
     /// <summary>

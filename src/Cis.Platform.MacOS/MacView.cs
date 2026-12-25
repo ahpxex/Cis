@@ -134,11 +134,7 @@ internal sealed partial class MacView : IPlatformView
             Msg.SendVoid(_window, Sel.Get("setTitleVisibility:"), NS.WindowTitleHidden);
             if (options.TitleBar == TitleBarStyle.None)
             {
-                foreach (var kind in (ReadOnlySpan<nint>)[NS.WindowCloseButton, NS.WindowMiniaturizeButton, NS.WindowZoomButton])
-                {
-                    var button = Msg.Send(_window, Sel.Get("standardWindowButton:"), kind);
-                    if (button != 0) Msg.SendVoid(button, Sel.Get("setHidden:"), true);
-                }
+                ShowWindowButtons(false);
             }
         }
         // A popup window goes where the app puts it: no press moves it.
@@ -169,6 +165,7 @@ internal sealed partial class MacView : IPlatformView
             Msg.SendVoid(_window, Sel.Get("setHidesOnDeactivate:"), _kind == WindowKind.Utility);
             if (_kind == WindowKind.NonActivating)
             {
+                _onAllDesktops = true;
                 var behavior = Msg.Send(_window, Sel.Get("collectionBehavior"));
                 Msg.SendVoid(_window, Sel.Get("setCollectionBehavior:"),
                     behavior | NS.WindowCollectionCanJoinAllSpaces | NS.WindowCollectionFullScreenAuxiliary);
@@ -301,6 +298,9 @@ internal sealed partial class MacView : IPlatformView
 
     /// <summary>The <c>NSWindow</c>, for the end-to-end tests that send it events.</summary>
     internal nint Window => _window;
+
+    /// <summary>Whether the view closed.</summary>
+    internal bool IsClosed => _closed;
 
     /// <summary>The view's <c>NSView</c>.</summary>
     internal nint NativeView => _view;
@@ -445,11 +445,16 @@ internal sealed partial class MacView : IPlatformView
     {
         ObjectDisposedException.ThrowIf(_closed, this);
         // A panel or a window without a frame has no full screen of its own.
-        if (!HasStandardFrame) return false;
+        if (!HasStandardFrame || _kiosk) return false;
+        ChangeFullScreen(fullScreen);
+        return true;
+    }
+
+    private void ChangeFullScreen(bool fullScreen)
+    {
         _wantsFullScreen = fullScreen;
         // During a transition AppKit drops another; the one asked for now follows when it ends.
         if (!_inTransition && fullScreen != _fullScreen) ToggleFullScreen();
-        return true;
     }
 
     private void ToggleFullScreen()
@@ -482,7 +487,8 @@ internal sealed partial class MacView : IPlatformView
             case FullScreenStage.WillEnter or FullScreenStage.WillExit:
                 var entering = stage == FullScreenStage.WillEnter;
                 // Not asked for by this view: the user's, with the window's button or the system's menu item.
-                if (!_toggling) _wantsFullScreen = entering;
+                // Kiosk mode isn't the user's to leave: it goes back in as soon as it is out.
+                if (!_toggling) _wantsFullScreen = entering || _kiosk;
                 if (entering && !_fullScreen) _normalBounds = ContentBounds();
                 _inTransition = true;
                 break;
@@ -490,6 +496,7 @@ internal sealed partial class MacView : IPlatformView
                 _inTransition = false;
                 _fullScreen = stage == FullScreenStage.DidEnter;
                 UpdateFullScreenBehavior();
+                if (!_fullScreen) PlaceWindowButtons();
                 if (_ready) TellPlacement();
                 // Asked to go back meanwhile: now AppKit takes it.
                 if (!_closed && _wantsFullScreen != _fullScreen) ToggleFullScreen();
@@ -497,6 +504,7 @@ internal sealed partial class MacView : IPlatformView
             default:
                 _inTransition = false;
                 _wantsFullScreen = _fullScreen;
+                _kiosk &= _fullScreen;
                 UpdateFullScreenBehavior();
                 break;
         }
@@ -635,6 +643,7 @@ internal sealed partial class MacView : IPlatformView
         Msg.SendVoid(_window, Sel.Get("setStyleMask:"), (style & ~AbilityStyles) | StyleFor(abilities));
         UpdateFullScreenBehavior();
         UpdateZoomButton();
+        PlaceWindowButtons();
         return true;
     }
 
@@ -836,6 +845,13 @@ internal sealed partial class MacView : IPlatformView
         return true;
     }
 
+    public bool TrySetThumbnailButtons(IReadOnlyList<ViewThumbnailButton> buttons)
+    {
+        ArgumentNullException.ThrowIfNull(buttons);
+        return buttons.Count > ViewThumbnailButton.Most
+            ? throw new ArgumentException($"A window shows {ViewThumbnailButton.Most} thumbnail buttons at most.", nameof(buttons)) : false;
+    }
+
     /// <summary>The window's file (<see cref="TrySetRepresentedFile"/>), for the end-to-end tests.</summary>
     internal string? RepresentedFile
     {
@@ -933,23 +949,21 @@ internal sealed partial class MacView : IPlatformView
         // input client's windowLevel) so that their windows show above it.
         // A panel floats whatever it is asked.
         Msg.SendVoid(_window, Sel.Get("setLevel:"), topmost || _kind != WindowKind.Standard ? NS.FloatingWindowLevel : NS.NormalWindowLevel);
-        if (_kind != WindowKind.Standard) return true;
-        // A window above the normal level otherwise follows the user to every desktop and leaves the Command+`
-        // cycle; topmost, it stays an ordinary window apart from its level. (These are the normal level's defaults,
-        // so they change nothing once it is back there.)
-        var behavior = Msg.Send(_window, Sel.Get("collectionBehavior"));
-        Msg.SendVoid(_window, Sel.Get("setCollectionBehavior:"), behavior | NS.WindowCollectionManaged | NS.WindowCollectionParticipatesInCycle);
+        UpdateCollectionBehavior();
         return true;
     }
 
-    // The pointer's shape over the view, as the handler last set it.
-    private PointerCursor _cursor;
+    // The pointer's look over the view, as the handler last set it, and the NSCursor of its image while it has one.
+    private PointerCursor _cursor = PointerCursor.Arrow;
+    private nint _imageCursor;
 
     public void SetCursor(PointerCursor cursor)
     {
+        ArgumentNullException.ThrowIfNull(cursor);
         ObjectDisposedException.ThrowIf(_closed, this);
         if (_cursor == cursor) return;
         _cursor = cursor;
+        ReleaseImageCursor();
         // Shown at once only while the pointer is over the view; it is shown when the pointer comes in (cursorUpdate:).
         if (_pointer.IsHovering) ShowCursor();
     }
@@ -960,16 +974,25 @@ internal sealed partial class MacView : IPlatformView
     /// </summary>
     internal void ShowCursor()
     {
-        if (_closed) return;
-        var name = _cursor switch
-        {
-            PointerCursor.Text => "IBeamCursor",
-            PointerCursor.PointingHand => "pointingHandCursor",
-            PointerCursor.ResizeLeftRight => "resizeLeftRightCursor",
-            PointerCursor.ResizeUpDown => "resizeUpDownCursor",
-            _ => "arrowCursor",
-        };
-        Msg.SendVoid(Msg.Send(ObjCRuntime.GetClass("NSCursor"), Sel.Get(name)), Sel.Get("set"));
+        // Over a page the pointer's shape is the page's, unless the window holds it.
+        if (_closed || (!_pointerLocked && IsPointerOverPage())) return;
+        Msg.SendVoid(NativeCursor(), Sel.Get("set"));
+    }
+
+    private nint NativeCursor()
+    {
+        if (_pointerLocked || _cursor.Shape == CursorShape.Hidden) return MacCursors.Hidden;
+        if (_cursor.Shape != CursorShape.Image) return MacCursors.OfShape(_cursor.Shape);
+        if (_imageCursor == 0) _imageCursor = MacCursors.CreateFromImage(_cursor);
+        return _imageCursor;
+    }
+
+    /// <summary>Lets the image's cursor go; AppKit keeps the one it shows.</summary>
+    private void ReleaseImageCursor()
+    {
+        if (_imageCursor == 0) return;
+        ObjCRuntime.objc_release(_imageCursor);
+        _imageCursor = 0;
     }
 
     // The file dialog attached to the window, while it is up.
@@ -987,10 +1010,10 @@ internal sealed partial class MacView : IPlatformView
         return ShowFilePanel(MacFilePanel.ShowSave(_platform, StartFilePanel(), options));
     }
 
-    public Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options)
+    public Task<IReadOnlyList<PickedFolder>> OpenFoldersAsync(OpenFolderOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return ShowFilePanel(MacFilePanel.ShowFolder(_platform, StartFilePanel(), options));
+        return ShowFilePanel(MacFilePanel.ShowFolders(_platform, StartFilePanel(), options));
     }
 
     // The alert attached to the window, while it is up.
@@ -1263,6 +1286,7 @@ internal sealed partial class MacView : IPlatformView
                 scheme == ColorScheme.Dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua"))
             : 0;
         Msg.SendVoid(_window, Sel.Get("setAppearance:"), named);
+        PlaceWindowButtons();
     }
 
     /// <summary>The system shows scroll bars another way now (see <see cref="MacPlatform.OnScrollerStyleChanged"/>).</summary>
@@ -1293,6 +1317,7 @@ internal sealed partial class MacView : IPlatformView
         if (metrics == _metrics) return;
         if (metrics.Scale != _metrics.Scale) SetContentsScale(metrics.Scale);
         _metrics = metrics;
+        PlaceWindowButtons();
         _handler.OnMetricsChanged(metrics);
         if (_closed) return;
         TellPlacement();
@@ -1320,8 +1345,10 @@ internal sealed partial class MacView : IPlatformView
         var bounds = Msg.SendRect(_view, Sel.Get("bounds"));
         var scale = (float)Msg.SendDouble(_window, Sel.Get("backingScaleFactor"));
         var insets = AppKitMsg.SendEdgeInsets(_view, Sel.Get("safeAreaInsets"));
+        // A title bar made higher for buttons the app moved: AppKit's insets follow it on some machines and not on others.
+        var top = Math.Max(insets.Top, MovedTitleBarHeight());
         return new ViewMetrics(new Size((float)bounds.Width, (float)bounds.Height), scale > 0 ? scale : 1,
-            new Thickness((float)insets.Left, (float)insets.Top, (float)insets.Right, (float)insets.Bottom), default);
+            new Thickness((float)insets.Left, (float)top, (float)insets.Right, (float)insets.Bottom), default);
     }
 
     private void SetContentsScale(float scale)
@@ -1423,8 +1450,19 @@ internal sealed partial class MacView : IPlatformView
     internal void OnMouseMoved(nint e)
     {
         if (_closed || !TakeMove(e)) return;
+        if (_pointerLocked)
+        {
+            OnMouseMotion(e);
+            return;
+        }
         var type = EventTranslation.IsPen(e) ? PointerType.Pen : PointerType.Mouse;
         var timestamp = EventTranslation.Timestamp(e);
+        // The tracking area is the whole view's, pages in it included: over one, the pointer has left what the view draws.
+        if (_pointer.Buttons == PointerButtons.None && EventTranslation.Position(e, _view) is var over && IsOverPage(over))
+        {
+            _pointer.Exited(over, EventTranslation.Modifiers(Msg.Send(e, Sel.Get("modifierFlags"))), timestamp);
+            return;
+        }
         // A move with the primary button held may start a drag (StartDrag), from this event; from automation's, one within the app.
         if ((_pointer.Buttons & PointerButtons.Primary) != 0) BeginDragFrom(e);
         var handled = false;
@@ -1448,6 +1486,7 @@ internal sealed partial class MacView : IPlatformView
         var modifiers = EventTranslation.Modifiers(Msg.Send(e, Sel.Get("modifierFlags")));
         if (entered)
         {
+            if (IsOverPage(position)) return;
             _pointer.Entered(position, modifiers, EventTranslation.Timestamp(e));
             ShowCursor();
         }
@@ -1472,63 +1511,21 @@ internal sealed partial class MacView : IPlatformView
         Msg.SendVoid(_view, Sel.Get("registerForDraggedTypes:"), MacDragging.DraggedTypes(_platform.DataTypes));
     }
 
-    /// <summary>Where the drag over the view was last: a drag that leaves may come with no dragging info.</summary>
-    private Point _dragAt;
+    private MacDropTarget? _dropTarget;
 
-    /// <summary>The drag over the view (its <c>draggingSequenceNumber</c>) and what it carries, worked out as it came.</summary>
-    private nint _dragSequence;
-    private MacDragging.Kinds? _dragKinds;
-
-    private MacDragging.Kinds KindsOf(nint info)
-    {
-        var sequence = MacDragging.Sequence(info);
-        if (_dragKinds is not { } kinds || sequence != _dragSequence)
-        {
-            kinds = MacDragging.KindsOn(MacDragging.Pasteboard(info), _platform.DataTypes, MacDragSession.Current);
-            _dragSequence = sequence;
-            _dragKinds = kinds;
-        }
-        return kinds;
-    }
+    private MacDropTarget DropTarget => _dropTarget ??= new MacDropTarget(_platform, _view, e => _handler.OnDrag(e));
 
     /// <summary><c>draggingEntered:</c> and <c>draggingUpdated:</c>: what a drop where the drag is would do.</summary>
-    internal nuint OnDragOver(nint info)
-    {
-        if (_closed || !_ready) return MacDragging.OperationNone;
-        var kinds = KindsOf(info);
-        var e = MacDragging.Event(DragEventKind.Over, info, _view, kinds);
-        _dragAt = e.Position;
-        return MacDragging.Operation(_handler.OnDrag(e), MacDragging.SourceMask(info));
-    }
+    internal nuint OnDragOver(nint info) => _closed || !_ready ? MacDragging.OperationNone : DropTarget.Over(info);
 
     /// <summary><c>draggingExited:</c>: the drag left the view, or was given up over it.</summary>
     internal void OnDragExited(nint info)
     {
-        if (_closed || !_ready) return;
-        var e = info != 0
-            ? MacDragging.Event(DragEventKind.Leave, info, _view, KindsOf(info))
-            : new DragEvent(DragEventKind.Leave, _dragAt, DropEffects.None, KeyModifiers.None);
-        _ = _handler.OnDrag(e);
+        if (!_closed && _ready) DropTarget.Exited(info);
     }
 
     /// <summary><c>performDragOperation:</c>: what the drag carries, read now; whether the handler took it.</summary>
-    internal bool OnDrop(nint info)
-    {
-        if (_closed || !_ready) return false;
-        var kinds = KindsOf(info);
-        // A drag of this app's hands over what it started with, as it is; another's is read from its pasteboard.
-        var content = kinds.Local is { } local
-            ? local.Start.Content ?? new ClipboardContent()
-            : MacClipboard.ContentOn(MacDragging.Pasteboard(info), kinds.DataTypes);
-        if (content.IsEmpty && kinds.Local is null)
-        {
-            // Nothing to hand over after all (a URL that isn't a file's, data larger than is read): the drag is gone.
-            _ = _handler.OnDrag(new DragEvent(DragEventKind.Leave, _dragAt, DropEffects.None, KeyModifiers.None, kinds.Formats, kinds.DataTypes));
-            return false;
-        }
-        var e = MacDragging.Event(DragEventKind.Drop, info, _view, kinds, content);
-        return MacDragging.Operation(_handler.OnDrag(e), MacDragging.SourceMask(info)) != MacDragging.OperationNone;
-    }
+    internal bool OnDrop(nint info) => !_closed && _ready && DropTarget.Drop(info);
 
     /// <summary>The mouse event being handled that a drag may start from: a press or move of the primary button.</summary>
     private nint _dragFrom;
@@ -1699,6 +1696,9 @@ internal sealed partial class MacView : IPlatformView
         if (!isKey && _pointer.Buttons != PointerButtons.None)
             _pointer.Cancel(TimeSpan.FromSeconds(CoreAnimation.CACurrentMediaTime()));
         _keyWindow = isKey;
+        PlaceWindowButtons();
+        if (!isKey) EndPointerLock();
+        if (_closed) return;
         // AppKit's focus replaces a hold, here and in the app's other views, and taking it away ends one.
         _heldFocus = false;
         if (isKey) _platform.ReleaseHeldFocus(this);
@@ -1750,6 +1750,10 @@ internal sealed partial class MacView : IPlatformView
         _ready = false;
         _heldFocus = false;
         _sentButtons = PointerButtons.None;
+        ReleasePointerLock();
+        ReleaseImageCursor();
+        // Out of full screen with the window, AppKit goes back to its own; told of kiosk mode there, it is told so.
+        if (_kiosk) SetPresentation(NS.PresentationDefault);
         // The timer retains the view too.
         CancelFrameTimer();
         // A sheet still up ends with the window; its task completes with nothing.
@@ -1760,6 +1764,7 @@ internal sealed partial class MacView : IPlatformView
         _print?.Abandon(_window);
         _print = null;
         CloseShare();
+        TakeOutWebViews();
         EndTextInput();
         EndAccessibility();
         if (_displayLink != 0)

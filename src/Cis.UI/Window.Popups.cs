@@ -266,7 +266,7 @@ public partial class Window
     /// it, as it is about the window and not about them: a menu open under a notice closes when the notice is pressed.
     /// </summary>
     /// <returns>Whether it closed any: then the press or scroll did that, and goes no further.</returns>
-    private bool DismissPopupsOutside(Point point)
+    internal bool DismissPopupsOutside(Point point)
     {
         var closed = false;
         for (var i = _popups.Count - 1; i >= 0; i--)

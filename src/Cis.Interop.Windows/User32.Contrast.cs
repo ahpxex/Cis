@@ -33,6 +33,7 @@ internal static unsafe partial class User32
 
     // The system colors a contrast theme sets (GetSysColor's indices).
     public const int COLOR_WINDOW = 5;
+    public const int COLOR_MENUTEXT = 7;
     public const int COLOR_WINDOWTEXT = 8;
     public const int COLOR_HIGHLIGHT = 13;
     public const int COLOR_HIGHLIGHTTEXT = 14;

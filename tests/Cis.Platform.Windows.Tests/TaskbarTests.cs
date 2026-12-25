@@ -110,6 +110,9 @@ public sealed class TaskbarTests
         Assert.Equal(before, changes);
         add.Text = "New";
         Assert.Equal(before + 1, changes);
+        add.ToolTip = "Opens an empty note";
+        Assert.Equal(before + 2, changes);
+        Assert.Equal([new JumpListEntry("New", add.Id, "Opens an empty note")], WinAppTile.ContentOf(menu).Tasks);
 
         menu.RemoveAt(0);
         content = WinAppTile.ContentOf(menu);

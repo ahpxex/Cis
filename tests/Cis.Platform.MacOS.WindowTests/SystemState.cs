@@ -65,8 +65,27 @@ internal sealed partial class WindowScript
             $"sleep, wake, the colors and the screens changing are told: {string.Join(", ", _systemEvents)}");
         Check(!ReferenceEquals(platform.Screens, before) && platform.Screens.SequenceEqual(before), "told the screens changed, they are read again");
 
+        // How the Mac and its user are doing. Low Power Mode and the heat can't be changed from here: that they are read
+        // again as Foundation announces them, on a queue of its own, is seen by nothing being told of no change.
+        Check(platform.ThermalState != ThermalState.Unknown, $"the thermal state is known: {platform.ThermalState}");
+        Check(platform.IdleTime is { } idle && idle >= TimeSpan.Zero, $"how long since the last input is known: {platform.IdleTime}");
+        Check(platform.PreferredLanguages is { Count: > 0 } languages && languages.All(language => language.Length >= 2), $"the user's languages are known: {string.Join(", ", platform.PreferredLanguages)}");
+        Check(System.IO.Path.IsPathFullyQualified(platform.Folders.Data), $"the app's folders are known: {platform.Folders}");
+        _systemEvents.Clear();
+        await Task.Run(static () =>
+        {
+            PostProcessNotification("NSProcessInfoThermalStateDidChangeNotification");
+            PostProcessNotification("NSProcessInfoPowerStateDidChangeNotification");
+        });
         await Frames(2);
+        Check(_systemEvents.Count == 0, $"no change of either is told: {string.Join(", ", _systemEvents)}");
+        PostWorkspaceNotification("NSWorkspaceWillPowerOffNotification");
+        Check(_systemEvents.SequenceEqual([SystemEvent.SessionEnding]), $"the user logging out or shutting down is told: {string.Join(", ", _systemEvents)}");
     }
+
+    private static void PostProcessNotification(string name) =>
+        Msg.SendVoid(Msg.Send(ObjCRuntime.GetClass("NSNotificationCenter"), Sel.Get("defaultCenter")), Sel.Get("postNotificationName:object:"),
+            Frameworks.ReadPointerConstant(Frameworks.FoundationHandle, name), Msg.Send(ObjCRuntime.GetClass("NSProcessInfo"), Sel.Get("processInfo")));
 
     private static void PostAppNotification(string name, nint sender) =>
         Msg.SendVoid(Msg.Send(ObjCRuntime.GetClass("NSNotificationCenter"), Sel.Get("defaultCenter")), Sel.Get("postNotificationName:object:"),

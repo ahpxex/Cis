@@ -6,13 +6,14 @@ namespace Cis.Platform.Windows;
 
 /// <summary>
 /// Where the app's registrations are, under the user's key: its classes, the programs opened at login (and which of them
-/// the user turned off), and the installed apps. The tests give keys of their own.
+/// the user turned off), the installed apps, and the software's settings, where its capabilities are
+/// (<see cref="WinDefaultPrograms"/>). The tests give keys of their own.
 /// </summary>
-internal sealed record WinRegistrationKeys(string Classes, string Run, string StartupApproved, string Uninstall)
+internal sealed record WinRegistrationKeys(string Classes, string Run, string StartupApproved, string Uninstall, string Software)
 {
     /// <summary>The user's own, where the app writes.</summary>
     public static WinRegistrationKeys User { get; } =
-        new(WinSystemRun.ClassesKey, WinLaunchAtLogin.RunKey, WinLaunchAtLogin.ApprovedKey, WinUninstall.UninstallKey);
+        new(WinSystemRun.ClassesKey, WinLaunchAtLogin.RunKey, WinLaunchAtLogin.ApprovedKey, WinUninstall.UninstallKey, WinDefaultPrograms.SoftwareKey);
 }
 
 /// <summary>
@@ -37,7 +38,9 @@ internal sealed record WinRegistrationKeys(string Classes, string Run, string St
 /// scheduled), its jump list and recent documents, while the keys they are found by are there; its keys among the user's
 /// classes (every one marked as the app's: its schemes' and program ids', those an earlier version wrote too, its user
 /// model id's and its toast activator's) and the toasts' icon; its program ids in the extensions' Open with lists and as
-/// their default; its value among the programs opened at login, where it runs this app; and its entry. Once the run has
+/// their default; its capabilities among the registered applications (<see cref="WinDefaultPrograms"/>); its value among
+/// the programs opened at login, where it runs this app; its entry; and the shortcuts to it in the Start menu and on the
+/// desktop. Once the run has
 /// ended, its folder goes too (<see cref="WinAfterExit.RemoveFolder"/>), with what an update left beside it. The user's
 /// own data stays (the app's settings and documents, its secrets in the credential manager), as Windows' uninstallers
 /// leave it: installing the app again finds it.
@@ -59,6 +62,7 @@ internal sealed class WinUninstall
     private readonly Action<string> _clearShell;
     private readonly Action _changed;
     private readonly Action<string> _removeAfterExit;
+    private readonly IReadOnlyList<string> _shortcuts;
 
     /// <param name="owner">The app's name, which its keys are marked with.</param>
     /// <param name="appId">Its user model id, which its entry, toasts, jump list and activator are under; null for none.</param>
@@ -71,8 +75,9 @@ internal sealed class WinUninstall
     /// <param name="clearShell">Takes away the toasts, jump list and recent documents of the user model id given.</param>
     /// <param name="changed">Tells the shell the classes changed.</param>
     /// <param name="removeAfterExit">Removes the folder given once this process has ended.</param>
+    /// <param name="shortcuts">The folders whose shortcuts to the app go: the user's Start menu and desktop, where the installer puts them (<see cref="WinSetup"/>).</param>
     internal WinUninstall(string owner, string? appId, string executable, WinAppFolder? app, WinRegistrationKeys keys, string iconFolder,
-        Func<IReadOnlyList<nint>> otherRuns, Func<AlertOptions, int> ask, Action<string> clearShell, Action changed, Action<string> removeAfterExit)
+        Func<IReadOnlyList<nint>> otherRuns, Func<AlertOptions, int> ask, Action<string> clearShell, Action changed, Action<string> removeAfterExit, IReadOnlyList<string> shortcuts)
     {
         _owner = owner;
         _appId = appId;
@@ -85,10 +90,14 @@ internal sealed class WinUninstall
         _clearShell = clearShell;
         _changed = changed;
         _removeAfterExit = removeAfterExit;
+        _shortcuts = shortcuts;
     }
 
     /// <summary>The command that uninstalls the app whose executable is <paramref name="executable"/>.</summary>
     internal static string Command(string executable) => $"\"{executable}\" {WinSystemRun.UninstallSwitch}";
+
+    /// <summary>The command that uninstalls it asking and showing nothing, for deployment tools: its exit code is 0 once done, 1 when it failed or the app is open.</summary>
+    internal static string QuietCommand(string executable) => $"\"{executable}\" {WinSystemRun.QuietUninstallSwitch}";
 
     /// <summary>
     /// Uninstalls the app (see the remarks): true once done, false when the user cancelled while it ran.
@@ -111,6 +120,7 @@ internal sealed class WinUninstall
         // While the user model id's key is there: the notification platform finds the app's toasts by it.
         if (_appId is not null) _clearShell(_appId);
         if (RemoveRegistrations(_owner, _appId, _executable, _keys, _iconFolder)) _changed();
+        foreach (var folder in _shortcuts) WinShell.RemoveShortcuts(folder, _executable);
         if (_app is not null)
         {
             var installer = new WinUpdateInstaller(_app, () => CodeSignature.Unsigned);
@@ -143,6 +153,7 @@ internal sealed class WinUninstall
         changed |= Set(key, "DisplayIcon", WinSystemRun.Icon(executable));
         changed |= Set(key, "InstallLocation", app.Path);
         changed |= Set(key, "UninstallString", Command(executable));
+        changed |= Set(key, "QuietUninstallString", QuietCommand(executable));
         if (publisher is not null)
         {
             changed |= Set(key, "Publisher", publisher);
@@ -204,6 +215,7 @@ internal sealed class WinUninstall
                 changed = true;
             }
         }
+        changed |= WinDefaultPrograms.Remove(owner, keys);
         if (appId is not null)
         {
             using var installed = Registry.CurrentUser.OpenSubKey(keys.Uninstall, writable: true);
@@ -338,25 +350,30 @@ internal sealed class WinUninstall
     /// When Settings started this process to uninstall the app (<see cref="WinSystemRun.UninstallSwitch"/>), uninstalls
     /// it, on a thread of its own in a single-threaded apartment (the shell's objects and the task dialog want one), and
     /// says what went wrong in a message box: true for that run, which then ends without starting the app; false for
-    /// any other run.
+    /// any other run. Uninstalling quietly (<see cref="WinSystemRun.QuietUninstallSwitch"/>) asks and shows nothing, and
+    /// ends the process with 1 when it wasn't done.
     /// </summary>
     internal static unsafe bool RunIfAsked()
     {
         if (WinSystemRun.ThisExecutable() is not { } executable) return false;
-        if (WinSystemRun.Read(new string(Kernel32.GetCommandLineW())) is not { Switch: WinSystemRun.UninstallSwitch }) return false;
-        var thread = new Thread(() => UninstallThisApp(executable)) { Name = "Cis uninstall" };
+        if (WinSystemRun.Read(new string(Kernel32.GetCommandLineW())) is not { Switch: WinSystemRun.UninstallSwitch or WinSystemRun.QuietUninstallSwitch } run) return false;
+        var quiet = run.Switch == WinSystemRun.QuietUninstallSwitch;
+        var done = false;
+        var thread = new Thread(() => done = UninstallThisApp(executable, quiet)) { Name = "Cis uninstall" };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         thread.Join();
+        if (quiet && !done) Environment.Exit(1);
         return true;
     }
 
-    private static void UninstallThisApp(string executable)
+    private static bool UninstallThisApp(string executable, bool quiet)
     {
         var cookie = WinPlatform.CommonControls?.Activate() ?? 0;
         var ole = Ole32.OleInitialize(0) >= 0;
         var owner = WinPlatform.Identity.Name;
-        int Ask(AlertOptions options) => WinAlert.Show(null, options, owner).Button;
+        // Quietly, nobody is there to quit the app: as if they had cancelled.
+        int Ask(AlertOptions options) => quiet ? -1 : WinAlert.Show(null, options, owner).Button;
         void Tell(string problem)
         {
             try
@@ -374,12 +391,13 @@ internal sealed class WinUninstall
             var uninstall = new WinUninstall(owner, WinPlatform.AppId, executable, WinAppFolder.OfRunningApp(), WinRegistrationKeys.User,
                 WinNotificationRegistration.IconFolder, () => WinPlatform.OtherRuns(executable), Ask, ClearShell,
                 () => Shell32.SHChangeNotify(Shell32.SHCNE_ASSOCCHANGED, Shell32.SHCNF_IDLIST, 0, 0),
-                folder => WinAfterExit.RemoveFolder(folder));
-            _ = uninstall.Run();
+                folder => WinAfterExit.RemoveFolder(folder), SetupPlaces.User.Shortcuts);
+            return uninstall.Run();
         }
         catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.Security.SecurityException or InvalidOperationException)
         {
             Tell(e.Message);
+            return false;
         }
         finally
         {

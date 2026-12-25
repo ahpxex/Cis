@@ -507,6 +507,12 @@ public interface IAccessibilityNode
     /// <summary>The text of a <see cref="AccessibilityRole.TextField"/> or <see cref="AccessibilityRole.TextArea"/>; null otherwise.</summary>
     IAccessibilityText? Text { get; }
 
+    /// <summary>
+    /// The web page the node shows, whose own accessibility tree (the engine's) is what is in the node; null for every
+    /// other node, which needn't say so. The node itself names it (<see cref="AccessibilityRole.Group"/>).
+    /// </summary>
+    IWebView? WebView => null;
+
     /// <summary>Carries out one of <see cref="Actions"/>; returns whether it did.</summary>
     bool Perform(AccessibilityActions action);
 

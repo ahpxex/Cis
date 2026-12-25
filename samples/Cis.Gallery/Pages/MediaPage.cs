@@ -7,8 +7,9 @@ using static Cis.UI.Markup;
 namespace Cis.Gallery;
 
 /// <summary>
-/// Video: the gallery's clip played in the window with its controls, the same player shown at each stretch, what a
-/// player says when it can't play, the camera's preview, and the microphone recorded and played back.
+/// Video: the gallery's clip played in the window with its controls and the system's, the same player shown at each
+/// stretch, what a player says when it can't play, the camera's preview, the microphone recorded and played back, and
+/// the clip recorded into a video.
 /// </summary>
 public static class MediaPage
 {
@@ -27,17 +28,24 @@ public static class MediaPage
     /// <summary>The name of the microphone's level meter.</summary>
     public const string LevelName = "Microphone level";
 
+    private static readonly VectorIcon s_play = new(IconPart.Fill("M5 3 L13 8 L5 13 Z"));
+    private static readonly VectorIcon s_pause = new(IconPart.Fill("M4 3 H7 V13 H4 Z M9 3 H12 V13 H9 Z"));
+
     /// <summary>
     /// The clip: three seconds of 320 × 180 H.264 without sound, drawn with Cis (Cis.Generators sample-video), copied
     /// beside the app's executable.
     /// </summary>
     public static Uri Clip { get; } = new(Path.Combine(AppContext.BaseDirectory, "sample.mp4"));
 
+    /// <summary>The name of the switch that shows the clip in the system's media controls.</summary>
+    public const string SystemControlsName = "Show in the system's media controls";
+
     public static void Build() =>
         Page(GalleryPage.Media, () =>
         {
             // One player for the page: it opens the clip when the window does (it already has), and goes with the page.
             var player = UseMediaPlayer(Clip, loop: true);
+            ThumbnailControls(player);
             Example("Playing", () =>
             {
                 Note("A VideoView draws the player's pictures into the window, frame by frame while it plays; paused, it asks for no frames.");
@@ -69,6 +77,7 @@ public static class MediaPage
                     });
                 });
             });
+            Example("With the system", () => WithTheSystem(player));
             Example("Stretching", () =>
             {
                 Note("The same player in square boxes, which a wide picture has to be fitted to: each view brings in the pictures it shows.");
@@ -101,6 +110,7 @@ public static class MediaPage
             });
             Example("Camera", Camera);
             Example("Recording", Recording);
+            Example("Recording a video", () => VideoRecording(player));
             Keyboard(
                 ("Tab", "Passes the video by, to its play button and position."),
                 ("Space, Enter", "Play or pause, on the button."),
@@ -108,6 +118,125 @@ public static class MediaPage
             ScreenReader("A video reads as an image of its name, a camera's preview too; the button beside the clip reads as " +
                 "Play or Pause, and the slider as the position, its value the time; the microphone's meter reads as a progress bar.");
         });
+
+    /// <summary>
+    /// Play or Pause under the preview Windows shows of the window from the taskbar, following the clip; nothing where
+    /// windows have no such buttons. Taken away as the page goes.
+    /// </summary>
+    private static void ThumbnailControls(MediaPlayer player)
+    {
+        var window = UseWindow();
+        Reactive.Reactive.Follow(() => player.IsPlaying, playing => window.ThumbnailButtons =
+            [playing ? new ThumbnailButton(s_pause, "Pause", player.Pause) : new ThumbnailButton(s_play, "Play", player.Play)]);
+        OnCleanup(() => window.ThumbnailButtons = []);
+    }
+
+    /// <summary>
+    /// What the system does with a player: its media controls and the keyboard's media keys play, pause and seek it while the
+    /// switch is on (off at first, so the gallery doesn't take the keys from the user's music), and its sound goes to the
+    /// device chosen.
+    /// </summary>
+    private static void WithTheSystem(MediaPlayer player)
+    {
+        var window = UseWindow();
+        var shown = new Signal<bool>(false);
+        IDisposable? following = null;
+        OnCleanup(() => following?.Dispose());
+        var device = new Signal<AudioOutputDevice?>(null);
+        Note("The clip in Control Center, the media overlay or the desktop's player, where the user plays, pauses and seeks it, as with the keyboard's media keys.");
+        CheckBox(shown, text: SystemControlsName, style: CheckBoxStyle.Switch, horizontalAlignment: Alignment.Start,
+            enabled: Bind(() => window.Application is { NowPlaying.IsSupported: true }));
+        Reactive.Reactive.Follow(() => shown.Value, on =>
+        {
+            following?.Dispose();
+            following = on ? window.Application!.NowPlaying.Follow(player, static () => new NowPlayingInfo { Title = VideoName, Artist = "Cis Gallery" }) : null;
+        });
+        SoundPage.Outputs(window, device, () => player.AudioOutput = device.Peek());
+    }
+
+    /// <summary>
+    /// The clip as it plays written into a file of its own, and that file played: the same recorder takes a camera's pictures
+    /// or a display's. Only while the user asks.
+    /// </summary>
+    private static void VideoRecording(MediaPlayer player)
+    {
+        var window = UseWindow();
+        var recorder = UseVideoRecorder();
+        var playback = UseMediaPlayer(loop: true);
+        // The video's, removed with the page once it is no longer written.
+        var folder = new RunFolder();
+        var problem = new Signal<string?>(null);
+        var gone = false;
+        OnCleanup(() =>
+        {
+            gone = true;
+            window.Dispatcher.Observe(RemoveAsync());
+        });
+        StackPanel(spacing: 10, maxWidth: 320, horizontalAlignment: Alignment.Start, content: () =>
+        {
+            Note("A VideoRecorder writes a player's, a camera's or a display's pictures into an .mp4 file, with the microphone's sound if asked; here the clip above, playing, without sound.");
+            Flex(spacing: 12, alignItems: Alignment.Center, content: () =>
+            {
+                Button(() => recorder.State.Value is VideoRecorderState.Stopped or VideoRecorderState.Finishing ? "Record the Clip" : "Finish", onClick: () =>
+                {
+                    if (recorder.State.Peek() == VideoRecorderState.Stopped)
+                    {
+                        playback.Close();
+                        if (!TryFile(folder, "clip.mp4", problem, out var file)) return;
+                        recorder.Start(file, player.Video);
+                        player.Play();
+                        return;
+                    }
+                    player.Pause();
+                    window.Dispatcher.Observe(FinishAsync());
+                }, enabled: Bind(() => recorder.State.Value != VideoRecorderState.Finishing && player.VideoSize.Value is not null));
+                Label((TextBuilder text) => Time(text, recorder.Duration.Value), style: LabelStyle.Secondary);
+            });
+            Note(() => problem.Value ?? recorder.Error.Value ?? recorder.State.Value switch
+            {
+                VideoRecorderState.Starting => "Waiting for a picture…",
+                VideoRecorderState.Recording => "Recording the clip…",
+                VideoRecorderState.Finishing => "Finishing the file…",
+                _ when playback.State.Value == MediaState.Failed => $"It can't play: {playback.Error.Value}",
+                _ when recorder.Path.Value is not null => $"Recorded {Time(recorder.Duration.Value)} of the clip.",
+                _ => "No video recorded yet.",
+            });
+            Show(() => playback.VideoSize.Value is not null, () =>
+                Box(height: 180, cornerRadius: 8, clipToBounds: true, background: Themed(t => t.ControlFill), content: () =>
+                    VideoView(player: playback, accessibilityLabel: "Recorded clip")));
+        });
+
+        async Task FinishAsync()
+        {
+            await recorder.StopAsync();
+            if (gone || recorder.Error.Peek() is not null || recorder.Path.Peek() is not { } file) return;
+            playback.Open(new Uri(file));
+            playback.Play();
+        }
+
+        async Task RemoveAsync()
+        {
+            await recorder.StopAsync();
+            folder.Delete();
+        }
+    }
+
+    /// <summary>The path to record into, in <paramref name="folder"/>; false, <paramref name="problem"/> saying why, where there can't be one.</summary>
+    private static bool TryFile(RunFolder folder, string name, Signal<string?> problem, out string file)
+    {
+        problem.Value = null;
+        file = "";
+        try
+        {
+            file = folder.File(name);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            problem.Value = $"There is nowhere to record into: {e.Message}";
+            return false;
+        }
+    }
 
     /// <summary>
     /// The camera's preview, only while the user asks for it, so the camera never comes on by itself (the scripted runs
@@ -152,9 +281,9 @@ public static class MediaPage
         var window = UseWindow();
         var recorder = UseAudioRecorder();
         var playback = UseMediaPlayer();
-        // This run's recording, in the temporary folder, removed with the page.
-        var file = Path.Combine(Path.GetTempPath(), $"cis-gallery-recording-{Environment.ProcessId}.m4a");
-        OnCleanup(() => File.Delete(file));
+        // The recording's, removed with the page.
+        var folder = new RunFolder();
+        OnCleanup(folder.Delete);
         var problem = new Signal<string?>(null);
         StackPanel(spacing: 10, maxWidth: 320, horizontalAlignment: Alignment.Start, content: () =>
         {
@@ -168,9 +297,8 @@ public static class MediaPage
                         recorder.Stop();
                         return;
                     }
-                    problem.Value = null;
                     playback.Close();
-                    recorder.Start(file);
+                    Record();
                 });
                 Button(() => recorder.State.Value == RecorderState.Paused ? "Resume" : "Pause", onClick: () =>
                 {
@@ -185,7 +313,7 @@ public static class MediaPage
                         playback.Seek(TimeSpan.Zero);
                         return;
                     }
-                    if (playback.Source.Peek() is null) playback.Open(new Uri(file));
+                    if (playback.Source.Peek() is null && recorder.Path.Peek() is { } file) playback.Open(new Uri(file));
                     playback.Play();
                 }, enabled: Bind(() => recorder.State.Value == RecorderState.Stopped && recorder.Path.Value is not null && recorder.Error.Value is null));
             });
@@ -209,30 +337,13 @@ public static class MediaPage
                 Button(Bind(() => permissions.Status(PermissionKind.Microphone) == PermissionStatus.Denied ? "Open System Settings…" : "Allow the Microphone…"),
                     horizontalAlignment: Alignment.Start,
                     visible: Bind(() => permissions.Status(PermissionKind.Microphone) is PermissionStatus.NotDetermined or PermissionStatus.Denied),
-                    onClick: () => window.Dispatcher.Observe(AllowAsync(permissions, PermissionKind.Microphone, "the microphone", () => recorder.Start(file), problem)));
+                    onClick: () => window.Dispatcher.Observe(AllowAsync(permissions, PermissionKind.Microphone, "the microphone", Record, problem)));
             });
         });
-    }
 
-    /// <summary>
-    /// Asks for <paramref name="kind"/> and goes on (<paramref name="allowed"/>) once allowed; refused before, opens
-    /// System Settings. The system asks only an app run as its bundle, which says why it uses the camera and the
-    /// microphone: run otherwise, the page says so.
-    /// </summary>
-    private static async Task AllowAsync(PermissionCenter permissions, PermissionKind kind, string what, Action allowed, Signal<string?> problem)
-    {
-        if (permissions.Status(kind) == PermissionStatus.Denied)
+        void Record()
         {
-            permissions.OpenSettings(kind);
-            return;
-        }
-        try
-        {
-            if (await permissions.RequestAsync(kind) == PermissionStatus.Granted) allowed();
-        }
-        catch (InvalidOperationException e)
-        {
-            problem.Value = $"Couldn't ask for {what}. {e.Message}";
+            if (TryFile(folder, "sound.m4a", problem, out var file)) recorder.Start(file);
         }
     }
 

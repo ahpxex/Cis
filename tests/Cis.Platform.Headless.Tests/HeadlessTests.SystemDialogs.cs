@@ -126,4 +126,23 @@ public partial class HeadlessTests
         Assert.False(panel.IsOpen);
         Assert.Null(new HeadlessPlatform(new HeadlessOptions { HasSystemPanels = false }).FontPanel);
     }
+
+    [Fact]
+    public void The_about_panel_shows_what_the_app_said_as_it_opened()
+    {
+        var platform = new HeadlessPlatform(new HeadlessOptions { Identity = new AppIdentity("Notes", "1.2", "com.example.notes") });
+        Assert.Equal("Notes", ((IPlatform)platform).Identity.Name);
+        var panel = platform.AboutPanel!;
+        Assert.Null(panel.Shown);
+        Assert.Throws<ArgumentException>(() => new AboutInfo { Website = new Uri("/app", UriKind.Relative) });
+        var info = new AboutInfo { Copyright = "© 2026 Example", Website = new Uri("https://example.com/notes/") };
+        Assert.Equal("example.com/notes", info.WebsiteText);
+        Assert.Equal("", new AboutInfo().WebsiteText);
+        panel.Info = info;
+        panel.Show();
+        Assert.Same(info, panel.Shown);
+        panel.Close();
+        Assert.Null(panel.Shown);
+        Assert.Null(new HeadlessPlatform(new HeadlessOptions { HasSystemPanels = false }).AboutPanel);
+    }
 }

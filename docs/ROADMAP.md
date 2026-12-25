@@ -1468,7 +1468,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
   - Flatpak 里摄像头授权后没有画面：门户只在自己的 PipeWire 连接（`Camera.OpenPipeWireRemote`）上给出摄像头。现在由 `PortalCameras` 在那里列出，每个会话另开一条连接读它。不用 GStreamer 的 `pipewiredeviceprovider`：会话管理器在门户交出连接之后才设权限，PipeWire 于是把每个对象再报一遍，它把同一个监听器挂进两个链表，应用以 SIGBUS 崩溃（1.4 和 1.6 都这样）；`PipeWireNodes` 直接用 libpipewire 读节点。只列 `media.role` 是 `Camera` 的，别的应用共享的屏幕也是视频源。
 - Flatpak（运行时 25.08）里查过：Todo 的启动、导出、打印、全局快捷键、角标、托盘、单实例、`cis-todo://` 链接；Gallery 的视频播放，摄像头（虚拟的）的授权框、画面、反复开关、拔掉和插回。NativeAOT 发布的可执行文件要求 glibc 不低于构建它的系统，给 Flatpak 要在运行时对应的 SDK 里构建。
 - 还缺的：
-  - 摄像头显示时 PipeWire 自己重启，`pipewiresrc` 什么都不说，画面停在最后一帧，要应用再启动一次（沙盒里外都一样）。
+  - 摄像头显示时 PipeWire 自己重启，`pipewiresrc` 什么都不说，画面停在最后一帧，要应用再启动一次（沙盒里外都一样）。2.5 里已修：自己跟着 PipeWire 的节点表，摄像头没了或 PipeWire 停了，会话就停下并说明。
 - 没查的：
   - KDE（KWin、Fcitx5、Dolphin、托盘）。
   - 锁屏和解锁、真的睡眠、真的摄像头、触摸屏、触控板、数位笔、指纹、两个缩放不同的显示器、有 GPU 的机器。
@@ -1496,6 +1496,82 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 - 微软日文输入法也查过：假名、变换、文节的移动和伸缩、候选、Esc 逐步退回、F7、提交、再变换、多行、变换中点别处、密码框。
 - 没查的：150% 缩放，锁屏，睡眠，打印的页码范围。
 - `FocusedItem` 在 macOS 和 Linux 上也用了：键盘所在而没选中的项（日历里移动的日子、多选列表里只移动当前项）告知为有焦点的，选中的项仍靠选中状态读出。Orca 查过；VoiceOver 还要手动听一遍（单元测试查了桥的回答和通知）。
+
+### 2.5 对照 Electron 和 Tauri 的第二轮补漏
+
+2026-12-25 拿 Electron 主进程的 API（`docs/api`，2026-12-21 的 main）、Tauri 2 的 `@tauri-apps/api`、官方插件和打包器逐项对照现在的代码（用户提出）。1.17 对照过第一轮，这里是那之后还缺的。照 1.17 的做法：契约写在 `Cis.Platform`，平台没有时是 null 或 false；Headless 扮演和测试；三个后端各自实现；`Cis.UI` 的写法；Gallery 里看得到。文件、网络、WebSocket、子进程、SQLite、日志、命令行参数由 .NET 的库给出，不算缺口。
+
+1. **窗口与指针**：指针形状只有 5 种（CSS 和 Tauri 有三十多种），没有自定义的和隐藏的；指针锁定（相对移动，游戏和三维视图用）；窗口的不透明度、不许被截屏、固定宽高比、出现在所有桌面、kiosk、不在任务栏显示、系统窗口按钮的显示和位置；窗口自己记住位置（Electron 的 persisted state、Tauri 的 window-state）。
+   已做，三个平台和 Headless：
+   - 指针：CSS 的全套形状、用图片做的、隐藏（`PointerCursor`）；锁定和限制在窗口内（`Window.LockPointer`、`ConfinePointer`，移动经 `onPointerMotion:`）。窗口失去键盘、目标元素离开或隐藏时锁定一定结束。
+   - 窗口：`Opacity`、`IsContentProtected`、`AspectRatio`、`ShowsOnAllDesktops`、`IsKiosk`、`IsListed`、`ShowsWindowButtons`、`WindowButtonsPosition`；平台做不到时 `TrySet…` 返回 false。
+   - 记住位置：给窗口一个 `placementName:`，应用替它记着（`Application.WindowPlacements`），下次在原处打开；屏幕已经拔掉、最大化、全屏都照顾到。Todo 和 Books 用它。
+   - 做不到的：macOS 只能锁定、不能限制在窗口内；Windows 没有“所有桌面都显示”，窗口按钮不能移动；Wayland 不让应用防截屏、显示在所有桌面、从窗口列表隐藏、动窗口按钮，透明度要合成器支持。
+   - 顺带修了 Linux 的一个错误：窗口自己改大小和合成器改大小撞上时，两个大小会一直来回换，每次都出一帧。
+   - 还要手动查：macOS 的 kiosk、指针锁定和所有桌面；防截屏是否真的挡住截屏（macOS 15 起 ScreenCaptureKit 可能照样截得到）；Windows 上不列出的窗口在任务栏和 Alt+Tab 里；GNOME 和 KDE 上的透明度。
+2. **外壳**：状态项的位置、右键、双击、中键、拖上去的文件，面板贴着它打开（Tauri 的 positioner）；菜单项的图标和说明；通知的回复框、图片、急迫程度、被关掉时告知；任务栏进度的出错和暂停状态、缩略图上的按钮（Windows）；文件对话框的提示语、按钮文字、显示隐藏文件、一次选几个文件夹；关于窗口；表情符号面板。
+   已做，三个平台和 Headless：
+   - 状态项（`StatusItem`）：在屏幕上的位置、单击、双击、右键、中键，拖上去的文件（只有 macOS），`Panel` 在它旁边打开应用自己的面板（Wayland 不说状态项在哪，由桌面摆放）。Todo 用它显示今天的提醒，可以直接添加和勾掉。
+   - 窗口外的菜单（应用菜单栏、程序坞、跳转列表、状态项）的项有图标、第二行（`subtitle:`）和工具提示。
+   - 通知：回复框、图片、紧急程度，用户关掉时告知应用（`NotificationDismissed`）。Linux 上只有 KDE 有回复框。
+   - 图标上的进度有暂停、出错、没有终点三种状态（`Tile.ProgressState`）；Windows 任务栏的缩略图下有按钮（`Window.ThumbnailButtons`）。
+   - 文件对话框的说明、按钮文字、显示隐藏文件、一次选几个文件夹（Linux 的门户没有隐藏文件的选项）。
+   - 关于窗口（`Application.About`）：macOS 用系统的面板，别处由 Cis 画；表情面板（`Window.ShowEmojiPanel`）在 macOS 和 Windows 上有，Wayland 上没有这个接口。
+   - 还要手动查：真的通知的回复、图片和关掉时的告知（macOS 的 `.app`、发布后的 Windows 应用、GNOME、KDE）；Mac 菜单栏和 Linux 托盘上状态项的各种点击、拖放和面板；Windows 任务栏预览里的按钮；macOS 的表情面板和程序坞上各种进度的样子；三个系统上文件对话框的新选项。
+3. **系统**：用户多久没有输入、发热状态、低电量模式、系统要关机；文件的图标和缩略图、Quick Look；某个 scheme 或文件由哪个应用打开、把自己设成默认；重启应用；用户的语言顺序；应用该放数据、缓存、日志的文件夹；键值存储；打印机列表和不经对话框打印；地理位置。
+   已做，三个平台和 Headless：
+   - 状态：`Application` 的空闲时间、发热、低电量模式，系统要结束会话时告知（`SystemEvent.SessionEnding`）；用户的语言顺序；应用的数据、缓存、日志、临时文件夹（都只有本用户能进）；`Application.Restart`。
+   - 文件：图标和缩略图（Linux 照图标主题，主题里的 SVG 也画），预览只有 macOS 有（Quick Look）。指向别的电脑的快捷方式、链接和 `desktop.ini` 绝不去碰那台电脑：Windows 会自动把用户的凭据交给它。
+   - 默认应用：某个 scheme 或扩展名由谁打开，把自己设成默认。macOS 上系统会问用户，Windows 上只能打开系统设置让用户改，所以结果分“改了”“没让改”“交给用户”。
+   - `KeyValueStore` 和 `Application.Settings`：按名字存的设置，每个值是一个 signal，不用反射。
+   - 打印机列表和直接打印（份数、单双面）：macOS 和 Linux 共用 CUPS 的代码（`src/Shared`），Windows 用打印后台程序；Linux 沙盒里没有。
+   - 定位（`UseLocation`、`LocationFeed`）：Core Location、`Windows.Devices.Geolocation`、GeoClue 或门户；没允许时说明原因。
+   - 还要手动查：三个系统的定位提示和真的位置，改默认应用时系统的确认，真的打印机，发布的应用重启自己，注销和关机，真的发热和低电量模式。
+4. **媒体与输入设备**：正在播放（控制中心、媒体键、锁屏）；朗读文字；手柄；音频输出设备的列表和选择、直接输出 PCM；摄像头和屏幕录成文件。
+   已做，三个平台和 Headless（做不到的写在下面）：
+   - 正在播放（`Application.NowPlaying`）：标题、封面、进度和媒体键的命令，`Follow(player, …)` 跟着一个播放器走。macOS 用 MediaPlayer，Windows 用 SMTC，Linux 用 MPRIS。
+   - 朗读（`Application.Speech`、`Speaker`、`UseSpeaker`）：声音列表、语速、逐词告知，合成成样本（Linux 的 speech-dispatcher 不能合成，`CanSynthesize` 为 false）。
+   - 手柄（`Application.Gamepads`）：按键、摇杆、震动、插拔。macOS 用 GameController，Windows 用 XInput（认不出 PlayStation 手柄，也没有名字），Linux 读 evdev（要登录会话给的权限）。
+   - 声音（`Application.Audio`）：输出设备的列表和变化、播放器选设备（`MediaPlayer.AudioOutput`）、直接输出 PCM、读麦克风的样本。
+   - 录像（`VideoRecorder`、`UseVideoRecorder`）：摄像头、屏幕或播放器的画面加麦克风，写成 `.mp4`；没有系统正在放的声音。
+   - 测试：`WindowTests.dll --sound` 单独跑 macOS 和 Windows 的声音与视频检查（静音，锁屏也能跑）；Linux CI 用内核的 uinput 建一个真的手柄（`CIS_REQUIRE_UINPUT=1`）。
+   - 顺带修了 Linux 上 PipeWire 的错误。1.0.5 上四类，前三类来自 GStreamer 的 PipeWire 插件（1.0.5 上查出，较新的版本只修了一部分），以前就有：屏幕录制或摄像头的来源突然消失时，插件借出的内存被收走，还在读的转换把应用带崩（现在每一帧在插件里先复制，`Gst.CopyWhatItGives`）；播放或摄像头开着时列设备，插件的设备列表器在共用的连接上留下已释放的设备和挂了两次的监听器，之后崩溃或卡死（现在列设备用自己的连接，`GstDevices`，测试在修之前必现）；在选定的输出设备上播放时，插件的 `pipewiresink` 和 PipeWire 的线程按相反的顺序取两把锁（1.0），或拿着停止要用的锁等第一块声音（1.2 起，按源码看），UI 线程跟着永远卡住（现在一律经 PulseAudio 的接口 `pulsesink` 播放，名字相同；没有 Pulse 服务时打开就说明，测试在修之前必现）；PipeWire 1.0 及以前，刚建好就销毁的连接会永远等自己的线程（现在让库取消那个线程，`PipeWire.NewContext`）。
+   - CI 的 Ubuntu 26.04（PipeWire 1.6.2、WirePlumber 0.5、GStreamer 1.28）和同版本的容器里又查出四个，都已修：没有 PipeWire 时给插件一个坏描述符让它列不出设备，1.6 会因此终止进程（现在把那个设备列表器的 rank 设为 0，监视器不用它）；GStreamer 1.28 的设备监视器改成在自己的线程上启动，没启动完就停会用到已释放的链表（现在等它启动完，`GstDevices.WaitUntilStarted`）；来源没了，`pipewiresrc` 不再报错，录制和摄像头停在最后一帧（现在 `PipeWireNodes` 告知节点没了；插件的 `on-disconnect` 不能用，窗口改大小重新协商时它也触发）；1.4 起插件启动时有一个竞态，偶尔白等 30 秒后失败（上游还没修，`PipeWireStart` 让取流的线程等另一个先进入等待；修之前同一组测试 100 遍里有 4 遍这样，之后 180 遍一次没有）。同时录屏的管线改在 UI 线程外打开：1.4 起它要等到协商完，来源不给画面时原来会冻住窗口。另外，门户还没回复时取消请求，原来没人去关它，选择窗口会留在屏幕上，现在一回复就关。
+   - 还要手动查：媒体键和系统的播放控件，听到朗读，真的手柄和震动，选择、切换、拔掉耳机（Windows 上播放中途切换从没查过），授权后的摄像头加麦克风录像和录屏。
+5. **图片格式**：GIF、APNG、WebP（含动图）、BMP、ICO、SVG；编码 JPEG；裁剪和放大。照旧自己用 C# 写，不依赖第三方库。
+   已做：`ImageDecoder` 按开头的字节认 PNG、APNG、JPEG、GIF、WebP（有损、无损、动图）、BMP、ICO 和 SVG，都有尺寸、内存和工作量的上限；动图是 `AnimatedBitmap`（后台先解出下一帧，看不见或用户要减少动态效果时停着），`Image` 直接放。`JpegEncoder` 的输出与 cjpeg 逐字节相同，`BitmapScaler.Resize`、`Bitmap.Crop`、`Path.Dash`。Books 的封面和插图、三个平台的剪贴板都用上了。
+   - JPEG 和 PNG（含 APNG）按 EXIF 方向转正，尺寸也是转正后的，`applyOrientation: false` 取存储的原样；哪些 EXIF 算数、WebP 不转，都照 Chromium 实测的做法。
+   - SVG（`SvgImage`）有形状、渐变、图案、虚线、裁剪、遮罩、`use`、样式表、滤镜和混合模式，能画成形状的就画成形状，放多大都清楚。与 Chromium 画的比对；本机一万多个真实的 SVG 没有一个让它崩溃，只有两个本身写坏的被拒绝。
+   - SVG 没做的：文字（多数作图软件导出时可以转成轮廓）、标记、内嵌 HTML、动画，滤镜里的湍流、光照、位移、卷积。Books 正文里直接写的 `<svg>` 还不画。
+6. **WebView**：在窗口里显示网页（登录、支付、帮助、HTML 邮件），能和页面互相发消息。用系统自带的：WKWebView、WebView2。
+   已做：`IPlatform.WebViews`，`Cis.UI` 的 `WebPage`、`WebView(...)`、`UseWebPage`；经浏览器登录的 `Application.SignInAsync`、`AuthorizeAsync`、`RefreshSignInAsync`（OAuth 加 PKCE；macOS 用 `ASWebAuthenticationSession`，别处用系统浏览器加本机回环地址或应用的 URL scheme）。
+   - 默认不信任页面：应用列出 `MessageOrigins` 之前页面发不了消息，页面要开别的应用的链接先由应用在 `OutsideSchemes` 里允许。
+   - macOS 是 WKWebView，Windows 是 WebView2。Windows 上不带微软的加载器 DLL，直接调用运行时里没有写进文档的 `CreateWebViewEnvironmentWithOptionsInternal`（理由写在 `WinWebViews`）；机器上没有运行时或这个入口没了，就是没有网页视图。
+   - Linux 没有（`WebViews` 是 null）：WebKitGTK 只能放进 GTK 的窗口，能画进别人窗口的 WPE WebKit 在 Ubuntu 24.04 和 Fedora 44 都没有打包。应用在那里用浏览器打开。
+   - 已知的限制：页面不跟着圆角裁剪；Windows 上的加载进度只有 0、一半和完成；Windows 上页面的无障碍树在窗口内容的旁边，不在它的位置上。
+   - 测试：`tests/Cis.Platform.WebChecks` 是两个平台共用的检查，两个窗口测试程序用 `--web` 单独跑它。
+   - 还要手动查：系统登录窗口的提示，页面的 alert 和选文件，VoiceOver、讲述人和输入法在页面里，没激活的窗口里第一次点页面，焦点在页面里时的 Alt+F4，真的下载，没有 WebView2 的机器，在不同缩放的屏幕之间移动。
+7. **打包与上手**：`dotnet new` 的项目模板；一条命令打出安装包（dmg、Windows 安装程序、deb、rpm、AppImage），开发者 ID 签名和公证；从一张图生成各平台的图标。
+   已做：`dotnet publish -p:CisPackages=true` 用随 `Cis` 包发布的 `cis-package`（`tools/Cis.PackageTool`）打出 dmg、Windows 安装程序、deb、rpm、AppImage 和更新用的压缩包，只有 nupkg 的应用也能用。
+   - deb、rpm 和 AppImage 里的 SquashFS 由 C# 写出；AppImage 的运行时第一次用时下载，按 SHA-256 核对。
+   - Windows 安装程序是应用自己的可执行文件加上它的文件夹。不用 MSI：它的数据库会和自动更新替换文件夹冲突。按用户安装、不要管理员，可以静默、升级，默认不降级。从“下载”文件夹运行时不加载旁边的 DLL：在虚拟机里放了 3615 个同名的假 DLL，一个都没加载。
+   - 开发者 ID 签名、公证和 Authenticode 只引用凭据，不保存。`CisIcon` 从一张 PNG 生成各平台的图标。
+   - `Cis.Templates`：`dotnet new cis-app` 和 `cis-app-tests`（另带端到端测试）。
+   - 还要手动查：真的签名、公证、Gatekeeper 和 SmartScreen，访达里的 dmg，RHEL 和 openSUSE，Arm64 的 Windows 安装程序；`Cis.Templates` 这个包名第一次推送时才知道能不能用。
+8. **硬件**：串口和 HID。
+   HID 已做：`IPlatform.Hid`、`Application.Hid`（`HidCenter`），列出设备、插拔时告知、读写输入输出和特征报告，读报告描述符。macOS 用 IOKit，Windows 用 hid.dll 和配置管理器，Linux 用 hidraw 加 sysfs（设备文件的权限要 udev 规则给，没有时说明）。键盘、鼠标和 FIDO 安全密钥列出来但从不打开，所以不问“输入监控”权限，也读不到别人按了什么。Gallery 的 Devices 页显示设备。
+   - 测试：Linux CI 上用内核的 uhid 建一个真的设备读写（`CIS_REQUIRE_UHID=1`），由它查出 sysfs 的描述符文件报的长度不对、真的设备全被漏掉，已修；Windows 上用命名管道扮演设备查读写。
+   - 还要手动查：macOS 和 Windows 上真的设备读写和插拔（这两台机器上只有受保护的设备）。
+   - 串口不做：.NET 有 `System.IO.Ports`，三个系统都能用。
+
+没查清的偶发：`Cis.Rendering.OpenGL.Tests` 的 `A_window_opened_after_another_closed_takes_its_context_on_a_thread_of_its_own` 在 Linux CI 上有一次读回窗口的一帧是黑的（运行 51662829232）。虚拟机里单独跑 160 次、整个程序集在满载下跑 30 遍都没再出现。测试失败时改为说出是第几个窗口、第几帧、多少字节不同，下次出现时据此查。
+
+另一处：`Cis.Text.Tests` 的 `Drawn_with_a_recycler_lines_broken_differently_draw_with_recycled_runs_and_allocate_nothing` 在 macOS CI 上有一次多分配了 40 字节（运行 51670882627）。这部分代码这次没有改过；本机满载下跑 70 遍、换 6 种 JIT 设置都没再出现，之后的 CI 也通过。
+
+不做的，和原因：
+- 只对网页有意义的（session、cookies、扩展、preload、webRequest、net-log）、Touch Bar（新机器上已经没有）、Chrome 的端上模型。
+- 应用内购买、APNs 推送、Handoff、passkey：都要在 Apple 或微软登记过的应用身份才能运行，这里没法验证，不写没跑过的代码。
+- USB 和蓝牙：没有设备可测，等有了再做。
 
 ## 阶段三：移动端
 

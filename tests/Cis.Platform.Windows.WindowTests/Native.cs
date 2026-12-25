@@ -131,6 +131,13 @@ internal static unsafe partial class Native
         return SendInput(1, &input, sizeof(INPUT)) == 1;
     }
 
+    /// <summary>A mouse input of <paramref name="dx"/>, <paramref name="dy"/> counts from where it was, as a mouse's own is.</summary>
+    public static bool MouseBy(int dx, int dy)
+    {
+        var input = new INPUT { type = INPUT_MOUSE, dx = dx, dy = dy, mouseFlags = MOUSEEVENTF_MOVE };
+        return SendInput(1, &input, sizeof(INPUT)) == 1;
+    }
+
     /// <summary>A key pressed and let go, as the keyboard would.</summary>
     public static bool KeyPress(ushort virtualKey)
     {

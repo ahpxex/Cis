@@ -57,6 +57,7 @@ public sealed partial class WinPlatform : IPlatform
     private bool _launchAtLoginChecked;
     private WinSpellChecker? _spellChecker;
     private WinPermissions? _permissions;
+    private WinLocation? _location;
     private WinUserAuthentication? _userAuthentication;
     private bool _spellCheckerChecked;
     private Dispatcher? _dispatcher;
@@ -212,8 +213,17 @@ public sealed partial class WinPlatform : IPlatform
                 StopNotifications();
                 // Recordings end with the run (as Ended.RunEnded), and images still being taken are given up, before the windows they may show close.
                 _screenCapture?.EndWithRun();
+                EndShellWorker();
                 _media?.EndWithRun();
+                _nowPlaying?.TakeDown();
+                _nowPlaying = null;
+                _gamepads?.Dispose();
+                _gamepads = null;
+                _hid?.Dispose();
+                _hid = null;
                 foreach (var view in _views.ToArray()) view.Dispose();
+                _webViews?.End();
+                _webViews = null;
                 _appIcon.Reset();
                 // A drag automation's mouse had is given up with the app.
                 InAppDrag?.Cancel();
@@ -347,6 +357,7 @@ public sealed partial class WinPlatform : IPlatform
     internal void OnViewClosed(WinView view)
     {
         _views.Remove(view);
+        _gamepads?.SetInFront(IsInFront);
         if (_lastActivated == view) _lastActivated = null;
         _ = _taskbarButtons.Remove(view.Handle);
         // Panels and popup windows don't keep the app running: they close with it.
@@ -457,9 +468,11 @@ public sealed partial class WinPlatform : IPlatform
     /// should the process live on. What the app throws there is its failure, which <see cref="Run"/> rethrows if the
     /// process lives that long: the session can no longer be kept from ending by then.
     /// </summary>
-    private void OnSessionEnding()
+    /// <param name="sessionEnds">Whether the user's session ends, rather than an installer closing the app: told first (<see cref="SystemEvent.SessionEnding"/>).</param>
+    private void OnSessionEnding(bool sessionEnds)
     {
         if (_stopping) return;
+        if (sessionEnds) Tell(SystemEvent.SessionEnding);
         foreach (var view in _views.ToArray()) view.Dispose();
         TellExiting();
         Stop();
@@ -757,7 +770,10 @@ public sealed partial class WinPlatform : IPlatform
         }
     }
 
-    /// <summary>The camera and microphone switches of Settings' Privacy &amp; security (<see cref="WinPermissions"/>).</summary>
+    /// <summary>The Windows Runtime's geolocator (<see cref="WinLocation"/>).</summary>
+    public ILocationService? Location => _location ??= new WinLocation(Dispatcher);
+
+    /// <summary>The camera, microphone and location switches of Settings' Privacy &amp; security (<see cref="WinPermissions"/>).</summary>
     public IPermissions? Permissions => _permissions ??= new WinPermissions(this);
 
     /// <summary>
@@ -796,6 +812,47 @@ public sealed partial class WinPlatform : IPlatform
     private WinMedia? _media;
 
     /// <inheritdoc/>
+    /// <remarks>The system's media controls (<see cref="WinNowPlaying"/>); null on a system without them (an edition without media features).</remarks>
+    public INowPlaying? NowPlaying
+    {
+        get
+        {
+            if (_nowPlaying is not null || _nowPlayingLooked || _stopping) return _nowPlaying;
+            Dispatcher.VerifyAccess();
+            _nowPlayingLooked = true;
+            try
+            {
+                _nowPlaying = new WinNowPlaying(Dispatcher, HiddenWindow);
+            }
+            catch (WindowsException)
+            {
+                // Said by the null.
+            }
+            return _nowPlaying;
+        }
+    }
+
+    private WinNowPlaying? _nowPlaying;
+    private bool _nowPlayingLooked;
+
+    /// <inheritdoc/>
+    /// <remarks><c>Windows.Media.SpeechSynthesis</c> (<see cref="WinSpeech"/>).</remarks>
+    public ISpeech? Speech => _speech ??= new WinSpeech(Dispatcher);
+    private WinSpeech? _speech;
+
+    /// <inheritdoc/>
+    /// <remarks>XInput's (<see cref="WinGamepads"/>), looked for the first time this is read.</remarks>
+    public IGamepads? Gamepads => _stopping ? null : _gamepads ??= new WinGamepads(Dispatcher, IsInFront);
+    private WinGamepads? _gamepads;
+
+    // Whether a gamepad is the app's to read: it is active, or has no window.
+    private bool IsInFront => _active || _views.Count == 0;
+
+    /// <inheritdoc/>
+    public IHidDevices? Hid => _hid ??= new WinHid(Dispatcher);
+    private WinHid? _hid;
+
+    /// <inheritdoc/>
     /// <remarks>
     /// The running app's folder's (<see cref="WinUpdateInstaller"/>), read once: null where the process isn't run from
     /// its app's folder (<see cref="WinAppFolder"/>).
@@ -817,6 +874,12 @@ public sealed partial class WinPlatform : IPlatform
     private bool _updatesRead;
 
     private WinScreenCapture? _screenCapture;
+
+    /// <inheritdoc/>
+    public IWebViews? WebViews => _webViews ??= new WinWebViews(this);
+    private WinWebViews? _webViews;
+
+    public IBrowserSignIn? BrowserSignIn => null;
 
     public IScreenCapture? ScreenCapture => WinScreenCapture.IsSupported ? _screenCapture ??= new WinScreenCapture(this) : null;
 
@@ -876,6 +939,12 @@ public sealed partial class WinPlatform : IPlatform
     /// <remarks>None: see <see cref="WinView"/>'s dialogs.</remarks>
     public IFontPanel? FontPanel => null;
 
+    /// <inheritdoc/>
+    /// <remarks>None: Windows' own (<c>ShellAbout</c>) tells of Windows, with a line of the app's.</remarks>
+    public IAboutPanel? AboutPanel => null;
+
+    AppIdentity IPlatform.Identity => Identity;
+
     public IPlatformView CreateView(ViewOptions options, IViewHandler handler)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -884,6 +953,7 @@ public sealed partial class WinPlatform : IPlatform
         if (_stopping) throw new InvalidOperationException("The application is shutting down.");
         var view = new WinView(this, options, handler);
         _views.Add(view);
+        _gamepads?.SetInFront(IsInFront);
         // A window opened under the app's message box takes no input either until it is answered.
         if (IsAlertUp) view.UpdateEnabled();
         return view;
@@ -925,6 +995,7 @@ public sealed partial class WinPlatform : IPlatform
         if (active == _active) return;
         _active = active;
         if (active) _appTile?.OnAppActivated();
+        _gamepads?.SetInFront(IsInFront);
         foreach (var view in _views.ToArray()) view.OnAppActiveChanged(active);
     }
 
@@ -983,7 +1054,7 @@ public sealed partial class WinPlatform : IPlatform
                 case WM_QUERYENDSESSION:
                     return platform.OnSessionEndQueried(lParam) ? 1 : 0;
                 case WM_ENDSESSION:
-                    if (wParam != 0) platform.OnSessionEnding();
+                    if (wParam != 0) platform.OnSessionEnding(sessionEnds: (lParam & ENDSESSION_CLOSEAPP) == 0);
                     return 0;
                 case WM_HOTKEY:
                     platform._globalShortcuts?.Pressed((int)wParam);

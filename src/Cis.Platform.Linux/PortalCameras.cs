@@ -28,6 +28,8 @@ internal sealed class PortalCameras : IDisposable
     private Task<PipeWireNodes>? _opening;
     private PipeWireNodes? _current;
     private bool _disposed;
+    // Its own lock: PipeWire's thread takes it, which may be waited for under the gate.
+    private readonly List<Following> _following = [];
 
     /// <param name="openRemote">
     /// Opens a PipeWire connection of the portal's; called off the UI thread, and must complete without it, as the UI
@@ -111,9 +113,33 @@ internal sealed class PortalCameras : IDisposable
         return source;
     }
 
+    /// <summary>
+    /// Calls <paramref name="gone"/>, on any thread, once <paramref name="camera"/>, one of <see cref="List"/>'s, is gone
+    /// (unplugged, or no longer the app's to see) or PipeWire is, until what this returns is disposed. It may be called
+    /// more than once, and before this returns; it must not wait.
+    /// </summary>
+    public IDisposable Follow(PipeWireNode camera, Action gone)
+    {
+        var following = new Following(this, camera, gone);
+        lock (_following) _following.Add(following);
+        bool isThere;
+        lock (_gate) isThere = _current is { } current && current.Nodes.Any(following.IsOf);
+        // It went before it was followed.
+        if (!isThere) gone();
+        return following;
+    }
+
+    // On PipeWire's thread: the camera went, or with null all of them.
+    private void Gone(PipeWireNode? camera)
+    {
+        Following[] followings;
+        lock (_following) followings = [.. _following.Where(following => camera is null || following.IsOf(camera))];
+        foreach (var following in followings) following.Gone();
+    }
+
     private async Task<PipeWireNodes> OpenAsync()
     {
-        var nodes = PipeWireNodes.Open(await _openRemote().ConfigureAwait(false), IsCamera, LinuxPlatform.ReportFailure);
+        var nodes = PipeWireNodes.Open(await _openRemote().ConfigureAwait(false), IsCamera, LinuxPlatform.ReportFailure, Gone);
         if (!nodes.WaitUntilListed(s_patience))
         {
             nodes.Dispose();
@@ -154,6 +180,19 @@ internal sealed class PortalCameras : IDisposable
             _current = null;
             _ = _opening?.ContinueWith(static opened => opened.Result.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
             _opening = null;
+        }
+    }
+
+    private sealed class Following(PortalCameras owner, PipeWireNode camera, Action gone) : IDisposable
+    {
+        public Action Gone { get; } = gone;
+
+        // An id is given to another node once its own is gone.
+        public bool IsOf(PipeWireNode node) => node.Id == camera.Id && node["object.serial"] == camera["object.serial"];
+
+        public void Dispose()
+        {
+            lock (owner._following) owner._following.Remove(this);
         }
     }
 }

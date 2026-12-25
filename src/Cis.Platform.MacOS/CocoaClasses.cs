@@ -13,6 +13,7 @@ namespace Cis.Platform.MacOS;
 internal static unsafe class CocoaClasses
 {
     private static readonly Lazy<ObjCClass> s_view = new(RegisterView);
+    private static readonly Lazy<ObjCClass> s_statusView = new(RegisterStatusView);
     private static readonly Lazy<ObjCClass> s_appDelegate = new(RegisterAppDelegate);
     private static readonly Lazy<ObjCClass> s_window = new(() => RegisterWindow("CisWindow", "NSWindow"));
     private static readonly Lazy<ObjCClass> s_panel = new(() => RegisterWindow("CisPanel", "NSPanel"));
@@ -29,6 +30,9 @@ internal static unsafe class CocoaClasses
     /// <summary><c>CisView</c>: an <c>NSView</c> subclass whose peer is a <see cref="MacView"/>.</summary>
     public static ObjCClass View => s_view.Value;
 
+    /// <summary><c>CisStatusView</c>: the view over a status item's button, whose peer is its <see cref="MacStatusItem"/>.</summary>
+    public static ObjCClass StatusView => s_statusView.Value;
+
     /// <summary><c>CisAppDelegate</c>: the <c>NSApplicationDelegate</c>, whose peer is the <see cref="MacPlatform"/>.</summary>
     public static ObjCClass AppDelegate => s_appDelegate.Value;
 
@@ -44,7 +48,7 @@ internal static unsafe class CocoaClasses
             .AddProtocol("NSWindowDelegate")
             .AddMethod("isFlipped", (nint)(delegate* unmanaged<nint, nint, byte>)&Yes, Bool)
             .AddMethod("isOpaque", (nint)(delegate* unmanaged<nint, nint, byte>)&IsOpaque, Bool)
-            .AddMethod("acceptsFirstResponder", (nint)(delegate* unmanaged<nint, nint, byte>)&Yes, Bool)
+            .AddMethod("acceptsFirstResponder", (nint)(delegate* unmanaged<nint, nint, byte>)&AcceptsFirstResponder, Bool)
             .AddMethod("acceptsFirstMouse:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&YesForObject, BoolObject)
             .AddMethod("mouseDown:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&MouseDown, VoidObject)
             .AddMethod("rightMouseDown:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&MouseDown, VoidObject)
@@ -86,6 +90,7 @@ internal static unsafe class CocoaClasses
             .AddMethod("windowWillExitFullScreen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&WillExitFullScreen, VoidObject)
             .AddMethod("windowDidExitFullScreen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DidExitFullScreen, VoidObject)
             .AddMethod("windowDidFailToExitFullScreen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DidFailToExitFullScreen, VoidObject)
+            .AddMethod("window:willUseFullScreenPresentationOptions:", (nint)(delegate* unmanaged<nint, nint, nint, nuint, nuint>)&FullScreenPresentation, "Q@:@Q")
             .AddMethod("cisDisplayLinkFired:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DisplayLinkFired, VoidObject)
             .AddMethod("cisFrameTimerFired:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&FrameTimerFired, VoidObject)
             .AddMethod("performKeyEquivalent:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&PerformKeyEquivalent, BoolObject)
@@ -141,13 +146,151 @@ internal static unsafe class CocoaClasses
         return builder.Register();
     }
 
+    private static ObjCClass RegisterStatusView()
+    {
+        Frameworks.EnsureAppKitLoaded();
+        return new ObjCClassBuilder("CisStatusView", "NSView")
+            .AddMethod("isFlipped", (nint)(delegate* unmanaged<nint, nint, byte>)&Yes, Bool)
+            .AddMethod("acceptsFirstMouse:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&YesForObject, BoolObject)
+            .AddMethod("hitTest:", (nint)(delegate* unmanaged<nint, nint, CGPoint, nint>)&StatusHitTest, "@@:" + TypeEncodings.CGPoint)
+            .AddMethod("mouseDown:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&StatusMouseDown, VoidObject)
+            .AddMethod("mouseUp:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&StatusMouseUp, VoidObject)
+            .AddMethod("rightMouseDown:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&StatusMouseDown, VoidObject)
+            .AddMethod("rightMouseUp:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&StatusMouseUp, VoidObject)
+            .AddMethod("otherMouseDown:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&StatusMouseDown, VoidObject)
+            .AddMethod("otherMouseUp:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&StatusMouseUp, VoidObject)
+            .AddMethod("draggingEntered:", (nint)(delegate* unmanaged<nint, nint, nint, nuint>)&StatusDraggingUpdated, "Q@:@")
+            .AddMethod("draggingUpdated:", (nint)(delegate* unmanaged<nint, nint, nint, nuint>)&StatusDraggingUpdated, "Q@:@")
+            .AddMethod("draggingExited:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&StatusDraggingExited, VoidObject)
+            .AddMethod("performDragOperation:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&StatusPerformDrag, BoolObject)
+            .Register();
+    }
+
+    private static MacStatusItem? StatusPeer(nint self) => StatusView.GetPeer<MacStatusItem>(self) is { Failed: false } peer ? peer : null;
+
+    /// <summary>The view itself for a point over it while it takes the mouse; nothing otherwise, which leaves it to the button.</summary>
+    [UnmanagedCallersOnly]
+    private static nint StatusHitTest(nint self, nint cmd, CGPoint point)
+    {
+        try
+        {
+            if (StatusPeer(self) is not { TakesMouse: true }) return 0;
+            var frame = Msg.SendRect(self, Sel.Get("frame"));
+            return point.X >= frame.X && point.Y >= frame.Y && point.X < frame.X + frame.Width && point.Y < frame.Y + frame.Height ? self : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void StatusMouseDown(nint self, nint cmd, nint e) => StatusMouse(self, e, down: true);
+
+    [UnmanagedCallersOnly]
+    private static void StatusMouseUp(nint self, nint cmd, nint e) => StatusMouse(self, e, down: false);
+
+    private static void StatusMouse(nint self, nint e, bool down)
+    {
+        try
+        {
+            var button = EventTranslation.Button(Msg.Send(e, Sel.Get("type")), Msg.Send(e, Sel.Get("buttonNumber")));
+            if (button is PointerButtons.Primary or PointerButtons.Secondary or PointerButtons.Middle) StatusPeer(self)?.OnMouse(e, button, down);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nuint StatusDraggingUpdated(nint self, nint cmd, nint info)
+    {
+        try
+        {
+            return StatusPeer(self)?.DropTarget?.Over(info) ?? MacDragging.OperationNone;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return MacDragging.OperationNone;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void StatusDraggingExited(nint self, nint cmd, nint info)
+    {
+        try
+        {
+            StatusPeer(self)?.DropTarget?.Exited(info);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte StatusPerformDrag(nint self, nint cmd, nint info)
+    {
+        try
+        {
+            return StatusPeer(self)?.DropTarget?.Drop(info) == true ? (byte)1 : (byte)0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
     private static ObjCClass RegisterWindow(string name, string superclass)
     {
         Frameworks.EnsureAppKitLoaded();
         return new ObjCClassBuilder(name, superclass)
             .AddMethod("canBecomeKeyWindow", (nint)(delegate* unmanaged<nint, nint, byte>)&CanBecomeKey, Bool)
             .AddMethod("canBecomeMainWindow", (nint)(delegate* unmanaged<nint, nint, byte>)&CanBecomeMain, Bool)
+            // How WebKit comes to a page's first or last stop, and goes on past them.
+            .AddMethod("keyViewSelectionDirection", (nint)(delegate* unmanaged<nint, nint, nint>)&KeyViewDirection, "Q@:")
+            .AddMethod("selectKeyViewFollowingView:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&SelectFollowing, VoidObject)
+            .AddMethod("selectKeyViewPrecedingView:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&SelectPreceding, VoidObject)
             .Register();
+    }
+
+    private static nint WindowSuperClass(nint self) => (ObjCRuntime.object_getClass(self) == Panel.Handle ? Panel : Window).SuperClass;
+
+    [UnmanagedCallersOnly]
+    private static nint KeyViewDirection(nint self, nint cmd)
+    {
+        try
+        {
+            if (WindowPeer(self)?.KeyViewDirection is { } direction) return direction;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+        return Msg.SendSuper(self, WindowSuperClass(self), cmd);
+    }
+
+    [UnmanagedCallersOnly]
+    private static void SelectFollowing(nint self, nint cmd, nint view) => LeaveKeyView(self, cmd, view, forward: true);
+
+    [UnmanagedCallersOnly]
+    private static void SelectPreceding(nint self, nint cmd, nint view) => LeaveKeyView(self, cmd, view, forward: false);
+
+    private static void LeaveKeyView(nint self, nint cmd, nint view, bool forward)
+    {
+        try
+        {
+            if (WindowPeer(self)?.OnKeyViewLeaving(view, forward) == true) return;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+        Msg.SendSuperVoid(self, WindowSuperClass(self), cmd, view);
     }
 
     /// <summary>The window's view, unless the application failed or the view closed.</summary>
@@ -155,6 +298,20 @@ internal static unsafe class CocoaClasses
     {
         var cls = ObjCRuntime.object_getClass(self) == Panel.Handle ? Panel : Window;
         return cls.GetPeer<MacView>(self) is { Platform.Failed: false } peer ? peer : null;
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte AcceptsFirstResponder(nint self, nint cmd)
+    {
+        try
+        {
+            return ViewPeer(self) is { AcceptsFirstResponder: false } ? (byte)0 : (byte)1;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 1;
+        }
     }
 
     [UnmanagedCallersOnly]
@@ -212,6 +369,7 @@ internal static unsafe class CocoaClasses
             .AddMethod("applicationDidFinishLaunching:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DidFinishLaunching, VoidObject)
             .AddMethod("applicationShouldTerminate:", (nint)(delegate* unmanaged<nint, nint, nint, nint>)&ShouldTerminate, "Q@:@")
             .AddMethod("cisQuit:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&Quit, VoidObject)
+            .AddMethod("cisAbout:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&About, VoidObject)
             // The app's menu commands and status items are targeted at the delegate.
             .AddMethod("cisMenuItemChosen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&MenuItemChosen, VoidObject)
             .AddMethod("validateMenuItem:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&ValidateAppMenuItem, BoolObject)
@@ -232,6 +390,12 @@ internal static unsafe class CocoaClasses
             .AddMethod("cisColorChanged:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ColorChanged, VoidObject)
             .AddMethod("changeFont:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&FontChanged, VoidObject)
             .AddMethod("cisPanelWillClose:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&PanelWillClose, VoidObject)
+            // Quick Look's panel, which asks the responder chain who controls it: its last link is the delegate.
+            .AddMethod("acceptsPreviewPanelControl:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&AcceptsPreviewPanel, BoolObject)
+            .AddMethod("beginPreviewPanelControl:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&BeginPreviewPanel, VoidObject)
+            .AddMethod("endPreviewPanelControl:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&EndPreviewPanel, VoidObject)
+            .AddMethod("numberOfPreviewItemsInPreviewPanel:", (nint)(delegate* unmanaged<nint, nint, nint, nint>)&PreviewItemCount, "q@:@")
+            .AddMethod("previewPanel:previewItemAtIndex:", (nint)(delegate* unmanaged<nint, nint, nint, nint, nint>)&PreviewItem, "@@:@q")
             // Key-value observing of NSApp's effectiveAppearance, the only key path the delegate observes.
             .AddMethod("observeValueForKeyPath:ofObject:change:context:",
                 (nint)(delegate* unmanaged<nint, nint, nint, nint, nint, nint, void>)&ObservedValueChanged, "v@:@@@^v")
@@ -975,6 +1139,21 @@ internal static unsafe class CocoaClasses
     private static void DidFailToExitFullScreen(nint self, nint cmd, nint notification) =>
         TellView(self, static view => view.OnFullScreenTransition(FullScreenStage.Failed));
 
+    /// <summary><c>window:willUseFullScreenPresentationOptions:</c>: AppKit's own, or what kiosk mode holds back.</summary>
+    [UnmanagedCallersOnly]
+    private static nuint FullScreenPresentation(nint self, nint cmd, nint window, nuint proposed)
+    {
+        try
+        {
+            return ViewPeer(self) is { } view ? (nuint)view.PresentationInFullScreen((nint)proposed) : proposed;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return proposed;
+        }
+    }
+
     /// <summary>Passes a window's move or full-screen notification to its view, keeping exceptions on this side of AppKit.</summary>
     private static void TellView(nint self, Action<MacView> told)
     {
@@ -1164,6 +1343,19 @@ internal static unsafe class CocoaClasses
     }
 
     [UnmanagedCallersOnly]
+    private static void About(nint self, nint cmd, nint sender)
+    {
+        try
+        {
+            PlatformPeer(self)?.AboutPanel?.Show();
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
     private static void MenuItemChosen(nint self, nint cmd, nint sender)
     {
         try
@@ -1259,6 +1451,74 @@ internal static unsafe class CocoaClasses
         catch (Exception ex)
         {
             MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte AcceptsPreviewPanel(nint self, nint cmd, nint panel)
+    {
+        try
+        {
+            return PlatformPeer(self)?.PreviewsInUse is not null ? (byte)1 : (byte)0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void BeginPreviewPanel(nint self, nint cmd, nint panel)
+    {
+        try
+        {
+            if (PlatformPeer(self)?.PreviewsInUse is not null) Msg.SendVoid(panel, Sel.Get("setDataSource:"), self);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void EndPreviewPanel(nint self, nint cmd, nint panel)
+    {
+        try
+        {
+            Msg.SendVoid(panel, Sel.Get("setDataSource:"), 0);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint PreviewItemCount(nint self, nint cmd, nint panel)
+    {
+        try
+        {
+            return PlatformPeer(self)?.PreviewsInUse?.PreviewCount ?? 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint PreviewItem(nint self, nint cmd, nint panel, nint index)
+    {
+        try
+        {
+            return PlatformPeer(self)?.PreviewsInUse?.PreviewAt(index) ?? 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
         }
     }
 

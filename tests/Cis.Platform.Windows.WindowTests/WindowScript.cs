@@ -194,6 +194,9 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
         await Cloaking(view);
         await OverlaidTitleBar(view);
         await WindowShapes(view);
+        await WindowTraits(view);
+        await Cursors(view);
+        await PointerLocks(view);
         UserSettings(view);
         InputSettingsStep();
         await Dispatching();
@@ -1165,6 +1168,10 @@ internal sealed partial class WindowScript(int mainThread, bool software) : IApp
 
     public void OnNotificationResponse(NotificationResponse response) =>
         _notificationResponses.Add((response, Environment.CurrentManagedThreadId == mainThread));
+
+    public void OnNotificationDismissed(string notificationId)
+    {
+    }
 
     public void OnOpenFiles(IReadOnlyList<PickedFile> files)
     {

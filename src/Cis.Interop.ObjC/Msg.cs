@@ -49,7 +49,11 @@ internal static unsafe class Msg
     public static nint Send(nint obj, nint sel, CGRect a) => ((delegate* unmanaged<nint, nint, CGRect, nint>)Handle)(obj, sel, a);
     public static nint Send(nint obj, nint sel, CGPoint a) => ((delegate* unmanaged<nint, nint, CGPoint, nint>)Handle)(obj, sel, a);
     public static nint Send(nint obj, nint sel, nint a, CGSize b) => ((delegate* unmanaged<nint, nint, nint, CGSize, nint>)Handle)(obj, sel, a, b);
+    public static nint Send(nint obj, nint sel, nint a, CGPoint b) => ((delegate* unmanaged<nint, nint, nint, CGPoint, nint>)Handle)(obj, sel, a, b);
     public static nint Send(nint obj, nint sel, CGPoint a, nint b) => ((delegate* unmanaged<nint, nint, CGPoint, nint, nint>)Handle)(obj, sel, a, b);
+    public static nint Send(nint obj, nint sel, CGRect a, nint b) => ((delegate* unmanaged<nint, nint, CGRect, nint, nint>)Handle)(obj, sel, a, b);
+    public static nint Send(nint obj, nint sel, nint a, nint b, bool c) =>
+        ((delegate* unmanaged<nint, nint, nint, nint, byte, nint>)Handle)(obj, sel, a, b, c ? (byte)1 : (byte)0);
     public static nint Send(nint obj, nint sel, CGRect a, nint b, nint c, bool d) =>
         ((delegate* unmanaged<nint, nint, CGRect, nint, nint, byte, nint>)Handle)(obj, sel, a, b, c, d ? (byte)1 : (byte)0);
     public static nint Send(nint obj, nint sel, nint a, nint b, nint c, bool d) =>
@@ -59,6 +63,11 @@ internal static unsafe class Msg
     public static nint Send(nint obj, nint sel, void* a, nint b) => ((delegate* unmanaged<nint, nint, void*, nint, nint>)Handle)(obj, sel, a, b);
     public static nint Send(nint obj, nint sel, void* a, nint b, nint c) => ((delegate* unmanaged<nint, nint, void*, nint, nint, nint>)Handle)(obj, sel, a, b, c);
     public static nint Send(nint obj, nint sel, NSRange a, nint* b) => ((delegate* unmanaged<nint, nint, NSRange, nint*, nint>)Handle)(obj, sel, a, b);
+
+    public static nint Send(nint obj, nint sel, nint a, float b) => ((delegate* unmanaged<nint, nint, nint, float, nint>)Handle)(obj, sel, a, b);
+    public static nint Send(nint obj, nint sel, CGSize a, nint b) => ((delegate* unmanaged<nint, nint, CGSize, nint, nint>)Handle)(obj, sel, a, b);
+    public static nint Send(nint obj, nint sel, nint a, nint b, double c, double d) =>
+        ((delegate* unmanaged<nint, nint, nint, nint, double, double, nint>)Handle)(obj, sel, a, b, c, d);
 
     // ---- void results ------------------------------------------------------------------------------------
 
@@ -72,6 +81,7 @@ internal static unsafe class Msg
     public static void SendVoid(nint obj, nint sel, bool a) => ((delegate* unmanaged<nint, nint, byte, void>)Handle)(obj, sel, a ? (byte)1 : (byte)0);
     public static void SendVoid(nint obj, nint sel, nint a, bool b) => ((delegate* unmanaged<nint, nint, nint, byte, void>)Handle)(obj, sel, a, b ? (byte)1 : (byte)0);
     public static void SendVoid(nint obj, nint sel, double a) => ((delegate* unmanaged<nint, nint, double, void>)Handle)(obj, sel, a);
+    public static void SendVoid(nint obj, nint sel, float a, float b) => ((delegate* unmanaged<nint, nint, float, float, void>)Handle)(obj, sel, a, b);
     public static void SendVoid(nint obj, nint sel, float a) => ((delegate* unmanaged<nint, nint, float, void>)Handle)(obj, sel, a);
     public static void SendVoid(nint obj, nint sel, CGRect a) => ((delegate* unmanaged<nint, nint, CGRect, void>)Handle)(obj, sel, a);
     public static void SendVoid(nint obj, nint sel, CGRect a, nint b) => ((delegate* unmanaged<nint, nint, CGRect, nint, void>)Handle)(obj, sel, a, b);
@@ -152,6 +162,9 @@ internal static unsafe class Msg
         return ((delegate* unmanaged<nint, nint, double, CMTime>)Handle)(obj, sel, a);
     }
 
+    public static bool SendBool(nint obj, nint sel, nint* a) => ((delegate* unmanaged<nint, nint, nint*, byte>)Handle)(obj, sel, a) != 0;
+    public static bool SendBool(nint obj, nint sel, double a, nint* b) => ((delegate* unmanaged<nint, nint, double, nint*, byte>)Handle)(obj, sel, a, b) != 0;
+    public static bool SendBool(nint obj, nint sel, nint a, CMTime b) => ((delegate* unmanaged<nint, nint, nint, CMTime, byte>)Handle)(obj, sel, a, b) != 0;
     public static bool SendBool(nint obj, nint sel, CMTime a) => ((delegate* unmanaged<nint, nint, CMTime, byte>)Handle)(obj, sel, a) != 0;
     public static nint Send(nint obj, nint sel, CMTime a, CMTime* b) => ((delegate* unmanaged<nint, nint, CMTime, CMTime*, nint>)Handle)(obj, sel, a, b);
     public static void SendVoid(nint obj, nint sel, CMTime a) => ((delegate* unmanaged<nint, nint, CMTime, void>)Handle)(obj, sel, a);

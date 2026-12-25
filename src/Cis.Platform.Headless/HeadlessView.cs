@@ -479,7 +479,12 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     public bool TrySetFullScreen(bool fullScreen)
     {
         ThrowIfClosed();
-        if (_bounds is null || !HasStandardFrame) return false;
+        if (_bounds is null || !HasStandardFrame || IsKiosk) return false;
+        return ChangeFullScreen(fullScreen);
+    }
+
+    private bool ChangeFullScreen(bool fullScreen)
+    {
         _wantsFullScreen = fullScreen;
         if (!_transitionPosted && fullScreen != _fullScreen)
         {
@@ -499,14 +504,26 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         ApplyMetrics(_metrics with { Size = size, SafeArea = _platform.SafeAreaOf(TitleBar, _fullScreen) });
         if (!IsClosed) _handler.OnPlacementChanged(Placement!.Value);
         // Asked to go back meanwhile, as AppKit does after its transition.
-        if (!IsClosed && _wantsFullScreen != _fullScreen) TrySetFullScreen(_wantsFullScreen);
+        if (!IsClosed && _wantsFullScreen != _fullScreen) ChangeFullScreen(_wantsFullScreen);
     }
 
     /// <summary>
-    /// Resizes the view as the user does, by dragging a window's edge: to no less than <see cref="MinSize"/>. The
-    /// handler is told and a frame requested.
+    /// Resizes the view as the user does, by dragging a window's edge or corner: to no less than <see cref="MinSize"/>,
+    /// and at its ratio, if it keeps one (<see cref="TrySetAspectRatio"/>), the other side following the one that changed.
+    /// The handler is told and a frame requested.
     /// </summary>
-    public void Resize(Size size) => SetMetrics(_metrics with { Size = Size.Min(Size.Max(size, MinSize), Size.Max(MaxSize, MinSize)) });
+    public void Resize(Size size)
+    {
+        var now = _metrics.Size;
+        if (_aspectRatio is { } ratio && size != now)
+        {
+            size = ratio.Follow(size, dragsWidth: size.Width != now.Width, dragsHeight: size.Height != now.Height, MinSize, Size.Max(MaxSize, MinSize));
+        }
+        ResizeTo(size);
+    }
+
+    /// <summary>Resizes the view to <paramref name="size"/>, kept to its limits.</summary>
+    private void ResizeTo(Size size) => SetMetrics(_metrics with { Size = Size.Min(Size.Max(size, MinSize), Size.Max(MaxSize, MinSize)) });
 
     public ColorScheme ColorScheme { get; private set; }
 
@@ -604,7 +621,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     {
         ThrowIfClosed();
         if (!_platform.SupportsMultipleViews || _fullScreen || _transitionPosted || _minimized || IsPlacedBySystem) return false;
-        Resize(size);
+        ResizeTo(size);
         return true;
     }
 
@@ -619,7 +636,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         CheckMinSize(size, nameof(size));
         if (!_platform.SupportsMultipleViews) return false;
         MinSize = size;
-        Resize(_metrics.Size);
+        ResizeTo(_metrics.Size);
         return true;
     }
 
@@ -640,7 +657,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         if (!(size.Width >= 0 && size.Height >= 0)) throw new ArgumentOutOfRangeException(nameof(size), size, "A maximum size has sides that are numbers, none negative.");
         if (!_platform.SupportsMultipleViews) return false;
         MaxSize = size;
-        if (!_fullScreen && !_transitionPosted) Resize(_metrics.Size);
+        if (!_fullScreen && !_transitionPosted) ResizeTo(_metrics.Size);
         return true;
     }
 
@@ -740,7 +757,8 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         {
             TrySetHidden(false);
             TrySetMinimized(false);
-            foreach (var other in _platform.Views)
+            // A copy: losing the keyboard may close a view, as it does a panel put away so.
+            foreach (var other in _platform.Views.ToArray())
             {
                 if (other != this && !other.IsClosed && other._windowFocused) other.SetFocus(false);
             }
@@ -776,6 +794,31 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         return true;
     }
 
+    /// <summary>The buttons under the window's preview (<see cref="TrySetThumbnailButtons"/>); press one with <see cref="PressThumbnailButton"/>.</summary>
+    public IReadOnlyList<ViewThumbnailButton> ThumbnailButtons { get; private set; } = [];
+
+    /// <inheritdoc/>
+    /// <remarks>Kept on a multi-view platform, as Windows shows them, unless <see cref="HeadlessOptions.SupportsThumbnailButtons"/> says otherwise.</remarks>
+    public bool TrySetThumbnailButtons(IReadOnlyList<ViewThumbnailButton> buttons)
+    {
+        ThrowIfClosed();
+        ArgumentNullException.ThrowIfNull(buttons);
+        if (buttons.Count > ViewThumbnailButton.Most) throw new ArgumentException($"A window shows {ViewThumbnailButton.Most} thumbnail buttons at most.", nameof(buttons));
+        if (!_platform.SupportsMultipleViews || !_platform.Options.SupportsThumbnailButtons) return false;
+        ThumbnailButtons = [.. buttons];
+        return true;
+    }
+
+    /// <summary>Presses the button <paramref name="toolTip"/> names, as the user would; false when there is none, or it is disabled.</summary>
+    public bool PressThumbnailButton(string toolTip)
+    {
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        if (ThumbnailButtons.FirstOrDefault(button => button.ToolTip == toolTip) is not { IsEnabled: true } found) return false;
+        found.Pressed();
+        return true;
+    }
+
     /// <summary>The window's tab group (<see cref="ViewOptions.TabGroup"/>), recorded: the headless platform has no tabs.</summary>
     public string? TabGroup { get; }
 
@@ -807,12 +850,55 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     }
 
     /// <summary>The shape the mouse pointer was last given over the view (<see cref="SetCursor"/>).</summary>
-    public PointerCursor Cursor { get; private set; }
+    public PointerCursor Cursor { get; private set; } = PointerCursor.Arrow;
 
     public void SetCursor(PointerCursor cursor)
     {
         ThrowIfClosed();
         Cursor = cursor;
+    }
+
+    // The mouse's buttons as the last event sent left them, which a locked pointer's motion reports.
+    private PointerButtons _heldButtons;
+
+    /// <summary>How the view holds the pointer now (<see cref="TrySetPointerLock"/>).</summary>
+    public PointerLock PointerLock { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// In the ways the platform has (<see cref="HeadlessOptions.PointerLocks"/>). While it is locked, the test moves the mouse
+    /// with <see cref="SendPointerMotion"/>; a move sent as a pointer event throws, as no platform sends one.
+    /// </remarks>
+    public bool TrySetPointerLock(PointerLock mode)
+    {
+        ThrowIfClosed();
+        if (mode == PointerLock.None)
+        {
+            PointerLock = mode;
+            return true;
+        }
+        if (!IsFocused || IgnoresPointer || !_platform.Options.PointerLocks.Contains(mode)) return false;
+        PointerLock = mode;
+        return true;
+    }
+
+    /// <summary>Moves the mouse by <paramref name="delta"/> while the view has the pointer locked (<see cref="PointerLock.Locked"/>).</summary>
+    /// <exception cref="InvalidOperationException">The pointer isn't locked: send it moves (<see cref="SendPointer"/>).</exception>
+    public void SendPointerMotion(System.Numerics.Vector2 delta, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        if (PointerLock != PointerLock.Locked) throw new InvalidOperationException("The pointer isn't locked, so its moves are to places: send them with SendPointer.");
+        _handler.OnPointerMotion(new PointerMotion(delta, _heldButtons, modifiers, _platform.Time));
+    }
+
+    /// <summary>The system lets go of the pointer the view holds, as it does when the view loses the keyboard; nothing while it holds none.</summary>
+    public void EndPointerLock()
+    {
+        using var app = _platform.EnterAppCode();
+        if (IsClosed || PointerLock == PointerLock.None) return;
+        PointerLock = PointerLock.None;
+        _handler.OnPointerLockEnded();
     }
 
     /// <summary>
@@ -821,10 +907,16 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     /// </summary>
     public void SendPointer(in PointerEvent e)
     {
+        _platform.NoteInput();
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         ThrowIfDialogUp();
         ThrowIfPointerPasses();
+        if (PointerLock == PointerLock.Locked && e.Kind == PointerEventKind.Move && e.Type == PointerType.Mouse)
+        {
+            throw new InvalidOperationException("The view has the pointer locked, so it moves nowhere: send how far the mouse moved with SendPointerMotion.");
+        }
+        if (e.Type == PointerType.Mouse) _heldButtons = e.Kind == PointerEventKind.Cancel ? PointerButtons.None : e.Buttons;
         var press = e.Kind is PointerEventKind.Down or PointerEventKind.Up;
         if (press ? e.ClickCount < 1 : e.ClickCount != 0)
         {
@@ -996,6 +1088,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
 
     public void SendScroll(in ScrollEvent e)
     {
+        _platform.NoteInput();
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         ThrowIfDialogUp();
@@ -1005,6 +1098,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
 
     public void SendGesture(in GestureEvent e)
     {
+        _platform.NoteInput();
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         ThrowIfDialogUp();
@@ -1028,6 +1122,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     /// </returns>
     public bool SendKey(in KeyEvent e)
     {
+        _platform.NoteInput();
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         if (!IsFocused) throw new InvalidOperationException("Key events go to the focused view; call SetFocus(true) first.");
@@ -1045,6 +1140,13 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
             if (e.Kind == KeyEventKind.Down && e.Key == Key.Enter) SendText(composing.GetText(composition));
             else if (e.Kind == KeyEventKind.Down && e.Key == Key.Escape) SendComposition("", default);
             return true;
+        }
+        // A web page with the keyboard gets the keys, but those of shortcuts only after the app.
+        if (_platform.WebViews?.WithKeyboard(this) is { } page)
+        {
+            const KeyModifiers ShortcutModifiers = KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta;
+            if ((e.Modifiers & ShortcutModifiers) != 0 && (_handler.OnKey(e) || _platform.PerformMenuShortcut(e))) return true;
+            return page.TakeKey(e);
         }
         if (_handler.OnKey(e)) return true;
         // A key the handler left may be a menu command's shortcut, which the menu bar takes before text input does.
@@ -1189,6 +1291,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     /// </summary>
     public void SendText(string text, TextRange? replace = null)
     {
+        _platform.NoteInput();
         using var app = _platform.EnterAppCode();
         var client = EditableTextInput();
         ArgumentNullException.ThrowIfNull(text);
@@ -1301,6 +1404,8 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         var focused = _windowFocused && !IsDialogUp && _platform.AlertRequest is null;
         if (focused == IsFocused) return;
         IsFocused = focused;
+        if (!focused) EndPointerLock();
+        if (IsClosed) return;
         _handler.OnFocusChanged(focused);
     }
 
@@ -1310,7 +1415,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     private Action? _cancelDialog;
     private TaskCompletionSource<IReadOnlyList<PickedFile>>? _openFiles;
     private TaskCompletionSource<SaveDestination?>? _saveFile;
-    private TaskCompletionSource<PickedFolder?>? _openFolder;
+    private TaskCompletionSource<IReadOnlyList<PickedFolder>>? _openFolder;
 
     /// <summary>
     /// Whether a dialog of the view is up: <see cref="OpenFileRequest"/>, <see cref="SaveFileRequest"/>,
@@ -1332,7 +1437,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     public SaveFileOptions? SaveFileRequest { get; private set; }
 
     /// <summary>
-    /// The folder dialog up now (<see cref="IPlatformView.OpenFolderAsync"/>), or null: answer it with
+    /// The folder dialog up now (<see cref="IPlatformView.OpenFoldersAsync"/>), or null: answer it with
     /// <see cref="AnswerFolder"/> or <see cref="CancelDialog"/>.
     /// </summary>
     public OpenFolderOptions? OpenFolderRequest { get; private set; }
@@ -1356,10 +1461,10 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     }
 
     /// <inheritdoc/>
-    public Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options)
+    public Task<IReadOnlyList<PickedFolder>> OpenFoldersAsync(OpenFolderOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var result = BeginDialog<PickedFolder?>(null, () => OpenFolderRequest = options);
+        var result = BeginDialog<IReadOnlyList<PickedFolder>>([], () => OpenFolderRequest = options);
         _openFolder = result;
         return result.Task;
     }
@@ -1559,18 +1664,27 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
     }
 
     /// <summary>
-    /// Chooses the folder at <paramref name="path"/> in the folder dialog up now, as the user would, and closes it; the
+    /// Chooses the folders at <paramref name="paths"/> in the folder dialog up now, as the user would, and closes it; the
     /// task completes in posted work, as for <see cref="AnswerOpenFiles(string[])"/>.
     /// </summary>
-    /// <param name="path">The full path of a folder that exists, as a real dialog only offers those.</param>
-    /// <exception cref="InvalidOperationException">No folder dialog is up, or the path is not a folder that exists.</exception>
-    public void AnswerFolder(string path)
+    /// <param name="paths">
+    /// The full paths of folders that exist, as a real dialog only offers those: one, or several where the dialog allows
+    /// them (<see cref="OpenFolderOptions.AllowMultiple"/>). To choose none, cancel (<see cref="CancelDialog"/>).
+    /// </param>
+    /// <exception cref="InvalidOperationException">No folder dialog is up, or a real one couldn't give this answer.</exception>
+    public void AnswerFolder(params string[] paths)
     {
-        ArgumentNullException.ThrowIfNull(path);
-        if (OpenFolderRequest is null) throw new InvalidOperationException(DialogMismatch("a folder dialog"));
-        if (!System.IO.Path.IsPathFullyQualified(path) || !Directory.Exists(path))
-            throw new InvalidOperationException($"\"{path}\" is not the full path of a folder: a folder dialog only offers folders that exist.");
-        EndDialog(_openFolder!, new PickedFolder(path));
+        ArgumentNullException.ThrowIfNull(paths);
+        var request = OpenFolderRequest ?? throw new InvalidOperationException(DialogMismatch("a folder dialog"));
+        if (paths.Length == 0) throw new InvalidOperationException("Choosing nothing is cancelling: call CancelDialog.");
+        if (paths.Length > 1 && !request.AllowMultiple)
+            throw new InvalidOperationException($"The dialog lets the user choose one folder, not {paths.Length} (AllowMultiple is false).");
+        foreach (var path in paths)
+        {
+            if (!System.IO.Path.IsPathFullyQualified(path) || !Directory.Exists(path))
+                throw new InvalidOperationException($"\"{path}\" is not the full path of a folder: a folder dialog only offers folders that exist.");
+        }
+        EndDialog(_openFolder!, Array.ConvertAll(paths, path => new PickedFolder(path)));
     }
 
     /// <summary>Cancels the dialog up now, as the user would: its task completes with nothing, as posted work.</summary>
@@ -1691,6 +1805,31 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         return true;
     }
 
+    /// <inheritdoc/>
+    public bool SupportsEmojiPanel => _platform.Options.SupportsEmojiPanel;
+
+    /// <summary>Whether the emoji panel is up for the text being edited (<see cref="IPlatformView.TryShowEmojiPanel"/>): pick from it with <see cref="PickEmoji"/>.</summary>
+    public bool IsEmojiPanelOpen { get; private set; }
+
+    /// <inheritdoc/>
+    public bool TryShowEmojiPanel()
+    {
+        ThrowIfClosed();
+        _platform.Dispatcher.VerifyAccess();
+        if (!SupportsEmojiPanel || !IsFocused || TextInput is null || TextInputOptions.IsReadOnly) return false;
+        IsEmojiPanelOpen = true;
+        return true;
+    }
+
+    /// <summary>Picks <paramref name="emoji"/> in the emoji panel, as the user would: it is committed to the text being edited, and the panel closes.</summary>
+    /// <exception cref="InvalidOperationException">The panel isn't open.</exception>
+    public void PickEmoji(string emoji)
+    {
+        if (!IsEmojiPanelOpen) throw new InvalidOperationException("The emoji panel isn't open: nothing can be picked in it.");
+        IsEmojiPanelOpen = false;
+        SendText(emoji);
+    }
+
     /// <summary>
     /// Uses one of the system's services on the selection of the active text input, as the user would from the
     /// Services menu: <paramref name="service"/> reads the selected text and, when <paramref name="returnsText"/>, gives
@@ -1762,6 +1901,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         if (IsClosed) return;
         while (_owned.Count > 0) _owned[^1].Close();
         IsClosed = true;
+        PointerLock = PointerLock.None;
         Owner?._owned.Remove(this);
         // A dialog still up closes with the view, choosing nothing.
         _cancelDialog?.Invoke();
@@ -1769,6 +1909,7 @@ public sealed partial class HeadlessView : IPlatformView, IViewInput, IViewCaptu
         IsFrameRequested = false;
         FrameDueAt = null;
         TextInput = null;
+        _platform.WebViews?.Leave(this);
         _platform.Remove(this);
         _renderer.Dispose();
         _handler.OnClosed();

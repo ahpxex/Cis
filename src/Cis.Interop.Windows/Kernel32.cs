@@ -34,9 +34,30 @@ internal static unsafe partial class Kernel32
     [LibraryImport("kernel32.dll")]
     public static partial char* GetCommandLineW();
 
-    /// <summary>Loads a library (or counts another use of it, loaded), as the calling thread's activation context resolves its name; 0 if it couldn't.</summary>
+    /// <summary>Look for a library in the system's folder alone (<c>LOAD_LIBRARY_SEARCH_SYSTEM32</c>).</summary>
+    private const uint LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x800;
+
     [LibraryImport("kernel32.dll", SetLastError = true)]
-    public static partial nint LoadLibraryW(char* fileName);
+    private static partial nint LoadLibraryExW(char* fileName, nint reserved, uint flags);
+
+    /// <summary>
+    /// Loads one of Windows' own libraries (or counts another use of it, loaded) from the system's folder, or, where the
+    /// calling thread's activation context names a version of it, from the side-by-side store; 0 if it couldn't.
+    /// </summary>
+    public static nint LoadSystemLibrary(string fileName)
+    {
+        fixed (char* name = fileName) return LoadLibraryExW(name, 0, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    }
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    private static partial int SetDefaultDllDirectories(uint directoryFlags);
+
+    /// <summary>
+    /// Has every library the process loads by name from now on, by whatever loads it, come from the system's folder
+    /// alone: not from beside the executable, nor from the current folder or the <c>PATH</c>. For the rest of the
+    /// process, so only for a run that loads none of the app's own.
+    /// </summary>
+    public static bool UseSystemLibrariesOnly() => SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32) != 0;
 
     [LibraryImport("kernel32.dll")]
     private static partial nint GetProcAddress(nint module, byte* name);
@@ -101,6 +122,24 @@ internal static unsafe partial class Kernel32
     [LibraryImport("kernel32.dll", SetLastError = true)]
     public static partial nint CreateEventW(void* attributes, int manualReset, int initialState, char* name);
 
+    /// <summary>Signals an event.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial int SetEvent(nint handle);
+
+    /// <summary>CREATE_WAITABLE_TIMER_HIGH_RESOLUTION (Windows 10 1803 on): due when it says, not at the clock's next tick 16 ms away.</summary>
+    public const uint TimerHighResolution = 0x2;
+
+    /// <summary>What a timer waited on needs (SYNCHRONIZE and TIMER_MODIFY_STATE).</summary>
+    public const uint TimerAccess = 0x0010_0002;
+
+    /// <summary>A timer, unnamed, reset as a wait on it ends; the caller closes it. 0 where the system hasn't the flags asked.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial nint CreateWaitableTimerExW(void* attributes, char* name, uint flags, uint access);
+
+    /// <summary>Has the timer signaled at <paramref name="dueTime"/>: in 100-nanosecond units from now when negative.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial int SetWaitableTimer(nint timer, long* dueTime, int period, void* completion, void* argument, int resume);
+
     /// <summary>
     /// Has the system's thread pool call <paramref name="callback"/> (with <paramref name="context"/>, and whether the
     /// time ran out) each time <paramref name="handle"/> is signaled, until <see cref="UnregisterWaitEx"/>.
@@ -139,6 +178,16 @@ internal static unsafe partial class Kernel32
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     public static partial int GetSystemPowerStatus(SYSTEM_POWER_STATUS* status);
+
+    /// <summary>Languages by their names (<c>zh-Hans-CN</c>) rather than numbers.</summary>
+    public const uint MUI_LANGUAGE_NAME = 0x8;
+
+    /// <summary>
+    /// The user's display languages in order, null-terminated one after another; with a null buffer, only
+    /// <paramref name="length"/> (in characters).
+    /// </summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial int GetUserPreferredUILanguages(uint flags, uint* count, char* buffer, uint* length);
 
     /// <summary>Why a power request is made, in words the system shows (<c>powercfg /requests</c>): <c>REASON_CONTEXT</c> with a simple string.</summary>
     [StructLayout(LayoutKind.Sequential)]

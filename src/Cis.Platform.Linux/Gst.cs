@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Cis.Interop.Linux;
 
 namespace Cis.Platform.Linux;
@@ -56,7 +57,11 @@ internal static unsafe class Gst
         return Parsed(bin, error, description);
     }
 
-    /// <summary>A pipeline of <paramref name="description"/>, a reference of the caller's.</summary>
+    /// <summary>
+    /// A pipeline of <paramref name="description"/>, a reference of the caller's. A source of PipeWire's that joins it
+    /// later, added to it or chosen by an element of it (<c>autoaudiosrc</c>), copies what it gives
+    /// (<see cref="CopyWhatItGives"/>); one the description names says so itself (<see cref="PipeWireSource"/>).
+    /// </summary>
     /// <exception cref="InvalidOperationException">It can't be made, saying why.</exception>
     public static nint ParsePipeline(string description)
     {
@@ -67,7 +72,45 @@ internal static unsafe class Gst
         {
             pipeline = GStreamer.gst_parse_launch(bytes, &error);
         }
-        return Parsed(pipeline, error, description);
+        _ = Parsed(pipeline, error, description);
+        fixed (byte* signal = "deep-element-added"u8)
+        {
+            // Of a lone element, which is no bin, there is none.
+            if (GLib.g_signal_lookup(signal, GLib.TypeOf(pipeline)) != 0)
+                _ = GLib.g_signal_connect_data(pipeline, signal, (delegate* unmanaged<nint, nint, nint, nint, void>)&ElementAdded, 0, 0, 0);
+        }
+        return pipeline;
+    }
+
+    /// <summary>PipeWire's source as a description names it, copying what it gives (<see cref="CopyWhatItGives"/>).</summary>
+    public const string PipeWireSource = "pipewiresrc always-copy=true";
+
+    /// <summary>
+    /// Has <paramref name="source"/>, if it is PipeWire's, copy what it gives; any other is left as it is. On its own it
+    /// lends the pipeline PipeWire's memory as it is, and PipeWire takes that away as the other end goes (a shared
+    /// window closes, a camera is unplugged, PipeWire is restarted) whether or not the pipeline still reads it, which
+    /// crashed the app (a segmentation fault in <c>videoconvert</c>, seen with 1.0.5). The copy is made while PipeWire
+    /// can't take it away.
+    /// </summary>
+    public static void CopyWhatItGives(nint source)
+    {
+        if (IsPipeWireSource(source)) GLib.SetBoolean(source, "always-copy"u8, true);
+    }
+
+    /// <summary>Whether an element is PipeWire's source, which alone has this property.</summary>
+    public static bool IsPipeWireSource(nint element) => GLib.HasProperty(element, "always-copy"u8);
+
+    [UnmanagedCallersOnly]
+    private static void ElementAdded(nint pipeline, nint bin, nint element, nint data)
+    {
+        try
+        {
+            CopyWhatItGives(element);
+        }
+        catch (Exception e)
+        {
+            LinuxPlatform.ReportFailure(e);
+        }
     }
 
     // gst_parse_* may give an element and an error both (an element it skipped): the element is let go of then.
@@ -88,6 +131,30 @@ internal static unsafe class Gst
             var element = GStreamer.gst_bin_get_by_name(bin, text);
             return element != 0 ? element : throw new InvalidOperationException($"The pipeline has no element named {System.Text.Encoding.UTF8.GetString(name)}.");
         }
+    }
+
+    /// <summary>
+    /// Sets a property from its text as <c>gst-launch</c> writes it, whatever its type; one the element hasn't is left out.
+    /// </summary>
+    public static void Set(nint element, ReadOnlySpan<byte> property, string value)
+    {
+        fixed (byte* name = property)
+        fixed (byte* text = GLib.Utf8Z(value))
+        {
+            GStreamer.gst_util_set_object_arg(element, name, text);
+        }
+    }
+
+    /// <summary>A buffer holding a copy of <paramref name="bytes"/>, shown or heard at <paramref name="time"/> for <paramref name="duration"/> (nanoseconds).</summary>
+    public static nint Buffer(ReadOnlySpan<byte> bytes, long time, long duration)
+    {
+        var buffer = GStreamer.gst_buffer_new_allocate(0, (nuint)bytes.Length, 0);
+        if (buffer == 0) throw new InvalidOperationException("GStreamer has no memory for a buffer.");
+        fixed (byte* source = bytes) _ = GStreamer.gst_buffer_fill(buffer, 0, source, (nuint)bytes.Length);
+        var header = GStreamer.BufferHeader(buffer);
+        header->Pts = (ulong)time;
+        header->Duration = (ulong)duration;
+        return buffer;
     }
 
     /// <summary>What an error message says went wrong: its <c>GError</c>'s message, as the element that failed wrote it.</summary>

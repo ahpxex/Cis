@@ -174,7 +174,7 @@ internal sealed partial class WindowScript
         var folder = Directory.CreateTempSubdirectory("cis-folder-panel-").FullName;
         try
         {
-            var picked = window.OpenFolderAsync(new OpenFolderOptions { Title = "Add a folder of books", StartFolder = folder });
+            var picked = window.OpenFoldersAsync(new OpenFolderOptions { Title = "Add a folder of books", StartFolder = folder });
             var panel = Msg.Send(window.Window, Sel.Get("attachedSheet"));
             Check(panel != 0 && Msg.SendBool(panel, Sel.Get("isKindOfClass:"), ObjCRuntime.GetClass("NSOpenPanel")),
                 $"the folder dialog is an open panel attached to the window as a sheet: {Describe(panel)}");
@@ -201,7 +201,7 @@ internal sealed partial class WindowScript
             {
                 Msg.SendVoid(window.Window, Sel.Get("endSheet:returnCode:"), panel, 1);
                 var done = await Completes(picked, "the confirmed folder dialog's task");
-                var chosen = done ? picked.Result : null;
+                var chosen = done && picked.Result is [var first] ? first : null;
                 if (done && chosen is null)
                 {
                     NotChecked("reading the folder chosen: the open panel, ended as confirmed, chose nothing for the folder set in code");
@@ -215,9 +215,21 @@ internal sealed partial class WindowScript
             if (Msg.Send(window.Window, Sel.Get("attachedSheet")) is var left and not 0) Msg.SendVoid(left, Sel.Get("cancel:"), 0);
             await Frames(2);
 
-            picked = window.OpenFolderAsync(new OpenFolderOptions());
-            Msg.SendVoid(Msg.Send(window.Window, Sel.Get("attachedSheet")), Sel.Get("cancel:"), 0);
-            Check(await Completes(picked, "the cancelled folder dialog's task") && picked.Result is null, "a cancelled folder dialog chooses no folder");
+            picked = window.OpenFoldersAsync(new OpenFolderOptions
+            {
+                Title = "Add Folders",
+                Message = "The books in them are added.",
+                AcceptLabel = "Add",
+                ShowsHiddenFiles = true,
+                AllowMultiple = true,
+            });
+            panel = Msg.Send(window.Window, Sel.Get("attachedSheet"));
+            Check(NSString.ToManaged(Msg.Send(panel, Sel.Get("message"))) == "The books in them are added.", "the folder panel shows its message, in place of the title");
+            Check(NSString.ToManaged(Msg.Send(panel, Sel.Get("prompt"))) == "Add", "the folder panel's button accepting says what was asked");
+            Check(Msg.SendBool(panel, Sel.Get("showsHiddenFiles")) && Msg.SendBool(panel, Sel.Get("allowsMultipleSelection")),
+                "the folder panel shows hidden files and lets the user choose several folders");
+            Msg.SendVoid(panel, Sel.Get("cancel:"), 0);
+            Check(await Completes(picked, "the cancelled folder dialog's task") && picked.Result.Count == 0, "a cancelled folder dialog chooses no folder");
             await Frames(2);
         }
         finally
@@ -242,7 +254,7 @@ internal sealed partial class WindowScript
     private static bool Selects(nint panel, string folder)
     {
         using var pool = AutoreleasePool.Push();
-        return MacFilePanel.FilesAt(Msg.Send(panel, Sel.Get("URLs"))) is [{ Path: { } path }] &&
+        return MacFilePanel.PathsAt(Msg.Send(panel, Sel.Get("URLs"))) is [var path] &&
             System.IO.Path.GetFileName(path) == System.IO.Path.GetFileName(folder);
     }
 

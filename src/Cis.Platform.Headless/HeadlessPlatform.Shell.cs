@@ -16,6 +16,16 @@ public sealed partial class HeadlessPlatform
     private HeadlessUpdateInstaller? _updates;
     private HeadlessScreenCapture? _screenCapture;
     private HeadlessMedia? _media;
+    private HeadlessNowPlaying? _nowPlaying;
+    private HeadlessSpeech? _speech;
+    private HeadlessGamepads? _gamepads;
+    private HeadlessFileImages? _fileImages;
+    private HeadlessDefaultApps? _defaultApps;
+    private HeadlessPrinters? _printers;
+    private HeadlessLocation? _location;
+    private HeadlessWebViews? _webViews;
+    private HeadlessBrowserSignIn? _browserSignIn;
+    private HeadlessHid? _hid;
 
     /// <summary>The files and folders the app showed in the file manager (<see cref="IPlatform.RevealFile"/>), in order.</summary>
     public IReadOnlyList<string> RevealedFiles => _revealedFiles;
@@ -50,6 +60,21 @@ public sealed partial class HeadlessPlatform
         _openedFiles.Add(path);
         return Options.OpensUrls;
     }
+
+    /// <summary>The pictures files are shown by, the same on every machine.</summary>
+    public HeadlessFileImages FileImages => _fileImages ??= new HeadlessFileImages(this);
+
+    IFileImages IPlatform.FileImages => FileImages;
+
+    /// <summary>Which apps open files and links, kept in memory.</summary>
+    public HeadlessDefaultApps DefaultApps => _defaultApps ??= new HeadlessDefaultApps(this);
+
+    IDefaultApps IPlatform.DefaultApps => DefaultApps;
+
+    /// <summary>The computer's printers, for the test to install; null without <see cref="HeadlessOptions.HasPrinters"/>.</summary>
+    public HeadlessPrinters? Printers => Options.HasPrinters ? _printers ??= new HeadlessPrinters(this) : null;
+
+    IPrinters? IPlatform.Printers => Printers;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -168,12 +193,18 @@ public sealed partial class HeadlessPlatform
 
     IScreenCapture? IPlatform.ScreenCapture => ScreenCapture;
 
+    /// <summary>Where the device is, as the test says; null without <see cref="HeadlessOptions.HasLocation"/>.</summary>
+    public HeadlessLocation? Location => Options.HasLocation ? _location ??= new HeadlessLocation(this) : null;
+
+    ILocationService? IPlatform.Location => Location;
+
     /// <summary>A permission changed (<see cref="HeadlessPermissions.SetStatus"/>): what depends on it follows.</summary>
     internal void PermissionChanged()
     {
         HeadlessScreenCapture? capture;
         lock (_servicesLock) capture = _screenCapture;
         capture?.PermissionChanged();
+        _location?.PermissionChanged();
     }
 
     /// <summary>The app's run ended: its screen recordings stop.</summary>
@@ -195,6 +226,64 @@ public sealed partial class HeadlessPlatform
     }
 
     IMedia? IPlatform.Media => Media;
+
+    /// <summary>What the app shows as playing, and the media keys a test presses; null without <see cref="HeadlessOptions.HasNowPlaying"/>.</summary>
+    public HeadlessNowPlaying? NowPlaying
+    {
+        get
+        {
+            if (!Options.HasNowPlaying) return null;
+            lock (_servicesLock) return _nowPlaying ??= new HeadlessNowPlaying(Dispatcher);
+        }
+    }
+
+    INowPlaying? IPlatform.NowPlaying => NowPlaying;
+
+    /// <summary>Speech read at the clock's pace, a word at a time; null without <see cref="HeadlessOptions.HasSpeech"/>.</summary>
+    public HeadlessSpeech? Speech
+    {
+        get
+        {
+            if (!Options.HasSpeech) return null;
+            lock (_servicesLock) return _speech ??= new HeadlessSpeech(this);
+        }
+    }
+
+    ISpeech? IPlatform.Speech => Speech;
+
+    /// <summary>Gamepads the test connects and holds; null without <see cref="HeadlessOptions.HasGamepads"/>.</summary>
+    public HeadlessGamepads? Gamepads
+    {
+        get
+        {
+            if (!Options.HasGamepads) return null;
+            lock (_servicesLock) return _gamepads ??= new HeadlessGamepads(Dispatcher);
+        }
+    }
+
+    IGamepads? IPlatform.Gamepads => Gamepads;
+
+    /// <summary>Web views, their pages played by the test; null without <see cref="HeadlessOptions.HasWebViews"/>.</summary>
+    public HeadlessWebViews? WebViews => Options.HasWebViews ? _webViews ??= new HeadlessWebViews(this) : null;
+
+    IWebViews? IPlatform.WebViews => WebViews;
+
+    /// <summary>The system's sign-in through the browser, played by the test; null without <see cref="HeadlessOptions.HasBrowserSignIn"/>.</summary>
+    public HeadlessBrowserSignIn? BrowserSignIn => Options.HasBrowserSignIn ? _browserSignIn ??= new HeadlessBrowserSignIn(this) : null;
+
+    IBrowserSignIn? IPlatform.BrowserSignIn => BrowserSignIn;
+
+    /// <summary>The human interface devices connected, played by the test, none at first; null without <see cref="HeadlessOptions.HasHid"/>.</summary>
+    public HeadlessHid? Hid
+    {
+        get
+        {
+            if (!Options.HasHid) return null;
+            lock (_servicesLock) return _hid ??= new HeadlessHid(this);
+        }
+    }
+
+    IHidDevices? IPlatform.Hid => Hid;
 
     private static void CheckFullPath(string path)
     {

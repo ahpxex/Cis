@@ -15,6 +15,8 @@
          and renders with its CPU renderer. -->
     <ProjectReference Include="../../src/Cis.Graphics/Cis.Graphics.csproj" />
     <ProjectReference Include="../../src/Cis.Rendering.Software/Cis.Rendering.Software.csproj" />
+    <!-- app-icons writes the icon files with the containers an app's packages are made with. -->
+    <ProjectReference Include="../Cis.PackageTool/Cis.PackageTool.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -30,6 +30,7 @@ public static class DesktopApp
         var app = application;
         var development = DevelopmentApplication.For(application, options, Environment.GetEnvironmentVariable, AppContext.GetData, backend.ActivateProcess);
         if (development is not null) application = development;
+        (app as Application)?.WindowPlacements.KeepIn(Path.Combine(backend.FoldersOf(backend.Identity.Name).State, "window-placements.json"));
         SingleInstanceApplication? single = null;
         CrashReportingApplication? crashes = null;
         try
@@ -140,6 +141,20 @@ public static class DesktopApp
     /// </summary>
     /// <exception cref="PlatformNotSupportedException">No backend exists yet for this operating system.</exception>
     public static ISystemFonts InstalledFonts => Backend.Required.InstalledFonts;
+
+    /// <summary>
+    /// Where the app keeps its files for the user, by the system's conventions, before it runs too: for the state an app
+    /// loads before its first window. Once it runs, <see cref="Application.Folders"/> gives those of its own name.
+    /// </summary>
+    /// <param name="appName">
+    /// The name the folders go by; unless given, the app's own as the system knows it (its bundle's, its executable's).
+    /// </param>
+    /// <exception cref="PlatformNotSupportedException">No backend exists yet for this operating system.</exception>
+    public static AppFolders FoldersOf(string? appName = null)
+    {
+        var backend = Backend.Required;
+        return backend.FoldersOf(appName ?? backend.Identity.Name);
+    }
 }
 
 /// <summary>
@@ -217,6 +232,8 @@ internal sealed class DevelopmentApplication(Application app, string? socket, De
     }
 
     public void OnNotificationResponse(NotificationResponse response) => ((IApplication)app).OnNotificationResponse(response);
+
+    public void OnNotificationDismissed(string notificationId) => ((IApplication)app).OnNotificationDismissed(notificationId);
 
     public void OnOpenFiles(IReadOnlyList<PickedFile> files) => ((IApplication)app).OnOpenFiles(files);
 

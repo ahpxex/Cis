@@ -226,6 +226,36 @@ internal sealed unsafe partial class WinAudioRecorder : IAudioRecorder
         _platform.Dispatcher.VerifyAccess();
     }
 
+    /// <summary>A reader with the attributes given of the console role's default microphone, which the caller owns and which lets go of it.</summary>
+    /// <exception cref="InvalidOperationException">There is no microphone, or it can't be opened.</exception>
+    internal static IMFSourceReader* OpenMicrophone(IMFAttributes* readerAttributes)
+    {
+        IMFAttributes* attributes = null;
+        IMFMediaSource* source = null;
+        try
+        {
+            Com.ThrowIfFailed(MediaFoundation.MFCreateAttributes(&attributes, 2), "MFCreateAttributes");
+            attributes->Set(MediaFoundation.DevSourceType, MediaFoundation.DevSourceAudioCapture);
+            attributes->Set(MediaFoundation.DevSourceAudioRole, MediaFoundation.RoleConsole);
+            var hr = MediaFoundation.MFCreateDeviceSource(attributes, &source);
+            if (hr < 0) throw new InvalidOperationException($"There is no microphone, or it is in use (0x{hr:X8}).");
+            IMFSourceReader* reader = null;
+            // The reader shuts the source down as it is let go of.
+            hr = MediaFoundation.MFCreateSourceReaderFromMediaSource(source, readerAttributes, &reader);
+            if (hr < 0)
+            {
+                _ = source->Shutdown();
+                throw new InvalidOperationException($"The microphone can't be read (0x{hr:X8}).");
+            }
+            return reader;
+        }
+        finally
+        {
+            Com.Release(ref source);
+            Com.Release(ref attributes);
+        }
+    }
+
     /// <summary>One recording: its reader, its writer and the meter of what it read.</summary>
     private sealed class Recording(WinAudioRecorder recorder) : IDisposable
     {
@@ -266,35 +296,6 @@ internal sealed unsafe partial class WinAudioRecorder : IAudioRecorder
             {
                 Com.Release(ref type);
                 if (callback is not null) _ = ((IUnknown*)callback)->Release();
-                Com.Release(ref attributes);
-            }
-        }
-
-        // The console role's default microphone, read by a reader with the attributes given.
-        private static IMFSourceReader* OpenMicrophone(IMFAttributes* readerAttributes)
-        {
-            IMFAttributes* attributes = null;
-            IMFMediaSource* source = null;
-            try
-            {
-                Com.ThrowIfFailed(MediaFoundation.MFCreateAttributes(&attributes, 2), "MFCreateAttributes");
-                attributes->Set(MediaFoundation.DevSourceType, MediaFoundation.DevSourceAudioCapture);
-                attributes->Set(MediaFoundation.DevSourceAudioRole, MediaFoundation.RoleConsole);
-                var hr = MediaFoundation.MFCreateDeviceSource(attributes, &source);
-                if (hr < 0) throw new InvalidOperationException($"The system can't record: there is no microphone, or it is in use (0x{hr:X8}).");
-                IMFSourceReader* reader = null;
-                // The reader shuts the source down as it is let go of.
-                hr = MediaFoundation.MFCreateSourceReaderFromMediaSource(source, readerAttributes, &reader);
-                if (hr < 0)
-                {
-                    _ = source->Shutdown();
-                    throw new InvalidOperationException($"The microphone can't be read (0x{hr:X8}).");
-                }
-                return reader;
-            }
-            finally
-            {
-                Com.Release(ref source);
                 Com.Release(ref attributes);
             }
         }

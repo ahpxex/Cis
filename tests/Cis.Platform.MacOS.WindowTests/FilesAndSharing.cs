@@ -53,6 +53,8 @@ internal sealed partial class WindowScript
             folder.Delete(recursive: true);
         }
 
+        await FilePictures();
+
         Step("share menu");
         var handler = new RecordingApp(_ => { });
         var window = (MacView)platform.CreateView(new ViewOptions { Title = "Cis window tests (share)", Size = new Size(240, 160) }, handler);
@@ -107,6 +109,50 @@ internal sealed partial class WindowScript
             var items = Msg.Send(ObjCRuntime.GetClass("NSArray"), Sel.Get("arrayWithObject:"), NSString.Create("Shared by the Cis window tests"));
             var services = Msg.Send(ObjCRuntime.GetClass("NSSharingService"), Sel.Get("sharingServicesForItems:"), items);
             return services == 0 ? 0 : (long)Msg.Send(services, Sel.Get("count"));
+        }
+    }
+
+    /// <summary>
+    /// A file's icon, thumbnail and app, given on the UI thread, and Quick Look's panel on a file of the script's own,
+    /// which finds the app delegate at the end of the responder chain, shows its files and is closed again. What opens
+    /// what isn't changed: outside a bundle it can't be.
+    /// </summary>
+    private async Task FilePictures()
+    {
+        Step("file pictures");
+        var platform = _platform!;
+        var folder = Directory.CreateTempSubdirectory("cis-window-tests-");
+        try
+        {
+            string[] files = [System.IO.Path.Combine(folder.FullName, "one.txt"), System.IO.Path.Combine(folder.FullName, "two.txt")];
+            foreach (var file in files) await File.WriteAllTextAsync(file, "Shown by the Cis window tests\n");
+
+            var icon = platform.FileImages.GetIconAsync(files[0], 64);
+            var thumbnail = platform.FileImages.GetThumbnailAsync(files[0], 64);
+            var opener = platform.DefaultApps.FindForFileAsync(files[0]);
+            await WithinTime(TimeSpan.FromSeconds(30), () => icon.IsCompleted && thumbnail.IsCompleted && opener.IsCompleted);
+            Check(icon.IsCompletedSuccessfully && icon.Result is { Width: 64, Height: 64 }, $"a text file has an icon: {icon.Status}");
+            Check(thumbnail.IsCompletedSuccessfully && thumbnail.Result is { Width: <= 64, Height: <= 64 }, $"and a thumbnail of its text: {thumbnail.Status}");
+            Check(opener.IsCompletedSuccessfully && opener.Result is { Name.Length: > 0, IsThisApp: false }, $"and an app that opens it: {(opener.IsCompletedSuccessfully ? opener.Result : null)}");
+            var made = platform.DefaultApps.MakeDefaultAsync(DefaultAppTarget.Extension("txt"));
+            await WithinTime(TimeSpan.FromSeconds(5), () => made.IsCompleted);
+            Check(made.Exception?.InnerException is InvalidOperationException, $"outside a bundle the app can't be the default: {made.Status}");
+
+            Check(platform.FileImages.CanShowPreview && !platform.FileImages.ShowPreview([System.IO.Path.Combine(folder.FullName, "gone.txt")]), "a preview of nothing isn't shown");
+            Check(platform.FileImages.ShowPreview(files), "Quick Look shows files");
+            var panel = MacFileImages.Panel;
+            nint Items() => Msg.Send(Msg.Send(panel, Sel.Get("dataSource")), Sel.Get("numberOfPreviewItemsInPreviewPanel:"), panel);
+            await WithinTime(TimeSpan.FromSeconds(10), () => Msg.SendBool(panel, Sel.Get("isVisible")) && Msg.Send(panel, Sel.Get("dataSource")) != 0);
+            Check(Msg.SendBool(panel, Sel.Get("isVisible")), "its panel is up");
+            Check(Msg.Send(panel, Sel.Get("currentController")) == ((MacPlatform)platform).DelegateHandle && Items() == 2, $"the app gives it both files: {Items()}");
+            Check(platform.FileImages.ShowPreview([files[1]]) && Items() == 1, "shown another, the panel up shows that");
+            platform.FileImages.ClosePreview();
+            await WithinTime(TimeSpan.FromSeconds(10), () => !Msg.SendBool(panel, Sel.Get("isVisible")));
+            Check(!Msg.SendBool(panel, Sel.Get("isVisible")), "and it closes");
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
         }
     }
 }

@@ -88,6 +88,7 @@ public sealed partial class LinuxPlatform
     /// <summary>A view was activated or deactivated: the requests for attention end when the app comes forward.</summary>
     internal void OnViewActivationChanged(LinuxView view)
     {
+        _gamepads?.SetInFront(IsInFront);
         if (!view.IsActivated) return;
         _lastActivatedView = view;
         _appTile?.OnAppActivated();

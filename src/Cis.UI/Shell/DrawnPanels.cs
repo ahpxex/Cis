@@ -87,14 +87,7 @@ internal abstract class DrawnPanel<T>
     /// <summary>Makes the panel's window, not yet open, and finds the window with the keyboard to give it back to.</summary>
     private (Window Panel, Window? Keyboard) MakeWindow()
     {
-        Window? keyboard = null;
-        foreach (var window in _app.Windows)
-        {
-            if (window.IsOpen && window.HasFocus) keyboard = window;
-        }
-        var owner = keyboard is { Kind: WindowKind.Standard } ? keyboard
-            : _app.MainWindow is { IsOpen: true, Kind: WindowKind.Standard } main ? main
-            : FirstStandardWindow();
+        var owner = _app.PanelOwner(out var keyboard);
         var content = new Box(CreatePicker()) { Padding = new Thickness(Margin) };
         var panel = new Window
         {
@@ -110,15 +103,6 @@ internal abstract class DrawnPanel<T>
         panel.Closed += () => OnWindowClosed(panel);
         _window = panel;
         return (panel, keyboard);
-    }
-
-    private Window? FirstStandardWindow()
-    {
-        foreach (var window in _app.Windows)
-        {
-            if (window.IsOpen && window.Kind == WindowKind.Standard) return window;
-        }
-        return null;
     }
 
     /// <summary>

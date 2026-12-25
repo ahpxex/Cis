@@ -28,6 +28,13 @@ public partial class HeadlessTests
 
         public void OnMetricsChanged(in ViewMetrics metrics) => Calls.Add($"metrics {metrics.Size.Width}x{metrics.Size.Height}@{metrics.Scale}");
 
+        /// <summary>How far the mouse moved while the view had the pointer locked.</summary>
+        public List<PointerMotion> Motions { get; } = [];
+
+        public void OnPointerMotion(in PointerMotion motion) => Motions.Add(motion);
+
+        public void OnPointerLockEnded() => Calls.Add("pointer lock ended");
+
         public void OnColorSchemeChanged(ColorScheme scheme) => Calls.Add($"scheme {scheme}");
 
         public void OnScrollBarStyleChanged(ScrollBarStyle style) => Calls.Add($"scroll bars {style}");
@@ -1233,7 +1240,9 @@ public partial class HeadlessTests
         public void OnExiting() => Calls.Add("exiting");
         public void OnUnhandledException(Exception exception) => Calls.Add("unhandled exception");
 
-        public void OnNotificationResponse(NotificationResponse response) => Calls.Add($"notification {response.NotificationId} {response.ActionId}");
+        public void OnNotificationResponse(NotificationResponse response) => Calls.Add($"notification {response.NotificationId} {response.ActionId}{(response.Text is null ? "" : $" \"{response.Text}\"")}");
+
+        public void OnNotificationDismissed(string notificationId) => Calls.Add($"dismissed {notificationId}");
 
         public void OnOpenFiles(IReadOnlyList<PickedFile> files) => Calls.Add($"open {string.Join(", ", files)}");
 

@@ -115,7 +115,7 @@ internal sealed class GlobalShortcutsPortal : IDisposable
         IEnumerable<KeyValuePair<string, DBusValue>> options, CancellationToken cancellationToken)
     {
         using var request = await PortalRequest.StartAsync(_connection, PortalInterfaces.GlobalShortcuts, method, signature, writeArguments, options, cancellationToken).ConfigureAwait(false);
-        var response = await request.Response.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var response = await request.WaitAsync(cancellationToken).ConfigureAwait(false);
         return response.Code switch
         {
             PortalResponseCode.Success => response,

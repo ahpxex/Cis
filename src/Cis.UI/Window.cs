@@ -40,6 +40,7 @@ public partial class Window : IViewHandler
     private ColorScheme? _appearance;
     private readonly Signal<ScrollBarStyle> _scrollBarStyle = new(ScrollBarStyle.Overlay);
     private readonly Signal<bool> _reducesMotion = new(false);
+    private readonly Signal<bool> _hasEmojiPanel = new(false);
     private readonly Signal<ContrastPreference> _contrast = new(ContrastPreference.Standard);
     private readonly Signal<Thickness> _safeArea = new(Thickness.Zero);
     private readonly Signal<float> _scale = new(1);
@@ -81,6 +82,8 @@ public partial class Window : IViewHandler
     // start of the next.
     private Element[] _animated = new Element[4];
     private int _animatedCount;
+    // How many of them ask for every frame; the others move at times they know (Element.MovesAtTimes).
+    private int _everyFrameCount;
 
     public Window()
     {
@@ -333,6 +336,29 @@ public partial class Window : IViewHandler
     }
 
     private bool _documentEdited;
+
+    /// <summary>
+    /// The buttons under the preview the system shows of the window from its icon, seven at most: on Windows, the thumbnail
+    /// toolbar of its taskbar button (a player's Previous, Play and Next). Only there: what they do should be in the window
+    /// as well. None at first; setting them, open or not, replaces those before, so an app whose buttons change sets them
+    /// from an effect.
+    /// </summary>
+    /// <exception cref="ArgumentException">There are more than seven (<see cref="ViewThumbnailButton.Most"/>).</exception>
+    public IReadOnlyList<ThumbnailButton> ThumbnailButtons
+    {
+        get => _thumbnailButtons;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (value.Count > ViewThumbnailButton.Most) throw new ArgumentException($"A window has {ViewThumbnailButton.Most} thumbnail buttons at most.", nameof(value));
+            _thumbnailButtons = [.. value];
+            ShowThumbnailButtons();
+        }
+    }
+
+    private IReadOnlyList<ThumbnailButton> _thumbnailButtons = [];
+
+    private void ShowThumbnailButtons() => _ = _view?.TrySetThumbnailButtons([.. _thumbnailButtons.Select(button => button.ToPlatform())]);
 
     /// <summary>
     /// The group of windows the window may be shown as a tab of (<see cref="ViewOptions.TabGroup"/>): on macOS, windows of
@@ -675,6 +701,7 @@ public partial class Window : IViewHandler
     void IViewHandler.OnPlacementChanged(in WindowPlacement placement)
     {
         _placement.Value = placement;
+        RememberPlacement(placement);
         // Maximize turns to restore, and back.
         _chrome?.Buttons?.Update();
     }
@@ -769,8 +796,19 @@ public partial class Window : IViewHandler
         application.OnWindowOpened(this);
     }
 
-    /// <summary>The app the window was opened in, while it is open; null for one opened on a platform directly.</summary>
-    public Application? Application { get; private set; }
+    // Bumped once the window opened: content built before then, which is as an app's window is made, reads the app again.
+    private readonly Signal<int> _applicationReads = new(0);
+    private Application? _application;
+
+    /// <summary>The app the window was opened in, while it is open; null for one opened on a platform directly. Tracked.</summary>
+    public Application? Application
+    {
+        get
+        {
+            _ = _applicationReads.Value;
+            return _application;
+        }
+    }
 
     /// <summary>Opens the window in a new view of <paramref name="platform"/>, setting its text in <paramref name="fonts"/>.</summary>
     /// <exception cref="InvalidOperationException">The window is already open.</exception>
@@ -785,7 +823,7 @@ public partial class Window : IViewHandler
         if (IsOffScreen) throw new InvalidOperationException("A window that lays out pages never opens.");
         _fonts = fonts;
         _platform = platform;
-        Application = application;
+        _application = application;
         Clipboard = platform.Clipboard;
         PrimarySelection = platform.PrimarySelection;
         KeyBindings = platform.KeyBindings;
@@ -798,12 +836,13 @@ public partial class Window : IViewHandler
         _frameRequested = true;
         // The sizes asked are the content's: the menu bar's row, where the window has one, is added.
         _menuBarBand = CurrentMenuBarBand();
+        FindOpeningPlacement(application);
         _view = platform.CreateView(new ViewOptions
         {
             Title = Title,
             Size = WithChrome(InitialSize),
             MinSize = WithChrome(_minSize),
-            Placement = _opensFullScreen && InitialPlacement is { } kept ? kept with { IsFullScreen = true } : InitialPlacement,
+            Placement = _opening,
             TitleBar = TitleBar,
             Appearance = SystemPartsAppearance,
             MaxSize = WithChrome(_maxSize),
@@ -821,9 +860,11 @@ public partial class Window : IViewHandler
         _cursorView = _view;
         if (_representedFile is not null) _ = _view.TrySetRepresentedFile(_representedFile);
         if (_documentEdited) _ = _view.TrySetDocumentEdited(true);
+        if (_thumbnailButtons.Count > 0) ShowThumbnailButtons();
         _metrics = _view.Metrics;
         _placement.Value = _view.Placement;
         _menuBarApplication.Value = MayShowMenuBar ? application : null;
+        _applicationReads.Value = _applicationReads.Peek() + 1;
         if (_view.HandlerDrawsWindowButtons || MayShowMenuBar)
         {
             _chrome = new WindowChrome(this, _view.HandlerDrawsWindowButtons, DrawsTitleBar, MayShowMenuBar);
@@ -831,7 +872,7 @@ public partial class Window : IViewHandler
         }
         // Before full screen, which has no title bar to make room for, but keeps the size to come back to.
         MakeRoomForTitleBar();
-        if (_opensFullScreen && InitialPlacement is null) _ = _view.TrySetFullScreen(true);
+        if (_opensFullScreen && _opening is null) _ = _view.TrySetFullScreen(true);
         _safeArea.Value = _metrics.SafeArea;
         _scale.Value = LayoutScale;
         // The contrast first, so the theme the appearance picks is made for it.
@@ -839,15 +880,17 @@ public partial class Window : IViewHandler
         SetColorScheme(_view.ColorScheme);
         _scrollBarStyle.Value = _view.ScrollBarStyle;
         _reducesMotion.Value = _view.ReducesMotion;
+        _hasEmojiPanel.Value = _view.SupportsEmojiPanel;
         SetTextScale(_view.TextScale);
         if (_isTopmost) _ = _view.TrySetTopmost(true);
+        ApplyTraits();
         if (_whenOpened is { } waiting)
         {
             _whenOpened = null;
             foreach (var start in waiting) start(_dispatcher);
         }
         // A placement kept is the user's size, not to be fitted again.
-        if (SizeToContent != SizeToContent.None && InitialPlacement is null && _content is { } content) FitToContent(content);
+        if (SizeToContent != SizeToContent.None && !_opensAtKeptSize && _content is { } content) FitToContent(content);
         _content?.InvalidateMeasure();
     }
 
@@ -926,6 +969,22 @@ public partial class Window : IViewHandler
     /// <summary>Shows what the system knows of a word the window shows (<see cref="IPlatformView.TryLookUp"/>); false where it can't.</summary>
     internal bool LookUp(LookUpText text) => _view?.TryLookUp(text) == true;
 
+    /// <summary>
+    /// Whether the system has a panel of emoji and symbols the app can open (<see cref="ShowEmojiPanel"/>): on macOS and
+    /// Windows. Tracked: false until the window opens, which is after its content is built, so a button for it follows
+    /// it (<c>visible: Bind(() => window.HasEmojiPanel)</c>).
+    /// </summary>
+    public bool HasEmojiPanel => _hasEmojiPanel.Value;
+
+    /// <summary>
+    /// Opens the system's panel of emoji and symbols for the text box with focus, which gets what the user picks as if
+    /// they typed it. Call it from a command that leaves focus in the text: a button with <c>focusOnPress: false</c>, a
+    /// menu; one that first gives a box focus posts it (<see cref="Dispatcher"/>), as focus moves once the handler is
+    /// done. False, opening nothing, where there is none (<see cref="HasEmojiPanel"/>) or no text is being edited in the
+    /// window.
+    /// </summary>
+    public bool ShowEmojiPanel() => _view?.TryShowEmojiPanel() == true;
+
     /// <summary>Closes the window without asking (<see cref="Closing"/> isn't raised).</summary>
     public void Close() => _view?.Dispose();
 
@@ -964,16 +1023,33 @@ public partial class Window : IViewHandler
 
     /// <summary>
     /// Asks the user for a folder, with the system's dialog attached to the window: the folder, or null when the user
-    /// cancelled or the window closed meanwhile.
+    /// cancelled or the window closed meanwhile. One folder, whatever <see cref="OpenFolderOptions.AllowMultiple"/> says:
+    /// <see cref="OpenFoldersAsync"/> gives several.
     /// </summary>
     /// <remarks>The window takes no input while the dialog is up, as for <see cref="OpenFilesAsync"/>.</remarks>
     /// <exception cref="InvalidOperationException">The window isn't open, or a file dialog of it is up already.</exception>
     public Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        var folders = OpenFoldersAsync(options with { AllowMultiple = false });
+        return First(folders);
+
+        static async Task<PickedFolder?> First(Task<IReadOnlyList<PickedFolder>> folders) => await folders is [var folder, ..] ? folder : null;
+    }
+
+    /// <summary>
+    /// Asks the user for folders, with the system's dialog attached to the window: those chosen (several where
+    /// <see cref="OpenFolderOptions.AllowMultiple"/> says so), or none when the user cancelled or the window closed
+    /// meanwhile.
+    /// </summary>
+    /// <remarks>The window takes no input while the dialog is up, as for <see cref="OpenFilesAsync"/>.</remarks>
+    /// <exception cref="InvalidOperationException">The window isn't open, or a file dialog of it is up already.</exception>
+    public Task<IReadOnlyList<PickedFolder>> OpenFoldersAsync(OpenFolderOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
         var view = _view ?? throw new InvalidOperationException("The window isn't open, so it can't show a dialog.");
         ThrowIfAlertDrawn();
-        return view.OpenFolderAsync(options);
+        return view.OpenFoldersAsync(options);
     }
 
     /// <summary>
@@ -1104,7 +1180,7 @@ public partial class Window : IViewHandler
     /// <see cref="Rendering"/> handler): it asks for every frame. An animation moving to a target isn't such a thing:
     /// it asks for frames until it arrives, so waiting for the window to settle waits for it.
     /// </summary>
-    internal bool IsAnimating => _animatedCount > 0 || !_rendering.IsEmpty;
+    internal bool IsAnimating => _everyFrameCount > 0 || !_rendering.IsEmpty;
 
     /// <summary>Runs <paramref name="handler"/> at the start of every frame, with the <see cref="Rendering"/> handlers, until removed: for an <see cref="Animation{T}"/> while it moves.</summary>
     internal void AddTransition(Action<FrameTiming> handler) => _transitions.Add(handler);
@@ -1253,12 +1329,13 @@ public partial class Window : IViewHandler
         content?.Dispose();
         // The elements the last frame drew are kept to compare with the next one, which never comes.
         _main.Clear();
-        Array.Clear(_animated, 0, _animatedCount);
-        _animatedCount = 0;
+        ClearAnimated();
         _menuBarApplication.Value = null;
-        Application?.OnWindowClosed(this);
-        Application = null;
+        _application?.OnWindowClosed(this);
+        _application = null;
         Closed?.Invoke();
+        // Told last: what the content's block made is gone by then, rather than built again without an app in elements already disposed.
+        _applicationReads.Value = _applicationReads.Peek() + 1;
     }
 
     // ---- Frames ----------------------------------------------------------------------------------------------
@@ -1293,6 +1370,7 @@ public partial class Window : IViewHandler
             var layoutStart = 0L;
             if ((!HasSurfaces || ShouldPrepare(null, timing)) && !Prepare(timing, null, watcher is not null, out layoutStart)) return null;
             _phase = FramePhase.Composition;
+            _hasDrawn = true;
             if (watcher is null) return Compose(target);
             var composeStart = System.Diagnostics.Stopwatch.GetTimestamp();
             if (layoutStart == 0) layoutStart = composeStart;
@@ -1477,11 +1555,12 @@ public partial class Window : IViewHandler
     {
         var count = _animatedCount;
         _animatedCount = 0;
+        _everyFrameCount = 0;
         for (var i = 0; i < count; i++)
         {
             var element = _animated[i];
             _animated[i] = null!;
-            if (element.Window == this && element.IsAnimating) element.RunAnimationFrame(timing);
+            if (element.Window == this && (element.IsAnimating || element.MovesAtTimes)) element.RunAnimationFrame(timing);
         }
     }
 
@@ -1500,16 +1579,37 @@ public partial class Window : IViewHandler
         // What the window draws of itself over everything, as the system's buttons are.
         if (_chrome is { } chrome) _ = _main.Compose(chrome, 0, 0, view, 1);
         _main.LeaveUndrawn();
+        _main.SettleWebViews(_view);
         if (_overlay is { } overlay) ComposeOverlay(overlay, view);
         return _main.Finish(target, background);
     }
 
-    /// <summary>An element that animates was drawn, on any of the window's surfaces: it is moved on at the start of the next frame, which is asked for.</summary>
+    /// <summary>
+    /// An element that animates was drawn, on any of the window's surfaces: it is moved on at the start of the next
+    /// frame, which is asked for; for one that moves at times it knows, at its next time.
+    /// </summary>
     internal void OnAnimatedDrawn(Element element)
     {
+        // Nothing moves on a page being printed, whose window has no view.
+        if (_view is null) return;
         if (_animatedCount == _animated.Length) Array.Resize(ref _animated, _animated.Length * 2);
         _animated[_animatedCount++] = element;
-        _nextFrameRequested = true;
+        if (element.IsAnimating)
+        {
+            _everyFrameCount++;
+            _nextFrameRequested = true;
+        }
+        else if (element.NextMoveAt(_frameTime) is { } time)
+        {
+            RequestFrameAt(time);
+        }
+    }
+
+    private void ClearAnimated()
+    {
+        Array.Clear(_animated, 0, _animatedCount);
+        _animatedCount = 0;
+        _everyFrameCount = 0;
     }
 
     // ---- Tree changes ----------------------------------------------------------------------------------------
@@ -1543,10 +1643,13 @@ public partial class Window : IViewHandler
     private void ForgetAnimatedThatLeft()
     {
         var kept = 0;
+        _everyFrameCount = 0;
         for (var i = 0; i < _animatedCount; i++)
         {
             // Drawn in the last frame of whichever surface drew it, unless it left (its composition forgotten).
-            if (_animated[i].Composition.Frame != 0) _animated[kept++] = _animated[i];
+            if (_animated[i].Composition.Frame == 0) continue;
+            if (_animated[i].IsAnimating) _everyFrameCount++;
+            _animated[kept++] = _animated[i];
         }
         Array.Clear(_animated, kept, _animatedCount - kept);
         _animatedCount = kept;

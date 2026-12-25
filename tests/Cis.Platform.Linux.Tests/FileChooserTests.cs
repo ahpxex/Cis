@@ -86,9 +86,9 @@ public class FileChooserTests
         portal.Respond(await portal.NextCallAsync(), 1);
         Assert.Empty(await cancelled);
 
-        var ended = desktop.Ui.Run(() => PortalFileChooser.OpenFolderAsync(host, "", new OpenFolderOptions(), CancellationToken.None));
+        var ended = desktop.Ui.Run(() => PortalFileChooser.OpenFoldersAsync(host, "", new OpenFolderOptions(), CancellationToken.None));
         portal.Respond(await portal.NextCallAsync(), 2);
-        Assert.Null(await ended);
+        Assert.Empty(await ended);
         Assert.Contains(desktop.Logged, l => l.What.Contains("ended without an answer", StringComparison.Ordinal));
 
         using var closing = new CancellationTokenSource();
@@ -106,15 +106,34 @@ public class FileChooserTests
         using var desktop = await DesktopFixture.StartAsync();
         using var portal = await FakeDesktopPortal.StartAsync(desktop.Bus, Chooser(4));
         var host = await desktop.HostAsync();
-        var folder = desktop.Ui.Run(() => PortalFileChooser.OpenFolderAsync(host, "", new OpenFolderOptions { Title = "Add a Folder", StartFolder = "/srv" }, CancellationToken.None));
+        var folder = desktop.Ui.Run(() => PortalFileChooser.OpenFoldersAsync(host, "", new OpenFolderOptions { Title = "Add a Folder", StartFolder = "/srv" }, CancellationToken.None));
         var call = await portal.NextCallAsync();
         Assert.Equal("OpenFile", call.Method);
         Assert.True(call.Options["directory"].AsBoolean());
         Assert.Equal("/srv", PathOf(call.Options["current_folder"]));
+        Assert.False(call.Options["multiple"].AsBoolean());
+        Assert.False(call.Options.ContainsKey("accept_label"));
         portal.Respond(call, 0, Uris("file:///srv/books/"));
-        var picked = await folder;
-        Assert.Equal("/srv/books", picked!.Path);
+        var picked = Assert.Single(await folder);
+        Assert.Equal("/srv/books", picked.Path);
         Assert.Equal("books", picked.Name);
+    }
+
+    [Fact]
+    public async Task Several_folders_and_the_accept_buttons_text_are_asked_for_and_a_message_is_the_title_there_is_none_of()
+    {
+        using var desktop = await DesktopFixture.StartAsync();
+        using var portal = await FakeDesktopPortal.StartAsync(desktop.Bus, Chooser(4));
+        var host = await desktop.HostAsync();
+        var options = new OpenFolderOptions { Message = "Books in them are added.", AcceptLabel = "Add_All", AllowMultiple = true };
+        var folders = desktop.Ui.Run(() => PortalFileChooser.OpenFoldersAsync(host, "", options, CancellationToken.None));
+        var call = await portal.NextCallAsync();
+        Assert.Equal("Books in them are added.", call.Arguments[1].AsString());
+        Assert.True(call.Options["multiple"].AsBoolean());
+        // The underscore is the label's own, not an access key's mark.
+        Assert.Equal("Add__All", call.Options["accept_label"].AsString());
+        portal.Respond(call, 0, Uris("file:///srv/books/", "file:///srv/papers"));
+        Assert.Equal(["/srv/books", "/srv/papers"], (await folders).Select(f => f.Path));
     }
 
     [Fact]

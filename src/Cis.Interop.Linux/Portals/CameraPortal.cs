@@ -22,7 +22,7 @@ internal static class CameraPortal
     {
         ArgumentNullException.ThrowIfNull(connection);
         using var request = await PortalRequest.StartAsync(connection, PortalInterfaces.Camera, "AccessCamera", "a{sv}", null, null, cancellationToken).ConfigureAwait(false);
-        return (await request.Response.WaitAsync(cancellationToken).ConfigureAwait(false)).Code;
+        return (await request.WaitAsync(cancellationToken).ConfigureAwait(false)).Code;
     }
 
     /// <summary>

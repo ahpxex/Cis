@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Cis.Interop.Linux;
 using Cis.Interop.Linux.Tests;
@@ -7,8 +8,9 @@ using Cis.Interop.Linux.Tests;
 namespace Cis.Platform.Linux.Tests;
 
 /// <summary>
-/// A PipeWire of the test's own: the daemon and WirePlumber on a private socket, and the video sources the test shares
-/// on it, their runtime, configuration and state in the directory given: nothing of the user's is read or written.
+/// A PipeWire of the test's own: the daemon, WirePlumber and its PulseAudio server on private sockets, and the video sources the test shares
+/// on it, their runtime, configuration and state in the directory given: nothing of the user's is read or written, and
+/// none of the computer's sound cards, cameras or headsets is opened, which the user's own PipeWire has.
 /// </summary>
 internal sealed class PrivatePipeWire(string directory, PrivateBus bus) : IDisposable
 {
@@ -16,9 +18,12 @@ internal sealed class PrivatePipeWire(string directory, PrivateBus bus) : IDispo
 
     private readonly List<KeptProcess> _processes = [];
     private readonly Dictionary<string, KeptProcess> _sources = [];
+    private KeptProcess? _pulse;
 
     /// <summary>The daemon's socket.</summary>
     public string Socket => Path.Combine(directory, "pipewire", Remote);
+
+    private string PulseSocket => Path.Combine(directory, "pipewire", "pulse");
 
     /// <summary>What it needs that isn't installed; null when all is.</summary>
     public static string? Missing() =>
@@ -31,9 +36,37 @@ internal sealed class PrivatePipeWire(string directory, PrivateBus bus) : IDispo
     {
         foreach (var name in (ReadOnlySpan<string>)["runtime", "pipewire", "state", "config"]) Directory.CreateDirectory(Path.Combine(directory, name));
         File.SetUnixFileMode(Path.Combine(directory, "runtime"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        // WirePlumber opens the hardware: 0.4 is told not to in Lua, 0.5 in its profile. Two daemons on one card leave
+        // the user's with failed nodes, and what plays there waiting.
+        Configure("main.lua.d/51-no-hardware.lua", "alsa_monitor.enabled = false\nv4l2_monitor.enabled = false\nlibcamera_monitor.enabled = false\n");
+        Configure("bluetooth.lua.d/51-no-hardware.lua", "bluez_monitor.enabled = false\n");
+        Configure("wireplumber.conf.d/51-no-hardware.conf",
+            "wireplumber.profiles = {\n  main = {\n    hardware.audio = disabled\n    hardware.bluetooth = disabled\n    hardware.video-capture = disabled\n  }\n}\n");
         _processes.Add(KeptProcess.Start("pipewire", [], Variables()));
         await Until(() => File.Exists(Socket), "PipeWire's socket");
         _processes.Add(KeptProcess.Start("wireplumber", [], Variables()));
+        // What pipewire-pulse is: PipeWire's program with this configuration.
+        var pulse = Path.Combine(directory, "config", "pulse.conf");
+        File.WriteAllText(pulse, $$"""
+            context.spa-libs = { audio.convert.* = audioconvert/libspa-audioconvert support.* = support/libspa-support }
+            context.modules = [
+              { name = libpipewire-module-protocol-native }
+              { name = libpipewire-module-client-node }
+              { name = libpipewire-module-adapter }
+              { name = libpipewire-module-metadata }
+              { name = libpipewire-module-protocol-pulse }
+            ]
+            pulse.properties = { server.address = [ "unix:{{PulseSocket}}" ] }
+            """);
+        _pulse = KeptProcess.Start("pipewire", ["-c", pulse], Variables());
+        await Until(() => File.Exists(PulseSocket), "PipeWire's PulseAudio socket");
+    }
+
+    private void Configure(string name, string text)
+    {
+        var path = Path.Combine(directory, "config", "wireplumber", name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
     }
 
     /// <summary>Stops the daemon and all on it: every connection to it ends.</summary>
@@ -41,9 +74,20 @@ internal sealed class PrivatePipeWire(string directory, PrivateBus bus) : IDispo
     {
         foreach (var source in _sources.Values) source.Dispose();
         _sources.Clear();
+        StopPulse();
+        if (_processes.Count == 0) return;
         for (var i = _processes.Count - 1; i >= 0; i--) _processes[i].Dispose();
         _processes.Clear();
         File.Delete(Socket);
+    }
+
+    /// <summary>Stops its PulseAudio server only, as where <c>pipewire-pulse</c> isn't installed.</summary>
+    public void StopPulse()
+    {
+        if (_pulse is null) return;
+        _pulse.Dispose();
+        _pulse = null;
+        File.Delete(PulseSocket);
     }
 
     /// <summary>Shares a source of one color (<paramref name="argb"/>), 320 × 200 at 30 pictures a second, as a node named <paramref name="name"/>, a camera's or, like a shared screen's, without a role.</summary>
@@ -53,6 +97,12 @@ internal sealed class PrivatePipeWire(string directory, PrivateBus bus) : IDispo
         "video/x-raw,format=BGRx,width=320,height=200,framerate=30/1", "!",
         "pipewiresink", "mode=provide", $"stream-properties=p,media.class=Video/Source,node.name={name}{(isCamera ? ",media.role=Camera" : "")}",
     ], Variables()));
+
+    /// <summary>Has a device to play on, which plays nothing: a sink named <paramref name="name"/>, there while its program runs (<see cref="StopSource"/>).</summary>
+    public void StartSink(string name) => _sources.Add(name, KeptProcess.Start("pw-cli",
+        // It keeps what it made while it monitors.
+        ["-m", "create-node", "adapter", $"{{ factory.name=support.null-audio-sink node.name={name} node.description=\"Cis Null\" media.class=Audio/Sink audio.position=[ FL FR ] }}"],
+        Variables()));
 
     /// <summary>Stops a source: its node goes away.</summary>
     public void StopSource(string name)
@@ -69,6 +119,7 @@ internal sealed class PrivatePipeWire(string directory, PrivateBus bus) : IDispo
         ["PIPEWIRE_RUNTIME_DIR"] = Path.Combine(directory, "pipewire"),
         ["PIPEWIRE_REMOTE"] = Remote,
         ["PIPEWIRE_CORE"] = Remote,
+        ["PULSE_SERVER"] = $"unix:{PulseSocket}",
     };
 
     /// <summary>The id of the node named <paramref name="name"/>, once PipeWire lists it (<c>pw-dump</c>).</summary>
@@ -94,14 +145,20 @@ internal sealed class PrivatePipeWire(string directory, PrivateBus bus) : IDispo
         {
             var (exitCode, json) = await RunAsync("pw-dump");
             if (exitCode != 0 || json.Length == 0) return false;
-            using var objects = JsonDocument.Parse(json);
-            foreach (var item in objects.RootElement.EnumerateArray())
+            // An array of the objects, and one more of those that changed for each time some did before it was done.
+            var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json), new JsonReaderOptions { AllowMultipleValues = true });
+            while (reader.Read())
             {
-                if (item.TryGetProperty("type", out var type) && type.GetString() == objectType
-                    && item.TryGetProperty("info", out var info) && info.TryGetProperty("props", out var props) && matches(props))
+                using var objects = JsonDocument.ParseValue(ref reader);
+                foreach (var item in objects.RootElement.EnumerateArray())
                 {
-                    found = item.GetProperty("id").GetUInt32();
-                    return true;
+                    if (item.TryGetProperty("type", out var type) && type.GetString() == objectType
+                        && item.TryGetProperty("info", out var info) && info.ValueKind == JsonValueKind.Object
+                        && info.TryGetProperty("props", out var props) && matches(props))
+                    {
+                        found = item.GetProperty("id").GetUInt32();
+                        return true;
+                    }
                 }
             }
             return false;

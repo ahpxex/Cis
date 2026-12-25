@@ -76,8 +76,13 @@ internal sealed unsafe partial class WinView
         switch (message)
         {
             case WM_MOUSEMOVE:
-                OnMouseMove(lParam);
+                // Locked, the pointer goes nowhere: how far the mouse moved comes as raw input.
+                if (_pointerLock != PointerLock.Locked) OnMouseMove(lParam);
                 return true;
+            case WM_INPUT:
+                OnRawInput(lParam);
+                // Left to the system as well, which frees the input's data.
+                return false;
             case WM_LBUTTONDOWN or WM_RBUTTONDOWN or WM_MBUTTONDOWN or WM_XBUTTONDOWN:
                 OnButton(ButtonOf(message, wParam), down: true, lParam);
                 // The X buttons' messages say they were handled with TRUE.

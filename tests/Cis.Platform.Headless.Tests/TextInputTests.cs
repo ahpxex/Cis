@@ -430,6 +430,29 @@ public class TextInputTests
     }
 
     [Fact]
+    public void The_emoji_panel_opens_for_text_being_edited_and_types_what_is_picked()
+    {
+        var (view, _) = Open();
+        var client = new Editable();
+        Assert.True(view.SupportsEmojiPanel);
+        Assert.False(view.TryShowEmojiPanel());
+        view.SetTextInput(client, new TextInputOptions { IsReadOnly = true });
+        Assert.False(view.TryShowEmojiPanel());
+        Assert.Throws<InvalidOperationException>(() => view.PickEmoji("🙂"));
+
+        view.SetTextInput(client);
+        Assert.True(view.TryShowEmojiPanel());
+        view.PickEmoji("🙂");
+        Assert.False(view.IsEmojiPanelOpen);
+        Assert.Equal("🙂", client.Text.ToString());
+
+        var platform = new HeadlessPlatform(new HeadlessOptions { SupportsEmojiPanel = false });
+        var without = (HeadlessView)platform.CreateView(new ViewOptions(), new KeyHandler());
+        Assert.False(without.SupportsEmojiPanel);
+        Assert.False(without.TryShowEmojiPanel());
+    }
+
+    [Fact]
     public void Looking_up_text_is_recorded_unless_the_platform_has_no_such_thing()
     {
         var (view, _) = Open();

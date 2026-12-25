@@ -33,12 +33,37 @@ internal static unsafe partial class Gdi32
     public static partial int SetDIBitsToDevice(nint hdc, int x, int y, uint width, uint height, int sourceX, int sourceY,
         uint startScan, uint lines, void* bits, BITMAPINFOHEADER* info, uint colorUse);
 
+    /// <summary>A rectangle of a window's own pixels, for <c>SetWindowRgn</c>, which takes it over.</summary>
+    [LibraryImport("gdi32.dll")]
+    public static partial nint CreateRectRgn(int left, int top, int right, int bottom);
+
     /// <summary>A bitmap whose pixels are memory the caller writes (<paramref name="bits"/>); freed with <see cref="DeleteObject"/>.</summary>
     [LibraryImport("gdi32.dll")]
     public static partial nint CreateDIBSection(nint hdc, BITMAPINFOHEADER* info, uint usage, void** bits, nint section, uint offset);
 
     [LibraryImport("gdi32.dll")]
     public static partial int DeleteObject(nint obj);
+
+    /// <summary>What <see cref="GetObjectW"/> says of a bitmap.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BITMAP
+    {
+        public int bmType;
+        public int bmWidth;
+        public int bmHeight;
+        public int bmWidthBytes;
+        public ushort bmPlanes;
+        public ushort bmBitsPixel;
+        public void* bmBits;
+    }
+
+    /// <summary>Describes a GDI object in <paramref name="size"/> bytes; 0 where it can't.</summary>
+    [LibraryImport("gdi32.dll")]
+    public static partial int GetObjectW(nint obj, int size, void* about);
+
+    /// <summary>Copies <paramref name="lines"/> rows of <paramref name="bitmap"/> as <paramref name="info"/> describes them; how many were copied.</summary>
+    [LibraryImport("gdi32.dll")]
+    public static partial int GetDIBits(nint hdc, nint bitmap, uint start, uint lines, void* bits, BITMAPINFOHEADER* info, uint usage);
 
     // Text drawn into a bitmap: the taskbar's badge, whose digits GDI draws as it draws the system's own.
 

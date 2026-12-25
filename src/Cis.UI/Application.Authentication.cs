@@ -10,7 +10,7 @@ public partial class Application
     private readonly Signal<Biometry> _biometry = new(Biometry.None);
     private readonly Signal<bool> _canAuthenticateUser = new(false);
 
-    /// <summary>The permissions the user grants the app: the camera, microphone, screen recording, accessibility.</summary>
+    /// <summary>The permissions the user grants the app: the camera, microphone, screen recording, accessibility, the location.</summary>
     public PermissionCenter Permissions { get; }
 
     /// <summary>
@@ -18,6 +18,12 @@ public partial class Application
     /// Needs <see cref="PermissionKind.ScreenRecording"/>, which it never asks for itself.
     /// </summary>
     public ScreenCaptureCenter ScreenCapture { get; }
+
+    /// <summary>
+    /// The human interface devices the app can speak to itself: macro pads, foot switches, scales, lamps. Not keyboards,
+    /// pointers and security keys, which no app opens.
+    /// </summary>
+    public HidCenter Hid { get; }
 
     /// <summary>
     /// The biometric sensor the user can authenticate with (<see cref="AuthenticateUserAsync"/>): Touch ID on a Mac

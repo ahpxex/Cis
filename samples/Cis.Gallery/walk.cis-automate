@@ -97,6 +97,13 @@ click label=Image role=ListItem
 wait "label=The app's icon at 64 points" role=Image
 audit
 screenshot path=${OUT}/gallery-image.png
+scroll "label=The app's icon at 64 points" dy=4000
+wait "label=A lighthouse at 160 points" role=Image
+wait "label=A planet going round a star" role=Image
+click label=Pause role=Button reveal=true               # the animation stops where it is
+wait label=Play role=Button
+audit
+screenshot path=${OUT}/gallery-image-drawings.png
 
 # Text input: typing, editing keys, a password that reads as bullets, and a box marked until it holds an address.
 click "label=Text box" role=ListItem reveal=true
@@ -449,8 +456,31 @@ wait "label=, playing." match=contains role=Text
 click "label=Play or pause" role=Button
 wait "label=, paused." match=contains role=Text
 wait "label=Failed: " match=prefix role=Text             # a file that isn't there, with the system's reason
+click "label=Record the Clip" role=Button reveal=true  # the clip as it plays, written into a file and played
+wait "label=Recording the clip…" role=Text
+click label=Finish role=Button
+wait "label= of the clip." match=contains role=Text
+wait "label=Recorded clip" role=Image
 audit
 screenshot path=${OUT}/gallery-video.png
+click label=Sound role=ListItem reveal=true
+wait "label=Nothing is read." role=Text                # silent until asked, as this script leaves it
+wait label=Silent. role=Text
+audit
+screenshot path=${OUT}/gallery-sound.png
+click "label=Web page" role=ListItem reveal=true
+wait "label=A page and the app" role=Text               # a page of the gallery's own: nothing is asked of the network
+audit
+screenshot path=${OUT}/gallery-web.png
+click "label=Ask over the Page…" role=Button reveal=true  # a picture of the page stands in under the dialog
+wait "label=Is the page still there?" role=Dialog
+screenshot path=${OUT}/gallery-web-dialog.png
+press key=Escape
+wait "label=Is the page still there?" role=Dialog gone=true
+click label=Devices role=ListItem reveal=true
+wait "label=Human interface devices" role=Text          # whatever this computer has, none of it opened
+audit
+screenshot path=${OUT}/gallery-devices.png
 
 # Overlays: pop-overs, menus, dialogs and questions asked in place.
 click label=Pop-over role=ListItem reveal=true
@@ -517,6 +547,16 @@ audit
 screenshot path=${OUT}/gallery-windows.png
 click label=Resize role=CheckBox                     # back, before the walk resizes the window
 wait label=Resize role=CheckBox checked=true
+click "label=Keep its proportions" role=Switch reveal=true
+wait "label=Keep its proportions" role=Switch checked=true
+screenshot path=${OUT}/gallery-windows-shows.png
+click "label=Keep its proportions" role=Switch       # back, for the same reason
+wait "label=Keep its proportions" role=Switch checked=false
+click "label=Paused" role=RadioButton reveal=true      # a task on the app's icon, paused, and taken off again
+wait "label=Paused" role=RadioButton checked=true
+screenshot path=${OUT}/gallery-windows-outside.png
+click "label=None" role=RadioButton reveal=true
+audit
 
 click label=Drawing role=ListItem reveal=true
 click "label=Pause animation"
@@ -524,6 +564,12 @@ wait "label=Resume animation" role=Button
 screenshot path=${OUT}/gallery-drawing.png
 click "label=Resume animation"
 wait "label=Pause animation" role=Button
+
+click label=Pointer role=ListItem reveal=true
+audit
+screenshot path=${OUT}/gallery-pointer.png
+scroll label=Exposure role=TextField dy=0 reveal=true
+screenshot path=${OUT}/gallery-pointer-held.png
 
 click label=Animation role=ListItem reveal=true
 click "label=Move across"

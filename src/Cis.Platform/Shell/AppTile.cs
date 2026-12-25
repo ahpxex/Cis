@@ -10,6 +10,22 @@ public enum AttentionRequest : byte
     Critical,
 }
 
+/// <summary>How the progress over the app's icon shows (<see cref="IAppTile.ProgressState"/>).</summary>
+public enum TileProgressState : byte
+{
+    /// <summary>The task goes on.</summary>
+    Normal,
+
+    /// <summary>It is paused: the bar is yellow.</summary>
+    Paused,
+
+    /// <summary>It stopped on an error: the bar is red.</summary>
+    Error,
+
+    /// <summary>It goes on, nobody knows how far: a bar without an amount shows, with or without a <see cref="IAppTile.Progress"/>.</summary>
+    Indeterminate,
+}
+
 /// <summary>
 /// The app's icon where the system shows the running app, and what it shows on it: the Dock on macOS (the taskbar on
 /// Windows, the launcher on Linux, the home screen on phones). Called on the UI thread; what the app set there is
@@ -29,6 +45,13 @@ public interface IAppTile
     /// </summary>
     /// <exception cref="ArgumentException">The value is NaN.</exception>
     double? Progress { get; set; }
+
+    /// <summary>
+    /// How the <see cref="Progress"/> shows; going on normally at first. <see cref="TileProgressState.Paused"/> and
+    /// <see cref="TileProgressState.Error"/> color its bar, and show nothing without one. Linux docks know the amount
+    /// alone: there every state shows as the normal one, and an indeterminate task without an amount not at all.
+    /// </summary>
+    TileProgressState ProgressState { get; set; }
 
     /// <summary>
     /// The app's own commands in the menu of its icon (on macOS, the Dock's menu: a secondary click or a long press on

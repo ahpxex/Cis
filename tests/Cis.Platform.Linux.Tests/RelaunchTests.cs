@@ -25,7 +25,7 @@ public sealed class RelaunchTests : IDisposable
     internal static string Recorder(string folder, string marker)
     {
         var script = Path.Combine(folder, $"record-{Guid.NewGuid():N}.sh");
-        File.WriteAllText(script, $$"""
+        ScriptFile.Write(script, $$"""
             #!/bin/sh
             out='{{marker.Replace("'", "'\\''", StringComparison.Ordinal)}}'
             # First, before the shell opens anything of its own; find writes the file itself, so the shell redirects nothing.
@@ -45,7 +45,6 @@ public sealed class RelaunchTests : IDisposable
             mv "$out.part" "$out"
 
             """);
-        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         return script;
     }
 

@@ -5,6 +5,7 @@ public sealed partial class HeadlessPlatform
     private TaskCompletionSource<AlertResult>? _alert;
     private HeadlessColorPanel? _colorPanel;
     private HeadlessFontPanel? _fontPanel;
+    private HeadlessAboutPanel? _aboutPanel;
 
     /// <summary>
     /// The app's alert up now (<see cref="IPlatform.ShowAlertAsync"/>), or null: answer it with <see cref="AnswerAlert"/>
@@ -64,6 +65,48 @@ public sealed partial class HeadlessPlatform
     public HeadlessFontPanel? FontPanel => Options.HasSystemPanels ? _fontPanel ??= new HeadlessFontPanel(this) : null;
 
     IFontPanel? IPlatform.FontPanel => FontPanel;
+
+    /// <summary>The about panel, kept in memory; null without <see cref="HeadlessOptions.HasSystemPanels"/>.</summary>
+    public HeadlessAboutPanel? AboutPanel => Options.HasSystemPanels ? _aboutPanel ??= new HeadlessAboutPanel(this) : null;
+
+    IAboutPanel? IPlatform.AboutPanel => AboutPanel;
+
+    /// <inheritdoc/>
+    public AppIdentity Identity => Options.Identity;
+}
+
+/// <summary>The about panel of a <see cref="HeadlessPlatform"/> (<see cref="IAboutPanel"/>), kept in memory.</summary>
+public sealed class HeadlessAboutPanel : IAboutPanel
+{
+    private readonly HeadlessPlatform _platform;
+
+    internal HeadlessAboutPanel(HeadlessPlatform platform) => _platform = platform;
+
+    /// <inheritdoc/>
+    public AboutInfo Info
+    {
+        get;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _platform.Dispatcher.VerifyAccess();
+            field = value;
+        }
+    } = new();
+
+    /// <summary>What the panel shows while it is open, as <see cref="Info"/> was when it opened; null while it is closed.</summary>
+    public AboutInfo? Shown { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>Also how a test chooses the system's own About command, which opens the panel without asking the app.</remarks>
+    public void Show()
+    {
+        _platform.Dispatcher.VerifyAccess();
+        Shown = Info;
+    }
+
+    /// <summary>Closes the panel, as the user does.</summary>
+    public void Close() => Shown = null;
 }
 
 /// <summary>

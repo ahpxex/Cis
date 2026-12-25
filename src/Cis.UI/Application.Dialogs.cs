@@ -11,6 +11,8 @@ public partial class Application
     private DrawnAlert? _drawnAlert;
     // The color and font panels the UI draws where the system has none, made when first shown.
     private DrawnColorPanel? _drawnColorPanel;
+    private DrawnAboutWindow? _drawnAbout;
+    private AboutInfo? _about;
     private DrawnFontPanel? _drawnFontPanel;
 
     /// <summary>
@@ -71,6 +73,90 @@ public partial class Application
             foreach (var content in held) content.IsInert = false;
             _drawnAlert = null;
         }
+    }
+
+    /// <summary>
+    /// What the app's About window says of it: its name and version where they differ from what the system knows, who
+    /// made it, its page. Set it, before launch or after, for the app's menus to have an About command where the platform
+    /// adds none of its own.
+    /// </summary>
+    /// <remarks>
+    /// On macOS the application menu always has one, which says what the bundle knows of the app and what is set here.
+    /// Elsewhere (<see cref="IPlatform.AboutPanel"/> null) the menu bar the windows draw has "About" and the app's name
+    /// after the app's own commands (<c>ApplicationMenu(...)</c>), once this is set; an app without a menu bar calls
+    /// <see cref="ShowAbout"/>.
+    /// </remarks>
+    public AboutInfo? About
+    {
+        get => _about;
+        set
+        {
+            _about = value;
+            ApplyAbout();
+        }
+    }
+
+    /// <summary>
+    /// Opens the window telling of the app (<see cref="About"/>), or brings it forward: the system's where it has one
+    /// (macOS), else one the app draws, with its <see cref="Icon"/>, name and version.
+    /// </summary>
+    /// <returns>False before launch: nothing is shown.</returns>
+    public bool ShowAbout()
+    {
+        if (_platform is not { } platform) return false;
+        if (platform.AboutPanel is { } panel)
+        {
+            panel.Show();
+        }
+        else
+        {
+            (_drawnAbout ??= new DrawnAboutWindow(this)).Show(AboutWithDefaults(platform));
+        }
+        return true;
+    }
+
+    /// <summary>What the About window drawn says: the app's info, what it leaves empty as the system knows it.</summary>
+    private AboutInfo AboutWithDefaults(IPlatform platform)
+    {
+        var info = _about ?? new AboutInfo();
+        var identity = platform.Identity;
+        return info with
+        {
+            Name = info.Name.Length > 0 ? info.Name : identity.Name,
+            // What follows a plus says which build it is (a commit), not which version.
+            Version = info.Version.Length > 0 ? info.Version : identity.Version?.Split('+')[0] ?? "",
+        };
+    }
+
+    /// <summary>Has the system's panel, or the menus the windows draw, follow <see cref="About"/>.</summary>
+    private void ApplyAbout()
+    {
+        if (_platform is not { } platform) return;
+        if (platform.AboutPanel is { } panel) panel.Info = _about ?? new AboutInfo();
+        if (_menuBarModel is { } menus)
+        {
+            menus.About.Text = $"About {AboutWithDefaults(platform).Name}";
+            menus.About.IsVisible = _about is not null && platform.AboutPanel is null;
+        }
+    }
+
+    /// <summary>
+    /// The window a panel of the app's own belongs to: the standard one with the keyboard, else the main window, else the
+    /// first standard window open; and in <paramref name="keyboard"/> the window that has the keyboard, of any kind.
+    /// </summary>
+    internal Window? PanelOwner(out Window? keyboard)
+    {
+        keyboard = null;
+        Window? first = null;
+        foreach (var window in _windows)
+        {
+            if (!window.IsOpen) continue;
+            if (window.HasFocus) keyboard = window;
+            if (window.Kind == WindowKind.Standard) first ??= window;
+        }
+        return keyboard is { Kind: WindowKind.Standard } ? keyboard
+            : MainWindow is { IsOpen: true, Kind: WindowKind.Standard } main ? main
+            : first;
     }
 
     /// <summary>

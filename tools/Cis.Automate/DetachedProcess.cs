@@ -4,6 +4,9 @@ using System.Runtime.Versioning;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
+// The system's own library, from its folder, never a file of its name beside the tool (paths, on other systems, stay as they are).
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace Cis.Automate;
 
 /// <summary>

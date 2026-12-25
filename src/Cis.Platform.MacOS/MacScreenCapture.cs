@@ -388,7 +388,7 @@ internal sealed unsafe partial class MacScreenCapture(MacPlatform platform, Func
                     request.Fail(FailureOf(Code(error), Describe(error), request.Source, IsAllowedNow()));
                     return;
                 }
-                request.Pending.Complete(new CapturedImage(BitmapOf(image), request._points));
+                request.Pending.Complete(new CapturedImage(Images.BitmapOf(image), request._points));
             }
             catch (Exception e)
             {
@@ -492,25 +492,6 @@ internal sealed unsafe partial class MacScreenCapture(MacPlatform platform, Func
         }
     }
 
-    /// <summary>A bitmap of <paramref name="image"/>'s pixels (a <c>CGImage</c>), drawn by CoreGraphics into premultiplied RGBA in sRGB.</summary>
-    internal static Bitmap BitmapOf(nint image)
-    {
-        var width = (int)CGImageGetWidth(image);
-        var height = (int)CGImageGetHeight(image);
-        return Bitmap.Create(width, height, (image, width, height), static (pixels, state) =>
-        {
-            var space = Native.CreateSrgbColorSpace();
-            fixed (byte* p = pixels)
-            {
-                var context = CGBitmapContextCreate(p, state.width, state.height, 8, state.width * 4, space, Native.BitmapPremultipliedRgba);
-                Native.CGColorSpaceRelease(space);
-                if (context == 0) throw new InvalidOperationException($"CoreGraphics made no {state.width}×{state.height} context to draw the capture into.");
-                ((delegate* unmanaged<nint, CGRect, nint, void>)s_drawImage)(context, new CGRect(0, 0, state.width, state.height), state.image);
-                CGContextRelease(context);
-            }
-        });
-    }
-
     private static Rect ToRect(CGRect rect) => new((float)rect.X, (float)rect.Y, (float)rect.Width, (float)rect.Height);
 
     // The output and delegate of a recording's stream: frames come to it on the recording's queue. Its peer is the
@@ -574,21 +555,6 @@ internal sealed unsafe partial class MacScreenCapture(MacPlatform platform, Func
             MacPlatform.ReportFailure(e);
         }
     }
-
-    [LibraryImport(Frameworks.CoreGraphics)]
-    private static partial nint CGBitmapContextCreate(void* data, nint width, nint height, nint bitsPerComponent, nint bytesPerRow, nint space, uint bitmapInfo);
-
-    // CGContextDrawImage takes a CGRect by value, which generated marshalling doesn't pass: called by its address.
-    private static readonly nint s_drawImage = NativeLibrary.GetExport(Frameworks.CoreGraphicsHandle, "CGContextDrawImage");
-
-    [LibraryImport(Frameworks.CoreGraphics)]
-    private static partial void CGContextRelease(nint context);
-
-    [LibraryImport(Frameworks.CoreGraphics)]
-    private static partial nint CGImageGetWidth(nint image);
-
-    [LibraryImport(Frameworks.CoreGraphics)]
-    private static partial nint CGImageGetHeight(nint image);
 }
 
 /// <summary>

@@ -1,5 +1,6 @@
 using Cis.Platform;
 using Cis.Reactive;
+using static Cis.UI.Markup;
 
 namespace Cis.UI.Tests;
 
@@ -45,6 +46,27 @@ public class InputTests
         below.IsVisible = false;
         ui.Frames();
         Assert.Null(ui.Window.HitTest(new Point(60, 60)));
+    }
+
+    [Fact]
+    public void A_cursor_can_follow_a_signal_and_be_an_image_or_nothing()
+    {
+        var held = new Signal<bool>(false);
+        var brush = PointerCursor.FromImage(new Cis.Graphics.Bitmap(4, 4, new byte[64]), new Point(1, 1));
+        using var ui = new UIHarness(Window("Cursors", size: new Size(100, 150), content: () => StackPanel(content: () =>
+        {
+            Box(height: 50, background: Colors.Blue, cursor: Bind(() => held.Value ? PointerCursor.Grabbing : PointerCursor.Grab));
+            Box(height: 50, background: Colors.Red, cursor: brush);
+            Box(height: 50, background: Colors.Green, cursor: PointerCursor.Hidden);
+        })));
+        ui.Move(10, 10);
+        Assert.Equal(PointerCursor.Grab, ui.View.Cursor);
+        held.Value = true;
+        Assert.Equal(PointerCursor.Grabbing, ui.View.Cursor);
+        ui.Move(10, 60);
+        Assert.Same(brush, ui.View.Cursor);
+        ui.Move(10, 110);
+        Assert.Equal(PointerCursor.Hidden, ui.View.Cursor);
     }
 
     [Fact]

@@ -10,6 +10,11 @@ public sealed partial class HeadlessPlatform
     private bool _colorsSet;
     private InputSettings? _inputSettings;
     private PowerState? _power;
+    private ThermalState? _thermalState;
+    private bool? _lowPowerMode;
+    private bool _idleKnown = true;
+    private long _lastInput;
+    private AppFolders? _folders;
     private readonly List<HeadlessSleepPrevention> _sleepPreventions = [];
     private readonly List<SystemEvent> _systemEvents = [];
 
@@ -237,6 +242,88 @@ public sealed partial class HeadlessPlatform
         if (power == Power) return;
         _power = power;
         TellSystem(SystemEvent.PowerChanged);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The time since the last input the test gave a view, or since the platform started, on its clock
+    /// (<see cref="AdvanceTime"/>); <see cref="SetIdleTime"/> sets it, as the user working in another app does.
+    /// </remarks>
+    public TimeSpan? IdleTime => _idleKnown ? Dispatcher.Time.GetElapsedTime(_lastInput) : null;
+
+    /// <summary>Has the user last used an input device <paramref name="time"/> ago, wherever; null for a system that doesn't say.</summary>
+    public void SetIdleTime(TimeSpan? time)
+    {
+        if (time is { } idle) ArgumentOutOfRangeException.ThrowIfLessThan(idle, TimeSpan.Zero, nameof(time));
+        _idleKnown = time is not null;
+        _lastInput = Dispatcher.Time.GetTimestamp() - (long)((time ?? TimeSpan.Zero).TotalSeconds * Dispatcher.Time.TimestampFrequency);
+    }
+
+    /// <summary>The user used an input device: the test gave a view input.</summary>
+    internal void NoteInput() => _lastInput = Dispatcher.Time.GetTimestamp();
+
+    /// <inheritdoc/>
+    public ThermalState ThermalState => _thermalState ?? Options.ThermalState;
+
+    /// <summary>Heats the computer up, or cools it down, and tells the application (<see cref="SystemEvent.ThermalStateChanged"/>) if that changed it.</summary>
+    public void SetThermalState(ThermalState state)
+    {
+        if (!Enum.IsDefined(state)) throw new ArgumentOutOfRangeException(nameof(state));
+        if (state == ThermalState) return;
+        _thermalState = state;
+        TellSystem(SystemEvent.ThermalStateChanged);
+    }
+
+    /// <inheritdoc/>
+    public bool IsLowPowerMode => _lowPowerMode ?? Options.IsLowPowerMode;
+
+    /// <summary>Has the system save power, or not, and tells the application (<see cref="SystemEvent.LowPowerModeChanged"/>) if that changed it.</summary>
+    public void SetLowPowerMode(bool on)
+    {
+        if (on == IsLowPowerMode) return;
+        _lowPowerMode = on;
+        TellSystem(SystemEvent.LowPowerModeChanged);
+    }
+
+    /// <summary>
+    /// The user logs out, or shuts the computer down: the application is told (<see cref="SystemEvent.SessionEnding"/>),
+    /// then asked to quit as the user's Quit does (<see cref="Exit"/>).
+    /// </summary>
+    /// <returns>Whether the app ended: false if a view refused to close, which keeps the session.</returns>
+    public bool EndSession()
+    {
+        TellSystem(SystemEvent.SessionEnding);
+        return Exit();
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<string> PreferredLanguages => Options.PreferredLanguages;
+
+    /// <inheritdoc/>
+    /// <remarks>Data, Cache, State, Logs and Temporary in <see cref="HeadlessOptions.FoldersRoot"/>.</remarks>
+    public AppFolders Folders => _folders ??= new AppFolders(Path.Combine(Options.FoldersRoot, "Data"), Path.Combine(Options.FoldersRoot, "Cache"),
+        Path.Combine(Options.FoldersRoot, "State"), Path.Combine(Options.FoldersRoot, "Logs"), Path.Combine(Options.FoldersRoot, "Temporary"));
+
+    /// <summary>
+    /// The arguments the app has itself opened again with once it exits (<see cref="RelaunchAfterExit"/>); null while it
+    /// doesn't, or took it back. Nothing is started.
+    /// </summary>
+    public IReadOnlyList<string>? RelaunchArguments { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>Only noted, in <see cref="RelaunchArguments"/>.</remarks>
+    public IRelaunch? RelaunchAfterExit(IReadOnlyList<string> arguments)
+    {
+        IRelaunch.CheckArguments(arguments);
+        if (HasExited) throw new InvalidOperationException("The application has exited.");
+        if (!Options.CanRelaunch) return null;
+        RelaunchArguments = [.. arguments];
+        return new Relaunch(this);
+    }
+
+    private sealed class Relaunch(HeadlessPlatform platform) : IRelaunch
+    {
+        public void Cancel() => platform.RelaunchArguments = null;
     }
 
     /// <summary>What the app keeps from sleeping now (<see cref="PreventSleep"/>), in the order it asked.</summary>

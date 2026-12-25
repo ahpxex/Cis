@@ -31,6 +31,9 @@ internal sealed class DesktopFixture : IDisposable
     /// <summary>The responses to notifications told, with their tokens.</summary>
     public ConcurrentQueue<(NotificationResponse Response, string? Token)> Responses { get; } = new();
 
+    /// <summary>The notifications told as dismissed.</summary>
+    public ConcurrentQueue<string> Dismissed { get; } = new();
+
     /// <summary>The activation token the host hands out; null for none.</summary>
     public string? Token { get; set; }
 
@@ -58,6 +61,7 @@ internal sealed class DesktopFixture : IDisposable
             IsSandboxed = sandboxed,
             Logger = (what, e) => Logged.Enqueue((what, e)),
             NotificationResponded = (response, token) => Responses.Enqueue((response, token)),
+            NotificationDismissed = Dismissed.Enqueue,
             ActivationToken = () => Task.FromResult(Token),
             ActiveParentWindow = () => Task.FromResult("wayland:test-window"),
         };
@@ -93,9 +97,11 @@ internal sealed class FakeService : IDisposable
 
     /// <summary>
     /// Starts a service owning <paramref name="name"/> with <paramref name="info"/> at <paramref name="path"/>:
-    /// <paramref name="answer"/> replies to each call (after it is recorded), or an empty reply without it.
+    /// <paramref name="answer"/> replies to each call (after it is recorded), or an empty reply without it. What else it
+    /// has on the bus <paramref name="register"/> registers, before it owns the name: who follows the name calls it
+    /// as soon as it is owned.
     /// </summary>
-    public static async Task<FakeService> StartAsync(PrivateBus bus, string name, string path, DBusInterfaceInfo info, Action<DBusMethodCall>? answer = null)
+    public static async Task<FakeService> StartAsync(PrivateBus bus, string name, string path, DBusInterfaceInfo info, Action<DBusMethodCall>? answer = null, Action<DBusConnection>? register = null)
     {
         var connection = await bus.ConnectAsync().Within();
         FakeService? service = null;
@@ -113,6 +119,7 @@ internal sealed class FakeService : IDisposable
             return true;
         });
         var registration = connection.RegisterObject(path, DBusObject.Of(implementation));
+        register?.Invoke(connection);
         service = new FakeService(connection, registration, implementation);
         Assert.Equal(DBusRequestNameReply.PrimaryOwner, await connection.RequestNameAsync(name).Within());
         return service;

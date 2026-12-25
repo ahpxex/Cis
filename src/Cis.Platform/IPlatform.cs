@@ -83,6 +83,18 @@ public interface IApplication
     void OnNotificationResponse(NotificationResponse response);
 
     /// <summary>
+    /// The user dismissed the app's notification <paramref name="notificationId"/> without responding to it: closed it, or
+    /// cleared it from the system's list. On the UI thread, after <see cref="OnLaunched"/>. Its banner going by itself, or the
+    /// app removing or replacing it, isn't told.
+    /// </summary>
+    /// <remarks>
+    /// Told on macOS; on Windows, for a notification this run posted to show at once, when its banner is closed (not when it
+    /// is cleared from the notification center later); on Linux by the desktop's notification server, not in a sandbox. So
+    /// treat it as a hint (not to remind again soon), never as the only way something ends.
+    /// </remarks>
+    void OnNotificationDismissed(string notificationId);
+
+    /// <summary>
     /// The system asked the app to open <paramref name="files"/>: on macOS, the user opened documents of a type the app
     /// declares (double-clicked them in the Finder, chose the app in Open With) or dropped them on its Dock icon; on
     /// Windows, the same in Explorer, which starts a run of the app for each file (with a single instance, that run hands
@@ -287,10 +299,15 @@ public interface IPlatform
     /// shows; disposing it takes it out.
     /// </summary>
     /// <param name="pressed">
-    /// What pressing it calls, on the UI thread, while its menu is empty (with entries, pressing it opens the menu).
+    /// What pressing it calls, on the UI thread, while its menu is empty or for a press that doesn't open it
+    /// (<see cref="IStatusItem.MenuOpensOn"/>).
+    /// </param>
+    /// <param name="dragged">
+    /// Told of a drag over it, its leaving and its drop, as <see cref="IViewHandler.OnDrag"/> is, positions being in the
+    /// item, where the platform takes drops there (<see cref="IStatusItem.TakesDrops"/>); null for an item that takes none.
     /// </param>
     /// <exception cref="NotSupportedException">The platform has no such bar (<see cref="SupportsStatusItems"/>).</exception>
-    IStatusItem CreateStatusItem(Action? pressed);
+    IStatusItem CreateStatusItem(Action<StatusItemPress>? pressed, Func<DragEvent, DropEffects>? dragged = null);
 
     /// <summary>
     /// The screens the desktop is shown on, the main one first; changes are told through
@@ -333,6 +350,48 @@ public interface IPlatform
     /// <see cref="IApplication.OnSystemEvent"/> (<see cref="SystemEvent.PowerChanged"/>).
     /// </summary>
     PowerState Power { get; }
+
+    /// <summary>
+    /// How long ago the user last used the keyboard, the mouse or another input device, in any app: what a chat app
+    /// shows them as away by, or a time tracker stops by. Read when needed (from a timer); null where the platform
+    /// doesn't say. Linux's desktops only tell when the user stops and starts, so the first reading there starts the
+    /// watching and may be null, and later ones are up to a second short.
+    /// </summary>
+    TimeSpan? IdleTime { get; }
+
+    /// <summary>How hot the computer is; <see cref="ThermalState.Unknown"/> where the platform doesn't say. Told as it changes (<see cref="SystemEvent.ThermalStateChanged"/>).</summary>
+    ThermalState ThermalState { get; }
+
+    /// <summary>
+    /// Whether the system saves power now, at the price of speed (Low Power Mode on macOS, the energy saver on Windows,
+    /// the power saver profile on Linux's desktops): the app does without what isn't needed too. False where the platform
+    /// doesn't say. Told as it changes (<see cref="SystemEvent.LowPowerModeChanged"/>).
+    /// </summary>
+    bool IsLowPowerMode { get; }
+
+    /// <summary>
+    /// The languages the user reads, the one they like best first, as language tags (<c>zh-Hans-CN</c>, <c>en-GB</c>):
+    /// for choosing which of the app's languages to show, or which of a document's. Read from the system each time;
+    /// empty where it doesn't say. The languages of the app's own menus are the system's to choose.
+    /// </summary>
+    IReadOnlyList<string> PreferredLanguages { get; }
+
+    /// <summary>
+    /// Where this app keeps its files for this user, by the platform's conventions (inside its own container when it is
+    /// sandboxed). The folders are the app's to make.
+    /// </summary>
+    AppFolders Folders { get; }
+
+    /// <summary>
+    /// Has the app opened again once this process ended, with <paramref name="arguments"/>: a helper outside the app waits
+    /// for that, so the new process never meets the old one (its files, its single instance). Nothing ends here:
+    /// <see cref="Quit"/> does, and if the app stays after all, the result's <see cref="IRelaunch.Cancel"/> takes it back.
+    /// </summary>
+    /// <param name="arguments">What the new process is given as its arguments.</param>
+    /// <returns>What takes it back; null where an app can't be opened again (a phone, a sandbox without a helper).</returns>
+    /// <exception cref="ArgumentException">An argument can't be passed on: it holds a null character (or on Windows, a line break).</exception>
+    /// <exception cref="InvalidOperationException">The helper can't be started.</exception>
+    IRelaunch? RelaunchAfterExit(IReadOnlyList<string> arguments);
 
     /// <summary>
     /// Keeps the computer, or its screens too, from going to sleep for want of the user while the app works on, until
@@ -415,6 +474,18 @@ public interface IPlatform
     /// <returns>False when there is nothing at the path or nothing to open it with, without the system saying so itself.</returns>
     bool OpenFile(string path);
 
+    /// <summary>The icons, thumbnails and previews the system shows files by.</summary>
+    IFileImages FileImages { get; }
+
+    /// <summary>Which apps the system opens files and links with, and making this app the one that does.</summary>
+    IDefaultApps DefaultApps { get; }
+
+    /// <summary>
+    /// The computer's printers, and printing on one without the system's dialog; null where an app can't (in a sandbox on
+    /// Linux, where the desktop's dialog is the only way, or without the printing system). Called on the UI thread.
+    /// </summary>
+    IPrinters? Printers { get; }
+
     /// <summary>
     /// Moves the file or folder at <paramref name="path"/> into the trash (the Recycle Bin on Windows), from where the
     /// user can put it back, renamed there if the trash holds one of the same name. The move happens off the UI thread;
@@ -460,14 +531,32 @@ public interface IPlatform
     /// <summary>The system's spell checker; null where the platform has none.</summary>
     ISpellChecker? SpellChecker { get; }
 
-    /// <summary>The permissions the user grants the app (camera, microphone, screen recording, accessibility); null where the platform asks none.</summary>
+    /// <summary>The permissions the user grants the app (camera, microphone, screen recording, accessibility, location); null where the platform asks none.</summary>
     IPermissions? Permissions { get; }
+
+    /// <summary>
+    /// Where the device is, if the user lets the app know; null where the platform has no way to say. A computer without
+    /// a satellite receiver goes by the networks around it.
+    /// </summary>
+    ILocationService? Location { get; }
 
     /// <summary>Asking the user to authenticate (Touch ID or the device's password); null where the platform can't.</summary>
     IUserAuthentication? UserAuthentication { get; }
 
     /// <summary>Playing audio and video, recording the microphone and showing the cameras; null where the platform has no media frameworks.</summary>
     IMedia? Media { get; }
+
+    /// <summary>What the app plays as the system shows it, and its media keys and controls; null where there are none.</summary>
+    INowPlaying? NowPlaying { get; }
+
+    /// <summary>The system reading text aloud; null where it can't (no speech service).</summary>
+    ISpeech? Speech { get; }
+
+    /// <summary>The gamepads connected; null where the platform reads none.</summary>
+    IGamepads? Gamepads { get; }
+
+    /// <summary>The human interface devices connected to the computer that the app speaks to itself; null where the platform gives apps none.</summary>
+    IHidDevices? Hid { get; }
 
     /// <summary>
     /// What puts a newer version of the running app in its place and opens it again (automatic updates); null where the
@@ -483,6 +572,15 @@ public interface IPlatform
     /// (<see cref="PermissionKind.ScreenRecording"/>), which it never asks for itself.
     /// </summary>
     IScreenCapture? ScreenCapture { get; }
+
+    /// <summary>
+    /// Web pages inside the app's windows, by the system's browser engine; null where the system has none that shows in
+    /// an app's window (Linux: see <see cref="IWebViews"/>).
+    /// </summary>
+    IWebViews? WebViews { get; }
+
+    /// <summary>The system's sign-in with a web service in the user's browser; null where the app does it itself (Windows, Linux).</summary>
+    IBrowserSignIn? BrowserSignIn { get; }
 
     /// <summary>
     /// Whether the system has a message box for apps (<see cref="ShowAlertAsync"/> and
@@ -508,6 +606,15 @@ public interface IPlatform
 
     /// <summary>The system's font panel; null where there is none (Windows, Linux, a phone), where Cis.UI draws the app's own.</summary>
     IFontPanel? FontPanel { get; }
+
+    /// <summary>
+    /// The system's window telling of the app; null where there is none (Windows, Linux, a phone), where Cis.UI draws the
+    /// app's own.
+    /// </summary>
+    IAboutPanel? AboutPanel { get; }
+
+    /// <summary>The app as the system knows it: its name, and its version and identifier where it has them.</summary>
+    AppIdentity Identity { get; }
 }
 
 /// <summary>

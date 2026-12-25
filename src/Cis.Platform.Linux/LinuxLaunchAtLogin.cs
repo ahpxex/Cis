@@ -53,10 +53,10 @@ internal sealed class LinuxLaunchAtLogin : ILaunchAtLogin
         _opener = opener;
     }
 
-    /// <summary>The app's, for its executable in the user's autostart folder; null when the <c>dotnet</c> host runs it (see the remarks).</summary>
+    /// <summary>The app's, for its program (<see cref="LinuxSystemRun.ThisProgram"/>) in the user's autostart folder; null when the <c>dotnet</c> host runs it (see the remarks).</summary>
     public static LinuxLaunchAtLogin? Create(DesktopHost host, DesktopOpener? opener)
     {
-        if (LinuxSystemRun.ThisExecutable() is not { } path) return null;
+        if (LinuxSystemRun.ThisProgram() is not { } path) return null;
         return new LinuxLaunchAtLogin(host, path, Path.Join(XdgDirectories.Current.ConfigHome, "autostart"), LinuxApp.Id, LinuxApp.Name, opener);
     }
 

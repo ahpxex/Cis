@@ -51,10 +51,13 @@ public partial class Window
     {
         var text = new StringBuilder();
         text.Append(IsFrameRequested ? "The window asks for a frame." : "The window asks for no frame.").Append('\n');
-        if (_animatedCount > 0)
+        if (_everyFrameCount > 0)
         {
             text.Append("Animating where drawn, so asking for every frame:\n");
-            for (var i = 0; i < _animatedCount; i++) text.Append("  ").Append(LayoutDescription.PathOf(_animated[i])).Append('\n');
+            for (var i = 0; i < _animatedCount; i++)
+            {
+                if (_animated[i].IsAnimating) text.Append("  ").Append(LayoutDescription.PathOf(_animated[i])).Append('\n');
+            }
         }
         var transitions = _transitions.Handlers;
         if (transitions.Length > 0)

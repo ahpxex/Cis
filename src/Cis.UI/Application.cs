@@ -38,6 +38,8 @@ public partial class Application : IApplication
         Notifications = new NotificationCenter(this);
         Permissions = new PermissionCenter(this);
         ScreenCapture = new ScreenCaptureCenter(this);
+        WindowPlacements = new WindowPlacements(this);
+        Hid = new HidCenter(this);
     }
 
     /// <param name="createMainWindow">
@@ -52,6 +54,8 @@ public partial class Application : IApplication
         Notifications = new NotificationCenter(this);
         Permissions = new PermissionCenter(this);
         ScreenCapture = new ScreenCaptureCenter(this);
+        WindowPlacements = new WindowPlacements(this);
+        Hid = new HidCenter(this);
     }
 
     /// <summary>The running platform.</summary>
@@ -165,11 +169,18 @@ public partial class Application : IApplication
 
     /// <summary>
     /// The user responded to one of the app's notifications: pressed it (<see cref="NotificationResponse.ActionId"/>
-    /// null) or one of its buttons. Raised on the UI thread, by <see cref="OnNotificationResponse"/>; a response that
+    /// null) or one of its buttons, or typed an answer (<see cref="NotificationResponse.Text"/>). Raised on the UI thread, by <see cref="OnNotificationResponse"/>; a response that
     /// launched the app comes once it has launched, so subscribe before then (in the constructor or
     /// <see cref="OnStarted"/>).
     /// </summary>
     public event Action<NotificationResponse>? NotificationResponded;
+
+    /// <summary>
+    /// The user dismissed one of the app's notifications without responding to it, told by its id. Raised on the UI thread,
+    /// by <see cref="OnNotificationDismissed"/>. Not every system tells of every one
+    /// (<see cref="IApplication.OnNotificationDismissed"/>): a hint, not to be counted on.
+    /// </summary>
+    public event Action<string>? NotificationDismissed;
 
     /// <summary>
     /// The system asked the app to open files: on macOS, the user opened documents of a type the app declares (in the
@@ -252,7 +263,8 @@ public partial class Application : IApplication
         _builtMenuBar = null;
         _menuBarModel = null;
         if (_platform is null || _menuBar is not { } block) return;
-        var bar = _platform.MenuBar ?? (_menuBarModel = new MenuBarModel(_platform.MenusInWindows));
+        var bar = _platform.MenuBar ?? (_menuBarModel = new MenuBarModel(_platform.MenusInWindows, () => ShowAbout()));
+        ApplyAbout();
         _builtMenuBar = ShellMenus.Build(block);
         try
         {
@@ -302,6 +314,9 @@ public partial class Application : IApplication
     /// <summary>What a development tool listening to the app is told (see <see cref="IAppWatcher"/>); null while none listens.</summary>
     internal IAppWatcher? Watcher { get; set; }
 
+    /// <summary>Where the app's named windows were last (<see cref="Window.PlacementName"/>), and the file that is kept in.</summary>
+    public WindowPlacements WindowPlacements { get; }
+
     internal void OnWindowOpened(Window window)
     {
         _windows.Add(window);
@@ -311,6 +326,7 @@ public partial class Application : IApplication
     internal void OnWindowClosed(Window window)
     {
         _windows.Remove(window);
+        if (window.PlacementName is not null) WindowPlacements.Flush();
         Watcher?.OnWindowsChanged();
     }
 
@@ -322,11 +338,13 @@ public partial class Application : IApplication
         _fonts = new FontLibrary(new SystemFontSource(platform.Fonts));
         if (_icon is not null && !platform.HasInstalledIcon) platform.SetApplicationIcon(_icon);
         HotReload.Register(this);
+        ApplyAbout();
         BuildMenuBar();
         Tile.Attach(platform);
         foreach (var item in _statusItems.ToArray()) item.Attach();
         ReadSystem(platform);
         _updates?.Attach(this, platform);
+        Hid.ReadAgain();
         if (_dataTypes.Count > 0) platform.RegisterDataTypes(_dataTypes);
         OnStarted();
     }
@@ -417,12 +435,16 @@ public partial class Application : IApplication
         }
         finally
         {
+            CloseSettings();
             // After the app's own: what it saved as it ended goes with the version it saved it with.
             _updates?.OnExiting();
+            WindowPlacements.Close();
             DetachShell();
             ReleaseSleepPreventions();
             ReleaseGlobalShortcuts();
             ScreenCapture.StopAll();
+            EndMedia();
+            Hid.Stop();
         }
     }
 
@@ -436,6 +458,18 @@ public partial class Application : IApplication
     {
         ArgumentNullException.ThrowIfNull(response);
         OnNotificationResponse(response);
+    }
+
+    /// <summary>
+    /// The user dismissed one of the app's notifications (<see cref="IApplication.OnNotificationDismissed"/>): the default
+    /// raises <see cref="NotificationDismissed"/>.
+    /// </summary>
+    protected virtual void OnNotificationDismissed(string notificationId) => NotificationDismissed?.Invoke(notificationId);
+
+    void IApplication.OnNotificationDismissed(string notificationId)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(notificationId);
+        OnNotificationDismissed(notificationId);
     }
 
     /// <summary>
@@ -459,6 +493,7 @@ public partial class Application : IApplication
     void IApplication.OnOpenUrls(IReadOnlyList<Uri> urls)
     {
         ArgumentNullException.ThrowIfNull(urls);
+        urls = TakeSignInAnswer(urls);
         if (urls.Count > 0) OnOpenUrls(urls);
     }
 

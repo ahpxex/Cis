@@ -48,7 +48,15 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
     public nint PointerGestures { get; private set; }
     public uint PointerGesturesVersion { get; private set; }
     public nint TabletManager { get; private set; }
+    public nint PointerConstraints { get; private set; }
+    public nint RelativePointerManager { get; private set; }
+    public nint AlphaModifier { get; private set; }
     public nint IdleInhibitManager { get; private set; }
+
+    /// <summary>The compositor's <c>ext_idle_notifier_v1</c>, which tells how long no input came; 0 without one.</summary>
+    public nint IdleNotifier { get; private set; }
+
+    public uint IdleNotifierVersion { get; private set; }
     public nint Exporter { get; private set; }
     public nint DialogManager { get; private set; }
     public nint SystemBell { get; private set; }
@@ -350,8 +358,21 @@ internal sealed unsafe class WaylandConnection : IDisposable, WlRegistry.IEvents
                 TabletManager = Bind(name, ZwpTabletManagerV2.Interface, 1);
                 foreach (var seat in _seats) seat.BindManaged();
                 break;
+            case "zwp_pointer_constraints_v1":
+                PointerConstraints = Bind(name, ZwpPointerConstraintsV1.Interface, 1);
+                break;
+            case "zwp_relative_pointer_manager_v1":
+                RelativePointerManager = Bind(name, ZwpRelativePointerManagerV1.Interface, 1);
+                break;
+            case "wp_alpha_modifier_v1":
+                AlphaModifier = Bind(name, WpAlphaModifierV1.Interface, 1);
+                break;
             case "zwp_idle_inhibit_manager_v1":
                 IdleInhibitManager = Bind(name, ZwpIdleInhibitManagerV1.Interface, 1);
+                break;
+            case "ext_idle_notifier_v1":
+                IdleNotifierVersion = Math.Min(version, ExtIdleNotifierV1.Version);
+                IdleNotifier = Bind(name, ExtIdleNotifierV1.Interface, IdleNotifierVersion);
                 break;
             case "zxdg_exporter_v2":
                 Exporter = Bind(name, ZxdgExporterV2.Interface, 1);

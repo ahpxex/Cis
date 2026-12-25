@@ -1,5 +1,6 @@
 using Cis.Platform.Windows;
 using Cis.Platform.Windows.WindowTests;
+using Cis.Platform.WindowTests;
 
 // Exit codes: 0 every check made passed (a line starting "NOT CHECKED:" names each that could not be made here); 1 a
 // check failed; 2 the backend threw; 3 stalled (a hang); 4 the window stayed hidden, so nothing could be checked.
@@ -14,11 +15,20 @@ if (args is ["--hand-over-tile-command", var tileCommand])
 {
     return WinPlatform.HandOverToRunningApp($"tests {WinSystemRun.TileCommandSwitch} \"{tileCommand}\"", Environment.ProcessPath!) ? 0 : 5;
 }
+// What needs no window, seen by someone or not: sound, speech, videos written, what plays.
+if (args is [Sound.Argument]) return WindowlessRun.Run(WinPlatform.Run, Sound.Script);
 // A service's window station (a process started over SSH) shows its windows to no one: nothing can be checked.
 if (!Native.IsWindowStationVisible())
 {
     Console.Error.WriteLine($"window tests: no one sees this process's windows: it has {Native.DescribeProcess()} (a service's, as over SSH); run it in a desktop session");
     return 4;
+}
+// The web pages' run is one of its own: the engine's processes would be in the way of the script's timing.
+if (args is ["--web"])
+{
+    var web = new WebPages();
+    web.Run();
+    return web.Report();
 }
 // The script runs once with each renderer a window has: Direct3D 11 (the swap chain; WARP where there is no GPU, as on
 // CI), then the CPU renderer's GDI copies, which CIS_RENDERER=software asks for.

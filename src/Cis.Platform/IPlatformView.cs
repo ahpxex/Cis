@@ -59,28 +59,6 @@ public enum ScrollBarStyle : byte
     Always,
 }
 
-/// <summary>
-/// The shape of the mouse pointer over a view, saying what a press there does. Touch has no pointer to shape, and
-/// platforms without one ignore it.
-/// </summary>
-public enum PointerCursor : byte
-{
-    /// <summary>The ordinary arrow.</summary>
-    Arrow,
-
-    /// <summary>Over text that can be selected or edited: the I-beam.</summary>
-    Text,
-
-    /// <summary>Over a link, which a press follows: the pointing hand.</summary>
-    PointingHand,
-
-    /// <summary>Over what is dragged left and right to resize: a divider between columns.</summary>
-    ResizeLeftRight,
-
-    /// <summary>Over what is dragged up and down to resize: a divider between rows.</summary>
-    ResizeUpDown,
-}
-
 /// <summary>A surface the platform shows and renders into: a window on desktop, the app's screen on mobile.</summary>
 /// <remarks>Members must be called on the UI thread.</remarks>
 public interface IPlatformView : IDisposable
@@ -323,6 +301,14 @@ public interface IPlatformView : IDisposable
     bool TrySetDocumentEdited(bool edited);
 
     /// <summary>
+    /// The buttons under the preview the system shows of the window from its icon, <see cref="ViewThumbnailButton.Most"/> at
+    /// most, in place of those before: on Windows, the thumbnail toolbar of its taskbar button. None at first.
+    /// </summary>
+    /// <returns>False where windows have no such preview (only Windows has).</returns>
+    /// <exception cref="ArgumentException">There are more than <see cref="ViewThumbnailButton.Most"/>.</exception>
+    bool TrySetThumbnailButtons(IReadOnlyList<ViewThumbnailButton> buttons);
+
+    /// <summary>
     /// Shows <paramref name="view"/> as a tab of this desktop window, after this window's own tab, chosen; both must be of
     /// the same <see cref="ViewOptions.TabGroup"/>. Each view stays a view of its own: choosing a tab makes its window the
     /// active one, the others hidden behind it (their handlers told, as for a covered window).
@@ -338,11 +324,120 @@ public interface IPlatformView : IDisposable
     Screen? Screen { get; }
 
     /// <summary>
-    /// The shape of the mouse pointer while it is over the view, from now until set again (<see cref="PointerCursor.Arrow"/>
+    /// How the mouse pointer looks while it is over the view, from now until set again (<see cref="PointerCursor.Arrow"/>
     /// at first). The handler sets it as the pointer moves over what it shows; the platform shows it while the pointer
     /// is over the view, and its own (a window edge's resize arrows) elsewhere.
     /// </summary>
     void SetCursor(PointerCursor cursor);
+
+    /// <summary>
+    /// Draws the whole of a desktop window, its frame and shadow too, translucent: 1 as at first, 0 not seen at all
+    /// (it still takes the pointer). For a window fading in or out, or one the user sees through to what is under it;
+    /// content that is translucent in places asks for <see cref="ViewOptions.Transparent"/> instead.
+    /// </summary>
+    /// <returns>
+    /// False where the platform has no such thing: a phone's app screen, and a Wayland compositor without alpha
+    /// modifiers (<c>alpha-modifier-v1</c>).
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">The opacity isn't from 0 to 1.</exception>
+    bool TrySetOpacity(float opacity);
+
+    /// <summary>
+    /// Keeps a desktop window out of what other apps capture of the screen (screenshots, recordings, a shared screen),
+    /// or no longer: for content not to be passed on, such as a recovery key. What the user points a camera at isn't
+    /// kept, so it is a courtesy, not a guarantee.
+    /// </summary>
+    /// <remarks>
+    /// On Windows the window isn't in what is captured (before Windows 10 2004, it is a black rectangle). On macOS the
+    /// window server keeps it out of what the older capture calls see; from macOS 15 apps that capture with ScreenCaptureKit,
+    /// the system's own screenshots among them, may show it all the same, and nothing a window can ask changes that.
+    /// </remarks>
+    /// <returns>False where the platform has no such thing: Wayland, where the compositor alone captures, and a phone.</returns>
+    bool TrySetContentProtected(bool isProtected);
+
+    /// <summary>
+    /// Keeps the content of a desktop window at a ratio of width to height while the user resizes it (a video's, a
+    /// board's), or (null, as at first) at any. The size it has now, and those the app gives it, are left as they are.
+    /// </summary>
+    /// <param name="ratio">Width over height, as 16f / 9.</param>
+    /// <param name="chrome">
+    /// How much of the view isn't part of it, across and down, as the row of a menu bar the handler draws. macOS, where
+    /// handlers draw none, takes only an empty one.
+    /// </param>
+    /// <returns>
+    /// False where the platform alone decides the size (a phone's app screen). On Wayland the compositor offers a size and the
+    /// window takes the largest of the ratio within it, so dragging one edge outward alone doesn't grow it; a corner does.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">The ratio isn't positive and finite.</exception>
+    bool TrySetAspectRatio(float? ratio, Size chrome = default);
+
+    /// <summary>
+    /// Shows a desktop window on every one of the user's desktops (macOS's Spaces), or on the one it is on, as at first.
+    /// </summary>
+    /// <returns>
+    /// False where the user alone decides it, from the window's menu or the task view, with nothing an app can ask:
+    /// Windows and Wayland; and where there are no desktops (a phone).
+    /// </returns>
+    bool TrySetOnAllDesktops(bool onAllDesktops);
+
+    /// <summary>
+    /// Puts a desktop window into kiosk mode, or takes it out: it fills its screen, over everything, and the user can't
+    /// take it out of full screen, for an exhibit, a till or an exam. The change comes as full screen's does
+    /// (<see cref="TrySetFullScreen"/>, which is refused meanwhile), and leaving it, the window goes back to what it was.
+    /// </summary>
+    /// <remarks>
+    /// What the system lets an app hold back differs. On macOS the Dock, the menu bar, switching apps, hiding, force
+    /// quitting and logging out are off while the window is in front. Windows keeps its own keys (Alt+Tab, the Windows
+    /// key, Ctrl+Alt+Del), and a Wayland compositor its own: a machine that must not leave the app is set up so in the
+    /// system (Assigned Access, a compositor that runs the one app). Closing goes through
+    /// <see cref="IViewHandler.OnCloseRequested"/> as ever, which such an app answers no.
+    /// </remarks>
+    /// <returns>False where there is no full screen: a phone's app screen, a panel, a window without a frame.</returns>
+    bool TrySetKiosk(bool kiosk);
+
+    /// <summary>
+    /// Shows a desktop window where the system lists windows for the user to switch between, as at first, or leaves it
+    /// out: on Windows the taskbar and Alt+Tab; on macOS the Window menu, the Command+` cycle and Mission Control.
+    /// For a small window beside the user's work that is reached another way (a status item, a shortcut).
+    /// </summary>
+    /// <remarks>On Windows, a window with the system's title bar has a tool window's smaller one while it is left out.</remarks>
+    /// <returns>False where an app can't ask (Wayland, a phone), and for a window never listed: a panel, a popup window, an owned one.</returns>
+    bool TrySetListed(bool listed);
+
+    /// <summary>
+    /// Shows the buttons the system draws on a desktop window (close, minimize, maximize) or not, and where: for content
+    /// that shows the window's commands itself, or whose own header is taller than the title bar. As at first, shown,
+    /// where the system has them.
+    /// </summary>
+    /// <param name="visible">Whether they show; hidden, what they do is still the user's to do with the keys and menus the system has for it.</param>
+    /// <param name="position">
+    /// The top left corner of the row of buttons from the window's, over an overlaid title bar (<see cref="TitleBarStyle.Overlay"/>);
+    /// null for the system's own place. Only macOS moves them.
+    /// </param>
+    /// <returns>
+    /// False where they aren't the system's to change: buttons the handler draws (<see cref="HandlerDrawsWindowButtons"/>,
+    /// which it leaves out itself), a Wayland compositor's title bar, a window without a title bar, and a position anywhere but
+    /// over an overlaid title bar on macOS.
+    /// </returns>
+    bool TrySetWindowButtons(bool visible, Point? position = null);
+
+    /// <summary>
+    /// Keeps the mouse pointer inside the view, or where it is with only its motion told (<see cref="PointerLock"/>), or
+    /// lets it go. A lock lasts until the handler lets go, or the platform does: when the view loses the keyboard (the
+    /// user switched apps, a dialog came up), and when it closes; the handler is told then
+    /// (<see cref="IViewHandler.OnPointerLockEnded"/>), and may lock again once it has the keyboard. While it is locked
+    /// (<see cref="PointerLock.Locked"/>), presses and scrolls arrive as ever, at the place the pointer stays, and no
+    /// moves do. Give the user a way out they know (Escape, usually), and say it: the pointer is theirs.
+    /// </summary>
+    /// <remarks>
+    /// On Wayland the compositor takes the request and locks once the pointer is over the view, and may let go when it
+    /// chooses. macOS has no way to confine the pointer, only to lock it. Touches and pens aren't held.
+    /// </remarks>
+    /// <returns>
+    /// Whether the platform does as asked: false where it can't, for a view without the keyboard, and for one the pointer
+    /// passes through. Letting go always succeeds.
+    /// </returns>
+    bool TrySetPointerLock(PointerLock mode);
 
     /// <summary>The view's frame counters. Rendering happens on another thread, so they may lag the latest frame.</summary>
     ViewStatistics Statistics { get; }
@@ -410,16 +505,16 @@ public interface IPlatformView : IDisposable
     Task<SaveDestination?> SaveFileAsync(SaveFileOptions options);
 
     /// <summary>
-    /// Asks the user for a folder, with the system's dialog for it, as <see cref="OpenFilesAsync"/> asks for files: the
-    /// user may make a new folder in it.
+    /// Asks the user for a folder (or several, <see cref="OpenFolderOptions.AllowMultiple"/>), with the system's dialog for
+    /// it, as <see cref="OpenFilesAsync"/> asks for files: the user may make a new folder in it.
     /// </summary>
     /// <remarks>
-    /// The task completes with the folder, or null when the user cancelled or the view closed meanwhile, in work posted to
-    /// the UI dispatcher. The view loses focus while the dialog is up, as for <see cref="OpenFilesAsync"/>.
+    /// The task completes with the folders chosen, none when the user cancelled or the view closed meanwhile, in work
+    /// posted to the UI dispatcher. The view loses focus while the dialog is up, as for <see cref="OpenFilesAsync"/>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">A dialog of this view is up already.</exception>
     /// <exception cref="ObjectDisposedException">The view is closed.</exception>
-    Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options);
+    Task<IReadOnlyList<PickedFolder>> OpenFoldersAsync(OpenFolderOptions options);
 
     /// <summary>
     /// Offers <paramref name="content"/> to the system's ways of sharing (Mail, Messages, AirDrop, Notes on macOS; the
@@ -441,6 +536,20 @@ public interface IPlatformView : IDisposable
 
     /// <summary>Whether the system shows what it knows of words for <see cref="TryLookUp"/>.</summary>
     bool SupportsLookUp { get; }
+
+    /// <summary>
+    /// Whether the system has a panel of emoji and symbols for <see cref="TryShowEmojiPanel"/>: macOS and Windows have;
+    /// a Linux desktop's is its input method's, which gives apps no way to open it.
+    /// </summary>
+    bool SupportsEmojiPanel { get; }
+
+    /// <summary>
+    /// Opens the system's panel of emoji and symbols for the text being edited in the view (the Character Viewer on
+    /// macOS, what Windows and period open on Windows): what the user picks comes to the text input as text typed does.
+    /// False, opening nothing, where there is none (<see cref="SupportsEmojiPanel"/>), and while the view hasn't the
+    /// keyboard or no text that can be changed is being edited in it (<see cref="SetTextInput"/>).
+    /// </summary>
+    bool TryShowEmojiPanel();
 
     /// <summary>
     /// Whether what is behind the window shows through the view's transparent and translucent pixels, as
@@ -638,6 +747,20 @@ public interface IViewHandler
     void OnPopupPlaced(Rect? bounds);
 
     void OnPointer(in PointerEvent e);
+
+    /// <summary>The mouse moved while the view has the pointer locked (<see cref="PointerLock.Locked"/>): nothing for a handler that never locks it.</summary>
+    void OnPointerMotion(in PointerMotion motion)
+    {
+    }
+
+    /// <summary>
+    /// The platform let go of the pointer the view had locked or confined (<see cref="IPlatformView.TrySetPointerLock"/>):
+    /// the view lost the keyboard, or the system took the pointer back. Not told when the handler let go itself, or closed
+    /// the view.
+    /// </summary>
+    void OnPointerLockEnded()
+    {
+    }
 
     /// <summary>
     /// What a press at <paramref name="position"/> lands on: the handler's content, or the window's title bar, which

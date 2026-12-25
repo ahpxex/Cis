@@ -55,8 +55,10 @@ public sealed partial class WinPlatform
         _sessionLocked = ReadSessionLocked() ?? false;
         _asleep = false;
         _screensOn = null;
+        _batterySaver = WinPower.IsBatterySaverOn();
+        _energySaver = false;
         _sessionNotified = Wtsapi32.WTSRegisterSessionNotification(_sink.Handle, Wtsapi32.NOTIFY_FOR_THIS_SESSION) != 0;
-        foreach (var setting in new[] { GUID_CONSOLE_DISPLAY_STATE, GUID_ACDC_POWER_SOURCE, GUID_BATTERY_PERCENTAGE_REMAINING })
+        foreach (var setting in new[] { GUID_CONSOLE_DISPLAY_STATE, GUID_ACDC_POWER_SOURCE, GUID_BATTERY_PERCENTAGE_REMAINING, GUID_POWER_SAVING_STATUS, GUID_ENERGY_SAVER_STATUS })
         {
             var guid = setting;
             var handle = RegisterPowerSettingNotification(_sink.Handle, &guid, DEVICE_NOTIFY_WINDOW_HANDLE);
@@ -150,6 +152,15 @@ public sealed partial class WinPlatform
                 else if (setting->PowerSetting == GUID_ACDC_POWER_SOURCE || setting->PowerSetting == GUID_BATTERY_PERCENTAGE_REMAINING)
                 {
                     UpdatePower();
+                }
+                else if (setting->PowerSetting == GUID_POWER_SAVING_STATUS && setting->DataLength >= sizeof(uint))
+                {
+                    // Each tells what it is now as it is registered, too.
+                    UpdateLowPowerMode(*(uint*)&setting->Data != 0, _energySaver);
+                }
+                else if (setting->PowerSetting == GUID_ENERGY_SAVER_STATUS && setting->DataLength >= sizeof(uint))
+                {
+                    UpdateLowPowerMode(_batterySaver, *(uint*)&setting->Data != 0);
                 }
                 break;
         }

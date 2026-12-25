@@ -93,6 +93,7 @@ internal static unsafe partial class User32
     public const uint WM_SYSDEADCHAR = 0x0107;
     public const uint WM_TIMER = 0x0113;
     public const uint WM_MOUSEMOVE = 0x0200;
+    public const uint WM_COMMAND = 0x0111;
     public const uint WM_LBUTTONDOWN = 0x0201;
     public const uint WM_LBUTTONUP = 0x0202;
     public const uint WM_LBUTTONDBLCLK = 0x0203;
@@ -160,6 +161,7 @@ internal static unsafe partial class User32
     public const uint WS_CHILD = 0x40000000;
     public const uint WS_MINIMIZE = 0x20000000;
     public const uint WS_VISIBLE = 0x10000000;
+    public const uint WS_DISABLED = 0x08000000;
     public const uint WS_CLIPCHILDREN = 0x02000000;
     public const uint WS_MAXIMIZE = 0x01000000;
     public const uint WS_CAPTION = 0x00C00000;
@@ -395,6 +397,29 @@ internal static unsafe partial class User32
     [LibraryImport("user32.dll")]
     public static partial nint GetActiveWindow();
 
+    public const uint INPUT_KEYBOARD = 1;
+    public const uint KEYEVENTF_KEYUP = 0x0002;
+
+    /// <summary>A key as <see cref="SendInput"/> takes it (<c>INPUT</c> with its <c>KEYBDINPUT</c>), as large as the union's largest member makes it.</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 40)]
+    public struct KEY_INPUT
+    {
+        [FieldOffset(0)] public uint type;
+        [FieldOffset(8)] public ushort wVk;
+        [FieldOffset(10)] public ushort wScan;
+        [FieldOffset(12)] public uint dwFlags;
+        [FieldOffset(16)] public uint time;
+        [FieldOffset(24)] public nuint dwExtraInfo;
+    }
+
+    /// <summary>Puts keys in the system's input stream, as the keyboard would; how many it took (none where another process blocks input, or has more rights).</summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial uint SendInput(uint count, KEY_INPUT* inputs, int size);
+
+    /// <summary>Whether a key is down now, whatever the messages read so far say: the high bit.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial short GetAsyncKeyState(int virtualKey);
+
     [LibraryImport("user32.dll")]
     public static partial nint SetFocus(nint hwnd);
 
@@ -403,6 +428,16 @@ internal static unsafe partial class User32
 
     [LibraryImport("user32.dll")]
     public static partial int IsWindow(nint hwnd);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial nint SetParent(nint hwnd, nint parent);
+
+    [LibraryImport("user32.dll")]
+    public static partial int IsChild(nint parent, nint hwnd);
+
+    /// <summary>Keeps a window's drawing and hit testing to a region (which it owns from then on); 0 for all of it.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial int SetWindowRgn(nint hwnd, nint region, int redraw);
 
     // ---- events of windows (WinEvents) -------------------------------------------------------------------
 
@@ -659,9 +694,16 @@ internal static unsafe partial class User32
     public const int IDC_ARROW = 32512;
     public const int IDC_IBEAM = 32513;
     public const int IDC_WAIT = 32514;
+    public const int IDC_CROSS = 32515;
+    public const int IDC_SIZENWSE = 32642;
+    public const int IDC_SIZENESW = 32643;
     public const int IDC_SIZEWE = 32644;
     public const int IDC_SIZENS = 32645;
+    public const int IDC_SIZEALL = 32646;
+    public const int IDC_NO = 32648;
     public const int IDC_HAND = 32649;
+    public const int IDC_APPSTARTING = 32650;
+    public const int IDC_HELP = 32651;
 
     /// <summary>One of the system's cursors, by its <c>IDC_</c> number; shared, never destroyed.</summary>
     [LibraryImport("user32.dll", SetLastError = true)]
@@ -684,6 +726,7 @@ internal static unsafe partial class User32
     public const int VK_PROCESSKEY = 0xE5;
     public const int VK_PACKET = 0xE7;
     public const int VK_LWIN = 0x5B;
+    public const int VK_OEM_PERIOD = 0xBE;
     public const int VK_RWIN = 0x5C;
     public const int VK_NUMPAD0 = 0x60;
     public const int VK_DECIMAL = 0x6E;
@@ -946,6 +989,28 @@ internal static unsafe partial class User32
 
     /// <summary>The battery's charge, in percent (<c>GUID_BATTERY_PERCENTAGE_REMAINING</c>).</summary>
     public static readonly Guid GUID_BATTERY_PERCENTAGE_REMAINING = new(0xA7AD8041, 0xB45A, 0x4CAE, 0x87, 0xA3, 0xEE, 0xCB, 0xB4, 0x68, 0xA9, 0xE1);
+
+    /// <summary>Whether the battery saver (on Windows 11, the energy saver) is on, 0 or 1 (<c>GUID_POWER_SAVING_STATUS</c>).</summary>
+    public static readonly Guid GUID_POWER_SAVING_STATUS = new(0xE00958C0, 0xC213, 0x4ACE, 0xAC, 0x77, 0xFE, 0xCC, 0xED, 0x2E, 0xEE, 0xA5);
+
+    /// <summary>
+    /// The energy saver since Windows 11 24H2, which a computer without a battery has too: 0 off, 1 standard, 2 high savings
+    /// (<c>GUID_ENERGY_SAVER_STATUS</c>); earlier ones never tell it.
+    /// </summary>
+    public static readonly Guid GUID_ENERGY_SAVER_STATUS = new(0x550E8400, 0xE29B, 0x41D4, 0xA7, 0x16, 0x44, 0x66, 0x55, 0x44, 0x00, 0x00);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct LASTINPUTINFO
+    {
+        public uint cbSize;
+
+        /// <summary>When the last input came, in <c>GetTickCount</c>'s milliseconds.</summary>
+        public uint dwTime;
+    }
+
+    /// <summary>When the session's last input came.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial int GetLastInputInfo(LASTINPUTINFO* info);
 
     /// <summary>What powers the computer: 0 the mains, 1 the battery, 2 a UPS (<c>GUID_ACDC_POWER_SOURCE</c>).</summary>
     public static readonly Guid GUID_ACDC_POWER_SOURCE = new(0x5D3E9A59, 0xE9D5, 0x4B00, 0xA6, 0xBD, 0xFF, 0x34, 0xFF, 0x51, 0x65, 0x48);

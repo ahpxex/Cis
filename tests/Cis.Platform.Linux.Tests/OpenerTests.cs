@@ -58,8 +58,7 @@ public sealed class OpenerTests : IDisposable
     {
         log = Path.Join(_root, "xdg-open.log");
         var script = Path.Join(_root, "xdg-open");
-        File.WriteAllText(script, $"#!/bin/sh\nprintf '%s %s\\n' \"$1\" \"$XDG_ACTIVATION_TOKEN\" >> '{log}'\n");
-        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        ScriptFile.Write(script, $"#!/bin/sh\nprintf '%s %s\\n' \"$1\" \"$XDG_ACTIVATION_TOKEN\" >> '{log}'\n");
         return script;
     }
 

@@ -1,7 +1,5 @@
-using System.Diagnostics;
 using System.Globalization;
 using Cis.Interop.Windows;
-using Cis.Threading;
 using Reading = Cis.Platform.Windows.WinUserAuthentication.Reading;
 
 namespace Cis.Platform.Windows.Tests;
@@ -20,35 +18,6 @@ public sealed class UserAuthenticationTests
 
     /// <summary>How long the real read may take: Windows Hello's service starts on demand, slowly on a cold machine.</summary>
     private static readonly TimeSpan s_helloPatience = s_timeout * 6;
-
-    /// <summary>The test's thread as the UI thread: a dispatcher whose work runs as <see cref="Until"/> waits.</summary>
-    private sealed class UiThread : IDisposable
-    {
-        private readonly SynchronizationContext? _previous = SynchronizationContext.Current;
-
-        public UiThread()
-        {
-            Dispatcher = new Dispatcher(() => { });
-            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher));
-        }
-
-        public Dispatcher Dispatcher { get; }
-
-        /// <summary>Runs the posted work until <paramref name="condition"/> holds.</summary>
-        public void Until(Func<bool> condition, string what)
-        {
-            var clock = Stopwatch.StartNew();
-            while (true)
-            {
-                _ = Dispatcher.RunPending();
-                if (condition()) return;
-                if (clock.Elapsed > s_timeout) Assert.Fail($"Waited {s_timeout.TotalSeconds:0} seconds for {what}.");
-                Thread.Sleep(1);
-            }
-        }
-
-        public void Dispose() => SynchronizationContext.SetSynchronizationContext(_previous);
-    }
 
     /// <summary>Reads the test answers, in the order they were asked for, and how many times a change was told.</summary>
     private sealed class StandIn

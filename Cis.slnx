@@ -27,6 +27,7 @@
     <Project Path="src/Cis.Rendering.OpenGL/Cis.Rendering.OpenGL.csproj" />
     <Project Path="src/Cis.Rendering.Software/Cis.Rendering.Software.csproj" />
     <Project Path="src/Cis.Text/Cis.Text.csproj" />
+    <Project Path="src/Cis.Templates/Cis.Templates.csproj" />
     <Project Path="src/Cis.UI.Testing.Xunit/Cis.UI.Testing.Xunit.csproj" />
     <Project Path="src/Cis.UI.Testing/Cis.UI.Testing.csproj" />
     <Project Path="src/Cis.UI/Cis.UI.csproj" />
@@ -38,6 +39,7 @@
     <Project Path="tools/Cis.SnapshotReview/Cis.SnapshotReview.csproj" />
     <Project Path="tools/Cis.DevTools/Cis.DevTools.csproj" />
     <Project Path="tools/Cis.Generators/Cis.Generators.csproj" />
+    <Project Path="tools/Cis.PackageTool/Cis.PackageTool.csproj" />
     <Project Path="tools/Cis.UpdateTool/Cis.UpdateTool.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -54,6 +56,7 @@
     <Project Path="tests/Cis.Interop.Linux.Tests/Cis.Interop.Linux.Tests.csproj" />
     <Project Path="tests/Cis.Interop.ObjC.Tests/Cis.Interop.ObjC.Tests.csproj" />
     <Project Path="tests/Cis.Interop.Windows.Tests/Cis.Interop.Windows.Tests.csproj" />
+    <Project Path="tests/Cis.PackageTool.Tests/Cis.PackageTool.Tests.csproj" />
     <Project Path="tests/Cis.Pdf.Tests/Cis.Pdf.Tests.csproj" />
     <Project Path="tests/Cis.Platform.Headless.Tests/Cis.Platform.Headless.Tests.csproj" />
     <Project Path="tests/Cis.Platform.Tests/Cis.Platform.Tests.csproj" />

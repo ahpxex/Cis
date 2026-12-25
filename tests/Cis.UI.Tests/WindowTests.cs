@@ -1,14 +1,38 @@
 using System.Runtime.CompilerServices;
 using Cis.Graphics;
 using Cis.Platform;
+using Cis.Platform.Headless;
 using Cis.Reactive;
 using Cis.Testing;
+using Cis.UI.Testing;
+using static Cis.UI.Markup;
 
 namespace Cis.UI.Tests;
 
 /// <summary>A window's life: shown and hidden, asked to close, closed; and the frames it asks for.</summary>
 public class WindowTests
 {
+    /// <summary>What reads the window's app isn't built again as the window closes: what it would be built into is gone.</summary>
+    [Fact]
+    public void Content_that_reads_the_app_isnt_built_again_as_the_window_closes()
+    {
+        var built = new List<bool>();
+        var app = new Application(() => Window("Closing", content: () => StackPanel(content: () =>
+        {
+            var window = UseWindow();
+            Switch(() => window.Application is not null, has =>
+            {
+                built.Add(has);
+                Label(has ? "In an app" : "Not yet");
+            });
+        })));
+        using var ui = AppSession.Launch(app, new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions()) });
+        Assert.True(built[^1]);
+        var before = built.Count;
+        app.Windows[0].Close();
+        Assert.Equal(before, built.Count);
+    }
+
     [Fact]
     public void Hiding_and_showing_the_view_is_told_once_each_and_frames_wait_until_it_shows()
     {
@@ -573,6 +597,21 @@ public class WindowTests
             Assert.True(asked);
             Assert.Null(picked);
             Assert.Same(box, ui.Window.FocusedElement);
+
+            // One folder is one, whatever the options say of several; asked for several, all of them come.
+            var several = new OpenFolderOptions { AllowMultiple = true };
+            _ = ui.Window.OpenFolderAsync(several);
+            Assert.False(ui.View.OpenFolderRequest?.AllowMultiple);
+            ui.View.CancelDialog();
+            ui.Frames();
+            var inner = Directory.CreateDirectory(System.IO.Path.Combine(folder, "inner")).FullName;
+            IReadOnlyList<PickedFolder> folders = [];
+            async Task ChooseSeveral() => folders = await ui.Window.OpenFoldersAsync(several);
+            ui.Window.Dispatcher.Post(() => _ = ChooseSeveral());
+            ui.Frames();
+            ui.View.AnswerFolder(folder, inner);
+            ui.Frames();
+            Assert.Equal([folder, inner], folders.Select(f => f.Path));
         }
         finally
         {
@@ -581,6 +620,7 @@ public class WindowTests
 
         Assert.Throws<InvalidOperationException>(() => { _ = new Window().SaveFileAsync(new SaveFileOptions()); });
         Assert.Throws<InvalidOperationException>(() => { _ = new Window().OpenFolderAsync(new OpenFolderOptions()); });
+        Assert.Throws<InvalidOperationException>(() => { _ = new Window().OpenFoldersAsync(new OpenFolderOptions()); });
     }
 
     [Fact]

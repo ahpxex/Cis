@@ -112,7 +112,8 @@ internal sealed class PortalRequest : IDisposable
     /// Calls <paramref name="method"/> of the portal's <paramref name="interface"/>: <paramref name="writeArguments"/>
     /// writes the arguments before the options (the last argument, <c>a{sv}</c>, as every portal method that makes a
     /// request has it), which are <paramref name="options"/> and the request's <c>handle_token</c>. Completes once the
-    /// portal took the call, with the request to wait for the response of.
+    /// portal took the call, with the request to wait for the response of. Canceled, the request is closed as soon as
+    /// the portal says which it is: what it shows the user goes away.
     /// </summary>
     /// <param name="signature">The method's arguments' signature, ending with <c>a{sv}</c>.</param>
     /// <exception cref="DBusException">The portal refused the call, or isn't there (<see cref="DBusException.IsAbsence"/>).</exception>
@@ -161,26 +162,56 @@ internal sealed class PortalRequest : IDisposable
                 call.Dispose();
                 throw;
             }
-            var handle = await connection.CallAsync(call, static reply =>
+            // Not canceled itself: once sent, the portal has the request, and the reply says how to close it.
+            var answered = request.ReadHandleAsync(connection.CallAsync(call, static reply =>
             {
                 reply.ExpectSignature("o");
                 return reply.GetReader().ReadObjectPath();
-            }, cancellationToken).ConfigureAwait(false);
-            bool closed;
-            lock (request._lock)
-            {
-                request._handle = handle;
-                closed = request._closed;
-            }
-            // Closed while the call was on its way: the portal hears it now that the request has a path.
-            if (closed) request.SendClose();
+            }, CancellationToken.None));
+            // Nobody hears of a call that fails after the app gave the request up.
+            _ = answered.ContinueWith(static failed => _ = failed.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            var handle = await answered.WaitAsync(cancellationToken).ConfigureAwait(false);
             // An older portal's own path: followed too. Its response may have come already, which nothing can tell.
-            else if (handle != request.ExpectedPath && !request.Response.IsCompleted) await request.FollowAsync(handle, cancellationToken).ConfigureAwait(false);
+            if (handle != request.ExpectedPath && !request.Response.IsCompleted) await request.FollowAsync(handle, cancellationToken).ConfigureAwait(false);
             return request;
+        }
+        catch (OperationCanceledException)
+        {
+            request.Close();
+            request.Dispose();
+            throw;
         }
         catch
         {
             request.Dispose();
+            throw;
+        }
+    }
+
+    // The request's path as the portal answers with it. Closed while the call was on its way, the portal hears that now.
+    private async Task<string> ReadHandleAsync(Task<string> call)
+    {
+        var handle = await call.ConfigureAwait(false);
+        bool closed;
+        lock (_lock)
+        {
+            _handle = handle;
+            closed = _closed;
+        }
+        if (closed) SendClose();
+        return handle;
+    }
+
+    /// <summary>Waits for <see cref="Response"/>. Canceled, the request is closed: the portal takes its dialog away.</summary>
+    public async Task<PortalResponse> WaitAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await Response.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            Close();
             throw;
         }
     }

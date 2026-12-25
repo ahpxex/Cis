@@ -8,8 +8,8 @@ namespace Cis.Platform.Linux;
 /// </summary>
 /// <remarks>
 /// A variable that is unset, empty or not an absolute path is taken as unset, as the specification asks, and its
-/// default stands: <c>~/.local/share</c>, <c>/usr/local/share:/usr/share</c>, <c>~/.config</c>, <c>/etc/xdg</c> and
-/// <c>~/.local/state</c>. Relative entries of the lists are dropped the same way. The backend reads the folders from
+/// default stands: <c>~/.local/share</c>, <c>/usr/local/share:/usr/share</c>, <c>~/.config</c>, <c>/etc/xdg</c>,
+/// <c>~/.cache</c> and <c>~/.local/state</c>. Relative entries of the lists are dropped the same way. The backend reads the folders from
 /// here only (<see cref="Current"/>), and tests give their own.
 /// </remarks>
 internal sealed class XdgDirectories
@@ -23,6 +23,7 @@ internal sealed class XdgDirectories
         DataDirs = List(variable("XDG_DATA_DIRS")) ?? ["/usr/local/share", "/usr/share"];
         ConfigHome = Single(variable("XDG_CONFIG_HOME")) ?? Path.Combine(home, ".config");
         ConfigDirs = List(variable("XDG_CONFIG_DIRS")) ?? ["/etc/xdg"];
+        CacheHome = Single(variable("XDG_CACHE_HOME")) ?? Path.Combine(home, ".cache");
         StateHome = Single(variable("XDG_STATE_HOME")) ?? Path.Combine(home, ".local", "state");
         CurrentDesktops = (variable("XDG_CURRENT_DESKTOP") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
@@ -42,6 +43,9 @@ internal sealed class XdgDirectories
 
     /// <summary>The system's configuration folders, the most important first (<c>$XDG_CONFIG_DIRS</c>).</summary>
     public IReadOnlyList<string> ConfigDirs { get; }
+
+    /// <summary>The user's cache folder (<c>$XDG_CACHE_HOME</c>): what can be made or fetched again.</summary>
+    public string CacheHome { get; }
 
     /// <summary>The user's state folder (<c>$XDG_STATE_HOME</c>): what an app keeps between runs that isn't worth backing up, such as logs.</summary>
     public string StateHome { get; }

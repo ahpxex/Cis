@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What dotnet new makes a Cis app from: cis-app, the smallest app, and cis-app-tests, a solution of the same app
+       and its end-to-end tests. Each template's files are packed from app/ and tests/, which stand outside the
+       repository's build as an app does, so both templates carry the one app. The template.json of each names the
+       version of the Cis packages the new app references, which is this package's own (WriteTemplateConfig).
+
+         dotnet new install Cis.Templates
+         dotnet new cis-app -n Notes
+  -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>Cis.Templates</PackageId>
+    <PackageType>Template</PackageType>
+    <Title>Cis app templates</Title>
+    <Description>dotnet new templates for Cis, the native GUI framework in pure C#: cis-app, a minimal desktop app for macOS, Windows and Linux, and cis-app-tests, the app with a project of end-to-end tests.</Description>
+    <PackageTags>dotnet-new;template;$(PackageTags)</PackageTags>
+    <!-- Nothing here is compiled: the files are the new app's. -->
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <!-- A project file or a source in a package's content/ is what a template is. -->
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+    <NoWarn>$(NoWarn);NU5128;NU5119</NoWarn>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);WriteTemplateConfig</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- NuGet adds the folders below the wildcard to a PackagePath that ends with a slash. -->
+    <None Include="app/**" Pack="true" PackagePath="content/cis-app/" />
+    <None Include="app/**" Exclude="app/README.md" Pack="true" PackagePath="content/cis-app-tests/CisApp.1/" />
+    <None Include="tests/**" Pack="true" PackagePath="content/cis-app-tests/" />
+  </ItemGroup>
+
+  <Target Name="WriteTemplateConfig">
+    <ItemGroup>
+      <_CisTemplate Include="cis-app;cis-app-tests" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_CisTemplateFolder>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)'))</_CisTemplateFolder>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_CisTemplateFolder)%(_CisTemplate.Identity)/template.json" Overwrite="true"
+                      Lines="$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/config/%(_CisTemplate.Identity).json').Replace('PACKED_CIS_VERSION', '$(PackageVersion)').Replace(';', '%3B'))" />
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(_CisTemplateFolder)%(_CisTemplate.Identity)/template.json" PackagePath="content/%(_CisTemplate.Identity)/.template.config/" />
+    </ItemGroup>
+  </Target>
+
+</Project>

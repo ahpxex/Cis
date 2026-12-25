@@ -126,6 +126,8 @@ internal sealed class RecordingApp : IApplication
 
     public void OnNotificationResponse(NotificationResponse response) => Told.Add("notification");
 
+    public void OnNotificationDismissed(string notificationId) => Told.Add("dismissed");
+
     public void OnOpenFiles(IReadOnlyList<PickedFile> files) => OpenedFiles.Add(files);
 
     public void OnOpenUrls(IReadOnlyList<Uri> urls) => OpenedUrls.Add(urls);

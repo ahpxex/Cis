@@ -7,8 +7,8 @@ namespace Cis.Platform.Linux;
 /// <summary>
 /// A media player (<see cref="IMediaPlayer"/>) on GStreamer: each source a <c>playbin</c> of its own, its video into an
 /// <c>appsink</c> of BGRA pictures with square pixels, turned as the stream's orientation says
-/// (<see cref="VideoSinkDescription"/>), its sound through the system's default output (<c>autoaudiosink</c>, kept at
-/// its pitch at other rates by <c>scaletempo</c> where installed). The sink keeps the newest picture due (it renders
+/// (<see cref="VideoSinkDescription"/>), its sound through the output chosen, else the system's default (<c>autoaudiosink</c>), kept at
+/// its pitch at other rates by <c>scaletempo</c> where installed. The sink keeps the newest picture due (it renders
 /// each at its time on the pipeline's clock), copied into <see cref="Video"/> as the frame drawing it asks
 /// (<see cref="UpdateVideo"/>) or, while it doesn't play, the picture where it stands as soon as the sink has it.
 /// </summary>
@@ -64,6 +64,9 @@ internal sealed unsafe class LinuxMediaPlayer : IMediaPlayer
     private bool _looping;
     private bool _seeking;
     private bool _disposed;
+    private AudioOutputDevice? _output;
+    // Where to go on once a pipeline made anew for the same source (another output) has prerolled.
+    private TimeSpan? _resumingAt;
     // Where the player stopped as it was paused, until it plays or seeks again: the pipeline's clock may have gone on a
     // little past the pause by the time it is paused, and paused, it stays where it was.
     private TimeSpan? _pausedAt;
@@ -94,6 +97,7 @@ internal sealed unsafe class LinuxMediaPlayer : IMediaPlayer
         get
         {
             if (_disposed || _pipeline == 0 || _state is MediaState.Failed) return TimeSpan.Zero;
+            if (_resumingAt is { } resumingAt) return resumingAt;
             if (_pausedAt is { } pausedAt) return pausedAt;
             if (_state == MediaState.Ended && Duration is { } end) return end;
             var position = Gst.Position(_pipeline) ?? TimeSpan.Zero;
@@ -137,6 +141,37 @@ internal sealed unsafe class LinuxMediaPlayer : IMediaPlayer
             CheckUsable();
             _muted = value;
             if (_pipeline != 0) GLib.SetBoolean(_pipeline, "mute"u8, value);
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// A pipeline doesn't change its sink while it runs: one open is made anew with the other, and goes on where it was. A
+    /// device that isn't connected is the default.
+    /// </remarks>
+    public AudioOutputDevice? AudioOutput
+    {
+        get => _output;
+        set
+        {
+            CheckUsable();
+            if (_output == value) return;
+            _output = value;
+            if (_pipeline == 0 || Source is not { } source || _state is MediaState.Idle or MediaState.Failed) return;
+            var position = Position;
+            LetPipelineGo();
+            _generation++;
+            if (_state != MediaState.Loading) _resumingAt = position;
+            _buffering = false;
+            _seeking = false;
+            try
+            {
+                CreatePipeline(source);
+            }
+            catch (InvalidOperationException e)
+            {
+                Fail(e.Message);
+            }
         }
     }
 
@@ -198,6 +233,11 @@ internal sealed unsafe class LinuxMediaPlayer : IMediaPlayer
             GLib.SetObject(_pipeline, "audio-filter"u8, tempo);
             GStreamer.gst_object_unref(tempo);
         }
+        if (_output is { } output && LinuxAudioDevices.CreateSink(output) is var audioSink and not 0)
+        {
+            GLib.SetObject(_pipeline, "audio-sink"u8, audioSink);
+            GStreamer.gst_object_unref(audioSink);
+        }
         fixed (byte* flags = "flags"u8)
         fixed (byte* value = GLib.Utf8Z(PlaybinFlags))
         {
@@ -244,7 +284,8 @@ internal sealed unsafe class LinuxMediaPlayer : IMediaPlayer
         }
         _pausedAt = null;
         _state = MediaState.Playing;
-        if (restart) SendSeek(TimeSpan.Zero);
+        if (restart && _resumingAt is not null) _resumingAt = TimeSpan.Zero;
+        else if (restart) SendSeek(TimeSpan.Zero);
         else ApplyRate();
         ApplyPipelineState();
         Raise();
@@ -277,6 +318,12 @@ internal sealed unsafe class LinuxMediaPlayer : IMediaPlayer
             ApplyPipelineState();
         }
         _pausedAt = null;
+        if (_resumingAt is not null)
+        {
+            // The pipeline goes there once it has prerolled.
+            _resumingAt = position;
+            return;
+        }
         SendSeek(position);
         _seeking = true;
     }
@@ -339,13 +386,13 @@ internal sealed unsafe class LinuxMediaPlayer : IMediaPlayer
     // GStreamer changes the rate only by seeking: where it is, at the rate set.
     private void ApplyRate()
     {
-        if (_appliedRate != _rate) SendSeek(Position);
+        if (_appliedRate != _rate && _resumingAt is null) SendSeek(Position);
     }
 
     // The pipeline plays while the player does and the source isn't buffering; else it is paused.
     private void ApplyPipelineState()
     {
-        var target = _state == MediaState.Playing && !_buffering ? GStreamer.StatePlaying : GStreamer.StatePaused;
+        var target = _state == MediaState.Playing && !_buffering && _resumingAt is null ? GStreamer.StatePlaying : GStreamer.StatePaused;
         if (_pipeline == 0 || target == _pipelineState) return;
         _pipelineState = target;
         _ = GStreamer.gst_element_set_state(_pipeline, target);
@@ -355,14 +402,8 @@ internal sealed unsafe class LinuxMediaPlayer : IMediaPlayer
     private void Release()
     {
         _generation++;
-        var watch = _watch;
-        _watch = null;
-        watch?.Stop();
-        if (_pipeline != 0) _ = GStreamer.gst_element_set_state(_pipeline, GStreamer.StateNull);
-        if (_sink != 0) GStreamer.gst_object_unref(_sink);
-        if (_pipeline != 0) GStreamer.gst_object_unref(_pipeline);
-        _sink = _pipeline = 0;
-        _pipelineState = GStreamer.StateNull;
+        LetPipelineGo();
+        _resumingAt = null;
         Source = null;
         Error = null;
         Duration = null;
@@ -376,6 +417,18 @@ internal sealed unsafe class LinuxMediaPlayer : IMediaPlayer
         Video.Clear();
     }
 
+    private void LetPipelineGo()
+    {
+        var watch = _watch;
+        _watch = null;
+        watch?.Stop();
+        if (_pipeline != 0) _ = GStreamer.gst_element_set_state(_pipeline, GStreamer.StateNull);
+        if (_sink != 0) GStreamer.gst_object_unref(_sink);
+        if (_pipeline != 0) GStreamer.gst_object_unref(_pipeline);
+        _sink = _pipeline = 0;
+        _pipelineState = GStreamer.StateNull;
+    }
+
     private void Fail(string reason)
     {
         // Stopped where it failed: its bus watch, then its threads.
@@ -387,6 +440,7 @@ internal sealed unsafe class LinuxMediaPlayer : IMediaPlayer
         _state = MediaState.Failed;
         _playWhenReady = false;
         _seeking = false;
+        _resumingAt = null;
         _pausedAt = null;
         // GStreamer's file source tells a file that isn't there only as a resource it couldn't open; looked at as it
         // fails, the missing file is the reason.
@@ -472,6 +526,14 @@ internal sealed unsafe class LinuxMediaPlayer : IMediaPlayer
                 _state = MediaState.Ready;
             }
             Raise();
+            return;
+        }
+        if (_resumingAt is { } resumingAt)
+        {
+            _resumingAt = null;
+            if (_state is not MediaState.Playing and not MediaState.Ended) _pausedAt = resumingAt;
+            SendSeek(resumingAt);
+            ApplyPipelineState();
             return;
         }
         // A seek is done once the pipeline prerolled after its flush: a preroll told from before it (the pipeline

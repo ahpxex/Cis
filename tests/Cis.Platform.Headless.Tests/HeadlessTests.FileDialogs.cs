@@ -5,7 +5,7 @@ namespace Cis.Platform.Headless.Tests;
 
 /// <summary>
 /// The file dialogs of the platform contract (<see cref="IPlatformView.OpenFilesAsync"/>, <see cref="IPlatformView.SaveFileAsync"/>,
-/// <see cref="IPlatformView.OpenFolderAsync"/>), as the headless backend fakes them.
+/// <see cref="IPlatformView.OpenFoldersAsync"/>), as the headless backend fakes them.
 /// </summary>
 public partial class HeadlessTests
 {
@@ -215,7 +215,7 @@ public partial class HeadlessTests
         Assert.True(view.IsDialogUp);
         Assert.Null(view.OpenFileRequest);
         Assert.Equal(["focus False"], handler.Calls);
-        Assert.Throws<InvalidOperationException>(() => { _ = view.OpenFolderAsync(new OpenFolderOptions()); });
+        Assert.Throws<InvalidOperationException>(() => { _ = view.OpenFoldersAsync(new OpenFolderOptions()); });
 
         // A file there already: the dialog asked the user, who chose to replace it. Nothing is written yet.
         view.AnswerSaveFile(temp.Paths[0]);
@@ -266,31 +266,38 @@ public partial class HeadlessTests
     }
 
     [Fact]
-    public void A_folder_dialog_gives_a_folder_that_exists_or_nothing()
+    public void A_folder_dialog_gives_folders_that_exist_or_none()
     {
         using var temp = new TempFiles("inside.txt");
         var (platform, view, handler) = Open();
         view.SetFocus(true);
         handler.Calls.Clear();
         var options = new OpenFolderOptions { Title = "Add a Folder" };
-        var picked = view.OpenFolderAsync(options);
+        var picked = view.OpenFoldersAsync(options);
         Assert.Same(options, view.OpenFolderRequest);
         Assert.Equal(["focus False"], handler.Calls);
         Assert.Throws<InvalidOperationException>(() => view.AnswerFolder(temp.Paths[0]));
         Assert.Throws<InvalidOperationException>(() => view.AnswerFolder(System.IO.Path.Combine(temp.Folder, "missing")));
+        Assert.Throws<InvalidOperationException>(() => view.AnswerFolder(temp.Folder, TestPaths.Rooted("/")));
+        Assert.Throws<InvalidOperationException>(() => view.AnswerFolder());
         Assert.Throws<InvalidOperationException>(() => view.AnswerSaveFile(System.IO.Path.Combine(temp.Folder, "a.json")));
         view.AnswerFolder(temp.Folder + System.IO.Path.DirectorySeparatorChar);
         Assert.Equal(["focus False", "focus True"], handler.Calls);
         platform.RunPending();
-        var folder = Completed(picked);
-        Assert.Equal(temp.Folder, folder?.Path);
-        Assert.Equal(System.IO.Path.GetFileName(temp.Folder), folder?.Name);
+        var folder = Assert.Single(Completed(picked));
+        Assert.Equal(temp.Folder, folder.Path);
+        Assert.Equal(System.IO.Path.GetFileName(temp.Folder), folder.Name);
 
-        picked = view.OpenFolderAsync(options);
+        picked = view.OpenFoldersAsync(options with { AllowMultiple = true, AcceptLabel = "Add", ShowsHiddenFiles = true });
+        view.AnswerFolder(temp.Folder, TestPaths.Rooted("/"));
+        platform.RunPending();
+        Assert.Equal([temp.Folder, TestPaths.Rooted("/")], Completed(picked).Select(f => f.Path));
+
+        picked = view.OpenFoldersAsync(options);
         view.Dispose();
         Assert.False(view.IsDialogUp);
         platform.RunPending();
-        Assert.Null(Completed(picked));
+        Assert.Empty(Completed(picked));
         Assert.Throws<ObjectDisposedException>(() => { _ = view.SaveFileAsync(s_export); });
         Assert.Equal(TestPaths.Rooted("/"), new PickedFolder(TestPaths.Rooted("/")).Name);
         Assert.Throws<ArgumentException>(() => new SaveDestination(TestPaths.Rooted("/tmp/")));

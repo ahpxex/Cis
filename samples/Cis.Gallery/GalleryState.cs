@@ -45,6 +45,9 @@ public enum GalleryPage
     PageHeader,
     EmptyState,
     Media,
+    Sound,
+    WebView,
+    Devices,
     ProgressBar,
     ProgressRing,
     InfoBar,
@@ -56,6 +59,7 @@ public enum GalleryPage
     AskFirst,
     Windows,
     Drawing,
+    Cursor,
     Animation,
     DocumentReader,
 }

@@ -143,12 +143,14 @@ public class WindowTests
             var config = System.IO.Path.Combine(directory.FullName, "sway.config");
             // Sway marks a window urgent for an activation request rather than focusing it, by default: told to focus,
             // the window tests see the app's requests (IPlatformView.TryActivate) reach the compositor.
+            // Without a line for its seat, sway holds no pointer for a window (IPlatformView.TrySetPointerLock).
             File.WriteAllText(config, """
                 output HEADLESS-1 resolution 1280x800
                 for_window [title="Cis window tests"] floating enable
                 for_window [title="Cis drag helper"] floating enable, border none, move position 900 60
                 no_focus [title="Cis drag helper"]
                 focus_on_window_activation focus
+                seat * pointer_constraint enable
                 """);
             var start = new ProcessStartInfo(sway)
             {

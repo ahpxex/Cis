@@ -46,12 +46,12 @@ internal sealed class WinUpdateInstaller : IUpdateInstaller
 
     private readonly WinAppFolder _app;
     private readonly Lazy<CodeSignature> _signature;
-    private readonly Func<string, string, IUpdateRelaunch> _relaunch;
+    private readonly Func<string, string, IRelaunch> _relaunch;
 
     /// <param name="app">The app's folder, which updates replace.</param>
     /// <param name="signature">The running app's signature, read when first needed (off the UI thread).</param>
     /// <param name="relaunch">What opens a program in a folder after the process ends.</param>
-    internal WinUpdateInstaller(WinAppFolder app, Func<CodeSignature> signature, Func<string, string, IUpdateRelaunch>? relaunch = null)
+    internal WinUpdateInstaller(WinAppFolder app, Func<CodeSignature> signature, Func<string, string, IRelaunch>? relaunch = null)
     {
         _app = app;
         _signature = new Lazy<CodeSignature>(signature, LazyThreadSafetyMode.ExecutionAndPublication);
@@ -155,6 +155,45 @@ internal sealed class WinUpdateInstaller : IUpdateInstaller
             held?.Dispose();
             DeleteQuietly(staging);
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Installs the app's folder in <paramref name="archive"/> at once, for the app's installer (<see cref="WinSetup"/>):
+    /// unpacked and checked beside the app like an update, then moved into the app's place, whose folder goes first with
+    /// <paramref name="replaces"/> (else there is none, or an empty one). The archive is the installer's own, checked by
+    /// it.
+    /// </summary>
+    /// <exception cref="UpdateInstallException">It couldn't be: the app is as it was.</exception>
+    internal void Install(Stream archive, bool replaces)
+    {
+        try
+        {
+            Directory.CreateDirectory(Folder!);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new UpdateInstallException(UpdateInstallProblem.CannotReplace, $"The folder for the app can't be made: {ex.Message}", ex);
+        }
+        var staging = MakeStagingFolder();
+        try
+        {
+            using var held = Lock(staging);
+            var bundle = WinAppArchive.Extract(archive, Path.Combine(staging, "new"), CancellationToken.None);
+            _ = CheckApp(bundle);
+            if (replaces)
+            {
+                Swap(staging, bundle);
+                return;
+            }
+            LeaveAppFolder();
+            if (Directory.Exists(AppPath)) Directory.Delete(AppPath);
+            if (Move(bundle, AppPath) is { } problem)
+                throw new UpdateInstallException(UpdateInstallProblem.Failed, $"The app's folder couldn't be put in place: {Explain(problem)}", problem);
+        }
+        finally
+        {
+            DeleteQuietly(staging);
         }
     }
 
@@ -407,7 +446,7 @@ internal sealed class WinUpdateInstaller : IUpdateInstaller
         fixed (char* item = path) Shell32.SHChangeNotify(change, Shell32.SHCNF_PATHW, (nint)item, 0);
     }
 
-    public IUpdateRelaunch RelaunchAfterExit()
+    public IRelaunch RelaunchAfterExit()
     {
         try
         {

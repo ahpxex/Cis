@@ -130,11 +130,17 @@ public abstract partial class Element
             _toolTip = value;
             NotifyAccessibilityChanged(AccessibilityChanges.Label);
             Window?.OnToolTipChanged(this);
+            OnToolTipChanged();
         }
     }
 
+    /// <summary>The element's own tooltip changed: a menu's item tells the menu the system draws for it.</summary>
+    private protected virtual void OnToolTipChanged()
+    {
+    }
+
     /// <summary>
-    /// The shape of the mouse pointer over the element and what is in it that has no shape of its own; null (the
+    /// How the mouse pointer looks over the element and what is in it that has no cursor of its own; null (the
     /// default) for its parent's. While an element holds the pointer's capture (a drag), its shape stays wherever the
     /// pointer goes. A disabled element's shape doesn't count. A text box's is <see cref="PointerCursor.Text"/>.
     /// </summary>
@@ -361,6 +367,9 @@ public abstract partial class Element
     /// <summary>A pointer moved over the element or a descendant, or anywhere while the element holds its capture.</summary>
     public event Action<PointerEventArgs>? PointerMove;
 
+    /// <summary>Raised as the mouse moves while the pointer is locked for the element or a descendant (<see cref="Window.LockPointer"/>).</summary>
+    public event Action<PointerMotionEventArgs>? PointerMotion;
+
     /// <summary>A pointer went up over the element or a descendant, or anywhere while the element holds its capture.</summary>
     public event Action<PointerEventArgs>? PointerUp;
 
@@ -426,6 +435,8 @@ public abstract partial class Element
     protected internal virtual void OnPointerDown(PointerEventArgs e) => PointerDown?.Invoke(e);
 
     protected internal virtual void OnPointerMove(PointerEventArgs e) => PointerMove?.Invoke(e);
+
+    protected internal virtual void OnPointerMotion(PointerMotionEventArgs e) => PointerMotion?.Invoke(e);
 
     protected internal virtual void OnPointerUp(PointerEventArgs e) => PointerUp?.Invoke(e);
 

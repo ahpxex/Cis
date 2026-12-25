@@ -21,7 +21,7 @@ public partial class Window
     // The mouse or pen whose position shapes the pointer (the last that moved over the view; touch has no pointer to
     // shape), and the shape last given to the view.
     private long? _cursorPointer;
-    private PointerCursor _cursor;
+    private PointerCursor _cursor = PointerCursor.Arrow;
     private readonly PointerEventArgs _pointerArgs = new();
     private readonly KeyEventArgs _keyArgs = new();
     private readonly EditCommandEventArgs _editArgs = new();
@@ -53,6 +53,9 @@ public partial class Window
 
     /// <summary>Whether the view has the platform's keyboard focus (its window is the active one).</summary>
     public bool HasFocus => _viewFocused;
+
+    /// <summary>The user turned to another window: the view lost the platform's keyboard focus (not told as it closes).</summary>
+    internal event Action? LostKeyboard;
 
     /// <summary>Whether text typed now goes somewhere: an element that takes text has focus in a window that has the keyboard.</summary>
     internal bool IsTextInputActive => _textInputClient is not null;
@@ -736,6 +739,7 @@ public partial class Window
             ForEachMenuBar(0, static (bar, _) => bar.OnWindowDeactivated());
         }
         _viewFocused = focused;
+        if (!focused) LostKeyboard?.Invoke();
         _chrome?.UpdateActive();
         UpdateToastTimers();
         // The anchor holding focus has it, to the app, as much as the element in its popup does.
@@ -1001,7 +1005,9 @@ public partial class Window
             first ??= element;
             if (CanFocus(element) && element.IsTabStop)
             {
+                TabDirection = forward ? 1 : -1;
                 SetFocus(element, visible: true);
+                TabDirection = 0;
                 // Unless what focus moving away ran moved it again.
                 if (_focused != element) return _focused is not null;
                 ShowInScrollers(element);
@@ -1009,6 +1015,12 @@ public partial class Window
             }
         }
     }
+
+    /// <summary>
+    /// While Tab moves focus, which way: 1 forward, -1 back; 0 otherwise. Focus moving into an element with stops of its
+    /// own (a web page's) goes to the first or the last of them by it.
+    /// </summary>
+    internal int TabDirection { get; private set; }
 
     /// <summary>The element after <paramref name="element"/> for Tab: the next in its root, else the first of the next root; the first root's after null.</summary>
     private Element? NextTabElement(Element? element, Element? modal)
@@ -1155,6 +1167,7 @@ public partial class Window
     private void ReleaseFocusAndCaptures(Element element)
     {
         OnFocusLost(element);
+        if (_pointerLockElement is { } locked && IsWithin(locked, element)) ReleasePointer();
         while (FindCapture(element) is { } id)
         {
             var capture = _captures[id];
@@ -1191,6 +1204,7 @@ public partial class Window
     private void ResetInput()
     {
         if (_content is { } content) ReleaseInput(content);
+        ForgetPointerLock();
         _captures.Clear();
         _pointers.Clear();
         _dismissingPointers.Clear();

@@ -131,6 +131,8 @@ public sealed partial class LinuxPlatform
     {
         if (_portalSettings is { } settings) settings.Changed -= OnShellSettingChanged;
         StopStatusItems();
+        _nowPlaying?.Dispose();
+        _nowPlaying = null;
         _appTile?.Dispose();
         _globalShortcuts?.Dispose();
         _globalShortcuts = null;
@@ -170,6 +172,9 @@ public sealed partial class LinuxPlatform
         _systemBusStarted.TrySetResult(null);
         return Task.CompletedTask;
     }
+
+    /// <summary>Follows the desktop's session through its portal, as a run does once it read what the desktop offers.</summary>
+    internal Task WatchSessionShellOnlyAsync() => WatchPortalSessionAsync(_sessionBus!);
 
     /// <summary>Launches the application, as the run does once the session started.</summary>
     internal void LaunchShellOnly() => OnLaunched();

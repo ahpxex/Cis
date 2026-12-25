@@ -22,7 +22,7 @@ public static class Catalog
         new(GalleryPage.Link, "Text", "Link", "Words that take the user somewhere: another part of the app, or a web page.", ["Link"]),
         new(GalleryPage.Icon, "Text", "Icon", "Vector icons drawn in the color of the text around them, sharp at any size.", ["Icon"]),
         new(GalleryPage.Badge, "Text", "Badge", "A few words in a capsule: a status, a count, something new.", ["Badge"]),
-        new(GalleryPage.Image, "Text", "Image", "A bitmap placed in its room, stretched the way the app asks.", ["Image", "Bitmap"]),
+        new(GalleryPage.Image, "Text", "Image", "A picture placed in its room, stretched the way the app asks: bitmaps, animations and SVGs.", ["Image", "Bitmap", "SVG", "GIF"]),
         new(GalleryPage.Button, "Buttons", "Button", "Pressed with the pointer, or with Space and Enter once Tab gives it focus.", ["Button"]),
         new(GalleryPage.ToggleButton, "Buttons", "Toggle button", "A button that stays pressed in until pressed again.", ["ToggleButton"]),
         new(GalleryPage.CheckBox, "Buttons", "Check box", "Something ticked on or off, as a box, a circle or a switch.", ["CheckBox", "Switch"]),
@@ -75,8 +75,15 @@ public static class Catalog
         new(GalleryPage.KeyValueList, "Content", "Key-value list", "Facts in two columns, the values lined up.", ["KeyValueList", "KeyValue"]),
         new(GalleryPage.PageHeader, "Content", "Page header", "A page's title, what it is for, and its actions.", ["PageHeader"]),
         new(GalleryPage.EmptyState, "Content", "Empty state", "What a page shows with nothing to show.", ["EmptyState"]),
-        new(GalleryPage.Media, "Content", "Video", "Video played in the window, the camera's preview, and the microphone recorded and played back.",
-            ["VideoView", "UseMediaPlayer", "MediaPlayer", "UseCamera", "CameraFeed", "UseAudioRecorder", "AudioRecorder", "Video", "Media", "Camera", "Microphone", "Audio"]),
+        new(GalleryPage.Media, "Content", "Video", "Video played in the window and shown by the system's media controls, recorded into a file, the camera's preview, and the microphone recorded and played back.",
+            ["VideoView", "UseMediaPlayer", "MediaPlayer", "UseCamera", "CameraFeed", "UseAudioRecorder", "AudioRecorder", "UseVideoRecorder", "VideoRecorder", "Video", "Media", "Camera", "Microphone", "Audio",
+                "Now playing"]),
+        new(GalleryPage.Sound, "Content", "Sound", "A text read aloud, word by word, and sound the app makes itself, on the device the user chooses.",
+            ["UseSpeaker", "Speaker", "Speech", "Voice", "Audio", "Tone", "Sound"]),
+        new(GalleryPage.WebView, "Content", "Web page", "A web page in the window, by the system's browser engine: what it and the app say to each other.",
+            ["WebView", "UseWebPage", "WebPage", "Browser", "HTML", "JavaScript"]),
+        new(GalleryPage.Devices, "Content", "Devices", "Gamepads, and devices the app speaks to itself: listed as they are connected, opened, their reports read.",
+            ["Devices", "Hid", "OpenAsync", "USB", "Gamepad", "Gamepads", "Rumble"]),
         new(GalleryPage.ProgressBar, "Feedback", "Progress bar", "How far work has gone, or that it goes on.", ["ProgressBar"]),
         new(GalleryPage.ProgressRing, "Feedback", "Progress ring", "How far work has gone around a circle, or a ring turning while it goes on.",
             ["ProgressRing", "Spinner"]),
@@ -91,9 +98,11 @@ public static class Catalog
         new(GalleryPage.Dialog, "Overlays", "Dialog", "A question over the dimmed window, answered before going on.", ["Dialog", "Confirm"]),
         new(GalleryPage.AskFirst, "Overlays", "Ask first", "A question in place of the button that asked it, for a step that needs a second thought.",
             ["AskFirst", "Confirm"]),
-        new(GalleryPage.Windows, "Overlays", "Windows", "This window as a document's, windows of other shapes (panels, borderless, see-through, tabs), and the app as a whole.",
-            ["Window", "Panel", "Utility", "Borderless", "Transparent", "Backdrop", "Tabs", "Beep"]),
+        new(GalleryPage.Windows, "Overlays", "Windows", "This window as a document's, windows of other shapes (panels, borderless, see-through, tabs), a file as the system shows it, the app as a whole, and the computer.",
+            ["Window", "Panel", "Utility", "Borderless", "Transparent", "Backdrop", "Tabs", "Beep", "Opacity", "Kiosk", "File icon", "Thumbnail", "Quick Look", "Default app", "Idle time", "Printers", "Location", "UseLocation", "Restart"]),
         new(GalleryPage.Drawing, "Drawing", "Drawing", "What the app draws itself, with the same drawing the controls use.", ["Paint", "Clock"]),
+        new(GalleryPage.Cursor, "Drawing", "Pointer", "What the mouse pointer looks like over an element, and the pointer held while a drag goes on.",
+            ["PointerCursor", "Cursor", "LockPointer", "ConfinePointer", "Mouse"]),
         new(GalleryPage.Animation, "Drawing", "Animation", "Values that move to where their target goes, eased or on a spring, and views that fade into each other.",
             ["Animate", "Easing", "Spring", "Transition"]),
         new(GalleryPage.DocumentReader, "Drawing", "Document reader", "A document laid out by Cis, read a page at a time or as one scrolling column.",
@@ -248,6 +257,15 @@ public static class Catalog
             case GalleryPage.Media:
                 MediaPage.Build();
                 break;
+            case GalleryPage.Sound:
+                SoundPage.Build();
+                break;
+            case GalleryPage.WebView:
+                WebViewPage.Build();
+                break;
+            case GalleryPage.Devices:
+                DevicesPage.Build();
+                break;
             case GalleryPage.ProgressBar:
                 ProgressBarPage.Build(state.Busy);
                 break;
@@ -277,6 +295,9 @@ public static class Catalog
                 break;
             case GalleryPage.Windows:
                 WindowsPage.Build();
+                break;
+            case GalleryPage.Cursor:
+                PointerPage.Build();
                 break;
             case GalleryPage.Drawing:
                 DrawingPage.Build(state.Animating);
