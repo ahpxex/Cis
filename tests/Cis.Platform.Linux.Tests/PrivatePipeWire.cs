@@ -138,6 +138,26 @@ internal sealed class PrivatePipeWire(string directory, PrivateBus bus) : IDispo
         Assert.True(exitCode == 0, output);
     }
 
+    /// <summary>The nodes and links there are, with their states (<c>pw-dump</c>), for a failure's message.</summary>
+    public async Task<string> DescribeAsync()
+    {
+        var (_, json) = await RunAsync("pw-dump");
+        var described = new List<string>();
+        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json), new JsonReaderOptions { AllowMultipleValues = true });
+        while (reader.Read())
+        {
+            using var objects = JsonDocument.ParseValue(ref reader);
+            foreach (var item in objects.RootElement.EnumerateArray())
+            {
+                if (!item.TryGetProperty("info", out var info) || info.ValueKind != JsonValueKind.Object || !info.TryGetProperty("state", out var state)) continue;
+                var name = info.TryGetProperty("props", out var props) && props.TryGetProperty("node.name", out var nodeName) ? nodeName.GetString()
+                    : info.TryGetProperty("output-node-id", out var from) && info.TryGetProperty("input-node-id", out var to) ? $"link {from}->{to}" : "?";
+                described.Add($"{item.GetProperty("id")} {name} {state}");
+            }
+        }
+        return string.Join(", ", described);
+    }
+
     private async Task<uint> FindAsync(string objectType, Func<JsonElement, bool> matches, string what)
     {
         uint? found = null;

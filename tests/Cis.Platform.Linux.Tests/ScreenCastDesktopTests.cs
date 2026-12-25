@@ -52,10 +52,23 @@ public sealed class ScreenCastDesktopTests
 
         // The user stops sharing: the portal closes the session, and the recording ends as the user stopping it.
         var frames = new ConcurrentQueue<(int Width, byte Red, byte Blue)>();
+        var times = new ConcurrentQueue<TimeSpan>();
         var ended = new TaskCompletionSource<RecordingEndReason?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var recording = await session.Ui.Run(() => capture.StartRecordingAsync(display, new RecordingOptions { FramesPerSecond = 10, MaxWidth = 160 },
-            frame => frames.Enqueue((frame.Bitmap.Width, frame.Bitmap.Pixels[0], frame.Bitmap.Pixels[2])), r => ended.TrySetResult(r.EndReason)));
-        await BusChecks.Until(() => frames.Count >= 3, "three frames of the recording");
+        var recording = await session.Ui.Run(() => capture.StartRecordingAsync(display, new RecordingOptions { FramesPerSecond = 10, MaxWidth = 160 }, frame =>
+        {
+            times.Enqueue(frame.Time);
+            frames.Enqueue((frame.Bitmap.Width, frame.Bitmap.Pixels[0], frame.Bitmap.Pixels[2]));
+        }, r => ended.TrySetResult(r.EndReason)));
+        try
+        {
+            await BusChecks.Until(() => frames.Count >= 3 || ended.Task.IsCompleted, "three frames of the recording");
+            Assert.False(ended.Task.IsCompleted, "The recording ended by itself.");
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            var (reason, message, dropped) = await session.Ui.Run(() => (recording.EndReason, recording.EndMessage, recording.FramesDropped));
+            Assert.Fail($"{e.Message} Frames: {string.Join(", ", frames.Zip(times))}; {dropped} dropped; ended: {reason?.ToString() ?? "no"} {message}; PipeWire: {await desktop.DescribeAsync()}");
+        }
         // The test's source, GStreamer's pipewiresink (1.0.5), hands a consumer that links within about a second of
         // the last one leaving (the image's) a first buffer it never filled: zeros, stamped neither with a time nor a
         // sequence number. pipewiresrc passes it on as any other, and so does the recording; the frames after it are
@@ -165,6 +178,9 @@ public sealed class ScreenCastDesktopTests
             _pipeWire.StartSource(_source, 0xFF3366CC);
             Node = await _pipeWire.FindNodeAsync(_source);
         }
+
+        /// <summary>PipeWire's nodes and links with their states.</summary>
+        public Task<string> DescribeAsync() => _pipeWire.DescribeAsync();
 
         /// <summary>Stops the source shared, and shares another from now on.</summary>
         public async Task ShareAnewAsync()
