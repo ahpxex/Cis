@@ -1566,6 +1566,8 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 
 没查清的偶发：`Cis.Rendering.OpenGL.Tests` 的 `A_window_opened_after_another_closed_takes_its_context_on_a_thread_of_its_own` 在 Linux CI 上有一次读回窗口的一帧是黑的（运行 51662829232）。虚拟机里单独跑 160 次、整个程序集在满载下跑 30 遍都没再出现。测试失败时改为说出是第几个窗口、第几帧、多少字节不同，下次出现时据此查。
 
+合进 master 后 CI 又红了两处（运行 51737477437），都已修。Linux 播放器：暂停时跳转，画面偶尔停在旧的那张（`gst_app_sink_try_pull_sample` 一调用就丢掉 sink 预先备好的画面，窗口的一帧落在新画面到了、播放器还没听到之间就把它丢了；CI 上同一次的另外三个声音测试是它留下的播放器连累的），现在跳转没完成时取的就是那张；暂停时换了输出设备马上跳转，画面也不来，一并修了。Books 的“反复读一本书内存不变”（也是 2.3 里记的那个偶发）：不是泄漏，是运行时共享的数组池（本机约 390 KB）按时间和内存松紧收放，让它们保持空的，堆在 12 KB 内不动；判定改为去掉一次不超过 512 KB 的台阶再比较，每遍都涨的照样失败。
+
 另一处：`Cis.Text.Tests` 的 `Drawn_with_a_recycler_lines_broken_differently_draw_with_recycled_runs_and_allocate_nothing` 在 macOS CI 上有一次多分配了 40 字节（运行 51670882627）。这部分代码这次没有改过；本机满载下跑 70 遍、换 6 种 JIT 设置都没再出现，之后的 CI 也通过。
 
 不做的，和原因：
