@@ -9,9 +9,9 @@ using Cis.UI;
 namespace Cis.Gallery.Tests;
 
 /// <summary>
-/// Tests that time work, and so must not run alongside others: the collection keeps this assembly's other tests off,
-/// and the <c>Category=Timed</c> trait lets a run keep other test assemblies off too (CI times them in a step of
-/// their own, one assembly at a time).
+/// Tests that time work or measure the process's memory, and so must not run alongside others: the collection keeps
+/// this assembly's other tests off, and the <c>Category=Timed</c> trait, of those that time work, lets a run keep other
+/// test assemblies off too (CI times them in a step of their own, one assembly at a time).
 /// </summary>
 [CollectionDefinition(nameof(Timed), DisableParallelization = true)]
 public sealed class Timed;

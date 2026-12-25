@@ -18,7 +18,7 @@ namespace Cis.Gallery.Tests;
 /// </summary>
 /// <remarks>
 /// The smoke run posts to the UI dispatcher, of which the process has one: its tests stay in this class, whose tests
-/// run one at a time, and take the dispatcher only for as long as they run.
+/// run one at a time, and take the dispatcher only for as long as they run. The soak run is in <see cref="SoakRunTests"/>.
 /// </remarks>
 public class GalleryTests
 {
@@ -90,40 +90,6 @@ public class GalleryTests
             Directory.Delete(output, recursive: true);
         }
     });
-
-    [Fact]
-    public void The_soak_run_cycles_through_everything_and_finds_memory_bounded()
-    {
-        var platform = Platform(checkFrames: false, scale: 1);
-        var soak = new SoakTest(SoakTest.MinCycles, requireMetal: false);
-        platform.Launch(new GalleryApp(soak));
-        var view = platform.Views[0];
-        var sizes = new HashSet<Size> { view.Metrics.Size };
-        // Views are only counted as they close, not kept: the run checks the closed ones are let go of.
-        var open = new List<HeadlessView>();
-        var closed = 0;
-        for (var i = 0; i < soak.FrameCount * 2 && !view.IsClosed; i++)
-        {
-            platform.AdvanceTime(platform.Options.RefreshInterval);
-            platform.RenderFrames();
-            sizes.Add(view.Metrics.Size);
-            foreach (var v in open.Where(v => !platform.Views.Contains(v)))
-            {
-                Assert.True(v.IsClosed && v.FrameCount > 0);
-                closed++;
-            }
-            open.Clear();
-            open.AddRange(platform.Views);
-        }
-
-        Assert.True(view.IsClosed);
-        Assert.Equal(0, soak.ExitCode);
-        Assert.Equal(soak.FrameCount, view.FrameCount);
-        Assert.Equal(SoakTest.MinCycles, soak.Samples.Count);
-        Assert.Equal(4, sizes.Count);
-        // The second window opened four times a cycle, rendered, and closed, and then the gallery's.
-        Assert.Equal((4 * SoakTest.MinCycles) + 1, closed);
-    }
 
     [Fact]
     public void Scrolling_the_list_allocates_nothing_once_warm()
@@ -1003,7 +969,7 @@ public class GalleryTests
     [Fact]
     public void Its_icon_file_for_Windows_reads_as_Windows_reads_it() => AppIconFiles.CheckIco(Path.Combine(AppContext.BaseDirectory, "AppIcon.ico"));
 
-    private static HeadlessPlatform Platform(bool checkFrames, float scale) => new(TestSystemFonts.With(new HeadlessOptions
+    internal static HeadlessPlatform Platform(bool checkFrames, float scale) => new(TestSystemFonts.With(new HeadlessOptions
     {
         Scale = scale,
         CheckDamage = checkFrames,
