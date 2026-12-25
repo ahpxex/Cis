@@ -88,6 +88,26 @@ public sealed class SystemConditionTests : IDisposable
     }
 
     [Fact]
+    public async Task A_user_who_is_back_as_their_return_begins_to_be_watched_for_is_not_idle_for_good()
+    {
+        _sessionBus.Require();
+        using var mutter = await _sessionBus.ConnectAsync().Within();
+        // The signals follow the answers that name their watches at once: the app reads them together.
+        var monitor = new Monitor(mutter, idle: 90_000) { FiresAtOnce = true };
+        using var exported = mutter.RegisterObject(IdlePath, DBusObject.Of(monitor.Interface));
+        Assert.Equal(DBusRequestNameReply.PrimaryOwner, await mutter.RequestNameAsync(Idle, cancellationToken: TestContext.Current.CancellationToken).Within());
+
+        await using var session = await ShellSession.StartAsync(_sessionBus);
+        await BusChecks.Until(async () => await IdleTime() is not null, "the time the user has been idle");
+        await BusChecks.Until(async () => await IdleTime() == TimeSpan.Zero, "the user to be back");
+        monitor.Fire(Monitor.IdleWatch);
+        await BusChecks.Until(() => monitor.Calls.Count(c => c == "AddUserActiveWatch") == 2, "the user's return to be watched for again");
+        await BusChecks.Until(async () => await IdleTime() == TimeSpan.Zero, "the user to be back again");
+
+        Task<TimeSpan?> IdleTime() => session.Ui.Run(() => session.Platform.IdleTime);
+    }
+
+    [Fact]
     public async Task Asked_by_the_desktop_whether_the_session_may_end_the_app_is_told_and_the_desktop_answered()
     {
         _sessionBus.Require();
@@ -210,6 +230,9 @@ public sealed class SystemConditionTests : IDisposable
 
         public TestInterface Interface { get; }
 
+        /// <summary>Whether the user is back the moment their return is watched for.</summary>
+        public bool FiresAtOnce { get; init; }
+
         public IReadOnlyList<string> Calls
         {
             get
@@ -238,6 +261,7 @@ public sealed class SystemConditionTests : IDisposable
             var reply = call.CreateReply("u");
             reply.WriteUInt32(call.Member == "AddIdleWatch" ? IdleWatch : ActiveWatch);
             call.Reply(reply);
+            if (FiresAtOnce && call.Member == "AddUserActiveWatch") Fire(ActiveWatch);
             return true;
         }
     }

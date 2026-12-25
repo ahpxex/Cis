@@ -29,6 +29,9 @@ internal sealed class LinuxIdleTime : IDisposable
     private IDisposable? _match;
     private uint _idleWatch;
     private uint _activeWatch;
+    // The watches that fired while one was being asked for: its answer names it, and may be read after its first signal.
+    private readonly HashSet<uint> _firedMeanwhile = [];
+    private bool _asking;
     private bool _mutterIdle;
     private long _mutterSince;
     private bool _mutterKnown;
@@ -91,6 +94,7 @@ internal sealed class LinuxIdleTime : IDisposable
             _match = match;
             var add = DBusMessageWriter.MethodCall(MutterName, MutterPath, MutterName, "AddIdleWatch", "t");
             add.WriteUInt64((ulong)Threshold.TotalMilliseconds);
+            _asking = true;
             var idleWatch = await bus.CallAsync(add, ReadUInt32).ConfigureAwait(true);
             // How long the user has been idle by now: from a time below the threshold, the watch tells it.
             var idle = await bus.CallAsync(DBusMessageWriter.MethodCall(MutterName, MutterPath, MutterName, "GetIdletime"), static reply =>
@@ -102,7 +106,9 @@ internal sealed class LinuxIdleTime : IDisposable
             if (_disposed) return;
             _idleWatch = idleWatch;
             _mutterKnown = true;
+            var fired = Answered(idleWatch);
             if (idle >= (ulong)Threshold.TotalMilliseconds) await BecomeIdleAsync(TimeSpan.FromMilliseconds(Math.Min(idle, 1UL << 40))).ConfigureAwait(true);
+            else if (fired) await BecomeIdleAsync(Threshold).ConfigureAwait(true);
         }
         catch (DBusException e)
         {
@@ -129,9 +135,27 @@ internal sealed class LinuxIdleTime : IDisposable
         }
         else if (id == _activeWatch)
         {
-            _activeWatch = 0;
-            _mutterIdle = false;
+            BecomeActive();
         }
+        else if (_asking)
+        {
+            _firedMeanwhile.Add(id);
+        }
+    }
+
+    /// <summary>The watch asked for (one at a time) has its id: whether it fired already.</summary>
+    private bool Answered(uint watch)
+    {
+        var fired = _firedMeanwhile.Contains(watch);
+        _asking = false;
+        _firedMeanwhile.Clear();
+        return fired;
+    }
+
+    private void BecomeActive()
+    {
+        _activeWatch = 0;
+        _mutterIdle = false;
     }
 
     /// <summary>The user has been idle for <paramref name="already"/>: noted, and their return watched for (each such watch tells once).</summary>
@@ -142,7 +166,10 @@ internal sealed class LinuxIdleTime : IDisposable
         _mutterSince = _time.GetTimestamp() - (long)(already.TotalSeconds * _time.TimestampFrequency);
         try
         {
+            _asking = true;
             _activeWatch = await _bus!.CallAsync(DBusMessageWriter.MethodCall(MutterName, MutterPath, MutterName, "AddUserActiveWatch"), ReadUInt32).ConfigureAwait(true);
+            // The user was back before this went on: left idle, they would be for good.
+            if (Answered(_activeWatch)) BecomeActive();
         }
         catch (DBusException e)
         {
