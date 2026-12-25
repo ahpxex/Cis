@@ -29,7 +29,10 @@ public class RenderBudgetTests(ITestOutputHelper output)
     /// 2.5 ms; the split view's and drawer's large translucent panes 3.2 and 4.2, the drawing 4.6, and the images 6.1 and
     /// the video's pictures about 5, which the CPU renderer samples pixel by pixel, as it does the color pickers' gradients,
     /// 5.6; the video page measured 8.0 ms where the images measured 9.8 on the same busy machine), the room the budget
-    /// of the single page before them had (4.9 ms against 20) for slower machines such as CI's. Each page has its own,
+    /// of the single page before them had (4.9 ms against 20) for slower machines such as CI's. On the slowest
+    /// of those so far the middle page took 0.68 of its budget, where 0.25 to 0.55 is usual; the sound and cursor pages
+    /// went over theirs there and the list page came near (0.91), all three below four times as measured on the M5 Pro
+    /// (1.6, 1.9 and 2.6 ms), so theirs were raised. Each page has its own,
     /// so a page that gets slower is caught however light it is next to the others; a page without one fails
     /// <see cref="Every_page_has_a_budget"/>.
     /// </summary>
@@ -61,7 +64,7 @@ public class RenderBudgetTests(ITestOutputHelper output)
         [GalleryPage.TreeView] = 6,
         [GalleryPage.NavigationList] = 6,
         [GalleryPage.Changes] = 6,
-        [GalleryPage.List] = 7,
+        [GalleryPage.List] = 9,
         [GalleryPage.Layout] = 6,
         [GalleryPage.SplitView] = 13,
         [GalleryPage.Separator] = 5,
@@ -75,7 +78,7 @@ public class RenderBudgetTests(ITestOutputHelper output)
         [GalleryPage.PageHeader] = 6,
         [GalleryPage.EmptyState] = 7,
         [GalleryPage.Media] = 20,
-        [GalleryPage.Sound] = 6,
+        [GalleryPage.Sound] = 8,
         [GalleryPage.WebView] = 6,
         [GalleryPage.Devices] = 6,
         [GalleryPage.ProgressBar] = 5,
@@ -89,7 +92,7 @@ public class RenderBudgetTests(ITestOutputHelper output)
         [GalleryPage.AskFirst] = 6,
         [GalleryPage.Windows] = 6,
         [GalleryPage.Drawing] = 19,
-        [GalleryPage.Cursor] = 7,
+        [GalleryPage.Cursor] = 9,
         [GalleryPage.Animation] = 6,
         [GalleryPage.DocumentReader] = 11,
     };
