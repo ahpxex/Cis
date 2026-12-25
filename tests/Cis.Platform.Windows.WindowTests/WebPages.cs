@@ -167,6 +167,14 @@ internal sealed class WebPages
         web.Reload();
         checks.Check(await WebViewChecks.Until(() => recorder.Loaded > loaded, 30), "and loads the page in a new one");
         checks.Check(await web.RunScriptAsync("return innerWidth + document.title") == "\"320Input\"", "where it was");
+
+        checks.Step("the engine's process ending, the page loaded again as the app is told");
+        recorder.ProcessFailed = web.Reload;
+        loaded = recorder.Loaded;
+        web.Call("Browser.crash", "{}", static _ => { });
+        checks.Check(await WebViewChecks.Until(() => recorder.ProcessFailures.Count == 3), $"the app is told: {string.Join(", ", recorder.ProcessFailures)}");
+        checks.Check(await WebViewChecks.Until(() => recorder.Loaded > loaded, 30), "and the page comes in a new one");
+        recorder.ProcessFailed = null;
     }
 
     /// <summary>With Windows' own keyboard, where it gives this process's window it: it goes to the page and back, and the view keeps it.</summary>

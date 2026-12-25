@@ -44,6 +44,8 @@ internal sealed unsafe partial class WinWebView : IWebView
 
     private ICoreWebView2Controller* _controller;
     private ICoreWebView2* _web;
+    // Lets go of an engine whose browser process ended, once the call of its that told so has returned.
+    private Action? _releaseEnded;
     private bool _starting;
     // What was asked before the controller was there, in order.
     private readonly List<Action> _whenAttached = [];
@@ -242,11 +244,15 @@ internal sealed unsafe partial class WinWebView : IWebView
         Com.Release(ref settings);
     }
 
-    /// <summary>Hears an event for as long as the controller lives; what comes once the view is gone is dropped.</summary>
-    private WebViewEvent On(Action<nint> raised) => new(args =>
+    /// <summary>Hears an event for as long as the controller lives; what comes once the view, or this engine of its, is gone is dropped.</summary>
+    private WebViewEvent On(Action<nint> raised)
     {
-        if (!IsDisposed && !_platform.Failed) raised(args);
-    });
+        var engine = (nint)_web;
+        return new(args =>
+        {
+            if (!IsDisposed && !_platform.Failed && (nint)_web == engine) raised(args);
+        });
+    }
 
     private void AddEvents()
     {
@@ -589,9 +595,8 @@ internal sealed unsafe partial class WinWebView : IWebView
         CancelScripts();
         if (kind == WebView2.BrowserProcessExited)
         {
-            // The controller went with it. It is let go of once this call of it returned.
             _owner.ForgetEnvironment();
-            Dispatcher.Post(ReleaseEngine);
+            LeaveEngine();
         }
         UpdateState();
         if (!IsDisposed) _handler.OnProcessFailed("The page stopped working: its process ended.");
@@ -769,18 +774,62 @@ internal sealed unsafe partial class WinWebView : IWebView
         return result;
     }
 
+    /// <summary>
+    /// The browser process ended, and the controller with it: from now on there is none, so that the page loaded again,
+    /// by the app as it is told or right after, has a new one made. Asked of the old one, it would never come. The old
+    /// one is let go of once this call of it returned.
+    /// </summary>
+    private void LeaveEngine()
+    {
+        var (controller, web, downloads) = ((nint)_controller, (nint)_web, _downloads.ToArray());
+        _controller = null;
+        _web = null;
+        _downloads.Clear();
+        _ownLoads.Clear();
+        if (_starting)
+        {
+            // It ended before it was ready for what was asked of it.
+            _starting = false;
+            _whenAttached.Clear();
+        }
+        ForgetPage();
+        _releaseEnded += () => Release((ICoreWebView2Controller*)controller, (ICoreWebView2*)web, downloads);
+        Dispatcher.Post(ReleaseEnded);
+    }
+
+    private void ReleaseEnded()
+    {
+        var release = _releaseEnded;
+        _releaseEnded = null;
+        release?.Invoke();
+    }
+
     private void ReleaseEngine()
     {
-        foreach (var download in _downloads.ToArray()) Forget(download, cancel: true);
-        if (_controller is not null) _ = _controller->Close();
-        Com.Release(ref _web);
-        Com.Release(ref _controller);
+        ReleaseEnded();
+        var (controller, web, downloads) = ((nint)_controller, (nint)_web, _downloads.ToArray());
+        _controller = null;
+        _web = null;
+        Release((ICoreWebView2Controller*)controller, (ICoreWebView2*)web, downloads);
+        ForgetPage();
+        UpdateState();
+    }
+
+    private void Release(ICoreWebView2Controller* controller, ICoreWebView2* web, Download[] downloads)
+    {
+        foreach (var download in downloads) Forget(download, cancel: true);
+        if (controller is not null) _ = controller->Close();
+        Com.Release(ref web);
+        Com.Release(ref controller);
+    }
+
+    private void ForgetPage()
+    {
         _committed = false;
         _showsHtml = false;
         _document = null;
         _pageFocused = false;
         _whenOriginKnown.Clear();
-        UpdateState();
     }
 
     private static string Describe(int status) => status switch

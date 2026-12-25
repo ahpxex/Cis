@@ -80,7 +80,14 @@ internal sealed class WebViewChecks(IPlatform platform, IPlatformView view, Acti
 
         public void OnFocusLeaving(bool forward) => FocusLeft.Add(forward);
 
-        public void OnProcessFailed(string reason) => ProcessFailures.Add(reason);
+        /// <summary>What the app does as it is told that a page's process ended.</summary>
+        public Action? ProcessFailed { get; set; }
+
+        public void OnProcessFailed(string reason)
+        {
+            ProcessFailures.Add(reason);
+            ProcessFailed?.Invoke();
+        }
     }
 
     private readonly List<string> _steps = [];
