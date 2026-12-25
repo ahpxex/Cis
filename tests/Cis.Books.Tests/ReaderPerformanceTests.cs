@@ -21,6 +21,9 @@ public sealed class Timed;
 [Trait("Category", "Timed")]
 public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposable
 {
+    /// <summary>How many times a drag is made to time it.</summary>
+    private const int Drags = 5;
+
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("cis-books-performance-");
 
     private string Library => Path.Combine(_folder.FullName, "Library");
@@ -147,10 +150,10 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
     /// (the slowest about 3); on CI's runner, some three times slower, about 6.5 ms.
     /// </para>
     /// <para>
-    /// Nine frames in ten are held to a 120 Hz frame, not the slowest of them: on a shared machine a frame or two of a
-    /// drag is now and then interrupted (CI's slowest came to 12 ms one run and 23 ms another, with the median at
-    /// 6.5), which says nothing about the drag, while a drag that got slower slows most of its frames. The other budget
-    /// tests judge the median for the same reason; here the bar is higher, as most frames must fit.
+    /// The drag is made <see cref="Drags"/> times, and each of its steps counts as its fastest: a step does the same work
+    /// each time, so what one took longer once is the machine's, a shared one doing something else (over 22 of CI's
+    /// runs, the frame nine in ten were within ranged from 3.6 to 11.8 ms on much the same code, a third of them over the
+    /// budget), while a drag that got slower is slower every time. Of those, nine in ten are held to a 120 Hz frame.
     /// </para>
     /// <para>
     /// The drag is timed once the JIT has stopped compiling on the UI thread: a method with a long loop that is still
@@ -201,17 +204,28 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
             warmUps++;
         }
         while (System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true) != compiled && warmUps < 20);
-        times.Clear();
-        steps = 0;
         compiled = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true);
-        Drag();
+        var fastest = new List<double>();
+        var all = new List<double>();
+        for (var drag = 0; drag < Drags; drag++)
+        {
+            times.Clear();
+            steps = 0;
+            Drag();
+            Assert.True(times.Count == steps, $"Each of the drag's {steps} steps made a frame: {times.Count} frames.");
+            all.AddRange(times);
+            if (drag == 0) fastest.AddRange(times);
+            else for (var i = 0; i < steps; i++) fastest[i] = Math.Min(fastest[i], times[i]);
+        }
         compiled = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true) - compiled;
         ui.Frames();
+        times = fastest;
         times.Sort();
+        all.Sort();
         var ninth = times[(int)Math.Ceiling(times.Count * 0.9) - 1];
-        output.WriteLine($"{times.Count} frames of the drag after {warmUps} to warm up: the UI thread's part median {times[times.Count / 2]:F2} ms, nine in ten within {ninth:F2} ms, slowest {times[^1]:F2} ms; the JIT compiled {compiled} methods on it meanwhile");
-        Assert.True(times.Count >= steps, $"Each of the drag's {steps} steps made a frame: {times.Count} frames.");
-        Assert.True(ninth < 8.3, $"One frame in ten or more of the drag took the UI thread {ninth:F2} ms or longer, more than a 120 Hz frame (median {times[times.Count / 2]:F2} ms, slowest {times[^1]:F2} ms; the JIT compiled {compiled} methods on it during the drag, after {warmUps} drags to warm up).");
+        var measured = $"{times.Count} steps, the fastest of {Drags} drags each: median {times[times.Count / 2]:F2} ms, nine in ten within {ninth:F2} ms, slowest {times[^1]:F2} ms; all the drags' frames: median {all[all.Count / 2]:F2} ms, slowest {all[^1]:F2} ms; {warmUps} drags to warm up, {compiled} methods compiled on the UI thread after them";
+        output.WriteLine(measured);
+        Assert.True(ninth < 8.3, $"One step in ten or more of the drag took the UI thread longer than a 120 Hz frame each time: {measured}.");
         Assert.Equal(place, session.Offset.Peek());
     }
 
