@@ -44,6 +44,8 @@ internal sealed unsafe class ScreenCastStreamCapture : IDisposable
     private int _ended;
     // Where a picture with transparency that is shrunk is premultiplied first (on the streaming thread).
     private readonly PictureScratch _scratch = new();
+    // When the pictures were taken (on the streaming thread).
+    private PictureClock _clock;
 
     private ScreenCastStreamCapture(IScreenCastConsumer consumer, SafeFileHandle? remote)
     {
@@ -131,9 +133,7 @@ internal sealed unsafe class ScreenCastStreamCapture : IDisposable
         try
         {
             if (map.Data is null || (long)map.Size < (long)width * height * 4) return;
-            var pts = GStreamer.BufferHeader(buffer)->Pts;
-            // Without the stream's time (a source that gives none), when it came.
-            var time = pts != GStreamer.ClockTimeNone ? (long)(pts / 100) : Stopwatch.GetElapsedTime(0).Ticks;
+            var time = _clock.TimeOf(GStreamer.BufferHeader(buffer)->Pts, Stopwatch.GetElapsedTime(0).Ticks);
             var picture = new ScreenCastPicture(_scratch, (nint)map.Data, width, height, time);
             lock (_gate)
             {
@@ -218,7 +218,7 @@ internal interface IScreenCastConsumer
 /// </summary>
 /// <param name="scratch">Where it is premultiplied before it is shrunk, if it has transparency: the capture's, one picture at a time.</param>
 /// <param name="pixels">The first of its bytes.</param>
-/// <param name="time">When it was taken, in 100-nanosecond units: the stream's time where it gives one.</param>
+/// <param name="time">When it was taken, in 100-nanosecond units of the computer's clock (<see cref="PictureClock"/>).</param>
 internal readonly unsafe struct ScreenCastPicture(PictureScratch scratch, nint pixels, int width, int height, long time)
 {
     public int Width { get; } = width;
