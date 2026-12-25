@@ -408,6 +408,77 @@ public sealed class MediaTests
         ui.ThrowIfFailed();
     }
 
+    /// <summary>
+    /// A view asks for the picture with every frame, and one may come between the sink having the picture sought and the
+    /// player hearing so, which nothing told on the UI thread does here: it is shown, not lost.
+    /// </summary>
+    [Fact]
+    public async Task A_frame_drawn_before_a_paused_seek_is_heard_done_shows_its_picture()
+    {
+        RequireClip();
+        using var ui = new UiThread();
+        var media = CreateMedia(ui);
+        var player = await ui.Run(media.CreatePlayer);
+        try
+        {
+            await ui.Run(() =>
+            {
+                player.IsMuted = true;
+                player.Open(new Uri(SampleClip));
+            });
+            await Until(ui, () => player.State == MediaState.Ready && player.Video.HasFrame);
+            await ui.Run(() =>
+            {
+                player.Seek(TimeSpan.FromSeconds(2.5));
+                var waited = Stopwatch.StartNew();
+                while (player.Video.Acquire() is not { } frame || !Release(frame, frame.Timestamp.TotalSeconds > 2.4))
+                {
+                    Assert.True(waited.Elapsed < s_patience / 2, $"The picture sought never came: {Describe(player)}.");
+                    player.UpdateVideo();
+                    Thread.Sleep(1);
+                }
+            });
+            await Until(ui, () => Math.Abs(player.Position.TotalSeconds - 2.5) < 0.05);
+        }
+        finally
+        {
+            await ui.Run(player.Dispose);
+        }
+        ui.ThrowIfFailed();
+    }
+
+    /// <summary>Another output has the source opened anew, and a seek meanwhile waits for that: paused, its picture shows all the same.</summary>
+    [Fact]
+    public async Task A_seek_right_after_the_output_changed_shows_its_picture_while_paused()
+    {
+        RequireClip();
+        using var ui = new UiThread();
+        var media = CreateMedia(ui);
+        var player = await ui.Run(media.CreatePlayer);
+        try
+        {
+            await ui.Run(() =>
+            {
+                player.IsMuted = true;
+                player.Open(new Uri(SampleClip));
+            });
+            await Until(ui, () => player.State == MediaState.Ready && player.Video.HasFrame);
+            await ui.Run(() =>
+            {
+                // One that isn't connected is the default.
+                player.AudioOutput = new AudioOutputDevice("not connected", "Gone", false);
+                player.Seek(TimeSpan.FromSeconds(2.5));
+            });
+            await Until(ui, () => player.Video.Acquire() is { } frame && Release(frame, frame.Timestamp.TotalSeconds > 2.4));
+            await ui.Run(() => Assert.True(player.State == MediaState.Ready && Math.Abs(player.Position.TotalSeconds - 2.5) < 0.05, $"it stands where it was sent: {Describe(player)}"));
+        }
+        finally
+        {
+            await ui.Run(player.Dispose);
+        }
+        ui.ThrowIfFailed();
+    }
+
     [Fact]
     public async Task A_looping_clip_starts_over_at_its_end()
     {

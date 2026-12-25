@@ -73,7 +73,7 @@ internal sealed class SoundAndVideoChecks(Action<bool, string> check, Func<Func<
         {
             player.UpdateVideo();
             return Look(player) is { } seen && seen.Time > TimeSpan.FromSeconds(2.3);
-        }), "it goes to where the second color shows");
+        }), $"it goes to where the second color shows: {player.State} at {player.Position}, showing {Look(player)}");
         CheckPicture(player, "there it is blue", static color => color.B > 0.6f && color.R < 0.4f);
         player.Close();
 

@@ -332,6 +332,9 @@ internal sealed unsafe class LinuxMediaPlayer : IMediaPlayer
     public bool UpdateVideo()
     {
         if (_disposed || _sink == 0 || !_hasVideo) return false;
+        // Asking for a sample drops the picture prerolled on, which is all that a seek brings while paused: it may be
+        // there before its async-done is heard. The seek's flush took the one before it away.
+        if (_seeking && _state != MediaState.Playing) return ShowPreroll();
         var sample = GStreamerApp.gst_app_sink_try_pull_sample(_sink, 0);
         return sample != 0 && Show(sample);
     }
@@ -532,7 +535,9 @@ internal sealed unsafe class LinuxMediaPlayer : IMediaPlayer
         {
             _resumingAt = null;
             if (_state is not MediaState.Playing and not MediaState.Ended) _pausedAt = resumingAt;
+            // Paused, its picture is brought in too: the app may have gone elsewhere since.
             SendSeek(resumingAt);
+            _seeking = true;
             ApplyPipelineState();
             return;
         }

@@ -27,7 +27,7 @@ public sealed partial class SoundTests
         var path = Path.Combine(Path.GetTempPath(), $"cis-video-{Environment.ProcessId}.mp4");
         try
         {
-            await ui.Run(() => Checks().WriteAndPlay(media, path)).WaitAsync(Waits.Timeout * 3, TestContext.Current.CancellationToken);
+            await RunChecks(ui, checks => checks.WriteAndPlay(media, path));
             ui.ThrowIfFailed();
         }
         finally
@@ -43,7 +43,7 @@ public sealed partial class SoundTests
         RequireGStreamer("appsrc", "autoaudiosink");
         using var ui = new UiThread();
         var media = CreateMedia(ui);
-        await ui.Run(() => Checks().PlaySilence(media, mayLackOutputs: true)).WaitAsync(Waits.Timeout * 3, TestContext.Current.CancellationToken);
+        await RunChecks(ui, checks => checks.PlaySilence(media, mayLackOutputs: true));
         await ui.Run(media.Dispose);
         ui.ThrowIfFailed();
     });
@@ -324,6 +324,10 @@ public sealed partial class SoundTests
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    // Longer than each wait in them, which says what never came.
+    private static Task RunChecks(UiThread ui, Func<SoundAndVideoChecks, Task> run) =>
+        ui.Dispatcher.InvokeAsync(() => run(Checks())).Unwrap().WaitAsync(Waits.Timeout * 3, TestContext.Current.CancellationToken);
 
     private static SoundAndVideoChecks Checks() => new(static (held, what) => Assert.True(held, what), static async condition =>
     {
