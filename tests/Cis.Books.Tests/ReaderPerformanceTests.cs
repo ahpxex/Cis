@@ -419,25 +419,49 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
 
     /// <summary>
     /// Fails if the heap grew: after <paramref name="warmUp"/> samples, the median of the later half of them may be at
-    /// most 128 KB above the earlier half's, as the gallery's soak judges. A leak grows every sample, so the medians move
-    /// apart by about half the samples times what leaks each time. A buffer that grows once to its size a little later
-    /// than the warm-up allowed for (on CI's slower runner, 350 KB at the fourth of eight reads, then flat) lifts the
-    /// early half's median as well as the late half's when it comes in the first half of the early half; one later than
-    /// that is where a leak would start, and fails. Noise in one sample moves neither median.
+    /// most 128 KB above the earlier half's, as the gallery's soak judges, once the one largest step up between two
+    /// samples, of 512 KB at most, is taken out. A leak grows every sample, so what is left of it still moves the medians
+    /// apart. Noise in one sample moves neither median.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// The step is the runtime's: its shared array pools (<c>ArrayPool&lt;T&gt;.Shared</c>, which .NET's own readers rent from)
+    /// let go of what wasn't rented for a while as the garbage is collected, by the clock and by how short of memory the
+    /// machine is, and have it again with the next rent. On an M5 Pro they hold some 390 KB, and the heap steps down by
+    /// 380 KB and then by 250 KB where the reads are slow enough, never up; where the machine counts as short of memory
+    /// (<c>DOTNET_GCHighMemPercent=1</c>) they stay empty, and the heap within 12 KB over seven reads in each of six runs.
+    /// On CI's runner it once stepped up by 396 KB at the sixth of eight reads, and down by 278 KB at the last.
+    /// </para>
+    /// <para>
     /// Unlike the gallery's soak, the heaps here are not measured without the renderer's caches: the soaks print those
     /// beside the heaps, and they fill in the first read or round and then hold (1 MB of mask atlas and 20 KB of shadows
-    /// over the reads, 1.5 MB over the rounds, on an M5 Pro). The heap's steps are elsewhere: over 40 reads it stays
-    /// within a few KB for a dozen reads, then steps down by 200 to 600 KB twice, with the caches unchanged.
+    /// over the reads, 1.5 MB over the rounds, on an M5 Pro).
+    /// </para>
     /// </remarks>
     private static void AssertBounded(List<long> heaps, int warmUp, string what)
     {
-        var checkedHeaps = heaps.Skip(warmUp).ToArray();
-        var half = checkedHeaps.Length / 2;
-        var (early, late) = (Median(checkedHeaps[..half]), Median(checkedHeaps[half..]));
-        Assert.True(late - early < 128 * 1024,
-            $"The heap grew from a median of {early / 1024} KB to {late / 1024} KB over {checkedHeaps.Length} {what}: {string.Join(", ", heaps.Select(h => $"{h / 1024} KB"))}.");
+        var grown = Growth([.. heaps.Skip(warmUp)]);
+        Assert.True(grown < MostGrowth,
+            $"The heap grew by {grown / 1024} KB, its largest step left out, over {heaps.Count - warmUp} {what}: {string.Join(", ", heaps.Select(h => $"{h / 1024} KB"))}.");
+    }
+
+    private const long MostGrowth = 128 * 1024;
+    private const long LargestStep = 512 * 1024;
+
+    // How far the later half's median is above the earlier half's, without the largest step up.
+    private static long Growth(long[] heaps)
+    {
+        var (at, step) = (0, 0L);
+        for (var i = 1; i < heaps.Length; i++)
+        {
+            if (heaps[i] - heaps[i - 1] > step) (at, step) = (i, heaps[i] - heaps[i - 1]);
+        }
+        if (step <= LargestStep)
+        {
+            for (var i = at; i < heaps.Length; i++) heaps[i] -= step;
+        }
+        var half = heaps.Length / 2;
+        return Median(heaps[half..]) - Median(heaps[..half]);
 
         static long Median(long[] values)
         {
@@ -446,6 +470,19 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
             return values.Length % 2 == 1 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
         }
     }
+
+    [Theory]
+    // Seen on CI, and on an M5 Pro with slow reads: the runtime's pools.
+    [InlineData(false, 23320, 23320, 23320, 23716, 23716, 23438)]
+    [InlineData(false, 22128, 22128, 21747, 21498, 21496, 21493)]
+    // A leak at every read, by itself and with such a step beside it.
+    [InlineData(true, 22000, 22064, 22128, 22192, 22256, 22320)]
+    [InlineData(true, 22000, 22064, 22128, 22592, 22656, 22720)]
+    // A step larger than the pools', and two of them.
+    [InlineData(true, 22000, 22000, 22000, 23000, 23000, 23000)]
+    [InlineData(true, 22000, 22000, 22000, 22300, 22600, 22600)]
+    public void Memory_that_keeps_growing_is_told_from_a_step_of_the_runtimes_pools(bool grows, params int[] kilobytes) =>
+        Assert.Equal(grows, Growth([.. kilobytes.Select(size => size * 1024L)]) >= MostGrowth);
 
     /// <summary>Skips a test in unoptimized builds, which take several times as long.</summary>
     private static void SkipUnlessOptimized()
