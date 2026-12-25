@@ -43,6 +43,7 @@ public sealed partial class LinuxPlatform : IPlatform
     // The views that are windows to assistive technology: all but popup windows, whose content is read in their owner's.
     private readonly List<LinuxView> _windows = [];
     private Dispatcher? _dispatcher;
+    private FreedMemory? _freedMemory;
     private WaylandConnection? _wayland;
     private int _wakeFd = -1;
     private int _wakePosted;
@@ -104,6 +105,8 @@ public sealed partial class LinuxPlatform : IPlatform
 
     private unsafe void RunOnThisThread()
     {
+        // Before any window's threads: see FreedMemory.
+        _ = Libc.KeepLittleFreedMemory();
         _wayland = WaylandConnection.Connect();
         // The settings a run before this one read: the session read again tells only what changes from them.
         _wayland.ConfigureCursorTheme(_settings.CursorTheme, _settings.CursorSize);
@@ -113,6 +116,7 @@ public sealed partial class LinuxPlatform : IPlatform
             if (_wakeFd < 0) throw new InvalidOperationException($"No eventfd for the event loop: {Libc.Describe(Libc.Errno)}.");
             _dispatcher = new Dispatcher(Wake);
             Dispatcher.InitializeUIThread(_dispatcher);
+            _freedMemory = new FreedMemory(_dispatcher);
             _wayland.Start(this);
             _dispatcher.Post(() => _dispatcher.Observe(StartSessionAsync()));
             try
@@ -129,6 +133,8 @@ public sealed partial class LinuxPlatform : IPlatform
                 foreach (var view in _views.ToArray()) view.Dispose();
                 EndDrags();
                 StopSession();
+                _freedMemory.Dispose();
+                _freedMemory = null;
                 Dispatcher.ResetUIThread();
             }
         }
@@ -324,6 +330,7 @@ public sealed partial class LinuxPlatform : IPlatform
     {
         _views.Remove(view);
         _windows.Remove(view);
+        _freedMemory?.OnRendererClosed();
         _accessibility?.OnWindowsChanged();
         _gamepads?.SetInFront(IsInFront);
         // Panels and popup windows don't keep the app running: they close with it.

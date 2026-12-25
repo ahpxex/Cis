@@ -27,6 +27,11 @@
     <Compile Include="../Cis.Interop.Linux.Tests/FakeSecretService.cs" Link="Doubles/FakeSecretService.cs" />
   </ItemGroup>
 
+  <!-- A clock the tests move, for the dispatcher's timers. -->
+  <ItemGroup>
+    <Compile Include="../Cis.Core.Tests/ManualClock.cs" Link="Doubles/ManualClock.cs" />
+  </ItemGroup>
+
   <!-- What every platform's tests check of sound, speech and videos written: here they need no window. -->
   <ItemGroup>
     <Compile Include="../Cis.Platform.MacOS.WindowTests/SoundAndVideoChecks.cs" Link="SoundAndVideoChecks.cs" />
